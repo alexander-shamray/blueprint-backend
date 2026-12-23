@@ -41,7 +41,8 @@ public static class PaymentEndpoints
                             request.Amount,
                             request.Currency,
                             request.Reason,
-                            request.Lines),
+                            request.Lines,
+                            request.Sequence),
                         ct);
 
                     if (result.IsFailure)
@@ -64,18 +65,25 @@ public static class PaymentEndpoints
             .WithName("RefundPayment");
 
         // ADR-235: a group of its own, since a customer holds no permission; the query answers only the order's own
-        // customer, and nothing may cache a value whose bearer can pay.
+        // customer, and nothing may cache a value whose bearer can pay. A supplement is read by its sequence (ADR-372).
         app
             .MapGroup("/v1/payments")
             .WithTags("Payments")
             .RequireAuthorization()
             .MapGet(
                 "/{orderId:guid}/action",
-                async (Guid orderId, HttpContext http, IDispatcher dispatcher, CancellationToken ct) =>
+                async (
+                    Guid orderId,
+                    HttpContext http,
+                    IDispatcher dispatcher,
+                    int? sequence,
+                    CancellationToken ct) =>
                 {
                     http.Response.Headers.CacheControl = "no-store";
 
-                    PaymentActionView? action = await dispatcher.QueryAsync(new GetPaymentActionQuery(orderId), ct);
+                    PaymentActionView? action = await dispatcher.QueryAsync(
+                        new GetPaymentActionQuery(orderId, sequence ?? 0),
+                        ct);
 
                     return action is null ? Results.NotFound() : Results.Ok(action);
                 })
@@ -83,9 +91,9 @@ public static class PaymentEndpoints
     }
 }
 
-/// <summary>One refund an operator asks for (ADR-258); the order is the route's.</summary>
+/// <summary>A refund an operator asks for (ADR-258), of the first payment unless Sequence names another.</summary>
 /// <param name="RefundId">The caller's id for this refund, which makes a second try a replay of the first.</param>
-/// <param name="Amount">At most what was captured, less every refund made or on its way.</param>
+/// <param name="Amount">At most what that payment captured, less every refund made or on its way.</param>
 /// <param name="Reason">A short code for a person, kept with the refund and sent to the provider.</param>
 /// <param name="Lines">The order's lines the money is for, together no more than the amount (ADR-361).</param>
 public sealed record RefundPaymentRequest(
@@ -93,4 +101,5 @@ public sealed record RefundPaymentRequest(
     decimal Amount,
     string Currency,
     string Reason,
-    IReadOnlyList<RefundLine>? Lines = null);
+    IReadOnlyList<RefundLine>? Lines = null,
+    int Sequence = 0);

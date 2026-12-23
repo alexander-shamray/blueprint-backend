@@ -12,8 +12,16 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
     // §3.2's Publishes column; each contract takes its MessageId and CorrelationId from here, not Stage (§9.1).
     private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = new()
     {
-        [typeof(PaymentAuthorisedDomainEvent)] = e => ToContract((PaymentAuthorisedDomainEvent)e),
-        [typeof(PaymentDeclinedDomainEvent)] = e => ToContract((PaymentDeclinedDomainEvent)e),
+        // A supplement's verdict has a contract of its own: the saga, Notifications and the BFF read the first
+        // payment's as facts about the order (ADR-372).
+        [typeof(PaymentAuthorisedDomainEvent)] = e =>
+            (PaymentAuthorisedDomainEvent)e is { Sequence: > 0 } supplement
+                ? ToContract(supplement, supplement.Sequence)
+                : ToContract((PaymentAuthorisedDomainEvent)e),
+        [typeof(PaymentDeclinedDomainEvent)] = e =>
+            (PaymentDeclinedDomainEvent)e is { Sequence: > 0 } supplement
+                ? ToContract(supplement, supplement.Sequence)
+                : ToContract((PaymentDeclinedDomainEvent)e),
         [typeof(PaymentActionRequiredDomainEvent)] = e => ToContract((PaymentActionRequiredDomainEvent)e),
         [typeof(PaymentCapturedDomainEvent)] = e => ToContract((PaymentCapturedDomainEvent)e),
         [typeof(PaymentCaptureFailedDomainEvent)] = e => ToContract((PaymentCaptureFailedDomainEvent)e),
@@ -39,6 +47,18 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
     }
 
     // The correlation is the order, on which §9.6's saga correlates every payment event.
+    private static SupplementaryPaymentAuthorised ToContract(PaymentAuthorisedDomainEvent e, int sequence) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Sequence = sequence,
+        Reference = e.Reference,
+        Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
+        Currency = e.Currency
+    };
+
     private static PaymentAuthorised ToContract(PaymentAuthorisedDomainEvent e) => new()
     {
         MessageId = Guid.CreateVersion7(),
@@ -49,6 +69,16 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
         Currency = e.Currency,
         OnDelivery = e.OnDelivery
+    };
+
+    private static SupplementaryPaymentDeclined ToContract(PaymentDeclinedDomainEvent e, int sequence) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Sequence = sequence,
+        Reason = e.Reason
     };
 
     private static PaymentDeclined ToContract(PaymentDeclinedDomainEvent e) => new()
@@ -67,7 +97,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
         Kind = e.Kind,
-        ExpiresAt = e.ExpiresAt
+        ExpiresAt = e.ExpiresAt,
+        Sequence = Optional(e.Sequence)
     };
 
     private static PaymentCaptured ToContract(PaymentCapturedDomainEvent e) => new()
@@ -79,7 +110,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Reference = e.Reference,
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
         Currency = e.Currency,
-        Channel = e.Channel
+        Channel = e.Channel,
+        Sequence = Optional(e.Sequence)
     };
 
     private static PaymentCaptureFailed ToContract(PaymentCaptureFailedDomainEvent e) => new()
@@ -88,7 +120,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.OrderId.Value,
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
-        Reason = e.Reason
+        Reason = e.Reason,
+        Sequence = Optional(e.Sequence)
     };
 
     private static PaymentReportedAfterCancellation ToContract(PaymentReportedAfterCancellationDomainEvent e) => new()
@@ -111,6 +144,7 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Currency = e.Currency,
         RefundId = e.RefundId.Value,
         Channel = e.Channel,
+        Sequence = Optional(e.Sequence),
         Lines = e.Lines is null
             ? null
             :
@@ -129,6 +163,9 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
         RefundId = e.RefundId.Value,
-        Reason = e.Reason
+        Reason = e.Reason,
+        Sequence = Optional(e.Sequence)
     };
+
+    private static int? Optional(int sequence) => sequence == 0 ? null : sequence;
 }

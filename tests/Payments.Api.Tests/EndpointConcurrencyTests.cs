@@ -22,6 +22,7 @@ public sealed partial class EndpointConcurrencyTests
     private static readonly (string Queue, int Limit)[] Stated =
     [
         (MessagingRegistration.EventsQueue, MessagingRegistration.ProviderEndpointConcurrency),
+        (MessagingRegistration.AmendmentsQueue, MessagingRegistration.AmendmentsEndpointConcurrency),
         (MessagingRegistration.CommandsQueue, MessagingRegistration.ProviderEndpointConcurrency),
         (MessagingRegistration.PrivacyQueue, MessagingRegistration.PrivacyEndpointConcurrency)
     ];
@@ -56,7 +57,7 @@ public sealed partial class EndpointConcurrencyTests
     [Fact]
     public async Task Every_endpoint_the_bus_builds_is_one_this_suite_states_a_limit_for()
     {
-        // A fourth endpoint would take a pool share no limit above was stated for.
+        // A further endpoint would take a pool share no limit above was stated for.
         (await ReceiveTransportsAsync()).Keys
             .ShouldBe(Stated.Select(endpoint => endpoint.Queue), ignoreOrder: true);
     }

@@ -24,22 +24,17 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
     /// retry of one replays it, and no caller can work out one to take first.</remarks>
     public static Guid AmendmentRefundId(Guid refundIdKey, int revision)
     {
-        Span<byte> key = stackalloc byte[16];
-        refundIdKey.TryWriteBytes(key);
         Span<byte> data = stackalloc byte[4];
 
         for (int i = 0; i < data.Length; i++)
             data[i] = (byte)(revision >> (8 * i));
 
-        Span<byte> mac = stackalloc byte[HMACSHA256.HashSizeInBytes];
-        HMACSHA256.HashData(key, data, mac);
-
-        return new Guid(mac[..16]);
+        return Keyed(refundIdKey, data);
     }
 
     /// <summary>The orders whose own refund or void an id would stand for, were any of them a payment's.</summary>
     /// <remarks>ADR-258: a mask undoes itself and a void is keyed by its order, so the id is tried as each. An
-    /// amendment's id is no order's, and no caller can work it out (ADR-325).</remarks>
+    /// amendment's id and a supplement's are no order's, and no caller can work them out (ADR-325, ADR-372).</remarks>
     public static IReadOnlyList<Guid> OrdersReserving(Guid refundId) =>
     [
         refundId,
@@ -47,6 +42,17 @@ public sealed record RefundRequest(Guid RefundId, string Reference, decimal Amou
         Masked(refundId, LateMask),
         Masked(refundId, CancellationMask)
     ];
+
+    // The words RefundIds passes are longer than a revision's four bytes, so no word's id is a revision's.
+    internal static Guid Keyed(Guid refundIdKey, ReadOnlySpan<byte> data)
+    {
+        Span<byte> key = stackalloc byte[16];
+        refundIdKey.TryWriteBytes(key);
+        Span<byte> mac = stackalloc byte[HMACSHA256.HashSizeInBytes];
+        HMACSHA256.HashData(key, data, mac);
+
+        return new Guid(mac[..16]);
+    }
 
     private static Guid Masked(Guid orderId, ReadOnlySpan<byte> mask)
     {

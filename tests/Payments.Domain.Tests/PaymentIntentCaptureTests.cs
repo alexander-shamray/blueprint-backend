@@ -15,7 +15,8 @@ public class PaymentIntentCaptureTests
 
     private static PaymentIntent Authorised(OrderId? order = null)
     {
-        PaymentIntent intent = PaymentIntent.Authorised(order ?? OrderId.New(), 42.10m, "EUR", "wallet", "psp_1", Now);
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(order ?? OrderId.New()), 42.10m, "EUR", "wallet", "psp_1", Now);
         intent.ClearDomainEvents();
         return intent;
     }
@@ -65,11 +66,14 @@ public class PaymentIntentCaptureTests
     [Fact]
     public void Only_an_authorised_intent_is_captured()
     {
-        PaymentIntent pending = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
-        PaymentIntent declined = PaymentIntent.Declined(OrderId.New(), 42.10m, "EUR", "default", "card_declined", Now);
-        PaymentIntent cancelled = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentIntent pending = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
+        PaymentIntent declined = PaymentIntent.Declined(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "card_declined", Now);
+        PaymentIntent cancelled = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         cancelled.Cancel(Now).ShouldBeTrue();
-        PaymentIntent unreturned = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentIntent unreturned = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         unreturned.HoldUnreturned("psp_1").ShouldBeTrue();
 
         foreach (PaymentIntent intent in new[] { pending, declined, cancelled, unreturned })
@@ -121,7 +125,7 @@ public class PaymentIntentCaptureTests
     [Fact]
     public void A_capture_failure_is_recorded_for_no_other_status()
     {
-        PaymentIntent pending = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentIntent pending = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         pending.RecordCaptureFailure("capture_expired", Later).ShouldBeFalse();
         pending.CaptureFailedAt.ShouldBeNull();
 

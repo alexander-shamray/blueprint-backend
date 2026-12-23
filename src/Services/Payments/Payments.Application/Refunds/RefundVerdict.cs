@@ -15,7 +15,7 @@ public static class RefundVerdict
     /// <summary>The reason recorded for a refund its provider took and later reported failed, with no code.</summary>
     public const string FailedLater = "refund_failed";
 
-    /// <param name="held">Every refund of the intent's order, as read under the lock.</param>
+    /// <param name="held">Every refund of the intent, as read under the lock.</param>
     /// <param name="kind">One of <see cref="ProviderNotification"/>'s two refund kinds.</param>
     public static string Apply(
         PaymentIntent intent,
@@ -60,7 +60,7 @@ public static class RefundVerdict
             return false;
 
         // ADR-246's money is back: the one-step refund was the only thing the intent waited on.
-        if (succeeded && refund.Id.Value == RefundRequest.OneStepRefundId(intent.Id.Value))
+        if (succeeded && refund.Id.Value == RefundIds.OneStep(intent.Id, intent.RefundIdKey))
             intent.RecordOneStepReturn();
 
         // The check was owed for the refunds alone; a pending or cancelled intent's is ADR-252's and stays.

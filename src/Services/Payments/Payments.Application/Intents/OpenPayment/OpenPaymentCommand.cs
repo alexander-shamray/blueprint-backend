@@ -1,12 +1,17 @@
 using Common.Application;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
 
 namespace Payments.Application.Intents.OpenPayment;
 
 /// <summary>The first unit of an authorisation: commits the pending intent and says what to ask the provider.</summary>
 /// <param name="Hold">Whether a channel holds, read by the caller where <see cref="OpenedPayment.HoldUnknown"/>
 /// asked (ADR-315).</param>
-public sealed record OpenPaymentCommand(Guid OrderId, decimal Amount, string Currency, ChannelHold? Hold = null)
+public sealed record OpenPaymentCommand(
+    PaymentIntentId Payment,
+    decimal Amount,
+    string Currency,
+    ChannelHold? Hold = null)
     : ICommand<Result<OpenedPayment>>;
 
 /// <summary>Whether a channel can hold a margin: its provider last stated both

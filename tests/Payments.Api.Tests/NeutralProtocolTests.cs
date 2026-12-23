@@ -6,6 +6,8 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Payments.Application;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.Infrastructure.Provider;
 using Payments.TestSupport;
 using Shouldly;
@@ -146,7 +148,8 @@ public sealed class NeutralProtocolTests : IDisposable
     [Fact]
     public async Task A_capture_is_keyed_by_the_order_and_carries_the_minor_amount()
     {
-        CaptureResult result = await Provider.CaptureAsync(new CaptureRequest(Order, "psp_1", 40.00m, "EUR"), Ct);
+        CaptureResult result = await Provider.CaptureAsync(new CaptureRequest(
+            PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 40.00m, "EUR"), Ct);
 
         result.ShouldBe(new CaptureResult.Captured());
         WireMock.Logging.ILogEntry sent = _server.LogEntries.ShouldHaveSingleItem();
@@ -158,7 +161,8 @@ public sealed class NeutralProtocolTests : IDisposable
     [Fact]
     public async Task A_declined_capture_carries_the_providers_code()
     {
-        (await Provider.CaptureAsync(new CaptureRequest(Order, "psp_07_x", 42.07m, "EUR"), Ct))
+        (await Provider.CaptureAsync(new CaptureRequest(
+            PaymentIntentId.First(new OrderId(Order)).Key, "psp_07_x", 42.07m, "EUR"), Ct))
             .ShouldBe(new CaptureResult.Declined("capture_expired"));
     }
 
@@ -265,7 +269,8 @@ public sealed class NeutralProtocolTests : IDisposable
         Answers("/v2/payments/psp_x/capture", status, body);
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(Order, "psp_x", 1m, "EUR"), Ct));
+            Provider.CaptureAsync(new CaptureRequest(
+                PaymentIntentId.First(new OrderId(Order)).Key, "psp_x", 1m, "EUR"), Ct));
     }
 
     [Theory]
@@ -319,7 +324,8 @@ public sealed class NeutralProtocolTests : IDisposable
     public async Task An_amount_that_is_no_whole_number_of_minor_units_is_refused_before_any_call()
     {
         await Should.ThrowAsync<PaymentMismatchException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(Order, "psp_1", 1.005m, "EUR"), Ct));
+            Provider.CaptureAsync(new CaptureRequest(
+                PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 1.005m, "EUR"), Ct));
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Provider.RefundAsync(new RefundRequest(RefundId, "psp_1", 1.5m, "JPY", "r"), Ct));
 
@@ -330,7 +336,8 @@ public sealed class NeutralProtocolTests : IDisposable
     public async Task A_negative_amount_is_refused_before_any_call()
     {
         await Should.ThrowAsync<PaymentMismatchException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(Order, "psp_1", -1.00m, "EUR"), Ct));
+            Provider.CaptureAsync(new CaptureRequest(
+                PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", -1.00m, "EUR"), Ct));
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Provider.RefundAsync(new RefundRequest(RefundId, "psp_1", -1m, "JPY", "r"), Ct));
 
@@ -345,7 +352,8 @@ public sealed class NeutralProtocolTests : IDisposable
     {
         await Should.ThrowAsync<PaymentMismatchException>(() => Provider.GetAsync(reference, Ct));
         await Should.ThrowAsync<PaymentMismatchException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(Order, reference, 1m, "EUR"), Ct));
+            Provider.CaptureAsync(new CaptureRequest(
+                PaymentIntentId.First(new OrderId(Order)).Key, reference, 1m, "EUR"), Ct));
 
         _server.LogEntries.ShouldBeEmpty();
     }
@@ -580,7 +588,8 @@ public sealed class NeutralProtocolTests : IDisposable
         "{\"eventId\":\"evt_3\",\"reference\":\"psp_1\",\"kind\":\"declined\",\"amountMinor\":4210," +
         $"\"currency\":\"EUR\",\"occurredAt\":\"2026-12-04T10:00:00Z\",{reason}}}";
 
-    private static StartRequest Start(decimal amount) => new(Order, Guid.CreateVersion7(), amount, "EUR");
+    private static StartRequest Start(decimal amount) =>
+        new(PaymentIntentId.First(new OrderId(Order)).Key, Order, Guid.CreateVersion7(), amount, "EUR");
 
     private string Rejection(ProviderNotificationRequest request, DateTimeOffset now) =>
         Should.Throw<NotificationRejectedException>(() => Provider.ReadNotification(request, now)).Reason;

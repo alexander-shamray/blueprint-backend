@@ -111,7 +111,7 @@ public sealed class ReconciliationWorker(
             try
             {
                 DateTimeOffset next = now + ReconciliationSchedule.Delay(work.CheckAttempts, outcome, pacing);
-                await claims.ReleaseAsync(work.OrderId, work.LockedUntil, next, ct);
+                await claims.ReleaseAsync(work.Payment, work.LockedUntil, next, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -131,12 +131,13 @@ public sealed class ReconciliationWorker(
         {
             Result<string> result = await row.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
                 new ReconcilePaymentCommand(
-                    work.OrderId,
+                    work.Payment,
                     work.Channel,
                     work.Reference,
                     work.Amount,
                     work.Currency,
-                    closing),
+                    closing,
+                    work.RefundIdKey),
                 ct);
 
             if (result.IsSuccess)

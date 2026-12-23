@@ -3,6 +3,8 @@ using Payments.Application.Intents.ApplyStartResult;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Intents.OpenPayment;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
 
@@ -13,7 +15,8 @@ public class StartPaymentHandlerTests
 {
     private static readonly Guid Order = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid Payer = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly StartRequest Start = new(Order, Payer, 42.10m, "EUR");
+    private static readonly StartRequest Start = new(
+        PaymentIntentId.First(new OrderId(Order)).Key, Order, Payer, 42.10m, "EUR");
 
     private readonly List<string> _steps = [];
     private readonly ScriptedDispatcher _dispatcher;
@@ -28,7 +31,7 @@ public class StartPaymentHandlerTests
 
     private Task<Result<string>> Authorise(decimal amount = 42.10m) =>
         new StartPaymentHandler(_dispatcher, _channels).HandleAsync(
-            new StartPaymentCommand(Order, amount, "EUR"),
+            new StartPaymentCommand(PaymentIntentId.First(new OrderId(Order)), amount, "EUR"),
             TestContext.Current.CancellationToken);
 
     [Theory]
@@ -52,8 +55,9 @@ public class StartPaymentHandlerTests
         _steps.ShouldBe(["open", "open", "start", "apply"]);
         _dispatcher.Sent.OfType<OpenPaymentCommand>().ShouldBe(
         [
-            new OpenPaymentCommand(Order, 46.31m, "EUR"),
-            new OpenPaymentCommand(Order, 46.31m, "EUR", new ChannelHold("second", holds))
+            new OpenPaymentCommand(PaymentIntentId.First(new OrderId(Order)), 46.31m, "EUR"),
+            new OpenPaymentCommand(
+                PaymentIntentId.First(new OrderId(Order)), 46.31m, "EUR", new ChannelHold("second", holds))
         ]);
         _provider.CapabilityReads.ShouldBe(1);
     }
@@ -80,12 +84,13 @@ public class StartPaymentHandlerTests
         _steps.ShouldBe(["open", "start", "apply"]);
         _dispatcher.Sent.OfType<OpenPaymentCommand>()
             .ShouldHaveSingleItem()
-            .ShouldBe(new OpenPaymentCommand(Order, 42.10m, "EUR"));
+            .ShouldBe(new OpenPaymentCommand(PaymentIntentId.First(new OrderId(Order)), 42.10m, "EUR"));
         _provider.Requests.ShouldHaveSingleItem().ShouldBe(Start);
         _channels.Asked.ShouldBe(["second"], "the channel the first unit named, not the default of the moment");
         _dispatcher.Sent.OfType<ApplyStartResultCommand>()
             .ShouldHaveSingleItem()
-            .ShouldBe(new ApplyStartResultCommand(Order, new StartResult.Authorised("psp_1")));
+            .ShouldBe(new ApplyStartResultCommand(
+                PaymentIntentId.First(new OrderId(Order)), new StartResult.Authorised("psp_1")));
     }
 
     [Fact]
@@ -180,7 +185,8 @@ public class StartPaymentHandlerTests
         _provider.Requests.ShouldHaveSingleItem().ShouldBe(Start);
         _dispatcher.Sent.OfType<ApplyStartResultCommand>()
             .ShouldHaveSingleItem()
-            .ShouldBe(new ApplyStartResultCommand(Order, new StartResult.Authorised("psp_1")));
+            .ShouldBe(new ApplyStartResultCommand(
+                PaymentIntentId.First(new OrderId(Order)), new StartResult.Authorised("psp_1")));
     }
 
     [Fact]

@@ -1,5 +1,7 @@
 using Common.Application;
 using Payments.Application.Intents.StartPayment;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 
 namespace Payments.Application.Intents.AuthorisePayment;
 
@@ -12,7 +14,10 @@ public sealed class AuthorisePaymentHandler(IDispatcher dispatcher)
     {
         // Result<string> is a Result, and a delivery is done whichever outcome the work came to.
         return await dispatcher.SendAsync(
-            new StartPaymentCommand(command.OrderId, command.Amount, command.Currency),
+            new StartPaymentCommand(
+                PaymentIntentId.First(new OrderId(command.OrderId)),
+                command.Amount,
+                command.Currency),
             ct);
     }
 }

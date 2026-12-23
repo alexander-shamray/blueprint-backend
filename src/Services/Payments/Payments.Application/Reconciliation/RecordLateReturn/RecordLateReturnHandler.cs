@@ -4,7 +4,6 @@ using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Application.Refunds;
 using Payments.Domain.Intents;
-using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
 
 namespace Payments.Application.Reconciliation.RecordLateReturn;
@@ -38,12 +37,12 @@ public sealed class RecordLateReturnHandler(
 
     public async Task<Result<string>> HandleAsync(RecordLateReturnCommand command, CancellationToken ct)
     {
-        OrderId order = new(command.OrderId);
+        Guid order = command.Payment.Order.Value;
 
         // Held to commit, as every unit that moves the intent holds it (ADR-252).
-        await orders.LockAsync(order, ct);
+        await orders.LockAsync(command.Payment.Order, ct);
 
-        if (await intents.GetAsync(order, ct) is not { OwesReturn: true } intent ||
+        if (await intents.GetAsync(command.Payment, ct) is not { OwesReturn: true } intent ||
             !string.Equals(intent.Reference, command.Reference, StringComparison.Ordinal))
         {
             return Result.Success(ReconciliationOutcomes.Stale);
@@ -60,12 +59,12 @@ public sealed class RecordLateReturnHandler(
         if (command.Refusal is { } reason)
         {
             // ADR-261: the check stays owed, so the outcome is counted again until the provider shows the money back.
-            Refused(log, command.OrderId, command.Reference, reason, null);
+            Refused(log, order, command.Reference, reason, null);
             return Result.Success(ReconciliationOutcomes.Unreturned);
         }
 
         intent.RecordReturnAfterCancellation(now);
-        Returned(log, command.OrderId, command.Reference, null);
+        Returned(log, order, command.Reference, null);
         return Result.Success(ReconciliationOutcomes.Returned);
     }
 
@@ -78,13 +77,13 @@ public sealed class RecordLateReturnHandler(
         DateTimeOffset now,
         CancellationToken ct)
     {
-        RefundId id = new(RefundRequest.LateRefundId(intent.Id.Value));
+        RefundId id = new(RefundIds.Late(intent.Id, intent.RefundIdKey));
         Refund? refund = (await refunds.ListAsync(intent.Id, ct)).FirstOrDefault(r => r.Id == id);
 
         if (refund is null)
         {
             refund = Refund.Requested(
-                id, intent.Id, reference, late.Amount, late.Currency, DeclineReasons.OrderCancelled, now);
+                id, intent.Id, reference, late.Amount, late.Currency, DeclineReasons.Ending(intent.Id), now);
             refunds.Add(refund);
         }
 

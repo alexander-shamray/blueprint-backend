@@ -1,7 +1,7 @@
 namespace Payments.Application.Provider;
 
-/// <summary>One capture per order, so the order keys it.</summary>
-public sealed record CaptureRequest(Guid OrderId, string Reference, decimal Amount, string Currency)
+/// <summary>One capture per payment, so the payment keys it.</summary>
+public sealed record CaptureRequest(string Payment, string Reference, decimal Amount, string Currency)
 {
-    public string IdempotencyKey => $"capture:{OrderId}";
+    public string IdempotencyKey => $"capture:{Payment}";
 }

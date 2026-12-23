@@ -133,7 +133,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         await fixture.ExecuteAsync("DELETE FROM payments.PaymentIntents WHERE OrderId = {0}", order);
         ActivityTraceId opening = await InTraceAsync(db =>
         {
-            PaymentIntent opened = PaymentIntent.Open(new OrderId(order), 42.10m, "EUR", "default", Due);
+            PaymentIntent opened = PaymentIntent.Open(
+                PaymentIntentId.First(new OrderId(order)), 42.10m, "EUR", "default", Due);
             opened.RequireAction("psp_1", new PaymentAction(PaymentAction.Display, "CODE", Now.AddMinutes(5)), Due);
             db.Add(opened);
             return Task.CompletedTask;
@@ -183,7 +184,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     private static async Task<PaymentIntent> FindAsync(PaymentsDbContext db, Guid order) =>
-        (await db.PaymentIntents.FindAsync([new OrderId(order)], TestContext.Current.CancellationToken))
+        (await db.PaymentIntents.FindAsync([new OrderId(order), 0], TestContext.Current.CancellationToken))
             .ShouldNotBeNull();
 
     /// <summary>One write of the host's context inside a request span, whose trace it returns.</summary>
@@ -477,6 +478,37 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         (await fixture.OutboxAsync())
             .ShouldHaveSingleItem()
             .MessageType.ShouldEndWith(published);
+    }
+
+    [Fact]
+    public async Task Each_payment_of_an_order_is_claimed_asked_about_and_released_by_itself()
+    {
+        // ADR-372: the first payment is settled and owes no check; its supplement is the one that waits.
+        Guid order = await SeedAsync("Authorised", "psp_1", Due);
+        await fixture.ExecuteAsync(
+            """
+            UPDATE payments.PaymentIntents SET NextCheckAt = NULL WHERE OrderId = {0};
+            INSERT INTO payments.PaymentSupplements (OrderId, Sequence, Amount, Currency) VALUES ({0}, 1, 42.10, 'EUR');
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, CreatedAt, NextCheckAt, CheckAttempts)
+            VALUES ({0}, 1, 'Pending', 42.10, 'EUR', 'default', 'psp_2', {1}, {1}, 0);
+            """,
+            order,
+            Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        (await fixture.ScalarAsync<string>(
+            """
+            SELECT Value = STRING_AGG(CONCAT(Sequence, Status, CheckAttempts, IIF(LockedUntil IS NULL, '', '!')), ';')
+                WITHIN GROUP (ORDER BY Sequence)
+            FROM payments.PaymentIntents
+            WHERE OrderId = {0}
+            """,
+            order)).ShouldBe("0Authorised0;1Authorised1");
+        (await StagedAsync("SupplementaryPaymentAuthorised")).ShouldBe(1);
+        (await StagedAsync(".PaymentAuthorised")).ShouldBe(0);
     }
 
     [Fact]

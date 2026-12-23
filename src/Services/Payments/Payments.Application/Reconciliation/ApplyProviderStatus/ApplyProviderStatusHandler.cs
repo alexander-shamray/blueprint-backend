@@ -46,12 +46,13 @@ public sealed class ApplyProviderStatusHandler(
 
     public async Task<Result<string>> HandleAsync(ApplyProviderStatusCommand command, CancellationToken ct)
     {
-        OrderId order = new(command.OrderId);
+        OrderId order = command.Payment.Order;
 
         // Held to commit, so a cancellation, a notification and this answer are applied one after the other.
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
-        if (await intents.GetAsync(order, ct) is not { NextCheckAt: not null } intent ||
+        IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
+        if (payments.FirstOrDefault(i => i.Id == command.Payment) is not { NextCheckAt: not null } intent ||
             !string.Equals(intent.Reference, command.Reference, StringComparison.Ordinal))
         {
             return Result.Success(ReconciliationOutcomes.Stale);
@@ -62,16 +63,16 @@ public sealed class ApplyProviderStatusHandler(
             return Result.Success(await SettleRefundsAsync(intent, command.Answer, ct));
 
         string outcome = command.Answer is { } answer
-            ? Apply(intent, answer, record, clock.GetUtcNow())
+            ? Apply(intent, answer, record, payments, clock.GetUtcNow())
             : ReconciliationOutcomes.Unknown;
 
-        if (outcome == ReconciliationOutcomes.ReturnOwed && await ReturnFailedAsync(order, ct))
+        if (outcome == ReconciliationOutcomes.ReturnOwed && await ReturnFailedAsync(intent, ct))
             outcome = ReconciliationOutcomes.ReturnRefused;
 
         if (outcome == ReconciliationOutcomes.Settled)
-            Settled(log, command.OrderId, command.Answer!.Status, null);
+            Settled(log, order.Value, command.Answer!.Status, null);
         else if (outcome == ReconciliationOutcomes.Late || ReconciliationOutcomes.IsForAPerson(outcome))
-            NotApplied(log, command.OrderId, command.Answer!.Status, outcome, null);
+            NotApplied(log, order.Value, command.Answer!.Status, outcome, null);
 
         // A cancelled payment's checks end at the last one, whatever it could not apply, unless money was found:
         // that is checked until it is back (ADR-255). A pending payment's end with its verdict.
@@ -90,10 +91,10 @@ public sealed class ApplyProviderStatusHandler(
     }
 
     /// <summary>Whether the refund that returns a late payment has failed, which its id would only replay.</summary>
-    private async Task<bool> ReturnFailedAsync(OrderId order, CancellationToken ct)
+    private async Task<bool> ReturnFailedAsync(PaymentIntent intent, CancellationToken ct)
     {
-        RefundId late = new(RefundRequest.LateRefundId(order.Value));
-        return (await refunds.ListAsync(order, ct)).Any(r => r.Id == late && r.Status == RefundStatus.Failed);
+        RefundId late = new(RefundIds.Late(intent.Id, intent.RefundIdKey));
+        return (await refunds.ListAsync(intent.Id, ct)).Any(r => r.Id == late && r.Status == RefundStatus.Failed);
     }
 
     /// <summary>Settles each accepted refund the provider's read shows settled; a notification never came.</summary>
@@ -127,14 +128,14 @@ public sealed class ApplyProviderStatusHandler(
 
             if (!RefundVerdict.SameMoney(refund, settled.Amount, answer.Currency))
             {
-                NotApplied(log, intent.Id.Value, settled.Status, ReconciliationOutcomes.Mismatch, null);
+                NotApplied(log, intent.Order.Value, settled.Status, ReconciliationOutcomes.Mismatch, null);
                 outcome = ReconciliationOutcomes.Mismatch;
                 continue;
             }
 
             if (RefundVerdict.Settle(intent, held, refund, settled.Status == ProviderRefund.Succeeded, now))
             {
-                RefundSettled(log, refund.Id.Value, intent.Id.Value, refund.Status, null);
+                RefundSettled(log, refund.Id.Value, intent.Order.Value, refund.Status, null);
                 outcome = outcome == ReconciliationOutcomes.Mismatch ? outcome : ReconciliationOutcomes.Settled;
             }
         }
@@ -146,6 +147,7 @@ public sealed class ApplyProviderStatusHandler(
         PaymentIntent intent,
         ProviderPayment answer,
         PaymentOrderRecord? record,
+        IReadOnlyList<PaymentIntent> payments,
         DateTimeOffset now)
     {
         ReportedPayment? reported = answer.Status switch
@@ -167,7 +169,10 @@ public sealed class ApplyProviderStatusHandler(
         if (reported is not { } report)
             return ReconciliationOutcomes.Conflict;
 
-        return ProviderVerdict.Apply(intent, report, record is { IsCancelled: true }, record?.TotalAmount, now) switch
+        bool ended = record?.EndedBecause(intent.Id) is not null;
+        decimal? share = record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : null;
+
+        return ProviderVerdict.Apply(intent, report, ended, share, now) switch
         {
             NotificationOutcomes.Applied => ReconciliationOutcomes.Settled,
             NotificationOutcomes.Late => ReconciliationOutcomes.Late,

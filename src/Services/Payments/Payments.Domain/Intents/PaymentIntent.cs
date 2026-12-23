@@ -4,13 +4,18 @@ using Payments.Domain.Orders;
 
 namespace Payments.Domain.Intents;
 
-/// <summary>§3.2's payment for one order: pending until its provider answers, then at most one verdict.</summary>
+/// <summary>§3.2's payment of an order, its first or a supplement (ADR-372), with at most one verdict.</summary>
 /// <remarks>
 /// Every move is guarded by the status and answers whether it was made, so the second report of an outcome
 /// changes nothing and raises nothing (ADR-235).
 /// </remarks>
-public sealed class PaymentIntent : AggregateRoot<OrderId>
+public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 {
+    public OrderId Order { get; private set; }
+
+    /// <summary>Zero for the order's first payment; a supplement's is the number Ordering gave it (ADR-372).</summary>
+    public int Sequence { get; private set; }
+
     public PaymentIntentStatus Status { get; private set; }
     public decimal Amount { get; private set; }
     public string Currency { get; private set; } = "";
@@ -58,20 +63,26 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     public PaymentAction? Action =>
         ActionKind is null ? null : new PaymentAction(ActionKind, ActionValue!, ActionExpiresAt!.Value);
 
-    private PaymentIntent() { }
+    // EF Core materialisation only (§5.4): the key is two columns, and the identity is made of them.
+    private PaymentIntent(OrderId order, int sequence)
+    {
+        Id = new PaymentIntentId(order, sequence);
+        Order = order;
+        Sequence = sequence;
+    }
 
     private PaymentIntent(
-        OrderId id,
+        PaymentIntentId id,
         PaymentIntentStatus status,
         decimal amount,
         string currency,
         string channel,
         DateTimeOffset now)
+        : this(id.Order, id.Sequence)
     {
         if (string.IsNullOrWhiteSpace(channel))
             throw new DomainException("A payment intent names its channel.");
 
-        Id = id;
         Channel = channel;
         Status = status;
         Amount = amount;
@@ -84,11 +95,16 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
     }
 
     /// <summary>The intent as it is committed before its provider is asked.</summary>
-    public static PaymentIntent Open(OrderId id, decimal amount, string currency, string channel, DateTimeOffset now) =>
+    public static PaymentIntent Open(
+        PaymentIntentId id,
+        decimal amount,
+        string currency,
+        string channel,
+        DateTimeOffset now) =>
         new(id, PaymentIntentStatus.Pending, amount, currency, channel, now);
 
     public static PaymentIntent Authorised(
-        OrderId id,
+        PaymentIntentId id,
         decimal amount,
         string currency,
         string channel,
@@ -102,7 +118,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
     /// <summary>A decline with no provider behind it, which is ADR-049's for a cancelled order.</summary>
     public static PaymentIntent Declined(
-        OrderId id,
+        PaymentIntentId id,
         decimal amount,
         string currency,
         string channel,
@@ -128,7 +144,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         ActionKind = action.Kind;
         ActionValue = action.Value;
         ActionExpiresAt = action.ExpiresAt;
-        Raise(new PaymentActionRequiredDomainEvent(Id, action.Kind, action.ExpiresAt, now));
+        Raise(new PaymentActionRequiredDomainEvent(Order, action.Kind, action.ExpiresAt, now, Sequence));
         return true;
     }
 
@@ -144,7 +160,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Reference = reference;
         NextCheckAt = null;
         ClearAction();
-        Raise(new PaymentAuthorisedDomainEvent(Id, reference, Amount, Currency, now));
+        Raise(new PaymentAuthorisedDomainEvent(Order, reference, Amount, Currency, now, Sequence: Sequence));
         return true;
     }
 
@@ -160,7 +176,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         DeclineReason = reason;
         NextCheckAt = null;
         ClearAction();
-        Raise(new PaymentDeclinedDomainEvent(Id, reason, now));
+        Raise(new PaymentDeclinedDomainEvent(Order, reason, now, Sequence));
         return true;
     }
 
@@ -177,7 +193,8 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Status = PaymentIntentStatus.OnDelivery;
         Reference = reference;
         NextCheckAt = null;
-        Raise(new PaymentAuthorisedDomainEvent(Id, reference, Amount, Currency, now, OnDelivery: true));
+        Raise(
+            new PaymentAuthorisedDomainEvent(Order, reference, Amount, Currency, now, OnDelivery: true, Sequence));
         return true;
     }
 
@@ -200,7 +217,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Take(amount, now);
 
         if (orderCancelled)
-            Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference!, now));
+            Raise(new PaymentReportedAfterCancellationDomainEvent(Order, Reference!, now));
         else if (amount < due)
             FailCapture(DeclineReasons.CollectedShort, now);
 
@@ -287,19 +304,23 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         return true;
     }
 
-    /// <summary>The order was cancelled while the payment waited, which is the verdict its saga waits on.</summary>
-    public bool Cancel(DateTimeOffset now)
+    /// <summary>The payment was ended while it waited, the verdict its saga or its proposal waits on.</summary>
+    /// <param name="reason">The order's cancellation, or a supplement's proposal having closed (ADR-372).</param>
+    public bool Cancel(DateTimeOffset now, string reason = DeclineReasons.OrderCancelled)
     {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new DomainException("A cancelled payment needs a reason.");
+
         if (Status != PaymentIntentStatus.Pending)
             return false;
 
         Status = PaymentIntentStatus.Cancelled;
-        DeclineReason = DeclineReasons.OrderCancelled;
+        DeclineReason = reason;
 
         // The check stays owed: the customer may still pay a payment the provider holds (ADR-235), and a Start
         // that recorded no answer may have opened one all the same (ADR-253).
         ClearAction();
-        Raise(new PaymentDeclinedDomainEvent(Id, DeclineReasons.OrderCancelled, now));
+        Raise(new PaymentDeclinedDomainEvent(Order, reason, now, Sequence));
         return true;
     }
 
@@ -329,7 +350,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
 
         NextCheckAt = now;
         PaidAfterCancellationReportedAt = now;
-        Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference, now));
+        Raise(new PaymentReportedAfterCancellationDomainEvent(Order, Reference, now));
         return true;
     }
 
@@ -351,7 +372,7 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         if (Status != PaymentIntentStatus.Authorised)
             return false;
 
-        Raise(new PaymentReportedAfterCancellationDomainEvent(Id, Reference!, now));
+        Raise(new PaymentReportedAfterCancellationDomainEvent(Order, Reference!, now));
         return true;
     }
 
@@ -370,14 +391,14 @@ public sealed class PaymentIntent : AggregateRoot<OrderId>
         Status = PaymentIntentStatus.Captured;
         CapturedAmount = amount;
         CapturedAt = now;
-        Raise(new PaymentCapturedDomainEvent(Id, Channel, Reference!, amount, Currency, now));
+        Raise(new PaymentCapturedDomainEvent(Order, Channel, Reference!, amount, Currency, now, Sequence));
     }
 
     private void FailCapture(string reason, DateTimeOffset now)
     {
         CaptureFailedAt = now;
         CaptureFailureReason = reason;
-        Raise(new PaymentCaptureFailedDomainEvent(Id, reason, now));
+        Raise(new PaymentCaptureFailedDomainEvent(Order, reason, now, Sequence));
     }
 
     private void ClearAction()

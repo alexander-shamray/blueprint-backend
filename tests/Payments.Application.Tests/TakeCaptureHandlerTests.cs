@@ -41,12 +41,13 @@ public class TakeCaptureHandlerTests
 
     private Task<Result<CaptureOutcome>> CaptureAsync(decimal? amount = null, string? currency = null) =>
         Handler().HandleAsync(
-            new TakeCaptureCommand(_order.Value, amount, currency),
+            new TakeCaptureCommand(PaymentIntentId.First(_order), amount, currency),
             TestContext.Current.CancellationToken);
 
     private PaymentIntent Authorised()
     {
-        PaymentIntent intent = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-30));
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-30));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
         return intent;
@@ -60,7 +61,7 @@ public class TakeCaptureHandlerTests
         (await CaptureAsync()).Value.ShouldBe(new CaptureOutcome("default", CaptureOutcome.Captured));
 
         CaptureRequest request = _provider.Captures.ShouldHaveSingleItem();
-        request.ShouldBe(new CaptureRequest(_order.Value, "psp_1", 42.10m, "EUR"));
+        request.ShouldBe(new CaptureRequest(PaymentIntentId.First(_order).Key, "psp_1", 42.10m, "EUR"));
         request.IdempotencyKey.ShouldBe($"capture:{_order.Value}");
         _provider.CapabilityReads.ShouldBe(0, "a capture of everything held asks nothing first");
 
@@ -156,7 +157,7 @@ public class TakeCaptureHandlerTests
         _refunds.Seed(
             Refund.Requested(
                 new RefundId(RefundRequest.AmendmentRefundId(intent.RefundIdKey, 1)),
-                OrderId.New(),
+                PaymentIntentId.First(OrderId.New()),
                 "psp_9",
                 1m,
                 "EUR",
@@ -290,7 +291,7 @@ public class TakeCaptureHandlerTests
     [Fact]
     public async Task A_payment_with_no_authorisation_has_nothing_to_capture()
     {
-        PaymentIntent pending = PaymentIntent.Open(_order, 42.10m, "EUR", "default", Now);
+        PaymentIntent pending = PaymentIntent.Open(PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now);
         _intents.Seed(pending);
 
         Result result = await CaptureAsync();
@@ -328,7 +329,8 @@ public class TakeCaptureHandlerTests
     [Fact]
     public async Task A_dispatch_takes_nothing_that_is_due_on_delivery_and_an_amount_asked_for_is_refused()
     {
-        PaymentIntent intent = PaymentIntent.Open(_order, 42.10m, "EUR", "cash", Now.AddMinutes(-30));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "cash", Now.AddMinutes(-30));
         intent.ConfirmOnDelivery("ord_1", Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);

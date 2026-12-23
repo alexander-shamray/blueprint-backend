@@ -1,17 +1,29 @@
 using Common.Application;
+using Payments.Domain.Intents;
 
 namespace Payments.Application.Intents.TakeCapture;
 
 /// <summary>The unit of work of a capture, answering what it came to (ADR-261).</summary>
 /// <remarks>Not keyed: the status it finds under the intent's lock stops a second capture (ADR-257).</remarks>
-/// <param name="Amount">Null for the order's total.</param>
+/// <param name="Amount">Null for the payment's share of the order's total (ADR-372).</param>
 /// <param name="Currency">Null with a null amount; otherwise held to the intent's.</param>
-public sealed record TakeCaptureCommand(Guid OrderId, decimal? Amount, string? Currency)
+/// <param name="AfterDespatch">Asks only which supplements a despatch left, and captures nothing itself.</param>
+public sealed record TakeCaptureCommand(
+    PaymentIntentId Payment,
+    decimal? Amount,
+    string? Currency,
+    bool AfterDespatch = false)
     : ICommand<Result<CaptureOutcome>>;
 
 /// <summary>What <see cref="TakeCaptureCommand"/> came to, and the channel it came to it on.</summary>
 /// <param name="Outcome">One of this record's codes.</param>
-public sealed record CaptureOutcome(string Channel, string Outcome)
+/// <param name="Supplements">After the first payment, the order's supplements still to capture; else null.</param>
+/// <param name="Refused">Why the first payment was not asked for, where supplements are still to capture.</param>
+public sealed record CaptureOutcome(
+    string Channel,
+    string Outcome,
+    IReadOnlyList<int>? Supplements = null,
+    Error? Refused = null)
 {
     /// <summary>The money was taken.</summary>
     public const string Captured = "captured";
