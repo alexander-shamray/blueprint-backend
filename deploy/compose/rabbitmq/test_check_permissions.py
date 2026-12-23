@@ -1819,8 +1819,8 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
             with self.subTest(verb=verb, alternative=alternative):
                 reader = self.consumer(re.escape(self.POINTS))
                 self.inside(permission(reader, self.USER), verb, alternative)
-                self.assertEqual([f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes"],
-                                 self.judge(reader, self.publisher()))
+                self.assertIn(f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes",
+                              self.judge(reader, self.publisher()))
 
     def test_an_event_whose_name_the_pattern_leaves_open_is_refused(self):
         event = re.escape(self.POINTS)
@@ -1852,6 +1852,17 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                 with self.subTest(verb=verb, alternative=alternative):
                     failures = self.judge(reader, self.publisher())
                     self.assertTrue(any(f.startswith(f"{self.USER}: {verb} hears") for f in failures), failures)
+
+    def test_a_namespace_outside_a_full_name_is_refused(self):
+        space = r"Rewards\.Contracts\."
+        for verb in ("configure", "write", "read"):
+            for alternative in (f"{space}V2:", f"MassTransit:Fault--{space}V1:", r"(Rewards)\.Contracts"):
+                with self.subTest(verb=verb, alternative=alternative):
+                    reader = self.consumer(re.escape(self.POINTS))
+                    self.inside(permission(reader, self.USER), verb, alternative)
+                    failures = self.judge(reader, self.publisher())
+                    self.assertTrue(any(f.startswith(f"{self.USER}: {verb} spells `Rewards.`") for f in failures),
+                                    failures)
 
     def test_another_services_event_is_owed_whole(self):
         event = re.escape(self.POINTS)

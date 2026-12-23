@@ -966,10 +966,25 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
             heard = outside_events(grants[user], publishers - {name})
             probed = known | others | heard | {f"{event}Anything" for event in heard}
             check_outside_grant(user, outside_grant(name, grants[user], events | heard), grants[user], probed)
-            for verb in VERBS if heard else ():
-                if not names_alone(grants[user].get(verb) or ""):
-                    fail(f"{user}: {verb} hears another outside service's event and is not one `^(...)` of names, `$`, "
-                         f"`|`, groups and escaped dots, so it may reach events the grant does not name")
+            if heard:
+                check_heard_spelling(user, grants[user], heard, given - {name})
+
+
+def check_heard_spelling(user: str, entry: dict, heard: set[str], others: set[str]) -> None:
+    """A heard event's words are owed, so only the grant's spelling says it reaches no more than the events named."""
+    for verb in VERBS:
+        pattern = entry.get(verb) or ""
+        if not names_alone(pattern):
+            fail(f"{user}: {verb} hears another outside service's event and is not one `^(...)` of names, `$`, `|`, "
+                 f"groups and escaped dots, so it may reach events the grant does not name")
+            continue
+        rest = pattern.replace("\\.", ".")
+        for event in sorted(heard, key=len, reverse=True):
+            rest = rest.replace(f"{event}$", "").replace(f"{event}--$", "")
+        for space in sorted(own_namespace(other)[:-1] for other in others):
+            if re.search(rf"(?<![\w.]){re.escape(space)}(?!\w)", rest):
+                fail(f"{user}: {verb} spells `{space}.` outside an event named in full, so it may reach events the "
+                     f"grant does not name")
 
 
 def names_alone(pattern: str) -> bool:
