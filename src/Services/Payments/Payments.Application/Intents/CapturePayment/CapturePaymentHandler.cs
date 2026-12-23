@@ -26,7 +26,7 @@ public sealed class CapturePaymentHandler(IDispatcher dispatcher, CaptureMetrics
         foreach (int sequence in first.Value.Supplements ?? [])
         {
             Result<CaptureOutcome> supplement = await TakeAsync(
-                new TakeCaptureCommand(new PaymentIntentId(order, sequence), null, null),
+                new TakeCaptureCommand(new PaymentIntentId(order, sequence), null, null, command.AfterDespatch),
                 ct);
 
             if (supplement.IsFailure)

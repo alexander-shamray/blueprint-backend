@@ -61,7 +61,7 @@ public sealed class TakeCaptureHandler(
             return Ended(CaptureOutcome.Unchanged);
 
         // Neither taken nor refused for good, the first payment says that no despatch has come yet (ADR-372).
-        if (command.AfterDespatch && intent?.CaptureFailedAt is null)
+        if (command is { AfterDespatch: true, Payment.IsSupplement: false } && intent?.CaptureFailedAt is null)
             return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
 
         // ADR-271: a dispatch takes nothing that is due on delivery, and an amount asked for is not one collected.
@@ -95,6 +95,11 @@ public sealed class TakeCaptureHandler(
 
         decimal amount = command.Amount ??
             (record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : intent.Amount);
+
+        // An amendment later than the one that applied this supplement may have been handled first, and has been
+        // refunded out of what was taken: what is kept already is not taken twice (ADR-372).
+        if (command.AfterDespatch && record?.TotalAmount is { } due)
+            amount = Math.Clamp(due - await KeptAsync(payments, ct), 0m, amount);
 
         if (amount > intent.Amount)
             return Refused(CaptureErrors.AboveAuthorised);
@@ -163,6 +168,17 @@ public sealed class TakeCaptureHandler(
 
             return owed.Length == 0 ? null : owed;
         }
+    }
+
+    /// <summary>What the captured payments keep of the order, less what went back or is on its way.</summary>
+    private async Task<decimal> KeptAsync(IReadOnlyList<PaymentIntent> payments, CancellationToken ct)
+    {
+        decimal kept = 0m;
+
+        foreach (PaymentIntent taken in payments.Where(i => i.Status == PaymentIntentStatus.Captured))
+            kept += Refund.Refundable(taken, await refunds.ListAsync(taken.Id, ct));
+
+        return kept;
     }
 
     private async Task ReturnAmendedAsync(

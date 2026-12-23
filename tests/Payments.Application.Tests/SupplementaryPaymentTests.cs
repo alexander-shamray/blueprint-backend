@@ -263,6 +263,20 @@ public sealed class SupplementaryPaymentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_supplement_applied_after_a_later_total_takes_no_more_than_the_order_still_owes()
+    {
+        PaymentIntent first = Captured(0, 100m);
+        PaymentIntent second = Authorised(1, 20m, applied: false);
+        await AmendAsync(3, 105m);
+
+        await AmendAsync(2, 120m, supplement: 1);
+
+        second.CapturedAmount.ShouldBe(5m, "the later revision's total stands, and 100 of it is kept already");
+        first.CapturedAmount.ShouldBe(100m);
+        _provider.Refunds.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_supplement_applied_before_the_despatch_waits_for_it()
     {
         PaymentIntent first = Authorised(0, 40m);
