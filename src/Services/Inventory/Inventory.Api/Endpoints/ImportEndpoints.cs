@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Web;
+using Inventory.Application.Locations.GetLocations;
 using Inventory.Application.Stock.ImportStock;
 
 namespace Inventory.Api.Endpoints;
@@ -49,5 +50,15 @@ public static class ImportEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("ImportStock");
+
+        // The operator's read again, on the permission the importer holds: it has to know which locations another
+        // system counts (ADR-368).
+        group
+            .MapGet(
+                "/locations",
+                async (IDispatcher dispatcher, CancellationToken ct) =>
+                    Results.Ok(await dispatcher.QueryAsync(new GetLocationsQuery(), ct)))
+            .Produces<IReadOnlyList<LocationDto>>()
+            .WithName("GetImportLocations");
     }
 }

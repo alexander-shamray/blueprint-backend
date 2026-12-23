@@ -96,12 +96,14 @@ public class EndpointSecurityTests(HostSmokeTests.UnreachableInfrastructureFacto
         }
     }
 
-    [Fact]
-    public async Task Forged_identity_headers_do_not_authenticate_on_the_import_route()
+    [Theory]
+    [InlineData("POST", "/v1/inventory/imports/stock")]
+    [InlineData("GET", "/v1/inventory/imports/locations")]
+    public async Task Forged_identity_headers_do_not_authenticate_on_an_import_route(string method, string route)
     {
         using HttpClient client = factory.CreateClient();
 
-        HttpRequestMessage request = new(HttpMethod.Post, "/v1/inventory/imports/stock");
+        HttpRequestMessage request = new(HttpMethod.Parse(method), route);
         request.Headers.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
         request.Headers.Add(TestAuthHandler.PermissionsHeader, InventoryPermissions.Import);
 
