@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Contracts.Shipping.V1;
 using Microsoft.Extensions.Logging;
+using Payments.Application.Orders.RecordOrderDispatched;
 
 namespace Payments.Application.Intents.CapturePayment;
 
@@ -18,6 +19,11 @@ public sealed class ShipmentDispatchedHandler(IDispatcher dispatcher, ILogger<Sh
 
     public async Task HandleAsync(ShipmentDispatched integrationEvent, CancellationToken ct)
     {
+        // First, so an amendment that applies a supplement meanwhile is seen by this capture or sees the despatch.
+        await dispatcher.SendAsync(
+            new RecordOrderDispatchedCommand(integrationEvent.OrderId, integrationEvent.OccurredAt),
+            ct);
+
         Result captured = await dispatcher.SendAsync(
             new CapturePaymentCommand(integrationEvent.OrderId, null, null),
             ct);

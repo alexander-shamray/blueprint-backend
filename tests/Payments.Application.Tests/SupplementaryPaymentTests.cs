@@ -10,6 +10,7 @@ using Payments.Application.Orders;
 using Payments.Application.Orders.CloseSupplement;
 using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Orders.RecordOrderCancelled;
+using Payments.Application.Orders.RecordOrderDispatched;
 using Payments.Application.Orders.RecordSupplement;
 using Payments.Application.Provider;
 using Payments.Application.Refunds;
@@ -265,8 +266,10 @@ public sealed class SupplementaryPaymentTests : IDisposable
     [Fact]
     public async Task A_supplement_applied_after_a_later_total_takes_no_more_than_the_order_still_owes()
     {
-        PaymentIntent first = Captured(0, 100m);
+        PaymentIntent first = Authorised(0, 100m);
         PaymentIntent second = Authorised(1, 20m, applied: false);
+        Total(100m);
+        await DespatchAsync();
         await AmendAsync(3, 105m);
 
         await AmendAsync(2, 120m, supplement: 1);
@@ -290,6 +293,76 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
         first.CapturedAmount.ShouldBe(40m);
         second.CapturedAmount.ShouldBe(5m);
+    }
+
+    [Fact]
+    public async Task A_supplement_applied_after_an_early_capture_waits_for_the_despatch()
+    {
+        PaymentIntent first = Authorised(0, 45m);
+        PaymentIntent second = Authorised(1, 5m, applied: false);
+        await CaptureAsync(new CapturePaymentCommand(_order.Value, 40m, "EUR"));
+
+        await AmendAsync(1, 45m, supplement: 1);
+
+        first.CapturedAmount.ShouldBe(40m);
+        second.Status.ShouldBe(PaymentIntentStatus.Authorised, "the goods have not left (ADR-373)");
+
+        await DespatchAsync();
+
+        second.CapturedAmount.ShouldBe(5m);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_despatch_after_an_early_capture_takes_no_more_than_the_order_still_owes(bool leftBefore)
+    {
+        // The later amendment is handled first and refunds the early capture down to its total.
+        PaymentIntent first = Captured(0, 45m);
+        PaymentIntent second = Authorised(1, 5m, applied: false);
+        await AmendAsync(2, 40m);
+        await AmendAsync(1, 50m, supplement: 1);
+
+        // The goods may leave before the early capture and Payments hear of it only after.
+        if (leftBefore)
+            _orders.Record = _orders.Record! with { DispatchedAt = first.CapturedAt!.Value.AddMinutes(-10) };
+
+        await DespatchAsync();
+
+        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(5m);
+        first.CapturedAmount.ShouldBe(45m);
+        second.CapturedAmount.ShouldBe(0m, "the 40 of the later total is kept already");
+    }
+
+    [Fact]
+    public async Task A_supplement_applied_after_the_despatch_of_an_order_paid_on_delivery_is_taken()
+    {
+        PaymentIntent first = PaymentIntent.Open(Payment(0), 40m, "EUR", "default", Now.AddMinutes(-30));
+        first.ConfirmOnDelivery($"{_order.Value}", Now.AddMinutes(-30)).ShouldBeTrue();
+        first.ClearDomainEvents();
+        _intents.Seed(first);
+        PaymentIntent second = Authorised(1, 5m, applied: false);
+        await DespatchAsync();
+
+        await AmendAsync(1, 45m, supplement: 1);
+
+        first.Status.ShouldBe(PaymentIntentStatus.OnDelivery, "its money is the carrier's to collect (ADR-271)");
+        second.CapturedAmount.ShouldBe(5m);
+    }
+
+    [Fact]
+    public async Task A_supplement_that_brings_the_first_payment_back_under_its_hold_has_both_taken()
+    {
+        // A later amendment handled first puts the total above the first hold, so the despatch takes nothing.
+        PaymentIntent first = Authorised(0, 100m);
+        PaymentIntent second = Authorised(1, 20m, applied: false);
+        await AmendAsync(2, 120m);
+        (await DespatchAsync()).Error.ShouldBe(CaptureErrors.AboveAuthorised);
+
+        await AmendAsync(1, 120m, supplement: 1);
+
+        first.CapturedAmount.ShouldBe(100m);
+        second.CapturedAmount.ShouldBe(20m);
     }
 
     [Fact]
@@ -339,7 +412,7 @@ public sealed class SupplementaryPaymentTests : IDisposable
         PaymentIntent first = Authorised(0, 45m);
         PaymentIntent second = Authorised(1, 5m);
 
-        await DespatchAsync(30m);
+        await CaptureAsync(new CapturePaymentCommand(_order.Value, 30m, "EUR"));
 
         first.CapturedAmount.ShouldBe(30m);
         second.Status.ShouldBe(PaymentIntentStatus.Authorised);
@@ -489,8 +562,12 @@ public sealed class SupplementaryPaymentTests : IDisposable
         ];
     }
 
-    private Task<Result> DespatchAsync(decimal? amount = null) =>
-        CaptureAsync(new CapturePaymentCommand(_order.Value, amount, amount is null ? null : "EUR"));
+    private async Task<Result> DespatchAsync()
+    {
+        await new RecordOrderDispatchedHandler(_orders).HandleAsync(
+            new RecordOrderDispatchedCommand(_order.Value, Now), Ct);
+        return await CaptureAsync(new CapturePaymentCommand(_order.Value, null, null));
+    }
 
     private Task<Result> CaptureAsync(CapturePaymentCommand capture)
     {

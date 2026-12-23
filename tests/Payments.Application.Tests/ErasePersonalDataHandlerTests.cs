@@ -97,6 +97,9 @@ public class ErasePersonalDataHandlerTests
         public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the erasure path.");
 
+        public Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the erasure path.");
+
         public Task RecordSupplementAsync(
             PaymentIntentId payment,
             decimal amount,

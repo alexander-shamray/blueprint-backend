@@ -40,6 +40,13 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
         return Task.CompletedTask;
     }
 
+    public Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct)
+    {
+        PaymentOrderRecord before = Record ?? new PaymentOrderRecord(id, null, null, null, null, null);
+        Record = before with { DispatchedAt = before.DispatchedAt ?? dispatchedAt };
+        return Task.CompletedTask;
+    }
+
     /// <summary>Each amendment written, in order; the record takes its total and revision as the table would.</summary>
     public List<(int Revision, decimal Total)> Amended { get; } = [];
 

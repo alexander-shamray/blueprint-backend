@@ -459,6 +459,9 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<string>("ErasedUnder")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

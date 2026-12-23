@@ -1,8 +1,12 @@
 using System.Net;
 using Common.Application;
+using Common.Contracts.Ordering.V2;
+using Common.Contracts.Shipping.V1;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Intents.TakeCapture;
+using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.TestSupport;
@@ -109,6 +113,25 @@ public sealed class CaptureRaceTests(ServiceFixture fixture) : IAsyncLifetime
         (await StagedAsync("PaymentCaptured")).ShouldBe(Rounds, "one a round, whichever of the two won");
     }
 
+    [Fact]
+    public async Task A_despatch_and_the_amendment_of_a_supplement_at_once_take_both_payments_once()
+    {
+        for (int round = 0; round < Rounds; round++)
+        {
+            Guid order = await SeedAuthorisedAsync($"psp_cap_d{round}");
+            await SeedSupplementAsync(order, $"psp_cap_e{round}");
+
+            await Task.WhenAll(DespatchAsync(order), AmendAsync(order));
+
+            (await fixture.ScalarAsync<decimal>(
+                "SELECT Value = SUM(CapturedAmount) FROM payments.PaymentIntents WHERE OrderId = {0}",
+                order)).ShouldBe(47.30m, $"round {round}: whichever was handled second saw the other (ADR-373)");
+        }
+
+        Calls("/capture").ShouldBe(2 * Rounds);
+        Calls("/refunds").ShouldBe(0);
+    }
+
     private static async Task<HttpStatusCode> PostAsync(HttpClient client, string body)
     {
         using HttpRequestMessage request = NotificationSigner.Request(
@@ -128,6 +151,45 @@ public sealed class CaptureRaceTests(ServiceFixture fixture) : IAsyncLifetime
         return await scope.ServiceProvider
             .GetRequiredService<IDispatcher>()
             .SendAsync(new CapturePaymentCommand(order, amount, currency), Ct);
+    }
+
+    private async Task DespatchAsync(Guid order)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        await new ShipmentDispatchedHandler(
+                scope.ServiceProvider.GetRequiredService<IDispatcher>(),
+                NullLogger<ShipmentDispatchedHandler>.Instance)
+            .HandleAsync(
+                new ShipmentDispatched
+                {
+                    MessageId = Guid.CreateVersion7(),
+                    CorrelationId = order,
+                    OccurredAt = DateTimeOffset.UtcNow,
+                    OrderId = order,
+                    TrackingNumber = "TRK-1"
+                },
+                Ct);
+    }
+
+    private async Task AmendAsync(Guid order)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        await new OrderAmendedHandler(scope.ServiceProvider.GetRequiredService<IDispatcher>()).HandleAsync(
+            new OrderAmended
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order,
+                Revision = 1,
+                TotalAmount = 47.30m,
+                Currency = "EUR",
+                SupplementSequence = 1,
+                Lines = []
+            },
+            Ct);
     }
 
     private async Task CancelAsync(Guid order)
@@ -157,6 +219,19 @@ public sealed class CaptureRaceTests(ServiceFixture fixture) : IAsyncLifetime
 
     private Task<int> RefundsAsync(Guid order) =>
         fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM payments.Refunds WHERE OrderId = {0}", order);
+
+    /// <summary>A supplement held beside the first payment, its amendment not applied yet.</summary>
+    private Task SeedSupplementAsync(Guid order, string reference) =>
+        fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentSupplements (OrderId, Sequence, Amount, Currency)
+            VALUES ({0}, 1, 5.20, 'EUR');
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, CreatedAt)
+            VALUES ({0}, 1, 'Authorised', 5.20, 'EUR', 'default', {1}, SYSDATETIMEOFFSET());
+            """,
+            order,
+            reference);
 
     /// <summary>An order and its intent as an authorisation left them: money held, no check owed.</summary>
     private async Task<Guid> SeedAuthorisedAsync(string reference)

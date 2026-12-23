@@ -127,6 +127,19 @@ public sealed class SupplementEndpointTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_supplement_applied_after_the_despatch_is_captured_then()
+    {
+        Guid order = await AuthorisedAsync(42.10m);
+        await SupplementAsync(order, 5.20m);
+        await PublishAsync(Dispatched(order));
+
+        await PublishAsync(Amended(order, 47.30m));
+
+        (await RowsAsync(order)).ShouldBe(["0|Captured|42.1000", "1|Captured|5.2000"]);
+        Keys("/capture").ShouldBe([$"capture:{order}", $"capture:{order}-1"]);
+    }
+
+    [Fact]
     public async Task A_cancellation_releases_both_payments()
     {
         Guid order = await AuthorisedAsync(42.10m);
