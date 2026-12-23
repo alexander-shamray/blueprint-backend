@@ -120,6 +120,9 @@ A request is about one kind of subject, and what this record says of the set
 holds for each kind. A worker's holder may answer that it keeps a record past
 the request, and is counted when the request admits the date.
 
+**Amended by [ADR-366](ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)**:
+Receipts is a sixth holder of a customer's data, named `receipts`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

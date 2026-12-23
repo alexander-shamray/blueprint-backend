@@ -1540,6 +1540,7 @@ sequenceDiagram
     participant S as Shipping
     participant Y as Payments
     participant F as BFF
+    participant R as Receipts
 
     P->>B: PersonalDataDeleteRequested {SubjectId, RequestId}
     B->>O: consume (inbox)
@@ -1547,16 +1548,19 @@ sequenceDiagram
     B->>S: consume (inbox)
     B->>Y: consume (inbox)
     B->>F: consume (inbox)
+    B->>R: consume (inbox)
     O->>O: erase what it holds (E.6.9)
     N->>N: erase what it holds (E.6.9)
     S->>S: erase what it holds (E.6.9)
     Y->>Y: erase what it holds (E.6.9)
     F->>F: erase what it holds (E.6.9)
+    R->>R: erase what it holds (E.6.9)
     O->>P: PersonalDataDeleteCompleted {RequestId, "ordering"}
     N->>P: PersonalDataDeleteCompleted {RequestId, "notifications"}
     S->>P: PersonalDataDeleteCompleted {RequestId, "shipping"}
     Y->>P: PersonalDataDeleteCompleted {RequestId, "payments"}
     F->>P: PersonalDataDeleteCompleted {RequestId, "bff"}
+    R->>P: PersonalDataDeleteCompleted {RequestId, "receipts"}
     P->>P: all services reported → close request
     P->>B: PersonalDataDeleteClosed {RequestId}
 ```
@@ -1593,17 +1597,20 @@ Rules for each service's consumer:
   of already-erased data must succeed silently.
 - **A writer asks its own audit rows after it writes.** A holder fed by
   events that name a customer — in the reference domain the BFF's projection,
-  whose rebuild replays them, Notifications' intake, Payments' intake and
-  Shipping's fulfilment worker ([Appendix E.6.9](appendix-e-reference-domain.md#e69-personal-data-erasure))
+  whose rebuild replays them, Notifications' intake, Payments' intake,
+  Receipts' record of a packing and Shipping's fulfilment worker
+  ([Appendix E.6.9](appendix-e-reference-domain.md#e69-personal-data-erasure))
   — checks the
   audit rows above once its write has committed, and deletes what it wrote for
-  an erased customer, or anonymises Payments' payer, unless the order names
-  the request as one it was placed after
+  an erased customer, or anonymises Payments' payer and Receipts' customer,
+  unless the order names the request as one it was placed after
   ([ADR-097](adr/ADR-097-a-holder-that-writes-from-a-feed-asks-its-own-erasure-rows-after-it-writes.md),
   [ADR-099](adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md),
   [ADR-103](adr/ADR-103-shipping-keeps-the-erasure-requests-an-order-was-placed-under-on-its-shipment.md),
-  and for Payments'
-  [ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)).
+  for Payments'
+  [ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)
+  and for Receipts'
+  [ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
   The check asks no request that closed, by the time `PersonalDataDeleteClosed`
   stamps on the holder's row, before its data left the owner, less a margin
   for the clocks ([ADR-139](adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)).

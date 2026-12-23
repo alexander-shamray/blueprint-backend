@@ -145,7 +145,8 @@ and `ordering-packing` have `inventory-admin`'s,
 the edge forwards is `payments-refund`'s single path and method
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
 [ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
-and `payments-action` is one path and method under `authenticated`:
+and `payments-action` and `receipts` are each one path and method under
+`authenticated`:
 
 ```json
 "Routes": {

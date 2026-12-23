@@ -11,9 +11,10 @@
 
 The BFF's order projection
 ([ADR-051](../backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md))
-has a row for an order it has heard about from Payments or Shipping, or from
-an `OrderAmended`, an `OrderPacked` or a proposed amendment's event, which name
-no customer, and no event from Ordering has told it whose order it is. A row
+has a row for an order it has heard about from Payments, Shipping or Receipts,
+or from an `OrderAmended`, an `OrderPacked` or a proposed amendment's event,
+none of which it takes a customer from, and no event from Ordering has told it
+whose order it is. A row
 with no owner is returned by neither order route
 ([§10.7](../backend-architecture/10-api-gateway.md)), so **one buyer's order
 history is missing an order**, and that is the whole of what anyone sees: no
@@ -33,10 +34,11 @@ and an unowned row waiting here is the price of refusing it.
 
 §9.4 orders nothing between consumers, so a `PaymentAuthorised` or a
 `ShipmentDispatched` reaching `bff-order-events`, an `OrderPacked` reaching
-`bff-packing-events`, or a proposal's event reaching `bff-amendment-events`,
-before the order's `OrderPlaced` is handled is ordinary, and creates exactly the
-row this gauge measures. It resolves when the Ordering event lands, inside
-§13.7's event end-to-end target on a healthy platform.
+`bff-packing-events`, a proposal's event reaching `bff-amendment-events`, or a
+`ReceiptIssued` reaching `bff-receipt-events`, before the order's `OrderPlaced`
+is handled is ordinary, and creates exactly the row this gauge measures. It
+resolves when the Ordering event lands, inside §13.7's event end-to-end target
+on a healthy platform.
 
 **Fifteen minutes is past every cause that resolves itself, and past the
 causes that raise their own alert first.** An Ordering broker-lane stall pages
@@ -76,7 +78,8 @@ SELECT
     PackedAt,
     DispatchedAt,
     DeliveredAt,
-    TrackingNumber
+    TrackingNumber,
+    ReceiptIssuedAt
 FROM bff.Orders
 WHERE CustomerId IS NULL
 ORDER BY FirstSeenAt;
@@ -102,8 +105,8 @@ WHERE Id = @OrderId;
 ```
 
 **No row** means an event names an order Ordering never had: a publisher
-defect in Payments or Shipping, or traffic from another environment on a
-shared broker, the only one of the two that `Revision` or `PackedAt` alone can
+defect in Payments, Shipping or Receipts, or traffic from another environment on
+a shared broker, the only one of the two that `Revision` or `PackedAt` alone can
 mean. Nothing here repairs that. Record the order id and file it against the
 publisher; then delete the row (below).
 

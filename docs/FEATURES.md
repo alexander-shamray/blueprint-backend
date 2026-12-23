@@ -30,11 +30,11 @@ is designed and not running, or is off until a deployment turns it on, says so.
   (erasure across every holder): `src/Services/`, §3.2.
 - **Receipts**: a fiscal receipt for each sale and each refund, issued through a
   fiscal channel behind a neutral protocol, chosen by how it was paid, with a
-  person told of one that cannot be, or is late. A customer cannot read theirs
-  yet
-  (`src/Services/Receipts`,
+  person told of one that cannot be, or is late. The customer is told of each
+  and reads it (`src/Services/Receipts`,
   [ADR-354](backend-architecture/adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md),
-  [ADR-357](backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)).
+  [ADR-357](backend-architecture/adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md),
+  [ADR-366](backend-architecture/adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
 - **Web BFF**: the buyer's order view and its live stream, the checkout quote,
   saved addresses and image upload (`src/BFF/Web.Bff`).
 

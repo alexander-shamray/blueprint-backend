@@ -1,12 +1,15 @@
 # bff-replay
 
 ADR-051's rebuild for the BFF's order projection. It sends each event
-`bff-order-events`, `bff-packing-events` or `bff-amendment-events` binds to
-the queue that binds it, from the only place a delivered event still exists:
-its publisher's outbox. The second carries `OrderPacked` alone
+`bff-order-events`, `bff-packing-events`, `bff-amendment-events` or
+`bff-receipt-events` binds to the queue that binds it, from the only place a
+delivered event still exists: its publisher's outbox. The second carries
+`OrderPacked` alone
 ([ADR-329](../../docs/backend-architecture/adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md)),
-and the third a proposed amendment and its two ends
-([ADR-335](../../docs/backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+the third a proposed amendment and its two ends
+([ADR-335](../../docs/backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
+and the fourth `ReceiptIssued`
+([ADR-366](../../docs/backend-architecture/adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
 
 ## What it can restore, and what it cannot
 
@@ -27,11 +30,11 @@ So, in order of preference:
    would only drop it, and the report counts it instead. A row
    processed after the run began is live traffic and is not sent either. A row
    whose inbox entry retention has purged is sent again, harmlessly, as the
-   projection's writes are set-once or take only a higher revision. Nothing is
-   deleted. This is the answer to a gap: an order stuck as unattributed, a
-   missing despatch.
+   projection's writes are set-once or take only a higher revision or a later
+   receipt. Nothing is deleted. This is the answer to a gap: an order stuck as
+   unattributed, a missing despatch.
 2. **Rebuild** — run with `--reset`. The projection's order rows, their lines
-   and the three queues' inbox rows are deleted in one transaction, then the
+   and the four queues' inbox rows are deleted in one transaction, then the
    window is replayed. This is the answer to a projection that is *wrong*, not
    one that is incomplete, and it costs every order older than the window.
 3. **Restore** — when what is wrong is older than the window, restore the
@@ -61,8 +64,10 @@ products Catalog has published within its window come back.
 
 ## What it needs
 
-Six connections, read from its environment, and it refuses to start with any
-of them missing — every missing key named in one message:
+Seven connections, read from its environment. It refuses to start with any of
+the first six missing — every missing key named in one message — and without the
+seventh, which a deployment that issues no receipts has not got, it replays the
+rest and says which publisher it did not read:
 
 | Key | What it is |
 |---|---|
@@ -72,6 +77,7 @@ of them missing — every missing key named in one message:
 | `ConnectionStrings__OrderingOutbox` | A login that can read `ordering.OutboxMessages` |
 | `ConnectionStrings__PaymentsOutbox` | A login that can read `payments.OutboxMessages` |
 | `ConnectionStrings__ShippingOutbox` | A login that can read `shipping.OutboxMessages` |
+| `ConnectionStrings__ReceiptsOutbox` | A login that can read `receipts.OutboxMessages`; optional |
 
 **The broker account is the BFF's on purpose.** `bff-svc`'s grant writes the
 BFF's own `bff-` exchanges and no `Common.Contracts` exchange
@@ -81,9 +87,9 @@ contract's exchange, which redelivers it to every other consumer — is refused
 by the broker, whatever the tool does. Do not run it under a wider account.
 
 **The publishers' logins should read and nothing else.** The tool only ever
-selects from the four outbox tables, but a service's own runtime login can
-write them; mint a login with `SELECT` on the one table for the run, and drop
-it afterwards.
+selects from the publishers' outbox tables, but a service's own runtime login
+can write them; mint a login with `SELECT` on the one table for the run, and
+drop it afterwards.
 
 Against the local Compose stack, the values are the ones
 `deploy/compose/services/web-bff.yml` and each service's own unit give their
@@ -92,7 +98,7 @@ Compose publishes.
 
 ## Running it
 
-From the repository root, with the six keys set:
+From the repository root, with those keys set:
 
 ```bash
 dotnet run --project tools/bff-replay            # repair
@@ -106,8 +112,8 @@ and whichever copy arrives second the inbox drops as a duplicate.
 The BFF must be running for a repair: the tool only sends, and the BFF's own
 consumers apply what it sends, through the same handlers and the same inbox as
 live traffic. Live events arriving during a repair are harmless — the
-projection overwrites an order's fact only with a higher revision of it, and
-a product's name only with a later publication or rename
+projection overwrites an order's fact only with a higher revision of it or a
+later receipt, and a product's name only with a later publication or rename
 ([E.6.10](../../docs/backend-architecture/appendix-e-reference-domain.md#e610-the-buyers-order-read)) — so a repair
 needs no maintenance window.
 
@@ -140,12 +146,12 @@ so it reads an empty last page; the client has to start again from the first.
 
 The BFF is each queue's only consumer, so the replayed events wait there
 until it is back. When the run has finished, resume the BFF, then watch the
-three queues' depths fall to zero — the broker's own view, the depth
+four queues' depths fall to zero — the broker's own view, the depth
 `QueueBacklogGrowing` alerts on — and trust the projection only once they
 have.
 
-Before it deletes or sends anything it opens the BFF's database and all
-four outboxes and waits for the broker to answer, so an unreachable
+Before it deletes or sends anything it opens the BFF's database and every
+outbox it has a key for and waits for the broker to answer, so an unreachable
 connection stops a repair or a `--reset` with the projection untouched.
 
 **A rename in flight is refused for a reset and reported for a repair.** The
@@ -165,7 +171,7 @@ backup, restored.
 
 One line per publisher as it finishes — how many events it sent, and the
 `OccurredAt` of the oldest. **That oldest instant is the window the rebuild
-actually reached**: an order placed before the oldest of the four lines is
+actually reached**: an order placed before the oldest of those lines is
 outside it. Then a count per event type, and, for a repair, the number of
 rows it left unsent because the inbox had handled them.
 
@@ -182,6 +188,6 @@ rows it left unsent because the inbox had handled them.
 - It sends no unprocessed row: those are still the publisher's dispatcher's,
   and reach the queue that way.
 - It sends nothing outside ADR-051's events, whatever else the outboxes hold.
-- It is not built into an image. It runs where an operator can reach the six
+- It is not built into an image. It runs where an operator can reach those
   connections, and its suite is the BFF's, because the proof that it works is
   the BFF's own consumers rebuilding the projection they built the first time.

@@ -1557,7 +1557,7 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > sender binds it**: a send to `queue:inventory-commands` declares and binds
 > it, `queue.bind` takes `read` on the exchange, and a RabbitMQ permission
 > pattern cannot tell a queue from an exchange — so granting the bind grants
-> the consume. That is taken only for a queue with one sender. Five holders
+> the consume. That is taken only for a queue with one sender. Six holders
 > answer Privacy, so they send to `exchange:privacy-completions`, which binds
 > nothing, and none of them can read Privacy's queue
 > ([ADR-190](adr/ADR-190-holders-send-to-privacys-exchange-and-fault-reads-stop-at-consumed-namespaces-1682-1683-amending-adr-036-and-adr-094.md)).
