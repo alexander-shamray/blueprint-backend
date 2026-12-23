@@ -948,7 +948,8 @@ no host can take the one without the others.
 
 The table maps *situations* to statuses. `Error` is what a handler returns to
 say which situation it is, and it is three fields rather than a string because
-two of them have consumers that are not the client. It is
+two of them have consumers that are not the client. A fourth, `About`, is null
+unless the refusal names something. It is
 `src/BuildingBlocks/Common.Application/Error.cs`:
 
 ```csharp
@@ -958,15 +959,21 @@ namespace Common.Application;
 /// <remarks><see cref="Code"/> is a metric dimension, so its value set is closed (§10.5).</remarks>
 public sealed record Error(string Code, string Description, ErrorType Type)
 {
+    /// <summary>What the refusal is about, where a client is to mark it; null where nothing is named.</summary>
+    public ErrorIds? About { get; init; }
+
     public static Error NotFound(string code, string description) =>
         new(code, description, ErrorType.NotFound);
 
-    public static Error Rule(string code, string description) =>
-        new(code, description, ErrorType.Rule);
+    public static Error Rule(string code, string description, ErrorIds? about = null) =>
+        new(code, description, ErrorType.Rule) { About = about };
 
     public static Error Unavailable(string code, string description) =>
         new(code, description, ErrorType.Unavailable);
 }
+
+/// <summary>The ids a refusal is about, and the member of the problem that carries them (§10.5).</summary>
+public sealed record ErrorIds(string Member, IReadOnlyList<Guid> Ids);
 
 /// <summary>No Validation member: a malformed request never reaches a handler to return one (§10.5).</summary>
 public enum ErrorType { NotFound, Rule, Unavailable }
@@ -988,10 +995,10 @@ set is enumerable by reflection and reviewable by reading one file.
 
 Note what is *not* in the code: no order id, no customer id, no count. Those
 belong in `Description`, which is written for a person and never tagged onto an
-instrument. A factory method with one code and a description that varies is
-the shape to copy. The converse holds for a code that answers two states: since
-it cannot be split, its description is worded to be true of both (the case is
-in Appendix E.6.2).
+instrument, and ids a client is to mark may go in `About` as well. A factory
+method with one code and a description that varies is the shape to copy. The
+converse holds for a code that answers two states: since it cannot be split, its
+description is worded to be true of both (the case is in Appendix E.6.2).
 
 **`Type` selects the status**, in one place, so the mapping in the table above
 is executed rather than remembered. It is `ResultExtensions`, in
@@ -1008,11 +1015,17 @@ public static IResult ToHttpResult(this Result result) =>
 public static IResult ToHttpResult<TValue>(this Result<TValue> result) =>
     result.IsSuccess ? Results.Ok(result.Value) : Problem(result.Error);
 
-private static IResult Problem(Error error) =>
-    Results.Problem(
+private static IResult Problem(Error error)
+{
+    Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
+    if (error.About is { } about)
+        extensions.Add(about.Member, about.Ids);
+
+    return Results.Problem(
         detail: error.Description,
         statusCode: StatusFor(error.Type),
-        extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+        extensions: extensions);
+}
 
 private static int StatusFor(ErrorType type) => type switch
 {
@@ -1023,7 +1036,8 @@ private static int StatusFor(ErrorType type) => type switch
 };
 ```
 
-**Both halves of an `Error` cross the wire, and they go to different readers.**
+**`Description` and `Code` both cross the wire, and they go to different
+readers.**
 `Description` becomes `detail`, which is where a person looks. `Code` becomes an
 extension member, which is where a client switches — and it is an extension
 rather than the `title` because `title` already has a job: RFC 9457's status
@@ -1043,6 +1057,15 @@ identifier that was sitting one field away:
   "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 }
 ```
+
+**A refusal about some of the things a request named may say which, in a member
+of its own.** `About` holds the ids and the member's name, and `Problem` writes
+them beside `code` as an array, so a client marks those lines without parsing
+`detail`. The service names the member, since the building block knows no
+domain's words, and an `Error` that names nothing adds no member
+([ADR-375](adr/ADR-375-an-error-may-name-the-ids-a-refusal-is-about-which-the-problem-carries-as-a-member-the-service-names-2898.md)).
+Which refusals carry one is the service's to state; the reference domain's are
+in [Appendix E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from).
 
 `code` comes from `Problem` above. `instance`, `correlationId` and `traceId`
 come from the customisation above, which runs on this response because
