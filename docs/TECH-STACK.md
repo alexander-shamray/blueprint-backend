@@ -94,8 +94,7 @@ and each Dockerfile, Compose file, `pom.xml` and workflow its own.
   building block offers a distributed lock no service takes yet
   ([ADR-006](backend-architecture/adr/ADR-006-redis-for-cache-and-coordination-never-as-a-store-of-record.md)).
 - **RabbitMQ**, with a transactional outbox before it and an inbox behind it
-  ([§9](backend-architecture/09-messaging.md),
-  [`Common.Infrastructure`](../src/BuildingBlocks/Common.Infrastructure/)).
+  ([§9](backend-architecture/09-messaging.md)).
 - **An S3-compatible object store**, SeaweedFS locally
   ([ADR-106](backend-architecture/adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md)).
 
