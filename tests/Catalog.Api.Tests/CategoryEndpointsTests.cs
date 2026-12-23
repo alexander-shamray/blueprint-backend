@@ -94,6 +94,33 @@ public sealed class CategoryEndpointsTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task The_listing_is_read_in_a_locale_and_one_too_long_is_a_400()
+    {
+        HttpResponseMessage published = await SendAsync(
+            HttpMethod.Post,
+            "/v1/catalog/products",
+            new
+            {
+                CommandId = Guid.CreateVersion7(),
+                Name = "Walnut desk lamp",
+                Amount = 10m,
+                Currency = "EUR",
+                Localisations = new[] { new { Locale = "de", Name = "Schreibtischlampe" } }
+            },
+            CatalogPermissions.Write);
+        published.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        ListingBody? listing = await _client.GetFromJsonAsync<ListingBody>(
+            "/v1/catalog/products?locale=de-DE",
+            TestContext.Current.CancellationToken);
+        listing.ShouldNotBeNull().Items.ShouldHaveSingleItem().Name.ShouldBe("Schreibtischlampe");
+        (await _client.GetAsync(
+                $"/v1/catalog/products?locale={new string('d', 36)}",
+                TestContext.Current.CancellationToken))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task A_sibling_s_name_again_is_a_422_that_names_the_rule()
     {
         await CreatedAsync("Lighting");
