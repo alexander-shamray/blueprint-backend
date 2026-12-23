@@ -15,6 +15,12 @@ public abstract record HistoryMessage;
 public sealed record UserMessage(string Content) : HistoryMessage;
 
 /// <summary>
+/// A JPEG and the words about it, for a host's own round. <see cref="AssistantSession"/> never makes one, so no
+/// conversation's history holds a photo, and an adapter keeps it out of the provider's prompt cache (ADR-369).
+/// </summary>
+public sealed record PhotoMessage(ReadOnlyMemory<byte> Jpeg, string Content) : HistoryMessage;
+
+/// <summary>
 /// One provider round's reply: its text, the tools it asked for, and the blocks only its adapter reads.
 /// </summary>
 public sealed record AssistantMessage(
