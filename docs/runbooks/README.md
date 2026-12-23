@@ -50,6 +50,10 @@ clock.
 | [`pricing-reservation-unsettled.md`](pricing-reservation-unsettled.md) | `PricingReservationsGivenUp` | yes |
 | [`receipt-failed.md`](receipt-failed.md) | `ReceiptFailed` | yes |
 | [`receipt-overdue.md`](receipt-overdue.md) | `ReceiptOverdue` | yes |
+| [`exchange-import-stale.md`](exchange-import-stale.md) | `ExchangeImportStale` | yes |
+| [`exchange-sales-unsent.md`](exchange-sales-unsent.md) | `ExchangeSalesUnsent` | yes |
+| [`exchange-document-refused.md`](exchange-document-refused.md) | `ExchangeDocumentRefused` | yes |
+| [`exchange-refusals-rising.md`](exchange-refusals-rising.md) | `ExchangeRefusalsRising` | yes |
 | [`stuck-saga.md`](stuck-saga.md) | `StuckProcess` | yes |
 | [`order-review.md`](order-review.md) | `OrdersAwaitingReview` | **no — signal owed** |
 | [`redis-cold.md`](redis-cold.md) | `CacheHitRatioCollapse` | **no — signal owed** |

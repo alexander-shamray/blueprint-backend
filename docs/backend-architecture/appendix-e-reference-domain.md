@@ -3254,6 +3254,10 @@ this table says whose signal each reads.
 | Pricing reservations given up | Ordering | `ordering.pricing.reservations.given_up`, by call |
 | Receipt failed | Receipts | `receipts.ended`, by outcome |
 | Receipt overdue | Receipts | `receipts.overdue`, with `FiscalOptions.OverdueAge` |
+| Exchange import stale | Exchange | `exchange.import.stale`, by flow, with `ImportOptions.StaleAfter` |
+| Exchange sales unsent | Exchange | `exchange.export.overdue`, by what waits, with `ExchangeStats.SaleOverdueAfter` |
+| Exchange document refused | Exchange | `exchange.export.refused` |
+| Exchange refusals rising | Exchange | `exchange.import.refusals.open`, by flow |
 
 The Payments rows are
 [ADR-256](adr/ADR-256-payments-ingress-and-reconciliation-loop-are-alerted-on-each-with-a-runbook-amending-adr-250-adr-252-adr-253-and-adr-255.md)'s,
