@@ -29,7 +29,8 @@ takes the next number, which Ordering gives it. Refunds name the sequence too.
    captures every payment that is: each supplement in full and the first for the
    rest. One before that takes the total from the first alone and leaves the
    supplement held for its proposal's end, and an amendment delivered after the
-   despatch has its supplement captured then. An amendment after the captures
+   despatch has its supplement captured then, for no more than the order still
+   owes. An amendment after the captures
    refunds from the newest payment back. A cancellation ends every payment. Each
    is a unit of work of its own, and a redelivery finishes what a fault left.
 5. **One payment by name.** `CapturePayment` takes its amount from the first
