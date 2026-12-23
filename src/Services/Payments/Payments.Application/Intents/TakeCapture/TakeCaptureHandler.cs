@@ -60,7 +60,8 @@ public sealed class TakeCaptureHandler(
         if (intent is { Status: PaymentIntentStatus.Captured })
             return Ended(CaptureOutcome.Unchanged);
 
-        // Neither taken nor refused for good, the first payment says that no despatch has come yet (ADR-372).
+        // Neither taken nor refused for good, the first payment does not show a despatch, so nothing is taken;
+        // ADR-372's consequences name the despatches it does not show.
         if (command is { AfterDespatch: true, Payment.IsSupplement: false } && intent?.CaptureFailedAt is null)
             return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
 

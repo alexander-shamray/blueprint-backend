@@ -28,11 +28,12 @@ takes the next number, which Ordering gives it. Refunds name the sequence too.
    `OrderAmended` it paid for names it, in `SupplementSequence`. A despatch
    captures every payment that is: each supplement in full and the first for the
    rest. One before that takes the total from the first alone and leaves the
-   supplement held for its proposal's end, and an amendment delivered after the
-   despatch has its supplement captured then, for no more than the order still
-   owes. An amendment after the captures
-   refunds from the newest payment back. A cancellation ends every payment. Each
-   is a unit of work of its own, and a redelivery finishes what a fault left.
+   supplement held for its proposal's end. An amendment delivered once the first
+   payment is captured, or its capture refused for good, has its supplement
+   captured then, for no more than the order still owes. An amendment after the
+   captures refunds from the newest payment back. A cancellation ends every
+   payment. Each is a unit of work of its own, and a redelivery finishes what a
+   fault left.
 5. **One payment by name.** `CapturePayment` takes its amount from the first
    payment alone. `RefundPayment` and the operator's refund name a sequence, as
    does the action read, `GET /v1/payments/{orderId}/action?sequence=`; without
@@ -75,8 +76,17 @@ proposal above the amount held, and lifts that in a later release
 a Payments replica of the release before finds a payment by its order alone, and
 would find two. A capture that fails for one payment leaves the others taken, so
 an order may be paid in part, which its `capture_failed` review does not say;
-the operator's read does. The BFF keeps an order's first capture alone, which no
-route returns. Two payments are two entries on a customer's statement, and two
+the operator's read does. Payments records no despatch and reads the first
+payment for one, so a supplement can be captured before the despatch where a
+`CapturePayment` took the first payment early. A first payment due on delivery
+says nothing of a despatch: a supplement held beside it, which takes a
+deployment that changed its default channel between the two, stays held when its
+amendment is delivered after the despatch, and only the operator's read shows
+it. A despatch handled between a later amendment and the one that names the
+supplement can find a total above the first hold: it is refused as
+`payment.capture.above_authorised` and takes nothing, nor does the late
+amendment, so the error it logged and the operator's read are what show it. The
+BFF keeps an order's first capture alone, which no route returns. Two payments are two entries on a customer's statement, and two
 provider fees. The migration down deletes the supplements, their refunds and the
 lines of those, since the key before has no room for them, so money held by one
 is then known at the provider alone.
