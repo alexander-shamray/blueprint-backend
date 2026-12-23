@@ -1,4 +1,7 @@
 using Common.Application;
+using Exchange.Application.Flows.RecordFailure;
+using Exchange.Application.Flows.RecordPage;
+using Exchange.Application.Flows.RequestFull;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -132,5 +135,19 @@ public class DependencyInjectionTests
             "a singleton would carry one command's key into every other command in the process");
     }
 
-    // The first handler of either kind and the first validator each bring back their own registration test (§6.2).
+    [Theory]
+    [InlineData(typeof(RecordPageCommand))]
+    [InlineData(typeof(RecordFailureCommand))]
+    [InlineData(typeof(RequestFullCommand))]
+    public void AddExchangeApplication_registers_each_command_handler_scoped(Type command)
+    {
+        ServiceCollection services = new();
+
+        services.AddExchangeApplication();
+
+        services
+            .Where(d => d.ServiceType == typeof(ICommandHandler<,>).MakeGenericType(command, typeof(Result)))
+            .ShouldHaveSingleItem()
+            .Lifetime.ShouldBe(ServiceLifetime.Scoped);
+    }
 }
