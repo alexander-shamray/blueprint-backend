@@ -42,13 +42,14 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         int limit,
         string? q = null,
         string? sort = null,
-        Guid? category = null)
+        Guid? category = null,
+        string? locale = null)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
         return await dispatcher.QueryAsync(
-            new GetProductsQuery(cursor, limit, q, sort, category),
+            new GetProductsQuery(cursor, limit, q, sort, category, locale),
             TestContext.Current.CancellationToken);
     }
 
@@ -225,6 +226,65 @@ public sealed class GetProductsHandlerTests(ServiceFixture fixture) : IAsyncLife
         ProductListPage page = await QueryAsync(null, 20, q: "молоко");
 
         page.Items.ShouldHaveSingleItem().ProductId.ShouldBe(milk.Id.Value);
+    }
+
+    /// <summary>Two products by name order, the first also named in <c>de</c> and <c>de-AT</c>.</summary>
+    private async Task SeedLocalisedAsync()
+    {
+        Product cream = Product.Publish(
+            "Cream",
+            null,
+            Money.Of(1m, "EUR"),
+            Base,
+            localisations:
+            [
+                new ProductLocalisation("de", "Sahne", null),
+                new ProductLocalisation("de-AT", "Obers", null)
+            ]);
+        Product milk = Product.Publish("Milk", null, Money.Of(1m, "EUR"), Base.AddMinutes(1));
+
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        CatalogDbContext db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        db.AddRange(cream, milk);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData("de-AT", "Obers")]
+    [InlineData("de", "Sahne")]
+    [InlineData("de-CH", "Sahne")]
+    [InlineData("fr", "Cream")]
+    [InlineData("", "Cream")]
+    [InlineData(null, "Cream")]
+    public async Task A_row_is_named_in_the_locale_else_its_language_else_as_the_product_is(
+        string? locale,
+        string expected)
+    {
+        await SeedLocalisedAsync();
+
+        ProductListPage listed = await QueryAsync(null, 20, sort: ProductSort.Name, locale: locale);
+        ProductListPage searched = await QueryAsync(null, 20, q: "cream", locale: locale);
+
+        listed.Items.Select(i => i.Name).ShouldBe([expected, "Milk"]);
+        searched.Items.ShouldHaveSingleItem().Name.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a")]
+    public async Task A_localised_page_s_cursor_seeks_on_the_product_s_own_name(string? q)
+    {
+        // "Zucker" sorts after "Milk" as "Cream" does not, so a cursor minted from the name shown would skip it.
+        await SeedLocalisedAsync();
+        await fixture.ExecuteAsync("UPDATE catalog.ProductLocalisations SET Name = N'Zucker'");
+        await fixture.ExecuteAsync("UPDATE catalog.Products SET Name = CONCAT(Name, N' a')");
+
+        ProductListPage first = await QueryAsync(null, 1, q, ProductSort.Name, locale: "de");
+        ProductListPage second = await QueryAsync(first.NextCursor, 1, q, ProductSort.Name, locale: "de");
+
+        first.Items.ShouldHaveSingleItem().Name.ShouldBe("Zucker");
+        second.Items.ShouldHaveSingleItem().Name.ShouldBe("Milk a");
+        second.NextCursor.ShouldBeNull();
     }
 
     [Fact]

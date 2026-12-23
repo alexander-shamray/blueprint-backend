@@ -3,7 +3,7 @@ using FluentValidation;
 
 namespace Catalog.Application.Products.GetProducts;
 
-/// <summary>ADR-073's and ADR-298's bounds on the listing, §10.5's field-keyed 400 before the handler reads.</summary>
+/// <summary>The listing's bounds (ADR-073, ADR-298, ADR-376), §10.5's field-keyed 400 before a read.</summary>
 public sealed class GetProductsValidator : AbstractValidator<GetProductsQuery>
 {
     /// <summary>A published name's own ceiling, which bounds what one search spells (ADR-306).</summary>
@@ -19,6 +19,8 @@ public sealed class GetProductsValidator : AbstractValidator<GetProductsQuery>
 
         // An unknown category lists nothing rather than a 400: the tree is public, and an empty page says as much.
         RuleFor(x => x.Category).NotEqual(Guid.Empty);
+
+        LocalisationRules.AskedLocale(this, x => x.Locale);
 
         // An unreadable cursor is the first page (§6.5); a readable one minted under another query is a client
         // holding a position in an ordering it is no longer asking for, so it is refused rather than misread.

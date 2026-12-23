@@ -364,12 +364,14 @@ public static class ProductEndpoints
                     string? q,
                     string? sort,
                     Guid? category,
+                    string? locale,
                     IDispatcher dispatcher,
                     CancellationToken ct,
                     int limit = 20) =>
                 {
-                    ProductListPage page =
-                        await dispatcher.QueryAsync(new GetProductsQuery(cursor, limit, q, sort, category), ct);
+                    ProductListPage page = await dispatcher.QueryAsync(
+                        new GetProductsQuery(cursor, limit, q, sort, category, locale),
+                        ct);
 
                     return Results.Ok(page);
                 })

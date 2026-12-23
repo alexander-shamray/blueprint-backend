@@ -22,6 +22,24 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
     /// <summary>The ids of a category and every one under it, which a searched page narrows its matches to.</summary>
     internal const string SubtreeSql = Subtree + SubtreeIds + ";";
 
+    /// <summary>A page's names in the locale asked for, else its language's, as ADR-305's reads have it.</summary>
+    private const string NamesSql =
+        """
+        SELECT
+            ProductId = p.Id,
+            Name      = n.Name
+        FROM OPENJSON(@Products) j
+        CROSS APPLY (SELECT Id = CAST(j.value AS uniqueidentifier)) p
+        CROSS APPLY
+        (
+            SELECT TOP (1) l.Name
+            FROM catalog.ProductLocalisations l
+            WHERE l.ProductId = p.Id
+                AND l.Locale IN (@Locale, @Language)
+            ORDER BY LEN(l.Locale) DESC
+        ) n;
+        """;
+
     private const string Columns =
         """
         SELECT TOP (@Take)
@@ -151,17 +169,22 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         bool hasMore = rows.Count > limit;
         string? next = hasMore ? Next(sort, search, query.Category, rows[limit - 1].Key).Encode() : null;
 
+        // After the cut, so a locale moves neither the order nor the cursor, whose name is the product's own (ADR-376).
+        List<ProductSummaryDto> page = [.. rows.Take(limit).Select(r => r.Row)];
+        Dictionary<Guid, string> names = await NamesAsync(page, query.Locale, ct);
+
         // Computed on every read, as the page's is, and never stored (ADR-295).
         List<ProductSummaryDto> priced =
         [
-            .. rows.Take(limit).Select(r => r.Row with
+            .. page.Select(row => row with
             {
+                Name = names.GetValueOrDefault(row.ProductId, row.Name),
                 PricePerKilogramOrLitre = PricePerMeasureDto.Of(
-                    r.Row.Amount,
-                    r.Row.Currency,
-                    r.Row.Unit,
-                    r.Row.NetContentAmount,
-                    r.Row.NetContentUnit)
+                    row.Amount,
+                    row.Currency,
+                    row.Unit,
+                    row.NetContentAmount,
+                    row.NetContentUnit)
             })
         ];
 
@@ -259,7 +282,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
             Dictionary<Guid, ProductSummaryDto> read = (await connection.QueryAsync<ProductSummaryDto>(
                 new CommandDefinition(
                     SearchedSql,
-                    new { Take = batch.Count, Matches = Json(batch) },
+                    new { Take = batch.Count, Matches = Json(batch.Select(m => m.Id)) },
                     cancellationToken: ct))).ToDictionary(r => r.ProductId);
             foreach (ProductMatch match in batch)
             {
@@ -273,10 +296,32 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         return (rows, found.CorrectedQuery);
     }
 
+    private async Task<Dictionary<Guid, string>> NamesAsync(
+        List<ProductSummaryDto> page,
+        string? locale,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(locale) || page.Count == 0)
+            return [];
+
+        using IDbConnection connection = connections.Create();
+        IEnumerable<(Guid ProductId, string Name)> names = await connection.QueryAsync<(Guid, string)>(
+            new CommandDefinition(
+                NamesSql,
+                new
+                {
+                    Products = Json(page.Select(row => row.ProductId)),
+                    Locale = locale,
+                    Language = LocalisationRules.LanguageOf(locale)
+                },
+                cancellationToken: ct));
+
+        return names.ToDictionary(n => n.ProductId, n => n.Name);
+    }
+
     // OPENJSON's array of the ids, spelled here since §4.2 keeps a serialiser out of this layer; a Guid needs no
-    // escaping, and the caller reads no batch that is empty.
-    private static string Json(List<ProductMatch> batch) =>
-        "[\"" + string.Join("\",\"", batch.Select(m => m.Id)) + "\"]";
+    // escaping, and no caller passes an empty set.
+    private static string Json(IEnumerable<Guid> ids) => "[\"" + string.Join("\",\"", ids) + "\"]";
 
     private static ProductCursor Next(string sort, string? search, Guid? category, ProductMatch last) =>
         sort == ProductSort.Name

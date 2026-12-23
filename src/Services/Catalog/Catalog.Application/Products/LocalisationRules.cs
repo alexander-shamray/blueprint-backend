@@ -6,7 +6,7 @@ using FluentValidation;
 
 namespace Catalog.Application.Products;
 
-/// <summary>What ADR-284's description and localisations may hold (§6.3, §10.5).</summary>
+/// <summary>What ADR-284's description and localisations may hold, and a read's locale (§6.3, §10.5).</summary>
 internal static class LocalisationRules
 {
     // The subset of RFC 5646 a shop names a language by: no variant, extension or private use, so one locale has one
@@ -22,6 +22,14 @@ internal static class LocalisationRules
             .MaximumLength(Product.MaxDescriptionLength)
             .Must(BeText)
             .WithMessage(NotText);
+
+    /// <summary>Bounded and no more, since a tag nothing is stored under reads the fallback (ADR-376).</summary>
+    public static void AskedLocale<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> locale) =>
+        validator.RuleFor(locale).MaximumLength(ProductLocalisation.MaxLocaleLength);
+
+    /// <summary>A tag's language subtag, so <c>de-AT</c> reads a name stored under <c>de</c>; null for none.</summary>
+    public static string? LanguageOf(string? locale) =>
+        locale?.Split('-', 2)[0] is { Length: > 0 } language ? language : null;
 
     public static void Localisations<T>(
         AbstractValidator<T> validator,
