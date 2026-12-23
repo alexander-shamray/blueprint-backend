@@ -69,6 +69,8 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<OrderChargeSnapshot>? Charges = null,
     CustomerId? CustomerId = null) : IDomainEvent;
 
+/// <param name="SupplementSequence">The supplement paid for it, or null where none was (ADR-374).</param>
+/// <param name="OrderedTotal">What the order came to as it was placed; null on an older row.</param>
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
     int Revision,
@@ -76,7 +78,9 @@ public sealed record OrderAmendedDomainEvent(
     IReadOnlyList<OrderLineSnapshot> Lines,
     DateTimeOffset OccurredAt,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    int? SupplementSequence = null,
+    Money? OrderedTotal = null) : IDomainEvent;
 
 /// <summary>A line as a proposal would leave it, beside what it holds now; zero for one not on the order yet.</summary>
 public sealed record ProposedLineSnapshot(
@@ -103,18 +107,35 @@ public sealed record OrderAmendmentProposedDomainEvent(
     OrderBreakdown? Breakdown = null,
     IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
-/// <remarks>The <see cref="OrderAmendedDomainEvent"/> of the same unit of work carries the lines (ADR-335).</remarks>
+/// <remarks>The <see cref="OrderAmendedDomainEvent"/> of the same unit of work carries the lines (ADR-335), or, where
+/// there is a <paramref name="Supplement"/>, the one raised once it is paid (ADR-374).</remarks>
+/// <param name="ProposedAt">Null on an older row.</param>
 public sealed record OrderAmendmentAcceptedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,
     Money Total,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    Supplement? Supplement = null,
+    DateTimeOffset? ProposedAt = null) : IDomainEvent;
+
+/// <summary>The payment an accepted proposal waits for, and how long (ADR-374).</summary>
+/// <param name="Sequence">Its number within the order, one or more (ADR-372).</param>
+public sealed record Supplement(int Sequence, Money Amount, DateTimeOffset ExpiresAt);
 
 /// <param name="Outcome">Any final state but <see cref="ProposalState.Accepted"/>.</param>
+/// <param name="SupplementSequence">The payment no longer wanted, or null where none was asked for.</param>
 public sealed record OrderAmendmentClosedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,
     ProposalState Outcome,
+    DateTimeOffset OccurredAt,
+    int? SupplementSequence = null) : IDomainEvent;
+
+/// <summary>A packer took an order whose last claim nobody renewed or gave up; no service subscribes to it.</summary>
+/// <remarks>A lapse writes nothing, so it is known only here, when the order is next taken (ADR-330).</remarks>
+public sealed record PackingClaimLapsedDomainEvent(
+    OrderId OrderId,
+    DateTimeOffset ClaimedAt,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record OrderStockConfirmedDomainEvent(

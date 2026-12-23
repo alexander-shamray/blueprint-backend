@@ -13,7 +13,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
 {
     /// <summary>§3.2's Publishes column for Ordering, and exactly it.</summary>
     /// <remarks>
-    /// <c>OrderStockConfirmedDomainEvent</c> is internal bookkeeping no service subscribes to (§3.2), and
+    /// <c>OrderStockConfirmedDomainEvent</c> and <c>PackingClaimLapsedDomainEvent</c> are internal bookkeeping no
+    /// service subscribes to (§3.2), and
     /// <c>OrderShippedDomainEvent</c> would republish Shipping's <c>ShipmentDispatched</c> with two owners (§9.2).
     /// </remarks>
     private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = new()
@@ -157,6 +158,7 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Charges = e.Charges?.Select(c => new V2.AmendedCharge(
             c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
+        SupplementSequence = e.SupplementSequence,
         Lines = [.. e.Lines.Select(l => new V2.AmendedLine(
             l.LineId.Value,
             l.ProductId.Value,
@@ -218,7 +220,10 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         ProposalId = e.ProposalId.Value,
         TotalAmount = e.Total.Amount,
-        Currency = e.Total.Currency
+        Currency = e.Total.Currency,
+        SupplementAmount = e.Supplement?.Amount.Amount,
+        SupplementSequence = e.Supplement?.Sequence,
+        SupplementExpiresAt = e.Supplement?.ExpiresAt
     };
 
     private static V2.OrderAmendmentClosed ToContract(OrderAmendmentClosedDomainEvent e) => new()
@@ -228,7 +233,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value,
         ProposalId = e.ProposalId.Value,
-        Outcome = ProposalStates.ToCode(e.Outcome)
+        Outcome = ProposalStates.ToCode(e.Outcome),
+        SupplementSequence = e.SupplementSequence
     };
 
     private static OrderCancelled ToContract(OrderCancelledDomainEvent e) => new()

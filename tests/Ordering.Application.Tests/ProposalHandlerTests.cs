@@ -7,6 +7,7 @@ using Ordering.Application.Orders.ExpireProposal;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Application.Orders.Packing.WithdrawProposal;
+using Ordering.Application.Orders.SettleSupplement;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
@@ -27,6 +28,8 @@ public class ProposalHandlerTests
     private readonly OneOrder _orders = new();
 
     private readonly Clock _clock = new();
+
+    private readonly OrderAmendmentOptions _amendment = new() { ConsentTimeout = TimeSpan.FromMinutes(7) };
 
     [Theory]
     [InlineData(true, ProposalState.Accepted)]
@@ -72,7 +75,7 @@ public class ProposalHandlerTests
     {
         Proposed();
 
-        Result result = await new AnswerProposalHandler(_orders, new TestUser(Buyer), _clock).HandleAsync(
+        Result result = await new AnswerProposalHandler(_orders, new TestUser(Buyer), _clock, _amendment).HandleAsync(
             new AnswerProposalCommand(_orders.Order.Id.Value, Guid.CreateVersion7(), Accept: false),
             TestContext.Current.CancellationToken);
 
@@ -145,8 +148,91 @@ public class ProposalHandlerTests
         _orders.Order.DomainEvents.OfType<OrderPackedDomainEvent>().ShouldHaveSingleItem().Revision.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task An_acceptance_above_the_amount_held_waits_as_long_for_its_payment_as_for_the_answer()
+    {
+        AmendmentProposal proposal = Proposed(loaves: 3m);
+
+        (await Answer(proposal, accept: true)).IsSuccess.ShouldBeTrue();
+        (await Answer(proposal, accept: true)).IsSuccess.ShouldBeTrue("the answer was given, paid for or not");
+        (await Answer(proposal, accept: false)).Error.ShouldBe(OrderErrors.ProposalClosed);
+
+        proposal.State.ShouldBe(ProposalState.AwaitingPayment);
+        proposal.PaymentExpiresAt.ShouldBe(Now.AddMinutes(7), "the deployment's own time and not the default");
+        _orders.Order.Revision.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(true, ProposalState.Accepted, 1)]
+    [InlineData(false, ProposalState.Unpaid, 0)]
+    public async Task Payments_verdict_applies_the_amendment_or_closes_it_and_the_second_changes_nothing(
+        bool paid,
+        ProposalState state,
+        int revision)
+    {
+        AmendmentProposal proposal = Proposed(loaves: 3m);
+        await Answer(proposal, accept: true);
+
+        (await Settle(paid)).IsSuccess.ShouldBeTrue();
+        (await Settle(!paid)).IsSuccess.ShouldBeTrue();
+
+        proposal.State.ShouldBe(state);
+        _orders.Order.Revision.ShouldBe(revision);
+    }
+
+    [Fact]
+    public async Task A_verdict_on_an_order_this_service_lacks_is_not_found()
+    {
+        Proposed();
+
+        Result result = await new SettleSupplementHandler(_orders, _clock).HandleAsync(
+            new SettleSupplementCommand(Guid.CreateVersion7(), 1, Paid: true),
+            TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBe(OrderErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task The_answers_timer_leaves_one_that_waits_for_its_payment_and_the_payments_timer_closes_it()
+    {
+        AmendmentProposal proposal = Proposed(loaves: 3m);
+        await Answer(proposal, accept: true);
+
+        await Expire(proposal);
+        proposal.State.ShouldBe(ProposalState.AwaitingPayment, "that timer was armed when it was proposed");
+
+        await Expire(proposal, supplement: 1);
+        proposal.State.ShouldBe(ProposalState.Unpaid);
+    }
+
+    [Fact]
+    public async Task A_despatch_withdraws_one_that_waits_for_its_payment_and_a_packing_is_refused()
+    {
+        AmendmentProposal proposal = Proposed(loaves: 3m);
+        await Answer(proposal, accept: true);
+        Guid order = _orders.Order.Id.Value;
+
+        (await new MarkOrderPackedHandler(_orders, TestUser.Nobody, _clock, new OrderFulfilmentOptions()).HandleAsync(
+                new MarkOrderPackedCommand(order, CommandOrigin.System),
+                TestContext.Current.CancellationToken))
+            .Error.ShouldBe(OrderErrors.ProposalOpen);
+        (await new MarkOrderShippedHandler(_orders, _clock).HandleAsync(
+                new MarkOrderShippedCommand(order, TrackingNumber.Of("TRK-1")),
+                TestContext.Current.CancellationToken))
+            .IsSuccess.ShouldBeTrue();
+
+        proposal.State.ShouldBe(ProposalState.Withdrawn);
+        _orders.Order.DomainEvents.OfType<OrderAmendmentClosedDomainEvent>().ShouldHaveSingleItem()
+            .SupplementSequence.ShouldBe(1, "Payments gives back what it may have taken by now");
+    }
+
+    private Task<Result> Settle(bool paid) =>
+        new SettleSupplementHandler(_orders, _clock).HandleAsync(
+            new SettleSupplementCommand(_orders.Order.Id.Value, 1, paid),
+            TestContext.Current.CancellationToken);
+
     private Task<Result> Answer(AmendmentProposal proposal, bool accept, ICurrentUser? caller = null) =>
-        new AnswerProposalHandler(_orders, caller ?? new TestUser(Buyer), _clock).HandleAsync(
+        new AnswerProposalHandler(_orders, caller ?? new TestUser(Buyer), _clock, _amendment).HandleAsync(
             new AnswerProposalCommand(_orders.Order.Id.Value, proposal.Id.Value, accept),
             TestContext.Current.CancellationToken);
 
@@ -155,13 +241,14 @@ public class ProposalHandlerTests
             new WithdrawProposalCommand(_orders.Order.Id.Value, proposal.Id.Value),
             TestContext.Current.CancellationToken);
 
-    private Task<Result> Expire(AmendmentProposal proposal) =>
+    private Task<Result> Expire(AmendmentProposal proposal, int? supplement = null) =>
         new ExpireProposalHandler(_orders, _clock).HandleAsync(
-            new ExpireProposalCommand(_orders.Order.Id.Value, proposal.Id.Value),
+            new ExpireProposalCommand(_orders.Order.Id.Value, proposal.Id.Value, supplement),
             TestContext.Current.CancellationToken);
 
-    // Two loaves at 2.50, and one of another bread in place of them that the customer is asked about.
-    private AmendmentProposal Proposed()
+    // Two loaves at 2.50, and another bread at 2.40 in place of them that the customer is asked about; three of it
+    // are 2.20 above the 5.00 held.
+    private AmendmentProposal Proposed(decimal loaves = 1m)
     {
         Order order = Order.Place(
             new CustomerId(Buyer),
@@ -178,7 +265,8 @@ public class ProposalHandlerTests
             [],
             Now,
             TimeSpan.FromMinutes(5),
-            [new(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(2.40m, "EUR"), order.Lines[0].Id)]);
+            [new(ProductId.New(), UnitsOfMeasure.Piece, loaves, Money.Of(2.40m, "EUR"), order.Lines[0].Id)],
+            mayExceedHeld: true);
         _orders.Order = order;
 
         return order.OpenProposal!;

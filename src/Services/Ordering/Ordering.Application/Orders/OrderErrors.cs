@@ -54,7 +54,7 @@ public static class OrderErrors
 
     /// <summary>The order stands still while its customer is asked (ADR-335).</summary>
     public static readonly Error ProposalOpen =
-        Error.Rule("order.proposal_open", "A proposal is waiting for the customer's answer.");
+        Error.Rule("order.proposal_open", "A proposal is waiting for the customer's answer or payment.");
 
     public static readonly Error ProposalNotFound =
         Error.NotFound("order.proposal_not_found", "The order has no proposal with that id.");

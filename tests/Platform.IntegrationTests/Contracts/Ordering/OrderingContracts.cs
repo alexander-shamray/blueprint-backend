@@ -126,7 +126,8 @@ internal sealed class OrderingContracts : ContractContext
             TotalAmount = 599.99m,
             Currency = "EUR",
             SupplementAmount = 12.40m,
-            SupplementSequence = 2
+            SupplementSequence = 2,
+            SupplementExpiresAt = Occurred.AddMinutes(5)
         },
         [typeof(OrderAmendmentClosed)] = () => new OrderAmendmentClosed
         {
@@ -240,6 +241,9 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.OrderAmendmentAccepted.SupplementSequence",
         "Common.Contracts.Ordering.V2.OrderAmendmentClosed.SupplementSequence",
         "Common.Contracts.Ordering.V2.OrderAmended.SupplementSequence",
+
+        // Absent means what the two above it do, or that no publisher asked for a payment yet (ADR-374).
+        "Common.Contracts.Ordering.V2.OrderAmendmentAccepted.SupplementExpiresAt",
 
         // Absent means published before a packing named its customer (ADR-366).
         "Common.Contracts.Ordering.V2.OrderPacked.CustomerId",

@@ -1,6 +1,6 @@
 namespace Ordering.Infrastructure.Messaging;
 
-/// <summary>The queues §9.6's saga sends to, explicit rather than <c>EndpointConvention.Map</c>.</summary>
+/// <summary>The queues §9.6's saga and ADR-374's request send to, explicit rather than <c>EndpointConvention.Map</c>.</summary>
 /// <remarks>
 /// <c>queue:</c> is MassTransit's short-address form, resolved against the configured transport. Names must match
 /// the <c>ReceiveEndpoint</c> declarations in each owning service; an undeclared queue is silence (§9.4).

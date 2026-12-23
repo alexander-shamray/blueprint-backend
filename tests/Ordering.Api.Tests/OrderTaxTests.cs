@@ -98,7 +98,9 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
         shown.HeldAmount.ShouldBe(21.45m);
         shown.Proposal.ShouldNotBeNull().Total.ShouldBe(12m);
 
-        await ChangeAsync(id, order => order.AcceptProposal(order.OpenProposal!.Id, DateTimeOffset.UtcNow));
+        await ChangeAsync(
+            id,
+            order => order.AcceptProposal(order.OpenProposal!.Id, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5)));
 
         Order accepted = await ReadAsync(id);
         OrderLine lamp = accepted.Lines.Single(l => l.Quantity > 0);

@@ -21,6 +21,9 @@ public class AmendOrderHandlerTests
 
     private readonly Dictionary<ProductId, PricedProduct> _prices = [];
 
+    // The deployment's switch, off as it ships.
+    private bool _supplements;
+
     private readonly TaxOptions _tax = new()
     {
         DefaultCategory = "standard",
@@ -286,6 +289,31 @@ public class AmendOrderHandlerTests
         order.Lines[^1].Tax.ShouldBe(TaxRate.Of("reduced", 0.05m));
     }
 
+    // Three kilograms come to 12.00, and 8.80 is held.
+    [Fact]
+    public async Task Above_the_amount_held_is_refused_until_supplements_are_switched_on_and_then_proposed()
+    {
+        Order order = Confirmed();
+
+        (await Amend(order, Guid.CreateVersion7(), 3m)).Error.Code.ShouldBe(OrderErrors.AmendmentRefused("").Code);
+        order.Proposals.ShouldBeEmpty();
+
+        _supplements = true;
+        (await Amend(order, Guid.CreateVersion7(), 3m)).IsSuccess.ShouldBeTrue();
+        order.OpenProposal.ShouldNotBeNull().Total.ShouldBe(12m);
+        order.Revision.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_total_this_service_cannot_record_is_refused_though_the_customer_could_be_asked()
+    {
+        _supplements = true;
+        Order order = Confirmed();
+        Guid dear = Priced(OrderAmounts.Ceiling - 1m, UnitsOfMeasure.Piece, 1m);
+
+        (await Add(order, new AddedProduct(dear, 1m))).Error.ShouldBe(OrderErrors.TotalBeyondCeiling);
+    }
+
     private Task<Result> Add(Order order, params AddedProduct[] added) =>
         Add(order, Guid.CreateVersion7(), added);
 
@@ -318,7 +346,11 @@ public class AmendOrderHandlerTests
             TestUser.Nobody,
             new FixedClock(Now),
             new OrderFulfilmentOptions(),
-            new OrderAmendmentOptions { ConsentTimeout = TimeSpan.FromMinutes(7) },
+            new OrderAmendmentOptions
+            {
+                ConsentTimeout = TimeSpan.FromMinutes(7),
+                SupplementaryPayments = _supplements
+            },
             _tax);
 
     // Two kilograms at 4.00, bound 2.2 by a tenth's tolerance.

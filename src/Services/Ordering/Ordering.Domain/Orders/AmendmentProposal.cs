@@ -4,7 +4,7 @@ using Ordering.Domain.Common;
 namespace Ordering.Domain.Orders;
 
 /// <summary>An amendment put to the customer, and what became of it: the record of their consent (ADR-335).</summary>
-/// <remarks>No subject beside <see cref="ClosedAt"/>: only the order's own customer may answer (ADR-335).</remarks>
+/// <remarks>No subject beside <see cref="AcceptedAt"/>: only the order's own customer may answer (ADR-335).</remarks>
 public sealed class AmendmentProposal : Entity<ProposalId>
 {
     public ProposalState State { get; private set; }
@@ -19,6 +19,18 @@ public sealed class AmendmentProposal : Entity<ProposalId>
 
     /// <summary>From this instant it cannot be accepted, whether or not its timer has closed it.</summary>
     public DateTimeOffset ExpiresAt { get; private set; }
+
+    /// <summary>When its customer agreed; null too on one accepted before the column, whose end it was.</summary>
+    public DateTimeOffset? AcceptedAt { get; private set; }
+
+    /// <summary>What <see cref="Total"/> was above the amount held, or null where that covered it (ADR-374).</summary>
+    public decimal? SupplementAmount { get; private set; }
+
+    /// <summary>The number of the payment it asked for within its order, one or more (ADR-372).</summary>
+    public int? SupplementSequence { get; private set; }
+
+    /// <summary>How long the payment is waited for, counted from the acceptance.</summary>
+    public DateTimeOffset? PaymentExpiresAt { get; private set; }
 
     public DateTimeOffset? ClosedAt { get; private set; }
 
@@ -38,6 +50,21 @@ public sealed class AmendmentProposal : Entity<ProposalId>
         Total = total;
         ProposedAt = proposedAt;
         ExpiresAt = expiresAt;
+    }
+
+    internal void Accept(DateTimeOffset now)
+    {
+        AcceptedAt = now;
+        Close(ProposalState.Accepted, now);
+    }
+
+    internal void AwaitPayment(decimal supplement, int sequence, DateTimeOffset now, DateTimeOffset expiresAt)
+    {
+        State = ProposalState.AwaitingPayment;
+        AcceptedAt = now;
+        SupplementAmount = supplement;
+        SupplementSequence = sequence;
+        PaymentExpiresAt = expiresAt;
     }
 
     internal void Close(ProposalState state, DateTimeOffset now)

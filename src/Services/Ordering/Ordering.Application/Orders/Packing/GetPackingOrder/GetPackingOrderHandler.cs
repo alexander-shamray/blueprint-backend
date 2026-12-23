@@ -78,6 +78,8 @@ public sealed class GetPackingOrderHandler(
             a.ProposedAt,
             a.ExpiresAt,
             a.ClosedAt,
+            a.SupplementAmount,
+            a.PaymentExpiresAt,
             a.Lines
         FROM ordering.OrderAmendmentProposals a
         WHERE a.OrderId = @OrderId
@@ -186,6 +188,8 @@ public sealed class GetPackingOrderHandler(
                     proposal.ProposedAt,
                     proposal.ExpiresAt,
                     proposal.ClosedAt,
+                    proposal.SupplementAmount is { } supplement ? Money.Of(supplement, order.Currency).Amount : null,
+                    proposal.PaymentExpiresAt,
                     [.. proposed]));
     }
 
@@ -223,6 +227,10 @@ public sealed class GetPackingOrderHandler(
         public DateTimeOffset ExpiresAt { get; init; }
 
         public DateTimeOffset? ClosedAt { get; init; }
+
+        public decimal? SupplementAmount { get; init; }
+
+        public DateTimeOffset? PaymentExpiresAt { get; init; }
 
         public string Lines { get; init; } = null!;
     }
