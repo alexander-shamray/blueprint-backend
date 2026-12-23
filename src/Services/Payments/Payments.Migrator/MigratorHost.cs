@@ -21,7 +21,7 @@ public static class MigratorHost
         builder.Services.AddDbContext<PaymentsDbContext>(o =>
             o.UseSqlServer(
                 builder.Configuration.GetConnectionString("PaymentsMigrator"),
-                sql => sql.EnableRetryOnFailure().CommandTimeout(MigratorCommand.TimeoutSeconds)));
+                sql => MigratorCommand.EnableRetry(sql).CommandTimeout(MigratorCommand.TimeoutSeconds)));
 
         MigratorCommand.AddRunner(builder.Services);
 

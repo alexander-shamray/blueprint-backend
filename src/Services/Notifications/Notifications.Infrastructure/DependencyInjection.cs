@@ -41,12 +41,12 @@ public static class DependencyInjection
         // ADR-079, before any connection below is opened.
         services.AddTransportSecurity();
 
-        // §7.1's runtime key, data plane only. EnableRetryOnFailure is what makes §6.3's
+        // §7.1's runtime key, data plane only. EnableTransientRetry is what makes §6.3's
         // CreateExecutionStrategy a real retry rather than a no-op.
         services.AddDbContext<NotificationsDbContext>(o =>
             o.UseSqlServer(
                 configuration.GetConnectionString("Notifications"),
-                sql => sql.EnableRetryOnFailure()));
+                sql => sql.EnableTransientRetry()));
 
         // §9.5's inbox filter names DbContext. An alias, not AddScoped<DbContext, NotificationsDbContext>(): a second
         // context would commit the inbox row outside the handler's transaction.

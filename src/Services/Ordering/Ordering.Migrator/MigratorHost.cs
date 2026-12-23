@@ -21,7 +21,7 @@ public static class MigratorHost
         builder.Services.AddDbContext<OrderingDbContext>(o =>
             o.UseSqlServer(
                 builder.Configuration.GetConnectionString("OrderingMigrator"),
-                sql => sql.EnableRetryOnFailure().CommandTimeout(MigratorCommand.TimeoutSeconds)));
+                sql => MigratorCommand.EnableRetry(sql).CommandTimeout(MigratorCommand.TimeoutSeconds)));
 
         MigratorCommand.AddRunner(builder.Services);
 
