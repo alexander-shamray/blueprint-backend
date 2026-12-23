@@ -152,6 +152,74 @@ public sealed class ErasureRequestEndpointTests(ServiceFixture fixture) : IAsync
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task A_signed_in_customer_raises_a_request_about_themselves_with_no_permission_and_no_body()
+    {
+        HttpResponseMessage response = await PostOwnAsync(Subject);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await response.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+
+        (await fixture.ScalarAsync<Guid>(
+            "SELECT Value = SubjectId FROM privacy.ErasureRequests WHERE RequestId = {0}",
+            id)).ShouldBe(Subject);
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = SubjectKind FROM privacy.ErasureRequests WHERE RequestId = {0}",
+            id)).ShouldBe("Customer");
+
+        OutboxMessage staged = (await fixture.OutboxAsync()).ShouldHaveSingleItem();
+        staged.MessageType.ShouldContain(nameof(PersonalDataDeleteRequested));
+        staged.CorrelationId.ShouldBe(id);
+    }
+
+    [Fact]
+    public async Task A_customer_and_staff_asking_about_one_subject_share_the_one_open_request()
+    {
+        Guid own = await (await PostOwnAsync(Subject)).Content.ReadFromJsonAsync<Guid>(
+            TestContext.Current.CancellationToken);
+        Guid again = await (await PostOwnAsync(Subject)).Content.ReadFromJsonAsync<Guid>(
+            TestContext.Current.CancellationToken);
+        Guid staff = await RaiseAsync(Subject);
+
+        again.ShouldBe(own);
+        staff.ShouldBe(own);
+        (await fixture.OutboxAsync()).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_subject_a_caller_names_on_their_own_route_is_not_read()
+    {
+        HttpResponseMessage response = await PostOwnAsync(
+            Subject,
+            $"?subjectId={Other}",
+            JsonContent.Create(new { subjectId = Other, subjectKind = "Worker" }));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fixture.ScalarAsync<Guid>("SELECT Value = SubjectId FROM privacy.ErasureRequests")).ShouldBe(Subject);
+        (await fixture.ScalarAsync<string>("SELECT Value = SubjectKind FROM privacy.ErasureRequests"))
+            .ShouldBe("Customer");
+    }
+
+    [Fact]
+    public async Task An_anonymous_caller_cannot_raise_their_own()
+    {
+        HttpResponseMessage response = await PostOwnAsync(null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await fixture.OutboxAsync()).ShouldBeEmpty();
+    }
+
+    private async Task<HttpResponseMessage> PostOwnAsync(Guid? caller, string query = "", HttpContent? body = null)
+    {
+        using HttpClient client = fixture.Factory.CreateClient();
+        using HttpRequestMessage request = new(HttpMethod.Post, $"{Route}/mine{query}") { Content = body };
+
+        if (caller is not null)
+            request.Headers.Add(TestAuthHandler.UserHeader, caller.Value.ToString());
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
     private async Task<Guid> RaiseAsync(Guid subject)
     {
         HttpResponseMessage response = await PostAsync(subject, PrivacyPermissions.Erase);
