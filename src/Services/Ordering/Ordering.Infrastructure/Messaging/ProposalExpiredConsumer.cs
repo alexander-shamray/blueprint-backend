@@ -10,6 +10,9 @@ public sealed class ProposalExpiredConsumer(IDispatcher dispatcher) : IConsumer<
 {
     public Task Consume(ConsumeContext<ProposalExpired> context) =>
         dispatcher.SendAsync(
-            new ExpireProposalCommand(context.Message.OrderId, context.Message.ProposalId),
+            new ExpireProposalCommand(
+                context.Message.OrderId,
+                context.Message.ProposalId,
+                context.Message.SupplementSequence),
             context.CancellationToken);
 }

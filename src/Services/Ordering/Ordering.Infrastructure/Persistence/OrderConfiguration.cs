@@ -225,5 +225,6 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasField("_proposals")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Ignore(o => o.OpenProposal);
+        builder.Ignore(o => o.PendingProposal);
     }
 }

@@ -113,6 +113,7 @@
     "OrderId": "required System.Guid",
     "ProposalId": "required System.Guid",
     "SupplementAmount": "System.Decimal?",
+    "SupplementExpiresAt": "System.DateTimeOffset?",
     "SupplementSequence": "System.Int32?",
     "TotalAmount": "required System.Decimal"
   },

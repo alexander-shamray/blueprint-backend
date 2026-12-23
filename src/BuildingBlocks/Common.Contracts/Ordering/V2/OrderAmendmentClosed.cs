@@ -14,8 +14,8 @@ public sealed record OrderAmendmentClosed : IIntegrationEvent
 
     public required Guid ProposalId { get; init; }
 
-    /// <summary>Why: <c>declined</c>, <c>expired</c>, <c>withdrawn</c> or <c>cancelled</c>, a set that may grow.
-    /// </summary>
+    /// <summary>Why: <c>declined</c>, <c>expired</c>, <c>withdrawn</c>, <c>cancelled</c> or <c>unpaid</c>, a set that
+    /// may grow.</summary>
     public required string Outcome { get; init; }
 
     /// <summary>The supplement no longer wanted, as <see cref="OrderAmendmentAccepted.SupplementSequence"/> numbered

@@ -174,9 +174,13 @@ public sealed class Order : AggregateRoot<OrderId>
     // What the order costs beside its lines, one of a kind at most (ADR-339).
     public IReadOnlyList<OrderCharge> Charges => _charges.AsReadOnly();
 
-    // Every amendment the customer was asked about, at most one of them open (ADR-335).
+    // Every amendment the customer was asked about, at most one of them pending (ADR-335).
     public IReadOnlyList<AmendmentProposal> Proposals => _proposals.AsReadOnly();
     public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
+
+    // The one the order stands still for: open, or accepted and waiting for its payment (ADR-374).
+    public AmendmentProposal? PendingProposal =>
+        _proposals.SingleOrDefault(p => p.State is ProposalState.Open or ProposalState.AwaitingPayment);
 
     // Whether a line's tax is part of its price, as the deployment's table said
     // when the order was placed (ADR-337).
@@ -201,7 +205,8 @@ public sealed class Order : AggregateRoot<OrderId>
             ? Money.Of(amount, _currency)
             : Sum(line => line.UpperAmount);
 
-    // What the payment authorised, which an amendment is judged against (ADR-315).
+    // What the payments authorised, each supplement applied included, which an
+    // amendment is judged against (ADR-315, ADR-374).
     private decimal? _heldAmount;
     public Money? HeldAmount =>
         _heldAmount is { } held ? Money.Of(held, _currency)
@@ -443,6 +448,10 @@ public sealed class Order : AggregateRoot<OrderId>
         if (PackerAt(now, claimTimeout) is { } holder && holder != packer)
             throw new DomainException("Another packer holds the order.");
 
+        // A lapse writes nothing, so it is known only as the order is next taken (ADR-374).
+        if (_packingClaimedAt is { } lapsed && PackerAt(now, claimTimeout) is null)
+            Raise(new PackingClaimLapsedDomainEvent(Id, lapsed, now));
+
         _packingClaimedBy = packer;
         _packingClaimedAt = now;
     }
@@ -471,7 +480,7 @@ public sealed class Order : AggregateRoot<OrderId>
             return;
 
         EnsureStatus(OrderStatus.Confirmed);
-        EnsureNoOpenProposal();   // The answer may change the content this makes final (ADR-335).
+        EnsureNoPendingProposal();   // Its end may change the content this makes final (ADR-335).
         Status = OrderStatus.Packed;
         ReleasePacking();   // Nobody holds an order whose content is final (ADR-330).
         Raise(
@@ -494,40 +503,43 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Amendments.Contains(amendmentId))
             return;
 
-        // The order is Confirmed with no proposal open; nothing is added unless Substitution is Allow; every
+        // The order is Confirmed with no proposal pending; nothing is added unless Substitution is Allow; every
         // named line exists once, at zero or more, within its unit's places and what the customer agreed to;
         // a replaced line goes to zero; no product is on two lines with a quantity; not every line is zero,
         // which is a cancellation; what is added is taken from the replaced line's location or one the order is
         // filled from (ADR-358); and the new total is at most HeldAmount.
-        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false);
+        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false, mayExceedHeld: false);
 
         Amendments = [.. Amendments, amendmentId];
         Apply(changes, now);
     }
 
     // Puts the amendment to the customer instead of applying it, by the same
-    // rules but for the two they are asked about: a product under Ask, and a
-    // line past both its bound and what it holds (ADR-335).
+    // rules but for those they are asked about: a product under Ask, a line past
+    // both its bound and what it holds (ADR-335), and, where the deployment asks
+    // for supplements, a total above the amount held (ADR-374).
     public void Propose(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         DateTimeOffset now,
         TimeSpan consentTimeout,
-        IReadOnlyList<OrderAddition>? added = null)
+        IReadOnlyList<OrderAddition>? added = null,
+        bool mayExceedHeld = false)
     {
         if (Amendments.Contains(amendmentId))
             return;
 
         (IReadOnlyList<ProposedLine> changes, OrderBreakdown breakdown) =
-            Plan(quantities, added ?? [], consented: true);
+            Plan(quantities, added ?? [], consented: true, mayExceedHeld);
 
         Amendments = [.. Amendments, amendmentId];
         // ... keeps it under the amendment's id, with the total and when it
         // expires, and raises OrderAmendmentProposedDomainEvent.
     }
 
-    // The customer's yes, which applies what they were shown and nothing else.
-    public void AcceptProposal(ProposalId id, DateTimeOffset now)
+    // The customer's yes, which applies what they were shown and nothing else,
+    // or asks for the payment it needs first (ADR-374).
+    public void AcceptProposal(ProposalId id, DateTimeOffset now, TimeSpan paymentTimeout)
     {
         AmendmentProposal proposal = OpenProposalOf(id);
         // Not left to the timer, which the broker may deliver late.
@@ -535,15 +547,33 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("The proposal has expired.");
         EnsureStatus(OrderStatus.Confirmed);
 
-        proposal.Close(ProposalState.Accepted, now);
-        Raise(new OrderAmendmentAcceptedDomainEvent(Id, id, Money.Of(proposal.Total, _currency), now));
-        Apply(proposal.Lines, now);
+        // ... above HeldAmount the proposal is AwaitingPayment, with a Supplement of the difference
+        // under the order's next number, due paymentTimeout from now; otherwise it is Accepted.
+        Raise(new OrderAmendmentAcceptedDomainEvent(Id, id, total, now, supplement, proposal.ProposedAt));
+        if (supplement is null)
+            Apply(proposal.Lines, now);
     }
 
-    // DeclineProposal and WithdrawProposal close the open one, and throw where
-    // it is not open; ExpireProposal, the timer's, changes nothing then.
+    // The supplement is paid, so what it was for is applied and it is held beside
+    // the rest. A verdict on one no longer waited for changes nothing: the
+    // proposal's end already asked for the money to go back (ADR-372).
+    public void ApplySupplement(int sequence, DateTimeOffset now)
+    {
+        if (AwaitingSupplement(sequence) is not { } proposal)
+            return;
 
-    private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now)
+        EnsureStatus(OrderStatus.Confirmed);
+        _heldAmount = (HeldAmount!.Value + Money.Of(proposal.SupplementAmount!.Value, _currency)).Amount;
+        proposal.Close(ProposalState.Accepted, now);
+        Apply(proposal.Lines, now, sequence);
+    }
+
+    // CloseUnpaid ends one whose payment was declined or late, and leaves any
+    // other. DeclineProposal closes the open one and WithdrawProposal the pending
+    // one, and each throws where there is none; ExpireProposal, the answer's
+    // timer, changes nothing then.
+
+    private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now, int? supplement = null)
     {
         if (changes.Count == 0)
             return;   // Changes nothing, so raises nothing.
@@ -554,7 +584,16 @@ public sealed class Order : AggregateRoot<OrderId>
 
         Revision++;
         Raise(
-            new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now, Breakdown(), SnapshotCharges()));
+            new OrderAmendedDomainEvent(
+                Id,
+                Revision,
+                Total,
+                SnapshotLines(),
+                now,
+                Breakdown(),
+                SnapshotCharges(),
+                supplement,
+                OrderedTotal));   // What it came to as it was placed, which no amendment moves.
     }
 
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)
@@ -578,7 +617,7 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Status is OrderStatus.Cancelled)
             return;   // Idempotent — cancelling twice is not an error.
 
-        if (OpenProposal is { } proposal)
+        if (PendingProposal is { } proposal)
             Close(proposal, ProposalState.Cancelled, now);
 
         Status = OrderStatus.Cancelled;
@@ -757,6 +796,7 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<OrderChargeSnapshot>? Charges = null,
     CustomerId? CustomerId = null) : IDomainEvent;
 
+// The supplement paid for it, or null where none was (ADR-374).
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
     int Revision,
@@ -764,7 +804,9 @@ public sealed record OrderAmendedDomainEvent(
     IReadOnlyList<OrderLineSnapshot> Lines,
     DateTimeOffset OccurredAt,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    int? SupplementSequence = null,
+    Money? OrderedTotal = null) : IDomainEvent;
 
 // The whole order as it would stand, beside what it holds now (ADR-335).
 public sealed record OrderAmendmentProposedDomainEvent(
@@ -778,17 +820,28 @@ public sealed record OrderAmendmentProposedDomainEvent(
     OrderBreakdown? Breakdown = null,
     IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
-// The OrderAmendedDomainEvent of the same unit of work carries the lines.
+// The OrderAmendedDomainEvent of the same unit of work carries the lines, or,
+// where there is a supplement, the one raised once it is paid (ADR-374).
 public sealed record OrderAmendmentAcceptedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,
     Money Total,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    Supplement? Supplement = null,
+    DateTimeOffset? ProposedAt = null) : IDomainEvent;
+
+public sealed record Supplement(int Sequence, Money Amount, DateTimeOffset ExpiresAt);
 
 public sealed record OrderAmendmentClosedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,
     ProposalState Outcome,
+    DateTimeOffset OccurredAt,
+    int? SupplementSequence = null) : IDomainEvent;
+
+public sealed record PackingClaimLapsedDomainEvent(
+    OrderId OrderId,
+    DateTimeOffset ClaimedAt,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record OrderStockConfirmedDomainEvent(
