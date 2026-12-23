@@ -112,8 +112,8 @@ is no longer in it.
   and its `Sequence` after it ([the protocols' page](../protocols/README.md)).
   It is also one sent on another channel than the payment was opened on. A
   supplement reported under the order's id alone is taken as the first
-  payment's. For requests
-  under the channel `unknown`, and for none at all, read the table in
+  payment's, where that one is due on the same channel. For requests under the
+  channel `unknown`, and for none at all, read the table in
   [`payment-notifications-missing.md`](payment-notifications-missing.md).
 - **A row whose `Outcome` is `mismatch`.** More was reported than was due, or
   another currency, or nothing where something was due.
