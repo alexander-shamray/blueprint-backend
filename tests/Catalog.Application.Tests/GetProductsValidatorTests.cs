@@ -1,4 +1,5 @@
 using Catalog.Application.Products.GetProducts;
+using Catalog.Domain.Products;
 using FluentValidation.Results;
 using Shouldly;
 using Xunit;
@@ -14,8 +15,9 @@ public class GetProductsValidatorTests
         string? q = null,
         string? sort = null,
         string? cursor = null,
-        Guid? category = null) =>
-        Validator.Validate(new GetProductsQuery(cursor, 20, q, sort, category));
+        Guid? category = null,
+        string? locale = null) =>
+        Validator.Validate(new GetProductsQuery(cursor, 20, q, sort, category, locale));
 
     [Fact]
     public void A_query_naming_nothing_is_valid()
@@ -109,6 +111,16 @@ public class GetProductsValidatorTests
 
         result.IsValid.ShouldBeFalse();
         result.Errors.ShouldContain(f => f.PropertyName == nameof(GetProductsQuery.Category));
+    }
+
+    [Fact]
+    public void A_locale_is_bounded_and_held_to_no_form_and_a_cursor_outlives_a_change_of_it()
+    {
+        string cursor = ProductCursor.ForNewest(null, null, DateTimeOffset.UtcNow, Guid.CreateVersion7()).Encode();
+
+        Validate(cursor: cursor, locale: new string('d', ProductLocalisation.MaxLocaleLength)).IsValid.ShouldBeTrue();
+        Validate(locale: new string('d', ProductLocalisation.MaxLocaleLength + 1))
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(GetProductsQuery.Locale));
     }
 
     [Fact]
