@@ -24,4 +24,9 @@
     <ProjectReference Include="..\..\src\Gateway\Gateway.Api\Gateway.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Linked rather than referenced: that project's fixtures start containers this suite never needs. -->
+    <Compile Include="..\Common.TestSupport\HeldStart.cs" Link="HeldStart.cs" />
+  </ItemGroup>
+
 </Project>

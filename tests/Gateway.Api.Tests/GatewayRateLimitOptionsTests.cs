@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Common.TestSupport;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
@@ -59,15 +61,9 @@ public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) :
     [Fact]
     public void A_refused_budget_stops_the_gateway_at_start()
     {
-        // A failed start can dispose the provider the factory still reads and say only that, so a host that
-        // reports the disposal is asked again; Common.TestSupport's StartRefusal does the same for the services.
-        Exception? refusal = null;
+        using BudgetedFactory factory = new(stub.Address, ("RateLimits:AnonymousPermitLimit", "0"));
 
-        for (int attempt = 0; attempt < 5 && refusal is null or ObjectDisposedException; attempt++)
-        {
-            using BudgetedFactory factory = new(stub.Address, ("RateLimits:AnonymousPermitLimit", "0"));
-            refusal = Should.Throw<Exception>(() => factory.CreateClient());
-        }
+        Exception refusal = Should.Throw<Exception>(() => factory.CreateClient());
 
         refusal.ShouldBeOfType<OptionsValidationException>()
             .Message.ShouldContain(nameof(GatewayRateLimitOptions.AnonymousPermitLimit));
@@ -120,5 +116,8 @@ public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) :
     {
         protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
             [.. base.AdditionalSettings, .. budgets.Select(b => new KeyValuePair<string, string>(b.Key, b.Value))];
+
+        /// <summary>Held, so a host that refuses to start says why.</summary>
+        protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
     }
 }
