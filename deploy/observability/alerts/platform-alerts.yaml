@@ -572,6 +572,82 @@ groups:
             ever take.
           runbook_url: docs/runbooks/receipt-overdue.md
 
+  - name: platform-exchange
+    rules:
+      # ExchangeMetrics reports nothing where the deployment names no ERP, so
+      # none of this group can fire there. `max`, as every replica reads the
+      # one database. The age is in the metric; the `for` is a pass or two.
+      - alert: ExchangeImportStale
+        expr: max by (service_name, flow) (exchange_import_stale) > 0
+        for: 5m
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "The ERP's {{ $labels.flow }} have not been read in time on {{ $labels.service_name }}"
+          description: >-
+            Exchange has not read a flow of the ERP to its end for longer than
+            its interval allows. The shop goes on selling by the last figures it was
+            given, so on stock a location sells what its own till has sold
+            already. The connector does not answer, or the owner of the
+            records does not, or nothing is asking.
+          runbook_url: docs/runbooks/exchange-import-stale.md
+
+      - alert: ExchangeSalesUnsent
+        expr: max by (service_name, waiting) (exchange_export_overdue) > 0
+        for: 5m
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "The ERP has not been told of a packed sale on {{ $labels.service_name }}"
+          description: >-
+            Goods left a shelf the ERP counts and it does not know, or it was
+            not told that a sale was delivered or cancelled. Its location's
+            later documents wait behind this one. Nothing is lost while it
+            waits, and nothing has to be sent again by hand.
+          runbook_url: docs/runbooks/exchange-sales-unsent.md
+
+      # Any one counts and no `for`: the source has answered, and nothing sends
+      # it again until a person asks (ADR-370).
+      - alert: ExchangeDocumentRefused
+        expr: max by (service_name) (exchange_export_refused) > 0
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "The ERP refused a sale's document on {{ $labels.service_name }}"
+          description: >-
+            A packed sale, or what became of it, was refused and is not in the
+            ERP's books. Nothing sends it again: a person resends the sale once
+            the cause is mended, or puts it right at the ERP and closes it.
+            Until then a refused sale's goods stay committed in Inventory.
+          runbook_url: docs/runbooks/exchange-document-refused.md
+
+      # The fewest open in 26 h, so one the daily read of everything healed is no
+      # news, against those of two days ago, so a single jump is told of for a day.
+      # The `or` is a flow with no history: none counts as zero once it is 26 h old.
+      - alert: ExchangeRefusalsRising
+        expr: |
+          min_over_time((max by (service_name, flow) (exchange_import_refusals_open))[26h:5m])
+          >
+          (
+            max_over_time((max by (service_name, flow) (exchange_import_refusals_open))[1h:5m] offset 50h)
+            or
+            0 * max by (service_name, flow) (exchange_import_refusals_open offset 26h)
+          )
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "More of the ERP's {{ $labels.flow }} are refused than two days ago on {{ $labels.service_name }}"
+          description: >-
+            Records of the ERP are refused by Catalog, by Inventory or by
+            Exchange itself, more of them than before, and a read of everything
+            did not mend them. Each is a product, a price or a figure the shop
+            does not have, or has as it last was.
+          runbook_url: docs/runbooks/exchange-refusals-rising.md
+
   - name: platform-payments
     rules:
       # The highest bucket a check filled, read at ReconciliationMetrics.Overdue,

@@ -38,7 +38,8 @@ is designed and not running, or is off until a deployment turns it on, says so.
 - **Exchange**: products, prices and per-location stock read from the ERP a
   deployment names, through a connector behind a neutral protocol, with every
   record its owner refused kept for a person; and each packed sale sent back to
-  the ERP with its later status, a refused one resent or closed by a person
+  the ERP with its later status, a refused one resent or closed by a person, who
+  is alerted to figures that stop, a sale unsent or refused, and refusals rising
   (`src/Services/Exchange`,
   [ADR-367](backend-architecture/adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md),
   [ADR-368](backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md),
