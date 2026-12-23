@@ -849,7 +849,10 @@ intent it named had already been ended by a cancellation
 ([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 Payments cancelled that payment at the provider when the order was cancelled,
 so the provider has contradicted its own answer, or the customer paid in the
-moment between the two. **The order is cancelled and stays cancelled.**
+moment between the two. **The order is cancelled and stays cancelled**, unless the
+payment is a supplement whose proposal closed: that order goes on, and nothing
+but the supplement is to be returned
+([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
 For an intent that reads `Cancelled`, Payments' worker voids the
 authorisation or refunds the capture at the provider on its next
 reconciliation pass
@@ -862,8 +865,11 @@ No saga raised this row, so there is no instance to look for and
 the cancellation, whenever the provider sent the event.
 
 1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
-   `payments:admin`. The intent is `Cancelled` and carries the provider's
-   reference. `paidAfterCancellationAt` is when the money was reported, and
+   `payments:admin`. The payment to work is the one whose
+   `paidAfterCancellationAt` is set, in `intent` or in `supplements`; with none
+   set, the one that carries the reference the provider reported. **On an order
+   that goes on, leave `intent` alone**: it is the order's own hold. The payment
+   is `Cancelled` and carries the provider's reference. `paidAfterCancellationAt` is when the money was reported, and
    `returnedAt` is when Payments recorded it as back. **With `returnedAt`
    set, go to step 4.** An intent that reads `Authorised` instead is a
    capture of an authorisation the cancellation voided
