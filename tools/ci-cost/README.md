@@ -89,7 +89,9 @@ does not keep, from the packages
 [ADR-200](../../docs/backend-architecture/adr/ADR-200-the-prune-takes-its-packages-from-the-image-matrix-1915-amending-adr-199.md)
 names, and those two ADRs own the rule and its limits, with
 [ADR-307](../../docs/backend-architecture/adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)'s
-for the compose layer cache and
+for the compose layer cache,
+[ADR-371](../../docs/backend-architecture/adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)'s
+longer window for the conformance images and
 [ADR-201](../../docs/backend-architecture/adr/ADR-201-the-rollout-tags-the-digest-it-verified-so-the-prune-keeps-what-a-release-pins-1915-amending-adr-109-and-adr-199.md)'s
 tag on what a rollout verified. Without `--delete` it
 only reports, so this reads the registry and changes nothing:
