@@ -143,7 +143,11 @@ internal sealed class ExportCycle(
     private async Task<bool> SendAsync(IServiceProvider services, SaleTurn turn, CancellationToken ct)
     {
         if (await services.GetRequiredService<ExportState>().NextAsync(turn.LocationId, ct) is not { } document)
+        {
+            // Another host was answered for the last of it as this one claimed: a claim reads a snapshot (ADR-185).
+            await turns.ReleaseAsync(turn, ct);
             return false;
+        }
 
         DateTimeOffset? statusAt = document.State is DocumentState.Queued ? null : document.NextStatusAt;
         SaleRefusal? refusal = await CallAsync(services.GetRequiredService<IErpConnector>(), turn, document, ct);
