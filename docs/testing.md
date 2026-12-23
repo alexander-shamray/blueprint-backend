@@ -232,6 +232,23 @@ well before the run's limit. A scan of `tests/` in `Common.Infrastructure.Tests`
 refuses a raw call, an in-memory bus's too, since it reads the type's name and
 not the transport.
 
+## A test listens on loopback
+
+**A test process that accepts connections beyond loopback fails its run.** On
+Windows such a listener stops the run at the firewall's prompt, which nobody
+answers in an unattended one. `Directory.Build.props` links
+`tests/LoopbackGuard.cs` into every test project `dotnet test` runs, and on any
+system it reports the address as a *Test Assembly Cleanup Failure*, since the
+runtime does not say which test listened. It sees an accept and not a listen,
+so a listener that never accepts goes unseen. Its own cases that listen on
+every interface skip on Windows, where they would raise the prompt, and run on
+CI's Linux.
+
+Bind to `127.0.0.1`. An address nobody chose usually comes from a
+`Kestrel:Endpoints` entry in configuration, which outranks `--urls`; a
+referenced host's own `appsettings.json` is kept out of the root of the test's
+output, where a server the test starts would read it.
+
 ## Categories
 
 Every test that needs a container carries `Category=Integration`. Everything
