@@ -13,7 +13,7 @@ public static class ReservationErrors
             "reservation.not_reinstatable",
             "Only a released reservation with lines, not yet despatched, can be reinstated.");
 
-    // The ids travel in the description, the one member ResultExtensions serialises, for the reinstating operator.
+    // The ids travel in the description alone: a person reads them, the reinstating operator (§10.5).
     public static Error Unavailable(IReadOnlyList<ProductId> products) =>
         Error.Rule(
             "reservation.unavailable",
