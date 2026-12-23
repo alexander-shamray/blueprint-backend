@@ -34,11 +34,33 @@ public sealed class ErpHopTests
         (await PutAsync(connector, "SHOP-2")).ShouldBeNull();
     }
 
+    [Fact]
+    public async Task A_catalogue_that_fails_holds_back_no_sale()
+    {
+        StubHandler stub = new(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/v1/products" => (HttpStatusCode.ServiceUnavailable, ""),
+            "/v1/capabilities" =>
+                (HttpStatusCode.OK, """{"products":true,"prices":true,"stock":true,"documents":true}"""),
+            _ => (HttpStatusCode.NoContent, "")
+        });
+        using ServiceProvider host = Compose(stub);
+        IErpConnector connector = host.GetRequiredService<IErpConnector>();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        for (int call = 0; call < ErpHop.CircuitBreakerMinimumThroughput; call++)
+            await Should.ThrowAsync<ConnectorFaultException>(() => connector.ReadProductsAsync(null, ct));
+
+        (await connector.GetCapabilitiesAsync(ct)).Documents.ShouldBeTrue();
+        (await PutAsync(connector, "SHOP-1")).ShouldBeNull();
+    }
+
     [Theory]
-    [InlineData("http://erp.invalid/v1/products?limit=200", "")]
+    [InlineData("http://erp.invalid/v1/products?limit=200", "/products")]
+    [InlineData("http://erp.invalid/a/v1/capabilities", "/capabilities")]
     [InlineData("http://erp.invalid/v1/locations/SHOP-1/stock?after=a", "SHOP-1")]
     [InlineData("http://erp.invalid/a/v1/locations/SHOP%201%2FA/documents/7/status", "SHOP%201%2FA")]
-    public void A_circuit_is_a_locations_or_the_catalogues(string address, string circuit) =>
+    public void A_circuit_is_a_locations_or_a_routes(string address, string circuit) =>
         ErpHop.CircuitOf(new Uri(address)).ShouldBe(circuit);
 
     private static Task<SaleRefusal?> PutAsync(IErpConnector connector, string code) =>

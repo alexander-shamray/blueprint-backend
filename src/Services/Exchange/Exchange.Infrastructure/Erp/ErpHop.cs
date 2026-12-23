@@ -27,15 +27,16 @@ public static class ErpHop
     /// <summary>At least twice <see cref="AttemptTimeout"/>, which the library validates at startup.</summary>
     public static readonly TimeSpan CircuitBreakerSamplingDuration = TimeSpan.FromSeconds(120);
 
-    /// <summary>The circuit a call is on: its location's, so that one whose calls fail stops no other's (ADR-370).
-    /// </summary>
+    /// <summary>The circuit a call is on, its location's or else its route's, so that one whose calls fail stops no
+    /// other's (ADR-370).</summary>
     public static string CircuitOf(Uri address)
     {
         const string locations = "/v1/locations/";
         string path = address.AbsolutePath;
         int at = path.LastIndexOf(locations, StringComparison.Ordinal);
 
-        return at < 0 ? "" : path[(at + locations.Length)..].Split('/')[0];
+        // A code cannot hold the slash a route's own key begins with.
+        return at < 0 ? path[path.LastIndexOf('/')..] : path[(at + locations.Length)..].Split('/')[0];
     }
 
     /// <summary>Room for the protocol's largest page; a longer answer is refused unread.</summary>
