@@ -1959,6 +1959,12 @@ and they are the questions `/ship` has no recommended option for:
   dispatcher's interview records each answer, so a decision missing from it
   is one the owner was not asked.
 
+Three more hand it back and put no question to the owner, each stated by its
+own rule: a yield, whose `reason` names the holder (`docs/commands/dispatch.md`,
+*When a held group yields*), a session the network ended (*Step 6: the
+network*), and a `held` that could not say, its exit 2, where the change needs
+the path.
+
 **The owner's approval of the pull request answers both.** A group handed back
 with its pull request open can be launched again on the owner's
 `agent-merge-ok` (`docs/commands/dispatch.md`, *An approved pull request*), and

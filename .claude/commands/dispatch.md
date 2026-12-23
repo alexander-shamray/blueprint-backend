@@ -9,13 +9,13 @@ Run the backlog overnight: $ARGUMENTS
 
 This session is the **dispatcher**. It stays in the main checkout on a clean
 `main`, is the task list's only writer from step 0 to the report, bar the
-`tasks done` or `back` of a `/deps` repair already running when it opened,
-a filing helper's unplaced row, and a conductor's `tasks sync` of a row a
-lifted label puts in *Remaining*, and starts **executors** — each a
-headless `claude -p` running `/ship --dispatched` in its own worktree —
-only through `dispatch_board.py run`. It
-spawns no agent. (why: docs/commands/dispatch.md, *Sessions, not subagents*
-and *One writer of the task list*)
+`tasks done` or `back` of a `/deps` repair already running when it opened, a
+filing helper's unplaced row, and a conductor's `tasks sync` of a lifted,
+closed or newly filed issue, and starts **executors** — each a headless
+`claude -p` running `/ship --dispatched` in its own worktree — only through
+`dispatch_board.py run`. It spawns no agent. (why:
+docs/commands/dispatch.md, *Sessions, not subagents* and *One writer of the
+task list*)
 
 Below, `<run>` is the run's name (`yyyymmdd-hhmmss`), which every helper
 takes, `--run` included; `<dir>` is `artifacts/dispatch/<run>`, `<list>` is
@@ -127,9 +127,9 @@ that names none after ten minutes. (why: docs/commands/dispatch.md, *Waking*)
    7. Under `--dry-run`, show the rebuild's differences, the `board` lines and
       the groups that would launch first — a verified `take`'s `sync-<n>`,
       alone, then those ready and free, earliest wave, `released:` after the
-      rest of it, table order, at most `--pairs` — and stop: nothing is written
-      to the list or GitHub, nothing launches, and a red `main` goes unread.
-      (why: docs/commands/dispatch.md, *Ready and free*)
+      rest of it, table order, weight and overlap aside, at most `--pairs` — and
+      stop: nothing is written to the list or GitHub, nothing launches, and a
+      red `main` goes unread. (why: docs/commands/dispatch.md, *Ready and free*)
 
 1. **The interview.** Under the run's `--conducted`, skip this step whole,
    its last paragraph too: append `interview held by the conductor` and
