@@ -1,7 +1,7 @@
 ---
 description: Start from a clean main, fork a worktree where one can be forked, branch, commit, push and open a PR, run the local review until a round has nothing open, then merge the PR and tear the workspace down. Decides for itself rather than stopping to ask
 argument-hint: "[what the change does | sync #<n>] [--sleep] [--dispatched <run-dir>] [--berserk] — omit and each step derives its own"
-allowed-tools: Read, Grep, Glob, Write, Skill, Agent(branch-reviewer), Agent(check-auditor), EnterWorktree, ExitWorktree, Bash(git status:*), Bash(git diff:*), Bash(git branch --list:*), Bash(git branch --show-current), Bash(git branch -a), Bash(git log:*), Bash(git fetch origin:*), Bash(bash .claude/scripts/git-branch-create.sh:*), Bash(bash .claude/scripts/git-worktree-fork.sh:*), Bash(bash .claude/scripts/git-switch-existing.sh:*), Bash(bash .claude/scripts/git-rebase-onto-main.sh:*), Bash(git rev-parse:*), Bash(git worktree list:*), Bash(ls:*), Bash(git add:*), Bash(git commit:*), Bash(bash .claude/scripts/git-unstage.sh:*), Bash(git push -u origin:*), Bash(git push origin:*), Bash(wc:*), Bash(bash .claude/scripts/gh-pr-create.sh:*), Bash(bash .claude/scripts/pr-state.sh:*), Bash(bash .claude/scripts/pr-for-branch.sh:*), Bash(bash .claude/scripts/git-trailer-pr.sh:*), Bash(gh pr checks:*), Bash(bash .claude/scripts/gh-pr-merge.sh:*), Bash(git pull --ff-only), Bash(git merge-base --is-ancestor:*), Bash(bash .claude/scripts/git-worktree-remove.sh:*), Bash(git worktree prune:*), Bash(bash .claude/scripts/pr-locality.sh:*), Bash(bash .claude/scripts/gh-issue-hand.sh:*), Bash(bash .claude/scripts/system-sleep.sh), Bash(py -3.12 .claude/scripts/sync_pr.py:*), Bash(bash .claude/scripts/git-worktree-sync.sh:*), Bash(bash .claude/scripts/gh-issue-harness.sh:*), Bash(bash .claude/scripts/gh-issue-batch.sh:*), Bash(py -3.12 .claude/scripts/shard-harness-suite.py), Bash(py -3.12 .claude/scripts/shard-harness-suite.py --selective), Bash(bash .claude/scripts/gh-issue-list.sh), Bash(bash .claude/scripts/gh-issue-suppresses.sh:*), Bash(bash .claude/scripts/git-branch-drop.sh:*), Bash(bash .claude/scripts/main-red-open.sh), Bash(bash .claude/scripts/main-red-guard.sh:*), Bash(bash .claude/skills/codebase-index/scripts/cbx search:*), Bash(bash .claude/skills/codebase-index/scripts/cbx refs:*), Bash(bash .claude/skills/codebase-index/scripts/cbx impact:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks start:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks state:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks done:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks back:*), Bash(py -3.12 .claude/scripts/dispatch_board.py handoff:*), Bash(py -3.12 .claude/scripts/dispatch_board.py held:*), Bash(bash .claude/scripts/pr-checks.sh:*), Bash(bash .claude/scripts/commit-form.sh:*), Bash(bash .claude/scripts/git-reword-pr.sh:*), Bash(bash .claude/scripts/gh-pr-body.sh:*), Bash(bash .claude/scripts/pr-closure-input.sh:*), Bash(py -3.12 .claude/scripts/review_brief.py:*)
+allowed-tools: Read, Grep, Glob, Write, Skill, Agent(branch-reviewer), Agent(check-auditor), EnterWorktree, ExitWorktree, Bash(git status:*), Bash(git diff:*), Bash(git branch --list:*), Bash(git branch --show-current), Bash(git branch -a), Bash(git log:*), Bash(git fetch origin:*), Bash(bash .claude/scripts/git-branch-create.sh:*), Bash(bash .claude/scripts/git-worktree-fork.sh:*), Bash(bash .claude/scripts/git-switch-existing.sh:*), Bash(bash .claude/scripts/git-rebase-onto-main.sh:*), Bash(git rev-parse:*), Bash(git worktree list:*), Bash(ls:*), Bash(git add:*), Bash(git commit:*), Bash(bash .claude/scripts/git-unstage.sh:*), Bash(git push -u origin:*), Bash(git push origin:*), Bash(wc:*), Bash(bash .claude/scripts/gh-pr-create.sh:*), Bash(bash .claude/scripts/pr-state.sh:*), Bash(bash .claude/scripts/pr-for-branch.sh:*), Bash(bash .claude/scripts/git-trailer-pr.sh:*), Bash(gh pr checks:*), Bash(bash .claude/scripts/gh-pr-merge.sh:*), Bash(git pull --ff-only), Bash(git merge-base --is-ancestor:*), Bash(bash .claude/scripts/git-worktree-remove.sh:*), Bash(git worktree prune:*), Bash(bash .claude/scripts/pr-locality.sh:*), Bash(bash .claude/scripts/gh-issue-hand.sh:*), Bash(bash .claude/scripts/system-sleep.sh), Bash(py -3.12 .claude/scripts/sync_pr.py:*), Bash(bash .claude/scripts/git-worktree-sync.sh:*), Bash(bash .claude/scripts/gh-issue-harness.sh:*), Bash(bash .claude/scripts/gh-issue-sibling.sh:*), Bash(bash .claude/scripts/gh-issue-batch.sh:*), Bash(py -3.12 .claude/scripts/shard-harness-suite.py), Bash(py -3.12 .claude/scripts/shard-harness-suite.py --selective), Bash(bash .claude/scripts/gh-issue-list.sh), Bash(bash .claude/scripts/gh-issue-suppresses.sh:*), Bash(bash .claude/scripts/git-branch-drop.sh:*), Bash(bash .claude/scripts/main-red-open.sh), Bash(bash .claude/scripts/main-red-guard.sh:*), Bash(bash .claude/skills/codebase-index/scripts/cbx search:*), Bash(bash .claude/skills/codebase-index/scripts/cbx refs:*), Bash(bash .claude/skills/codebase-index/scripts/cbx impact:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks start:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks state:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks done:*), Bash(py -3.12 .claude/scripts/dispatch_board.py tasks back:*), Bash(py -3.12 .claude/scripts/dispatch_board.py handoff:*), Bash(py -3.12 .claude/scripts/dispatch_board.py held:*), Bash(bash .claude/scripts/pr-checks.sh:*), Bash(bash .claude/scripts/commit-form.sh:*), Bash(bash .claude/scripts/git-reword-pr.sh:*), Bash(bash .claude/scripts/gh-pr-body.sh:*), Bash(bash .claude/scripts/pr-closure-input.sh:*), Bash(py -3.12 .claude/scripts/review_brief.py:*)
 disallowed-tools: Agent(claude-code-guide), Agent(statusline-setup), Agent(bug-auditor), Agent(security-auditor), Agent(team-peer)
 ---
 
@@ -36,11 +36,11 @@ checkout and removes the worktree, however the review ended.
 
 | | |
 |---|---|
-| A helper or a guarded git command exits non-zero, or the harness refuses it | The step did not run; a report that says otherwise is false. `git pull --ff-only` refusing a diverged branch is the commonest one; step 7's `system-sleep.sh`, the branch drop's `git-branch-drop.sh`, step 1's `cbx` reads, `main-red-open.sh`'s exit 3 in the run started for that issue, `main-red-guard.sh`'s 4 and 5, `held`'s 1 and 2, `pr-checks.sh`'s 5 and first 8, `gh-issue-batch.sh`'s 4 and any of its `tick`, and the rebase helper's two continuations and a usage exit after line 5's pull on `main` are the exceptions, each reported and not a stop. A text refused before it is published, `commit-form.sh`'s 1, `gh-pr-create.sh`'s and `gh-pr-body.sh`'s 4 and `git-reword-pr.sh`'s 9, is written again, and the reword's 7 is finished as step 6 says; `review_brief.py`'s 1 is mended as step 5 says |
+| A helper or a guarded git command exits non-zero, or the harness refuses it | The step did not run; a report that says otherwise is false. `git pull --ff-only` refusing a diverged branch is the commonest one; step 7's `system-sleep.sh`, the branch drop's `git-branch-drop.sh`, step 1's `cbx` reads, `main-red-open.sh`'s exit 3 in the run started for that issue, `main-red-guard.sh`'s 4 and 5, `held`'s 1 and 2, `pr-checks.sh`'s 5 and first 8, `gh-issue-batch.sh`'s 4 and any of its `tick`, any of a sibling's filing, and the rebase helper's two continuations and a usage exit after line 5's pull on `main` are the exceptions, each reported and not a stop. A text refused before it is published, `commit-form.sh`'s 1, `gh-pr-create.sh`'s and `gh-pr-body.sh`'s 4 and `git-reword-pr.sh`'s 9, is written again, and the reword's 7 is finished as step 6 says; `review_brief.py`'s 1 is mended as step 5 says |
 | This branch's PR was closed unmerged | Reopening a deliberate closure is not a recommended option |
 | A `branch-reviewer` round did not run — the agent missing, a reply that is not the JSON its profile declares, or one whose `read` is empty or whose `skipped` names anything but `locality` — where step 5's one retry does not cover it, or failed too | The round did not happen, so no verdict may be minted from it |
 | `main` is ahead of `origin/main` at step 0 | Local commits on `main` need a decision this chain has no way to take |
-| CI is not green at step 6 | A merge onto a red `main` is not a judgement call; step 6 repairs the two gates that judge this PR's own text |
+| CI is not green at step 6 | A merge onto a red `main` is not a judgement call; step 6 repairs the gates that judge this PR's own text or lines |
 | `CONFLICTING`, or the guard's 5, again on a head rebased onto the current `origin/main` | No branch update is left to try |
 
 - **A refused push stops the chain before any PR exists**: it has no exit
@@ -100,15 +100,36 @@ checkout and removes the worktree, however the review ended.
   comments it on the issue. A rest that needs a human is `#<n> left open:
   <why>` instead; one left for the group's next PR is a part. (why:
   docs/commands/dispatch.md, *An issue landed in parts*)
+- **Before a dispatched session starts another part**, the last merged and the
+  tree clean, it asks, naming every path that part touches:
+
+  ```bash
+  py -3.12 .claude/scripts/dispatch_board.py held <group> <path>... --part <run-dir>
+  ```
+
+  `go on`, exit 0: start it here on a new branch from `origin/main`; those
+  paths are its whole claim. Anything else, `yield: <groups>` or an exit 2,
+  ends the session on `#<n> part landed`. (why: docs/commands/dispatch.md,
+  *When a session goes on to another part*)
 - **A dispatched group merging two PRs** puts a `merged #<n> from <branch>`
   line each in `decisions`, `pr` the last; a new branch's body names each
   issue of the group as `#<n>`. (why:
   docs/commands/dispatch.md, *A group merged in two pull requests*)
-- **Under `--dispatched`, an issue or comment in another repository goes
-  through `gh-issue-harness.sh` or `gh-issue-batch.sh`**, never raw `gh
-  issue`: their 5, a private target named in a public one, is no stop, and
-  the text is written again. (why: docs/commands/ship.md, *Dispatched: the
-  one token /dispatch passes*)
+- **A defect whose code is a sibling's is filed there, once**, stdin as
+  `gh-issue-hand.sh` takes it, never by raw `gh issue`:
+
+  ```bash
+  bash .claude/scripts/gh-issue-sibling.sh <repo> <kind> <severity> <area> <file> '<symbol>'
+  ```
+
+  Nothing is filed here unless work is left here; that issue says
+  `Depends on <owner>/<repo>#<n>` and is no question to the owner. A `low` of
+  the harness's goes on its batch, `gh-issue-batch.sh harness`; another
+  sibling's is an issue there. No exit of these helpers is a stop: at 5, a
+  private target named in a public repository, or 2, write the text or
+  arguments again; at 1, look there first. A finding left unfiled is reported,
+  in `decisions` under `--dispatched`.
+  (why: docs/commands/ship.md, *A sibling's defect is filed in the sibling*)
 - **Under `--dispatched`, a command ended as hung proves nothing**: `run`
   ended it, and a hook says so beside its result. It is no pass and no
   failure: find why it hung, then fix the defect or file it. (why:
@@ -117,7 +138,8 @@ checkout and removes the worktree, however the review ended.
   before its first edit**: one the branch has not changed and neither its
   issues' text, its rows nor its Touch set names; a top-level directory the
   text or title names beside a path that may lie under it, a bare file name or
-  partial path included, names nothing by itself. `py -3.12
+  partial path included, names nothing by itself; once
+  `artifacts/pr/part.json` exists, its `paths` replace text and rows. `py -3.12
   .claude/scripts/dispatch_board.py held <group> <path>...` exiting 1 or 2
   leaves the path alone: the change goes without it, or hands back with
   `reason` naming the group holding it. (why:
@@ -511,10 +533,9 @@ target*)
    them again. Reconcile a contradiction a check finds to whichever side the
    rest of the system depends on, and record the direction in the commit body.
    Where a finding has two defensible answers, take the one the surrounding
-   argument supports and put both, and the one rejected, in the report. **Do not
-   skip these to reach the PR sooner**; one skipped for a reason has the reason
-   in the PR body and in the report. (why: docs/commands/ship.md, *Step 2:
-   checks*)
+   argument supports and put both in the report. **Do not skip these to reach
+   the PR sooner**; one skipped for a reason has the reason in the PR body and
+   in the report. (why: docs/commands/ship.md, *Step 2: checks*)
 
 3. **`/commit`**. Skip if the tree is clean. Never collapse the split to save
    a step. (why: docs/commands/ship.md, *Step 3: /commit*)
@@ -675,7 +696,7 @@ target*)
    review is unconverged; report findings per round and whether the rate was
    still flat when the budget ran out.
 
-   Five things gate it, and none is a judgement:
+   Six things gate it, none a judgement:
 
    ```bash
    bash .claude/scripts/pr-state.sh <n>
@@ -694,9 +715,9 @@ target*)
 
    - **Wait in the background, here.** Run the `pr-checks.sh` line with
      `run_in_background` and `timeout` 7200000, once more if that limit or its
-     own (8) stops it, and read nothing until it exits; no agent waits: its Bash
-     is cut at 180 s. The wait passes only when the list names every required
-     check `docs/harness-local.md` *Ship checks* names and `mergeable` reads
+     own (8) stops it, and read nothing until it exits; no agent waits. The wait
+     passes only when the list names every required check
+     `docs/harness-local.md` *Ship checks* names and `mergeable` reads
      `MERGEABLE`; a list missing one fails it, whatever the exit, as does a
      *Ship checks* naming none. Its exit 7, a stuck check, is the CI-not-green
      stop, its line the `reason`. One with no list or reason was ended from
@@ -711,7 +732,8 @@ target*)
    - **Poll while `mergeable` reads `UNKNOWN`**, and take `headRefOid` from
      the **same read that finally answered**, not the first.
    - `mergeable` must be `MERGEABLE` and every check pass, on the pushed
-     head; a check failing stops, bar the two below and a sync's one rebase.
+     head; a check failing stops, bar the next two rows' gates and a sync's
+     one rebase.
    - **A red `commit-gate` or `closure-gate` is repaired, not handed back**,
      under `--dispatched` too, a sync's aside. `bash
      .claude/scripts/commit-form.sh <n>` names each commit, and is run again
@@ -732,13 +754,15 @@ target*)
      checks <n>` link is the old run's is waited for again. The same gate red in
      a run newer than the repair stops.
      (why: docs/commands/ship.md, *Step 6: the gates*)
+   - **A gate red on lines this PR adds, as `comment-gate` is, is fixed too**,
+     in its own commit, a sync's aside: push, and recheck the head as below.
+     The same gate red on it stops.
    - **An open `main is red` issue is a red check**, read after the checks
      wait: a pull request's checks never rerun when `main` turns red. Exit 3
      names each one and is the CI-not-green stop, unless this run was started
      for the one issue it names, as `/ship #<n>` or under `--dispatched` with
      `<n>` its leading tag's only number: its revert or fix is what turns
-     `main` green. 2 is the read failing, and stops too. (why:
-     docs/commands/ship.md, *Step 6: the gates*)
+     `main` green. 2 is the read failing, and stops too.
    - **A head no round reviewed is not merged.** If `headRefOid` is not one
      of the recorded reviewed heads, run `git pull --ff-only` (a refusal
      stops), re-enter step 5 for a recheck
@@ -757,10 +781,9 @@ target*)
      step**; 5, a merge of an older `main`, takes the rebase below. A later
      head passes the last guarded one. (why: docs/commands/ship.md, *Step 6:
      the guard*)
-   - A rebase landing refused after `MERGEABLE` read yes, GitHub's refusal,
-     where the helper exits non-zero: report the refusal rather than reaching
-     for another method. A refusal with no exit code is the refused-merge stop
-     instead. What resolves GitHub's, and a
+   - A rebase landing refused by GitHub after `MERGEABLE`, where the helper
+     exits non-zero: report it and try no other method. One with no exit code is
+     the refused-merge stop. What resolves GitHub's, and a
      `CONFLICTING` read at any point, is a rebase:
 
    ```bash
@@ -796,9 +819,8 @@ target*)
    mergeability; never refresh it after the checks wait. Never land by a push
    to `main`. (why: docs/commands/ship.md, *Step 6: the landing*)
 
-   Now put the workspace back the way step 0 wants to find it. **The order is
-   the instruction**, and four of the nine lines depend on which outcome
-   step 1 produced:
+   Now put the workspace back as step 0 wants it. **The order is the
+   instruction**, and four of the nine lines depend on step 1's outcome:
 
    ```bash
    bash .claude/scripts/pr-state.sh <n>                 # 1. MERGED, with an oid
@@ -892,8 +914,8 @@ In this order:
   full. A run that took none says so in one line.
 - **The merge and the workspace**: whether the PR merged and its merge oid,
   the literal `gh-pr-merge.sh` and `git-worktree-remove.sh` lines that ran,
-  or which of the two gates stopped it; that `main` was pulled, the HEAD it
-  is now at, and that it contains the merge oid; the worktree removed, or
+  or which gate stopped it; that `main` was pulled, the HEAD it is now at,
+  and that it contains the merge oid; the worktree removed, or
   the one left behind and why the helper refused it; and whether the merged
   branch was dropped, or why the helper kept it. Under `--dispatched`, the
   pull, containment and removal are the dispatcher's: say "teardown left to
@@ -914,16 +936,17 @@ shown:
  "pr": 1700, "title": "<the PR's title>", "merge_oid": "<the whole 40-hex oid>",
  "rounds": [{"kind": "full | recheck", "raised": 2, "fixed": 1, "refused": 1}],
  "review_end": "clean | comments-rule | plan | ceiling",
- "filed": [1701], "reason": "<what a human must do>",
+ "filed": [1701, "blueprint-admin#9"], "reason": "<what a human must do>",
  "workspace": {"worktree": ".claude/worktrees/<slug>", "removed": false},
  "decisions": ["<the option taken, and the one rejected>"]}
 ```
 
 `issues` are the tag's numbers; `filed` is every issue filed or commented
-on, by number; `rounds` has one entry per round this run ran, `[]` for
-none; `pr` and `merge_oid`, the whole oid, are required on `merged` and
-otherwise `null` until they exist; `title` is the PR's as `/pr` opened it,
-`null` where this session opened none. Each ending sets the rest:
+on, by number, a sibling's as `"<repo>#<n>"`; `rounds` has one entry per round
+this run ran, `[]` for none; `pr` and `merge_oid`, the whole oid, are required
+on `merged` and otherwise `null` until they exist; `title` is the PR's as
+`/pr` opened it, `null` where this session opened none. Each ending sets the
+rest:
 
 | Ending | `outcome` | `review_end` | `reason` |
 |---|---|---|---|

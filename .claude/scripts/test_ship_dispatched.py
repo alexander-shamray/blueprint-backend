@@ -48,7 +48,8 @@ INDEX_GRANTS = ("Bash(bash .claude/skills/codebase-index/scripts/cbx search:*)",
 # run's own grants, since an ungranted command is the auto classifier's to refuse. The shard runner sits among them
 # for its place in the frontmatter: it serves a target's *Ship checks*, not the sync.
 SYNC_GRANTS = ("Bash(py -3.12 .claude/scripts/sync_pr.py:*)", "Bash(bash .claude/scripts/git-worktree-sync.sh:*)",
-               "Bash(bash .claude/scripts/gh-issue-harness.sh:*)", "Bash(bash .claude/scripts/gh-issue-batch.sh:*)",
+               "Bash(bash .claude/scripts/gh-issue-harness.sh:*)", "Bash(bash .claude/scripts/gh-issue-sibling.sh:*)",
+               "Bash(bash .claude/scripts/gh-issue-batch.sh:*)",
                "Bash(py -3.12 .claude/scripts/shard-harness-suite.py)",
                "Bash(py -3.12 .claude/scripts/shard-harness-suite.py --selective)",
                "Bash(bash .claude/scripts/gh-issue-list.sh)", "Bash(bash .claude/scripts/gh-issue-suppresses.sh:*)")
@@ -311,7 +312,23 @@ class TheDispatchedTokenChangesOnlyWhatTheSpecLists(unittest.TestCase):
         row = flat(between(ship(), "| A helper or a guarded git command exits non-zero", "\n"))
         self.assertIn("commit-form.sh's 1, gh-pr-create.sh's and gh-pr-body.sh's 4 and git-reword-pr.sh's 9, is "
                       "written again, and the reword's 7 is finished as step 6 says", row)
-        self.assertIn("a check failing stops, bar the two below", flat(step))
+        self.assertIn("a check failing stops, bar the next two rows' gates", flat(step))
+
+    def test_a_gate_red_on_this_prs_own_added_lines_is_fixed_and_every_other_red_stops(self):
+        # Two readings of one red `comment-gate` once stood in the argument, so each place that says it is held here.
+        step = flat(ship_step_6())
+        rows = step.index("is repaired, not handed back"), step.index("- **A gate red on lines this PR adds")
+        self.assertLess(step.index("bar the next two rows' gates"), rows[0])
+        self.assertLess(*rows)
+        self.assertNotIn("- **", step[rows[0]:rows[1]], "a row stands between the two a red check is repaired by")
+        self.assertIn("as comment-gate is, is fixed too**, in its own commit, a sync's aside", step)
+        self.assertIn("The same gate red on it stops", step[rows[1]:])
+        self.assertIn("step 6 repairs the gates that judge this PR's own text or lines", flat(ship()))
+        argument = flat(ARGUMENT.read_text(encoding="utf-8"))
+        self.assertIn("**A gate that refuses the lines this pull request adds is fixed in place too.**", argument)
+        self.assertIn("**Every other red check stops**, a sync's one rebase aside", argument)
+        self.assertIn("a red check is this session's to answer, repaired or the stop as *Step 6: the gates* says",
+                      argument)
 
     def test_the_form_is_asked_for_before_the_first_push(self):
         # /pr pushes, so its check comes ahead of every push line; /commit asks while the commit can still be amended.
@@ -401,6 +418,21 @@ class LandedInParts(unittest.TestCase):
                          dispatch_run._parts([written.replace("<n>", "7")]))
         self.assertIn("#<n> left open: <why> instead", rule)
         self.assertEqual({}, dispatch_run._parts([written.replace("<n>", "7"), "#7 left open: needs a key"]))
+
+    def test_another_part_starts_only_on_the_helpers_go_on(self):
+        rule = between(flat(ship()), "Before a dispatched session starts another part", "(why:")
+        for kept in ("dispatch_board.py held <group> <path>... --part <run-dir>", "go on, exit 0",
+                     "on a new branch from origin/main", "those paths are its whole claim",
+                     "yield: <groups> or an exit 2, ends the session on #<n> part landed"):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, rule)
+        outside = between(flat(ship()), "a path outside the group's claim asks held", "(why:")
+        self.assertIn(f"once {dispatch_run.PART_RECORD.as_posix()} exists, its paths replace text and rows", outside)
+        args = dispatch_board._parser().parse_args(["held", "P1", "a.py", "b.py", "--part", "artifacts/dispatch/x"])
+        self.assertEqual((["a.py", "b.py"], "artifacts/dispatch/x"), (args.paths, args.part))
+        watch = between(flat((ROOT / ".claude" / "commands" / "dispatch.md").read_text(encoding="utf-8")),
+                        "A watch's exit", "running: none")
+        self.assertIn("narrowed: <g>, the loop", watch)
 
     def test_the_dispatcher_places_the_rest_and_lists_it_on_the_issue(self):
         dispatch = flat((ROOT / ".claude" / "commands" / "dispatch.md").read_text(encoding="utf-8"))
