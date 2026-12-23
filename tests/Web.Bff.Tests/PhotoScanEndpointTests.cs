@@ -135,13 +135,28 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
         using HttpClient client = As(_factory, _customer);
         string id = await OpenAsync(client);
 
-        Reports("move_closer", [], ("oat milk", 0));
+        Reports("move_closer", [], ("Oat drink", 0));
         Names(await ReadAsync(client, id), "regularNotSeen").ShouldBe(["Oat milk"]);
-        Reports("done", [], ("Oat milk", 1));
+        Reports("done", [], ("oat drink", 1));
         JsonElement found = (await ReadAsync(client, id)).GetProperty("found");
 
         found.GetArrayLength().ShouldBe(1);
         found[0].GetProperty("productId").GetGuid().ShouldBe(milk);
+    }
+
+    [Fact]
+    public async Task A_regular_product_named_as_the_list_names_it_is_seen_without_its_number()
+    {
+        Guid milk = Holds("Oat milk", "stocked");
+        using HttpClient client = As(_factory, _customer);
+        string id = await OpenAsync(client);
+
+        Reports("done", [], ("oat milk", 0));
+        JsonElement view = await ReadAsync(client, id);
+
+        Names(view, "regularNotSeen").ShouldBeEmpty();
+        Names(view, "found").ShouldBe(["Oat milk"]);
+        view.GetProperty("found")[0].GetProperty("productId").GetGuid().ShouldBe(milk);
     }
 
     [Fact]

@@ -57,7 +57,8 @@ public sealed partial class FrameReader(
           not hold. Name it as a shopper would, with the brand only where you can read it, in the language of `locale`.
           Leave out what you are not sure of: a product missed is seen in a later frame, a wrong one misleads.
         - regular: the product's number in regular_products where it is that product, or another pack or brand of the
-          same everyday thing, and 0 where it is not. Report one of regular_products only when you can see it.
+          same everyday thing, and 0 where it is not. Report one of regular_products only when you can see it. Where
+          already_found holds it under another name, report it once more by that name, with its number.
         - parts: the parts of the fridge this frame shows well enough to read.
         - hint: what the customer should do next so that the whole fridge is seen, given parts_seen. Ask for a steadier,
           closer or lighter picture when this one cannot be read, for a part not seen yet otherwise, and answer done
