@@ -1,10 +1,9 @@
 name: Compose
 
-# A separate workflow rather than a job in ci.yml because path filtering is
-# per-workflow: the smoke pulls or builds every image the model names, so it
-# runs only when the model, a file it mounts from deploy/observability/, the
-# Keycloak build context (ADR-303), a file a host's healthcheck reads, or this
-# one changes, and a bumped §14.1 image pin is smoke-tested here.
+# A separate workflow rather than a job in ci.yml because path filtering is per-workflow: the smoke pulls or builds every
+# image the model names, so it runs only when the model, a file it mounts from deploy/observability/, the Keycloak build
+# context (ADR-303), a file a host's healthcheck reads, the script `published` builds with, or this one changes, and a
+# bumped §14.1 image pin is smoke-tested here.
 
 # The model's application blocks carry build: stanzas, so the smoke compiles
 # the solution inside Docker — what the timeout below is sized for. ci.yml's image
