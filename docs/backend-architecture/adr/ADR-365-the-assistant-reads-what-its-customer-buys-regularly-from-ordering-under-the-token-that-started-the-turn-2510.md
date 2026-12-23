@@ -85,6 +85,12 @@ The call is made inside a turn, on no request path, so it spends no hop of
 none of its HTTP routes. The network does add that much to the token's narrow
 client.
 
+**Amended by
+[ADR-369](ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)**:
+opening a scan of a fridge makes the same call, on the request that opens it,
+and the names of what the customer buys regularly then go to the provider with
+each frame. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

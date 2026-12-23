@@ -145,6 +145,14 @@ turn was started with and for that turn alone, so "none carries the customer's
 token" holds of the others. What the provider is shown gains what the customer
 buys regularly, when they ask. This record is otherwise unchanged.
 
+**Amended by
+[ADR-369](ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)**:
+the provider is also shown a customer's camera frames, where a deployment turned
+the scan on, and a frame's request does wait on the provider. A frame's route
+takes a body of at most `PhotoScanEndpoints.MaxFrameBytes` in place of
+`MaxBodyBytes`, and opening a scan is a third route under `TurnsPerMinute`. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
