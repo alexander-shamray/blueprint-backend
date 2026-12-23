@@ -62,14 +62,16 @@ public sealed class PhotoScan
     {
         foreach ((string name, int number) in report.Products)
         {
-            // The model names a regular product by its place in the list it was sent; any other number is no product.
-            RegularProduct? regular = number >= 1 && number <= Regular.Count ? Regular[number - 1] : null;
+            // By its place in the list the model was sent, or by its very name where the model gave no such place.
+            RegularProduct? regular = number >= 1 && number <= Regular.Count
+                ? Regular[number - 1]
+                : Regular.FirstOrDefault(r => Same(r.Name, name));
 
             FoundProduct found = new(regular?.Name ?? name, regular?.ProductId);
-            int listed = _found.FindIndex(f =>
-                regular is null || f.ProductId is null
-                    ? string.Equals(f.Name, found.Name, StringComparison.OrdinalIgnoreCase)
-                    : f.ProductId == regular.ProductId);
+            int listed = _found.FindIndex(f => regular is not null && f.ProductId == regular.ProductId);
+
+            if (listed < 0)
+                listed = _found.FindIndex(f => Same(f.Name, name) && (regular is null || f.ProductId is null));
 
             // One listed by name alone gains the id a later frame gives it.
             if (listed >= 0)
@@ -89,6 +91,9 @@ public sealed class PhotoScan
             report.Hint == FrameReader.Done,
             MaxFrames - Frames);
     }
+
+    private static bool Same(string name, string other) =>
+        string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>What became of the read of what the customer buys regularly, when their scan was opened.</summary>
