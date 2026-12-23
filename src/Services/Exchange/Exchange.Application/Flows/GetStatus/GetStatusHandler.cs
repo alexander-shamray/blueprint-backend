@@ -1,6 +1,7 @@
 using System.Data;
 using Common.Application;
 using Dapper;
+using Exchange.Domain.Sales;
 
 namespace Exchange.Application.Flows.GetStatus;
 
@@ -30,8 +31,9 @@ public sealed class GetStatusHandler(IDbConnectionFactory connections, ExchangeS
         WHERE AwaitsDocuments = 1;
         """;
 
+    // A document refused here for its product was never sent, so nobody answered for it (ADR-370).
     private const string SalesSql =
-        """
+        $"""
         SELECT
             LocationId     = l.LocationId,
             Code           = l.Code,
@@ -40,7 +42,8 @@ public sealed class GetStatusHandler(IDbConnectionFactory connections, ExchangeS
                 SELECT MAX(d.Number)
                 FROM exchange.SaleDocuments d
                 WHERE d.LocationId = l.LocationId
-                    AND d.State <> N'Queued'),
+                    AND d.State <> N'Queued'
+                    AND ISNULL(d.RefusalReason, N'') <> N'{SaleRefusal.ProductUnknown}'),
             CountedThrough = l.CountedThrough,
             Unsent         = u.Unsent,
             OldestUnsentAt = u.OldestUnsentAt,
