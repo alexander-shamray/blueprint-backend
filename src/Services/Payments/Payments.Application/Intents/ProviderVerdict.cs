@@ -15,12 +15,14 @@ public readonly record struct ReportedPayment(string Kind, decimal Amount, strin
 /// </remarks>
 public static class ProviderVerdict
 {
-    /// <param name="orderTotal">The order record's total, as amended (ADR-322); none where nothing is recorded.</param>
+    /// <param name="ended">The payment is no longer wanted: its order was cancelled, or its proposal closed (ADR-372).
+    /// </param>
+    /// <param name="share">Its part of the order's total, as amended (ADR-322, ADR-372); null with no record.</param>
     public static string Apply(
         PaymentIntent intent,
         ReportedPayment reported,
-        bool orderCancelled,
-        decimal? orderTotal,
+        bool ended,
+        decimal? share,
         DateTimeOffset now) =>
         (intent.Status, reported.Kind) switch
         {
@@ -39,7 +41,7 @@ public static class ProviderVerdict
             (PaymentIntentStatus.Cancelled, ProviderNotification.Declined) => NotificationOutcomes.Repeat,
 
             // ADR-245: the cancellation voided this authorisation, so a capture of it is money taken after the void.
-            (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when orderCancelled =>
+            (PaymentIntentStatus.Authorised, ProviderNotification.Captured) when ended =>
                 intent.ReportCapturedAfterVoid(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 
             // ADR-257: a capture this service did not record is still the fact, for no more than was held.
@@ -53,20 +55,20 @@ public static class ProviderVerdict
 
             // ADR-271: the report is the only word on money collected on delivery, for no more than was opened.
             (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured)
-                when !Collectable(intent, reported, Due(intent, orderTotal)) => NotificationOutcomes.Mismatch,
+                when !Collectable(intent, reported, Due(intent, share)) => NotificationOutcomes.Mismatch,
 
             (PaymentIntentStatus.OnDelivery, ProviderNotification.Captured) =>
                 intent.Collect(
                     PaymentAmounts.AtExponent(reported.Amount, intent.Currency),
-                    Due(intent, orderTotal),
-                    orderCancelled,
+                    Due(intent, share),
+                    ended,
                     now)
-                    ? orderCancelled ? NotificationOutcomes.Late : NotificationOutcomes.Applied
+                    ? ended ? NotificationOutcomes.Late : NotificationOutcomes.Applied
                     : NotificationOutcomes.Conflict,
 
             // Nothing was owed for a cancelled order, and a second refusal is the first one told again.
             (PaymentIntentStatus.OnDelivery, ProviderNotification.Declined) =>
-                !orderCancelled &&
+                !ended &&
                 intent.RecordCaptureFailure(reported.Reason ?? DeclineReasons.RefusedOnDelivery, now)
                     ? NotificationOutcomes.Applied
                     : NotificationOutcomes.Repeat,
@@ -108,9 +110,9 @@ public static class ProviderVerdict
     private static bool Collectable(PaymentIntent intent, ReportedPayment reported, decimal due) =>
         WithinHeld(intent, reported) && (PaymentAmounts.AtExponent(reported.Amount, intent.Currency) > 0m || due == 0m);
 
-    // ADR-323: the amended total, as a despatch capture takes it, within what the payment was opened for.
-    private static decimal Due(PaymentIntent intent, decimal? orderTotal) =>
-        orderTotal is { } total
+    // ADR-323: the share of the amended total, as a despatch capture takes it, within what the payment was opened for.
+    private static decimal Due(PaymentIntent intent, decimal? share) =>
+        share is { } total
             ? Math.Min(Math.Max(PaymentAmounts.AtExponent(total, intent.Currency), 0m), intent.Amount)
             : intent.Amount;
 

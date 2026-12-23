@@ -4,6 +4,7 @@ using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Payments.Application.Orders;
+using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 
 namespace Payments.Infrastructure.Persistence;
@@ -59,6 +60,49 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt, Revision
         FROM payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE OrderId = @OrderId;
+
+        SELECT Sequence, Amount, Currency, ClosedAt, AppliedRevision
+        FROM payments.PaymentSupplements
+        WHERE OrderId = @OrderId
+        ORDER BY Sequence;
+        """;
+
+    // Unguarded, as AmendedSql is: every writer of the row holds LockSql's lock on the order. What was agreed to is
+    // written once, and a close that came first keeps its instant.
+    private const string SupplementSql =
+        """
+        UPDATE payments.PaymentSupplements
+        SET Amount = COALESCE(Amount, @Amount), Currency = COALESCE(Currency, @Currency)
+        WHERE OrderId = @OrderId
+            AND Sequence = @Sequence;
+
+        IF @@ROWCOUNT = 0
+            INSERT INTO payments.PaymentSupplements (OrderId, Sequence, Amount, Currency)
+            VALUES (@OrderId, @Sequence, @Amount, @Currency);
+        """;
+
+    private const string ApplySupplementSql =
+        """
+        UPDATE payments.PaymentSupplements
+        SET AppliedRevision = COALESCE(AppliedRevision, @Revision)
+        WHERE OrderId = @OrderId
+            AND Sequence = @Sequence;
+
+        IF @@ROWCOUNT = 0
+            INSERT INTO payments.PaymentSupplements (OrderId, Sequence, AppliedRevision)
+            VALUES (@OrderId, @Sequence, @Revision);
+        """;
+
+    private const string CloseSupplementSql =
+        """
+        UPDATE payments.PaymentSupplements
+        SET ClosedAt = COALESCE(ClosedAt, @ClosedAt)
+        WHERE OrderId = @OrderId
+            AND Sequence = @Sequence;
+
+        IF @@ROWCOUNT = 0
+            INSERT INTO payments.PaymentSupplements (OrderId, Sequence, ClosedAt)
+            VALUES (@OrderId, @Sequence, @ClosedAt);
         """;
 
     // The empty id names nobody and, unlike NULL, is not "the order has not arrived yet" (§3.2); the money stays.
@@ -150,12 +194,58 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 cancellationToken: ct));
     }
 
+    public async Task RecordSupplementAsync(
+        PaymentIntentId payment,
+        decimal amount,
+        string currency,
+        CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                SupplementSql,
+                new { OrderId = payment.Order.Value, payment.Sequence, Amount = amount, Currency = currency },
+                transaction,
+                cancellationToken: ct));
+    }
+
+    public async Task ApplySupplementAsync(PaymentIntentId payment, int revision, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                ApplySupplementSql,
+                new { OrderId = payment.Order.Value, payment.Sequence, Revision = revision },
+                transaction,
+                cancellationToken: ct));
+    }
+
+    public async Task CloseSupplementAsync(PaymentIntentId payment, DateTimeOffset closedAt, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                CloseSupplementSql,
+                new { OrderId = payment.Order.Value, payment.Sequence, ClosedAt = closedAt },
+                transaction,
+                cancellationToken: ct));
+    }
+
     public async Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
 
-        Row? row = await connection.QuerySingleOrDefaultAsync<Row>(
+        using SqlMapper.GridReader batch = await connection.QueryMultipleAsync(
             new CommandDefinition(LockSql, new { OrderId = id.Value }, transaction, cancellationToken: ct));
+
+        Row? row = await batch.ReadSingleOrDefaultAsync<Row>();
+        PaymentSupplement[] supplements =
+        [
+            .. (await batch.ReadAsync<PaymentSupplement>()).Select(s => s with { Currency = s.Currency?.Trim() })
+        ];
 
         return row is null
             ? null
@@ -167,7 +257,10 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 row.PlacedAt,
                 row.CancelledAt,
                 row.AuthorisationAmount,
-                row.Revision);
+                row.Revision)
+            {
+                Supplements = supplements
+            };
     }
 
     public async Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct)

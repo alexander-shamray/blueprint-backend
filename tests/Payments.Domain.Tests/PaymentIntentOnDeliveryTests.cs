@@ -14,7 +14,7 @@ public class PaymentIntentOnDeliveryTests
     private static readonly DateTimeOffset Later = Now.AddDays(2);
 
     private static PaymentIntent Pending() =>
-        PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "cash", Now);
+        PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "cash", Now);
 
     private static PaymentIntent Due()
     {
@@ -37,7 +37,7 @@ public class PaymentIntentOnDeliveryTests
         intent.NextCheckAt.ShouldBeNull("no provider holds a payment to ask about");
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, "ord_1", 42.10m, "EUR", Now, OnDelivery: true));
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Order, "ord_1", 42.10m, "EUR", Now, OnDelivery: true));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class PaymentIntentOnDeliveryTests
         intent.CaptureFailedAt.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 42.10m, "EUR", Later));
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Order, "cash", "ord_1", 42.10m, "EUR", Later));
     }
 
     [Fact]
@@ -88,8 +88,8 @@ public class PaymentIntentOnDeliveryTests
         intent.CaptureFailureReason.ShouldBe(DeclineReasons.CollectedShort);
         intent.DomainEvents.ShouldBe(
             [
-                new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 30m, "EUR", Later),
-                new PaymentCaptureFailedDomainEvent(intent.Id, DeclineReasons.CollectedShort, Later)
+                new PaymentCapturedDomainEvent(intent.Order, "cash", "ord_1", 30m, "EUR", Later),
+                new PaymentCaptureFailedDomainEvent(intent.Order, DeclineReasons.CollectedShort, Later)
             ]);
     }
 
@@ -104,7 +104,7 @@ public class PaymentIntentOnDeliveryTests
         intent.Status.ShouldBe(PaymentIntentStatus.OnDelivery);
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Id, DeclineReasons.RefusedOnDelivery, Now));
+            .ShouldBe(new PaymentCaptureFailedDomainEvent(intent.Order, DeclineReasons.RefusedOnDelivery, Now));
 
         intent.Collect(42.10m, due: 42.10m, orderCancelled: false, Later).ShouldBeTrue();
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
@@ -120,8 +120,8 @@ public class PaymentIntentOnDeliveryTests
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
         intent.DomainEvents.ShouldBe(
             [
-                new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 30m, "EUR", Later),
-                new PaymentReportedAfterCancellationDomainEvent(intent.Id, "ord_1", Later)
+                new PaymentCapturedDomainEvent(intent.Order, "cash", "ord_1", 30m, "EUR", Later),
+                new PaymentReportedAfterCancellationDomainEvent(intent.Order, "ord_1", Later)
             ],
             "a cancelled order has no shortfall");
     }
@@ -151,7 +151,7 @@ public class PaymentIntentOnDeliveryTests
         intent.CaptureFailedAt.ShouldBeNull("ADR-323: the order came to less, and all of it was paid");
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentCapturedDomainEvent(intent.Id, "cash", "ord_1", 30m, "EUR", Later));
+            .ShouldBe(new PaymentCapturedDomainEvent(intent.Order, "cash", "ord_1", 30m, "EUR", Later));
     }
 
     [Fact]

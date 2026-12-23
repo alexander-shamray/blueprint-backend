@@ -5,6 +5,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Payments.Application;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.Infrastructure.Provider;
 using Payments.TestSupport;
 using Polly.CircuitBreaker;
@@ -192,10 +194,12 @@ public sealed class PaymentChannelsTests : IDisposable
         IPaymentProvider cash = services.GetRequiredService<IPaymentChannels>().For("default");
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        await Should.ThrowAsync<PaymentMismatchException>(() => cash.VoidAsync(new VoidRequest(Order, "psp_1"), ct));
+        await Should.ThrowAsync<PaymentMismatchException>(() => cash.VoidAsync(new VoidRequest(
+            PaymentIntentId.First(new OrderId(Order)).Key, "psp_1"), ct));
         await Should.ThrowAsync<PaymentMismatchException>(() => cash.GetAsync("psp_1", ct));
         await Should.ThrowAsync<PaymentMismatchException>(
-            () => cash.CaptureAsync(new CaptureRequest(Order, "psp_1", 1m, "EUR"), ct));
+            () => cash.CaptureAsync(new CaptureRequest(
+                PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 1m, "EUR"), ct));
     }
 
     [Theory]
@@ -252,7 +256,8 @@ public sealed class PaymentChannelsTests : IDisposable
     private static string Credential(WireMockServer server) =>
         server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Headers!["Authorization"].ShouldHaveSingleItem();
 
-    private static StartRequest Start() => new(Order, Guid.CreateVersion7(), 42.10m, "EUR");
+    private static StartRequest Start() =>
+        new(PaymentIntentId.First(new OrderId(Order)).Key, Order, Guid.CreateVersion7(), 42.10m, "EUR");
 
     private static void Approves(WireMockServer server, string reference) =>
         server

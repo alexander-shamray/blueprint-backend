@@ -56,7 +56,7 @@ public sealed class NotificationLogTests(ServiceFixture fixture) : IAsyncLifetim
     {
         OrderId order = await SeedIntentAsync("default", "psp_found");
 
-        (await FindAsync("default", "psp_found")).ShouldBe(order);
+        (await FindAsync("default", "psp_found")).ShouldBe(PaymentIntentId.First(order));
         (await FindAsync("default", "psp_missing")).ShouldBeNull();
     }
 
@@ -105,11 +105,11 @@ public sealed class NotificationLogTests(ServiceFixture fixture) : IAsyncLifetim
             .HoldsAsync(channel, eventId, Ct);
     }
 
-    private async Task<OrderId?> FindAsync(string channel, string reference)
+    private async Task<PaymentIntentId?> FindAsync(string channel, string reference)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IPaymentIntentRepository>()
-            .FindOrderAsync(channel, reference, Ct);
+            .FindAsync(channel, reference, Ct);
     }
 
     private async Task<OrderId> SeedIntentAsync(string channel, string reference)
@@ -118,7 +118,7 @@ public sealed class NotificationLogTests(ServiceFixture fixture) : IAsyncLifetim
 
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
-        db.Add(PaymentIntent.Authorised(order, 42.10m, "EUR", channel, reference, Now));
+        db.Add(PaymentIntent.Authorised(PaymentIntentId.First(order), 42.10m, "EUR", channel, reference, Now));
         await db.SaveChangesAsync(Ct);
 
         return order;

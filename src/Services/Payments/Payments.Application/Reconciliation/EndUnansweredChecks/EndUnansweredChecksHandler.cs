@@ -1,7 +1,6 @@
 using Common.Application;
 using Payments.Application.Orders;
 using Payments.Domain.Intents;
-using Payments.Domain.Orders;
 
 namespace Payments.Application.Reconciliation.EndUnansweredChecks;
 
@@ -11,13 +10,12 @@ public sealed class EndUnansweredChecksHandler(IPaymentOrderStore orders, IPayme
 {
     public async Task<Result<string>> HandleAsync(EndUnansweredChecksCommand command, CancellationToken ct)
     {
-        OrderId order = new(command.OrderId);
-
         // Held to commit, so an answer to Start that records a reference is seen here or sees the checks ended.
-        await orders.LockAsync(order, ct);
+        await orders.LockAsync(command.Payment.Order, ct);
 
+        PaymentIntent? intent = await intents.GetAsync(command.Payment, ct);
         bool ended =
-            await intents.GetAsync(order, ct) is { Status: PaymentIntentStatus.Cancelled, Reference: null } intent &&
+            intent is { Status: PaymentIntentStatus.Cancelled, Reference: null } &&
             intent.StopChecking();
 
         return Result.Success(ended ? ReconciliationOutcomes.Closed : ReconciliationOutcomes.Stale);

@@ -1,5 +1,6 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
+using Payments.Application.Intents;
 using Payments.Application.Provider;
 using Payments.Application.Refunds;
 using Payments.Application.Refunds.RefundPayment;
@@ -9,7 +10,7 @@ using Payments.Domain.Refunds;
 
 namespace Payments.Application.Orders.RecordOrderAmended;
 
-/// <summary>Takes an amendment's total and refunds what the capture keeps above it (ADR-322).</summary>
+/// <summary>Takes an amendment's total and refunds what captures keep above it, a payment a unit (ADR-372).</summary>
 /// <remarks>
 /// Under the order's lock, as a capture and a cancellation are, so each sees the total the other left. The refund is
 /// called inside the unit, and <see cref="RefundRequest.AmendmentRefundId"/> makes a retried unit a replay.
@@ -21,14 +22,14 @@ public sealed class RecordOrderAmendedHandler(
     IPaymentChannels channels,
     TimeProvider clock,
     ILogger<RecordOrderAmendedHandler> log)
-    : ICommandHandler<RecordOrderAmendedCommand, Result>
+    : ICommandHandler<RecordOrderAmendedCommand, Result<AmendedReturn?>>
 {
     // An error: goods left for less than the order now comes to, and nothing here may take more (ADR-322).
     private static readonly Action<ILogger, Guid, int, decimal, decimal, Exception?> AboveCaptured =
         LoggerMessage.Define<Guid, int, decimal, decimal>(
             LogLevel.Error,
             new EventId(1, nameof(AboveCaptured)),
-            "Order {OrderId} was amended at revision {Revision} to {Total}, above the {Kept} its capture kept: " +
+            "Order {OrderId} was amended at revision {Revision} to {Total}, above the {Kept} its payments keep: " +
             "amended_above_capture.");
 
     // An error: money the amendment took off the order is not going back, which is for a person (ADR-258).
@@ -39,77 +40,143 @@ public sealed class RecordOrderAmendedHandler(
             "Order {OrderId} was amended at revision {Revision} after its capture, and the refund was refused: " +
             "{Reason}.");
 
-    public async Task<Result> HandleAsync(RecordOrderAmendedCommand command, CancellationToken ct)
+    public async Task<Result<AmendedReturn?>> HandleAsync(RecordOrderAmendedCommand command, CancellationToken ct)
     {
         OrderId order = new(command.OrderId);
 
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
-        // A revision passed changes nothing: delivered late, it would undo the later one.
-        if (record?.Revision >= command.Revision)
-            return Result.Success();
-
-        await orders.RecordAmendedAsync(order, command.Revision, command.TotalAmount, command.Currency, ct);
-
-        // Before the capture the record is all there is, and the capture takes its total. A cancellation has
-        // returned everything taken, so nothing is left to set right.
-        PaymentIntent? intent = await intents.GetAsync(order, ct);
-        if (record is { IsCancelled: true } ||
-            intent is not { Status: PaymentIntentStatus.Captured, Reference: { } reference, CapturedAmount: { } taken })
+        // Whatever the revision: one passed still says that its supplement is part of the order (ADR-372).
+        if (command.Supplement is { } applied)
         {
-            return Result.Success();
+            await orders.ApplySupplementAsync(new PaymentIntentId(order, applied), command.Revision, ct);
+            record = await orders.LockAsync(order, ct);
         }
 
-        IReadOnlyList<Refund> held = await refunds.ListAsync(order, ct);
-        decimal kept = Refund.Refundable(intent, held);
-        decimal total = PaymentAmounts.AtExponent(command.TotalAmount, intent.Currency);
+        // A revision passed changes nothing: delivered late, it would undo the later one. The same one again only
+        // finishes the refunds a fault between two units left, which each row's id keeps from being made twice.
+        if (record?.Revision > command.Revision)
+            return Done;
 
-        if (total > kept)
-            AboveCaptured(log, order.Value, command.Revision, total, kept, null);
+        bool known = record?.Revision == command.Revision;
+        if (!known)
+            await orders.RecordAmendedAsync(order, command.Revision, command.TotalAmount, command.Currency, ct);
 
-        if (total >= kept)
-            return Result.Success();
+        // Before a capture the record is all there is, and the capture takes its total. A cancellation has returned
+        // everything taken, so nothing is left to set right.
+        if (record is null or { IsCancelled: true })
+            return Done;
 
-        return await ReturnAsync(intent, reference, taken, kept - total, command.Revision, ct);
+        IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
+        if (!payments.Any(i => i.Status == PaymentIntentStatus.Captured))
+            return Done;
+
+        decimal owed = command.Next?.Owed ?? await OwedAsync(command, record, payments, known, ct);
+
+        // The newest first, so what the customer agreed to last is what goes back first.
+        foreach (PaymentIntent payment in payments
+            .Where(i => i.Status == PaymentIntentStatus.Captured)
+            .Where(i => command.Next is null || i.Sequence <= command.Next.Sequence)
+            .OrderByDescending(i => i.Sequence))
+        {
+            if (owed <= 0m)
+                return Done;
+
+            IReadOnlyList<Refund> held = await refunds.ListAsync(payment.Id, ct);
+            RefundId id = new(RefundRequest.AmendmentRefundId(payment.RefundIdKey, command.Revision));
+
+            // One that failed is with a person, so no other payment returns it in its place.
+            if (held.FirstOrDefault(r => r.Id == id) is { } made)
+            {
+                owed -= made.Status == RefundStatus.Failed ? made.Amount : 0m;
+                continue;
+            }
+
+            decimal part = Math.Min(owed, Refund.Refundable(payment, held));
+            if (part <= 0m)
+                continue;
+
+            owed -= part;
+
+            // A unit changes one payment, so the next one's part is the next unit's.
+            if (await ReturnAsync(payment, id, part, command.Revision, ct) && owed > 0m && payment.Sequence > 0)
+                return Result.Success<AmendedReturn?>(new AmendedReturn(payment.Sequence - 1, owed));
+        }
+
+        return Done;
     }
 
-    private async Task<Result> ReturnAsync(
+    private static Result<AmendedReturn?> Done => Result.Success<AmendedReturn?>(null);
+
+    /// <summary>What the payments keep, or are still to take, above the amended total.</summary>
+    private async Task<decimal> OwedAsync(
+        RecordOrderAmendedCommand command,
+        PaymentOrderRecord record,
+        IReadOnlyList<PaymentIntent> payments,
+        bool known,
+        CancellationToken ct)
+    {
+        decimal kept = 0m;
+        decimal total = PaymentAmounts.AtExponent(command.TotalAmount, command.Currency);
+
+        foreach (PaymentIntent payment in payments)
+        {
+            if (payment.Status == PaymentIntentStatus.Captured)
+            {
+                kept += Refund.Refundable(payment, await refunds.ListAsync(payment.Id, ct));
+                continue;
+            }
+
+            bool toTake = payment.CaptureFailedAt is null &&
+                payment.Status is PaymentIntentStatus.Authorised or PaymentIntentStatus.OnDelivery;
+
+            if (toTake && record.Counts(payment.Id))
+                kept += PaymentShares.Of(payment, payments, record, total);
+        }
+
+        if (total > kept && !known)
+            AboveCaptured(log, command.OrderId, command.Revision, total, kept, null);
+
+        return kept - total;
+    }
+
+    /// <summary>Asks for one payment's part back, and answers whether its provider was asked.</summary>
+    private async Task<bool> ReturnAsync(
         PaymentIntent captured,
-        string reference,
-        decimal taken,
+        RefundId id,
         decimal owed,
         int revision,
         CancellationToken ct)
     {
-        RefundId id = new(RefundRequest.AmendmentRefundId(captured.RefundIdKey, revision));
+        Guid order = captured.Order.Value;
 
         // No caller can work the id out (ADR-325); a refund holding it all the same is not replayed as this one.
         if (await refunds.GetAsync(id, ct) is not null)
         {
-            NotReturned(log, captured.Id.Value, revision, RefundErrors.IdInUse.Code, null);
-            return Result.Success();
+            NotReturned(log, order, revision, RefundErrors.IdInUse.Code, null);
+            return false;
         }
 
         IPaymentProvider provider = channels.For(captured.Channel);
 
-        if (owed < taken && !(await provider.CapabilitiesAsync(ct)).PartialRefund)
+        if (owed < captured.CapturedAmount && !(await provider.CapabilitiesAsync(ct)).PartialRefund)
         {
-            NotReturned(log, captured.Id.Value, revision, RefundErrors.PartialUnsupported.Code, null);
-            return Result.Success();
+            NotReturned(log, order, revision, RefundErrors.PartialUnsupported.Code, null);
+            return false;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
         Refund refund = Refund.Requested(
             id,
             captured.Id,
-            reference,
+            captured.Reference!,
             owed,
             captured.Currency,
             DeclineReasons.OrderAmended,
             now);
 
         RefundResult answer = await provider.RefundAsync(
-            new RefundRequest(id.Value, reference, owed, captured.Currency, DeclineReasons.OrderAmended),
+            new RefundRequest(id.Value, refund.Reference, owed, captured.Currency, DeclineReasons.OrderAmended),
             ct);
 
         // Accepted is a row a notification or a check settles; declined is a failed one, and a review.
@@ -117,8 +184,8 @@ public sealed class RecordOrderAmendedHandler(
         RefundAnswers.Record(refund, answer, captured, now);
 
         if (refund.Status == RefundStatus.Failed)
-            NotReturned(log, captured.Id.Value, revision, refund.FailureReason!, null);
+            NotReturned(log, order, revision, refund.FailureReason!, null);
 
-        return Result.Success();
+        return true;
     }
 }

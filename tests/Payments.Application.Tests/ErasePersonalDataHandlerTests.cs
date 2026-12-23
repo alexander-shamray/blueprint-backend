@@ -3,6 +3,7 @@ using Common.Domain;
 using Payments.Application.Orders;
 using Payments.Application.Privacy;
 using Payments.Application.Privacy.ErasePersonalData;
+using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
@@ -94,6 +95,19 @@ public class ErasePersonalDataHandlerTests
             throw new NotSupportedException("Not exercised on the erasure path.");
 
         public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the erasure path.");
+
+        public Task RecordSupplementAsync(
+            PaymentIntentId payment,
+            decimal amount,
+            string currency,
+            CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the erasure path.");
+
+        public Task ApplySupplementAsync(PaymentIntentId payment, int revision, CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the erasure path.");
+
+        public Task CloseSupplementAsync(PaymentIntentId payment, DateTimeOffset closedAt, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the erasure path.");
 
         public Task RecordAmendedAsync(

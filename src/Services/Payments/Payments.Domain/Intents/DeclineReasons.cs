@@ -6,6 +6,13 @@ public static class DeclineReasons
     /// <summary>ADR-049's, and ADR-235's for an order cancelled while its payment was pending.</summary>
     public const string OrderCancelled = "order_cancelled";
 
+    /// <summary>ADR-372's: a supplement whose proposal closed without being applied.</summary>
+    public const string ProposalClosed = "proposal_closed";
+
+    /// <summary>Why a payment that never had its verdict was ended: a supplement is only waited for while its proposal
+    /// is, whatever closed that (ADR-372).</summary>
+    public static string Ending(PaymentIntentId payment) => payment.IsSupplement ? ProposalClosed : OrderCancelled;
+
     /// <summary>ADR-234's: the channel took the money in one step, which was returned at once.</summary>
     public const string OneStepUnsupported = "one_step_unsupported";
 

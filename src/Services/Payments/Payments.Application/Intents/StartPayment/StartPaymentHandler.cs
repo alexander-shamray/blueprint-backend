@@ -15,7 +15,7 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
 {
     public async Task<Result<string>> HandleAsync(StartPaymentCommand command, CancellationToken ct)
     {
-        OpenPaymentCommand open = new(command.OrderId, command.Amount, command.Currency);
+        OpenPaymentCommand open = new(command.Payment, command.Amount, command.Currency);
         Result<OpenedPayment> opened = await dispatcher.SendAsync(open, ct);
 
         // ADR-315: an order with a margin opens once its channel has said whether it holds, read here, with no unit
@@ -52,7 +52,7 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
         StartResult answer = await provider.StartAsync(start, ct);
 
         Result<StartApplied> applied = await dispatcher.SendAsync(
-            new ApplyStartResultCommand(command.OrderId, answer),
+            new ApplyStartResultCommand(command.Payment, answer),
             ct);
 
         if (applied.IsFailure)

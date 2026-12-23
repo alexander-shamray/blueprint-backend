@@ -19,7 +19,8 @@ public class RefundVerdictTests
 
     private PaymentIntent Captured()
     {
-        PaymentIntent intent = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
         intent.Capture(42.10m, Now.AddMinutes(-30)).ShouldBeTrue();
         intent.ClearDomainEvents();
         return intent;
@@ -29,7 +30,7 @@ public class RefundVerdictTests
     {
         Refund refund = Refund.Requested(
             new RefundId(id ?? Guid.CreateVersion7()),
-            _order,
+            PaymentIntentId.First(_order),
             "psp_1",
             amount,
             "EUR",
@@ -122,7 +123,8 @@ public class RefundVerdictTests
     [Fact]
     public void A_void_is_no_refund_a_report_can_settle()
     {
-        PaymentIntent intent = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
         Refund theVoid = Refund.Voided(intent, Now);
 
         Apply(intent, [theVoid], _order.Value, ProviderNotification.RefundFailed, 42.10m)
@@ -163,7 +165,8 @@ public class RefundVerdictTests
     public void A_one_step_refund_that_comes_back_later_ends_the_intents_wait_as_the_decline_it_would_have_been()
     {
         // ADR-246 kept the money for a person; ADR-258 settles it where the provider does.
-        PaymentIntent intent = PaymentIntent.Open(_order, 42.10m, "EUR", "default", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now.AddHours(-1));
         intent.HoldUnreturned("psp_1").ShouldBeTrue();
         Refund refund = Accepted(intent, 42.10m, RefundRequest.OneStepRefundId(_order.Value));
 
@@ -179,7 +182,8 @@ public class RefundVerdictTests
     [Fact]
     public void A_one_step_refund_that_fails_later_leaves_the_money_unreturned_for_a_person()
     {
-        PaymentIntent intent = PaymentIntent.Open(_order, 42.10m, "EUR", "default", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now.AddHours(-1));
         intent.HoldUnreturned("psp_1").ShouldBeTrue();
         Refund refund = Accepted(intent, 42.10m, RefundRequest.OneStepRefundId(_order.Value));
 
@@ -195,14 +199,15 @@ public class RefundVerdictTests
     public void A_cancelled_intents_checks_are_not_this_verdicts_to_end()
     {
         // ADR-255's late return is checked until the loop records what came of it.
-        PaymentIntent intent = PaymentIntent.Open(_order, 42.10m, "EUR", "default", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now.AddHours(-1));
         PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
         intent.RequireAction("psp_1", action, Now.AddHours(-1));
         intent.Cancel(Now.AddMinutes(-10));
         intent.ReportPaidAfterCancellation(Now.AddMinutes(-9));
         Refund refund = Refund.Requested(
             new RefundId(RefundRequest.LateRefundId(_order.Value)),
-            _order,
+            PaymentIntentId.First(_order),
             "psp_1",
             42.10m,
             "EUR",

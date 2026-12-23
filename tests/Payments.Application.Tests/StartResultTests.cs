@@ -1,4 +1,6 @@
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
 
@@ -13,8 +15,9 @@ public class StartResultTests
         // second authorisation for an order in flight.
         Guid order = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
 
-        string authorise = new StartRequest(order, Guid.CreateVersion7(), 1m, "EUR").IdempotencyKey;
-        string @void = new VoidRequest(order, "psp_x").IdempotencyKey;
+        string authorise = new StartRequest(
+            PaymentIntentId.First(new OrderId(order)).Key, order, Guid.CreateVersion7(), 1m, "EUR").IdempotencyKey;
+        string @void = new VoidRequest(PaymentIntentId.First(new OrderId(order)).Key, "psp_x").IdempotencyKey;
 
         authorise.ShouldBe("start:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
         @void.ShouldBe("void:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
@@ -27,7 +30,7 @@ public class StartResultTests
         // ADR-255: the cancellation already spent the order's void key on this reference.
         Guid order = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
 
-        new VoidRequest(order, "psp_x", AfterCancellation: true).IdempotencyKey
+        new VoidRequest(PaymentIntentId.First(new OrderId(order)).Key, "psp_x", AfterCancellation: true).IdempotencyKey
             .ShouldBe("void-late:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
 
         Guid late = RefundRequest.LateRefundId(order);

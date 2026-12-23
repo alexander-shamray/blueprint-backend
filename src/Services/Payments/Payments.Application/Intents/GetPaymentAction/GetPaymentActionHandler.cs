@@ -22,6 +22,7 @@ public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, IC
         FROM payments.PaymentOrders o
         INNER JOIN payments.PaymentIntents i
             ON i.OrderId = o.OrderId
+            AND i.Sequence = @Sequence
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @Subject
             AND o.CustomerId <> '00000000-0000-0000-0000-000000000000'
@@ -41,7 +42,7 @@ public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, IC
         return await connection.QuerySingleOrDefaultAsync<PaymentActionView>(
             new CommandDefinition(
                 Sql,
-                new { query.OrderId, Subject = subject, Now = clock.GetUtcNow() },
+                new { query.OrderId, query.Sequence, Subject = subject, Now = clock.GetUtcNow() },
                 cancellationToken: ct));
     }
 }

@@ -152,7 +152,7 @@ public class DependencyInjectionTests
         services.ShouldContain(d =>
             d.ServiceType == typeof(IIntegrationEventHandler<OrderPlaced>));
         services.ShouldContain(d =>
-            d.ServiceType == typeof(ICommandHandler<RecordOrderCancelledCommand, Result>));
+            d.ServiceType == typeof(ICommandHandler<RecordOrderCancelledCommand, Result<IReadOnlyList<int>>>));
         services.ShouldContain(d =>
             d.ServiceType == typeof(IIntegrationEventHandler<OrderCancelled>));
         services.ShouldContain(d =>

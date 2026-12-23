@@ -31,8 +31,14 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
         CancellationToken ct) =>
         throw new NotSupportedException("Not exercised on the authorise path.");
 
-    public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct) =>
-        throw new NotSupportedException("Not exercised on the authorise path.");
+    public Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct)
+    {
+        // The stamp takes the lock, as the statement does.
+        LockCalls++;
+        PaymentOrderRecord before = Record ?? new PaymentOrderRecord(id, null, null, null, null, null);
+        Record = before with { CancelledAt = before.CancelledAt ?? cancelledAt };
+        return Task.CompletedTask;
+    }
 
     /// <summary>Each amendment written, in order; the record takes its total and revision as the table would.</summary>
     public List<(int Revision, decimal Total)> Amended { get; } = [];
@@ -50,6 +56,35 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
         return Task.CompletedTask;
     }
 
+    /// <summary>The supplements as the table would hold them, on the record every lock hands out.</summary>
+    public Task RecordSupplementAsync(PaymentIntentId payment, decimal amount, string currency, CancellationToken ct)
+    {
+        Put(payment, s => s with { Amount = s.Amount ?? amount, Currency = s.Currency ?? currency });
+        return Task.CompletedTask;
+    }
+
+    public Task ApplySupplementAsync(PaymentIntentId payment, int revision, CancellationToken ct)
+    {
+        Put(payment, s => s with { AppliedRevision = s.AppliedRevision ?? revision });
+        return Task.CompletedTask;
+    }
+
+    public Task CloseSupplementAsync(PaymentIntentId payment, DateTimeOffset closedAt, CancellationToken ct)
+    {
+        Put(payment, s => s with { ClosedAt = s.ClosedAt ?? closedAt });
+        return Task.CompletedTask;
+    }
+
+    private void Put(PaymentIntentId payment, Func<PaymentSupplement, PaymentSupplement> change)
+    {
+        PaymentOrderRecord record = Record ?? new PaymentOrderRecord(payment.Order, null, null, null, null, null);
+        PaymentSupplement held = record.SupplementOf(payment) ?? new(payment.Sequence, null, null, null);
+        Record = record with
+        {
+            Supplements = [.. record.Supplements.Where(s => s.Sequence != payment.Sequence), change(held)]
+        };
+    }
+
     public Task<int> AnonymiseCustomerAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
         throw new NotSupportedException("Not exercised on the authorise path.");
 
@@ -60,25 +95,37 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
 /// <summary>Tells a read made before the lock from one made after, through the store it is handed.</summary>
 internal sealed class RecordingIntents(LockingOrderStore orders) : IPaymentIntentRepository
 {
-    private readonly Dictionary<OrderId, PaymentIntent> _byOrder = [];
+    private readonly Dictionary<PaymentIntentId, PaymentIntent> _byId = [];
 
     public List<PaymentIntent> Added { get; } = [];
 
     public int GetCallsBeforeLock { get; private set; }
 
-    public void Seed(PaymentIntent intent) => _byOrder[intent.Id] = intent;
+    public void Seed(PaymentIntent intent) => _byId[intent.Id] = intent;
 
-    public Task<PaymentIntent?> GetAsync(OrderId id, CancellationToken ct)
+    public Task<PaymentIntent?> GetAsync(PaymentIntentId id, CancellationToken ct)
+    {
+        Read();
+
+        return Task.FromResult(_byId.GetValueOrDefault(id));
+    }
+
+    public Task<IReadOnlyList<PaymentIntent>> ListAsync(OrderId order, CancellationToken ct)
+    {
+        Read();
+        return Task.FromResult<IReadOnlyList<PaymentIntent>>(
+            [.. _byId.Values.Where(i => i.Order == order).OrderBy(i => i.Sequence)]);
+    }
+
+    private void Read()
     {
         if (orders.LockCalls == 0)
             GetCallsBeforeLock++;
-
-        return Task.FromResult(_byOrder.GetValueOrDefault(id));
     }
 
-    public Task<OrderId?> FindOrderAsync(string channel, string reference, CancellationToken ct)
+    public Task<PaymentIntentId?> FindAsync(string channel, string reference, CancellationToken ct)
     {
-        PaymentIntent? found = _byOrder.Values
+        PaymentIntent? found = _byId.Values
             .SingleOrDefault(i =>
                 i.Channel == channel &&
                 string.Equals(i.Reference, reference, StringComparison.Ordinal));
@@ -89,7 +136,7 @@ internal sealed class RecordingIntents(LockingOrderStore orders) : IPaymentInten
     public void Add(PaymentIntent intent)
     {
         Added.Add(intent);
-        _byOrder[intent.Id] = intent;
+        _byId[intent.Id] = intent;
     }
 }
 
@@ -128,10 +175,10 @@ internal sealed class RecordingRefunds(LockingOrderStore? orders = null) : IRefu
         return Task.FromResult(Rows.FirstOrDefault(r => r.Id == id));
     }
 
-    public Task<IReadOnlyList<Refund>> ListAsync(OrderId order, CancellationToken ct)
+    public Task<IReadOnlyList<Refund>> ListAsync(PaymentIntentId payment, CancellationToken ct)
     {
         Read();
-        return Task.FromResult<IReadOnlyList<Refund>>([.. Rows.Where(r => r.Order == order)]);
+        return Task.FromResult<IReadOnlyList<Refund>>([.. Rows.Where(r => r.Payment == payment)]);
     }
 
     public void Add(Refund refund)

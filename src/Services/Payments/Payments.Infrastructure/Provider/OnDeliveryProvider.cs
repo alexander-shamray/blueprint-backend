@@ -16,9 +16,10 @@ internal sealed class OnDeliveryProvider(PaymentChannelSettings channel) : IPaym
 
     public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => Task.FromResult(Capabilities);
 
-    /// <summary>Referred to by the order's id, which whoever collects the money already knows.</summary>
+    /// <summary>Referred to by the order's id, which whoever collects the money already knows; a supplement by that and
+    /// its sequence (ADR-372).</summary>
     public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct) =>
-        Task.FromResult<StartResult>(new StartResult.OnDelivery(request.OrderId.ToString()));
+        Task.FromResult<StartResult>(new StartResult.OnDelivery(request.Payment));
 
     public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct) =>
         Task.FromResult<ProviderPayment?>(null);

@@ -7,6 +7,7 @@ using Payments.Application.Reconciliation.EndUnansweredChecks;
 using Payments.Application.Reconciliation.ReconcilePayment;
 using Payments.Application.Reconciliation.RecordLateReturn;
 using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
 
@@ -16,6 +17,8 @@ namespace Payments.Application.Tests;
 public class ReconcilePaymentHandlerTests
 {
     private static readonly Guid Order = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    private static readonly Guid RefundIdKey = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     private readonly List<string> _steps = [];
     private readonly Dispatcher _dispatcher;
@@ -31,7 +34,8 @@ public class ReconcilePaymentHandlerTests
     private async Task<string> Reconcile(string? reference, bool closing = false)
     {
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
-            new ReconcilePaymentCommand(Order, "second", reference, 42.10m, "EUR", closing),
+            new ReconcilePaymentCommand(
+                PaymentIntentId.First(new OrderId(Order)), "second", reference, 42.10m, "EUR", closing, RefundIdKey),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -51,7 +55,7 @@ public class ReconcilePaymentHandlerTests
         _channels.Asked.ShouldBe(["second"], "the channel the payment was opened on, not the default of the moment");
         _dispatcher.Sent
             .ShouldHaveSingleItem()
-            .ShouldBe(new ApplyProviderStatusCommand(Order, "psp_1", answer, true));
+            .ShouldBe(new ApplyProviderStatusCommand(PaymentIntentId.First(new OrderId(Order)), "psp_1", answer, true));
     }
 
     [Fact]
@@ -62,7 +66,8 @@ public class ReconcilePaymentHandlerTests
 
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Unknown);
 
-        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new ApplyProviderStatusCommand(Order, "psp_1", null, false));
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new ApplyProviderStatusCommand(
+            PaymentIntentId.First(new OrderId(Order)), "psp_1", null, false));
     }
 
     [Fact]
@@ -71,7 +76,8 @@ public class ReconcilePaymentHandlerTests
         (await Reconcile(null)).ShouldBe(ReconciliationOutcomes.Restarted);
 
         _provider.Gets.ShouldBeEmpty();
-        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(Order, 42.10m, "EUR"));
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(
+            PaymentIntentId.First(new OrderId(Order)), 42.10m, "EUR"));
     }
 
     [Fact]
@@ -104,7 +110,7 @@ public class ReconcilePaymentHandlerTests
         _steps.ShouldBe([nameof(StartPaymentCommand), nameof(EndUnansweredChecksCommand)]);
         _dispatcher.Sent.OfType<EndUnansweredChecksCommand>()
             .ShouldHaveSingleItem()
-            .ShouldBe(new EndUnansweredChecksCommand(Order));
+            .ShouldBe(new EndUnansweredChecksCommand(PaymentIntentId.First(new OrderId(Order))));
     }
 
     [Fact]
@@ -135,7 +141,8 @@ public class ReconcilePaymentHandlerTests
         _dispatcher.Started = Result.Failure<string>(Error.Rule("payment.order_not_placed", "not placed"));
 
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
-            new ReconcilePaymentCommand(Order, "second", null, 42.10m, "EUR", false),
+            new ReconcilePaymentCommand(
+                PaymentIntentId.First(new OrderId(Order)), "second", null, 42.10m, "EUR", false, RefundIdKey),
             TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
@@ -165,10 +172,12 @@ public class ReconcilePaymentHandlerTests
 
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returned);
 
-        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(Order, "psp_1", AfterCancellation: true));
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(
+            PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", AfterCancellation: true));
         _provider.Refunds.ShouldBeEmpty();
         _steps.ShouldBe([nameof(ApplyProviderStatusCommand), nameof(RecordLateReturnCommand)]);
-        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(Order, "psp_1", null));
+        _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(
+            PaymentIntentId.First(new OrderId(Order)), "psp_1", null));
     }
 
     [Fact]
@@ -191,7 +200,7 @@ public class ReconcilePaymentHandlerTests
         // ADR-258: the refund it made is handed to the unit that records it as a row.
         _dispatcher.Sent[^1].ShouldBe(
             new RecordLateReturnCommand(
-                Order,
+                PaymentIntentId.First(new OrderId(Order)),
                 "psp_1",
                 null,
                 new LateRefund(42.10m, "EUR", ProviderRefund.Succeeded)));
@@ -209,7 +218,7 @@ public class ReconcilePaymentHandlerTests
         // ADR-258: recorded as a row that waits, and the checks go on.
         _dispatcher.Sent[^1].ShouldBe(
             new RecordLateReturnCommand(
-                Order,
+                PaymentIntentId.First(new OrderId(Order)),
                 "psp_1",
                 null,
                 new LateRefund(42.10m, "EUR", ProviderRefund.Accepted),
@@ -241,7 +250,7 @@ public class ReconcilePaymentHandlerTests
 
         _dispatcher.Sent[^1].ShouldBe(
             new RecordLateReturnCommand(
-                Order,
+                PaymentIntentId.First(new OrderId(Order)),
                 "psp_1",
                 "refund_window_closed",
                 new LateRefund(42.10m, "EUR", ProviderRefund.Failed)));
@@ -287,7 +296,7 @@ public class ReconcilePaymentHandlerTests
         _provider.Refunds.ShouldBeEmpty();
         _dispatcher.Sent[^1].ShouldBe(
             new RecordLateReturnCommand(
-                Order,
+                PaymentIntentId.First(new OrderId(Order)),
                 "psp_1",
                 null,
                 new LateRefund(42.10m, "EUR", ProviderRefund.Accepted),
@@ -308,7 +317,7 @@ public class ReconcilePaymentHandlerTests
         _provider.Refunds.ShouldBeEmpty();
         _dispatcher.Sent[^1].ShouldBe(
             new RecordLateReturnCommand(
-                Order,
+                PaymentIntentId.First(new OrderId(Order)),
                 "psp_1",
                 ReconcilePaymentHandler.RefundFailed,
                 new LateRefund(42.10m, "EUR", ProviderRefund.Failed)));
@@ -329,7 +338,8 @@ public class ReconcilePaymentHandlerTests
 
         _provider.Refunds.ShouldBeEmpty();
         _dispatcher.Sent[^1].ShouldBe(
-            new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundRefused));
+            new RecordLateReturnCommand(
+                PaymentIntentId.First(new OrderId(Order)), "psp_1", ReconcilePaymentHandler.RefundRefused));
     }
 
     [Theory]
@@ -378,8 +388,10 @@ public class ReconcilePaymentHandlerTests
         LateRefund late = new(32.10m, "EUR", own);
         _dispatcher.Sent[^1].ShouldBe(
             outcome == ReconciliationOutcomes.Unreturned
-                ? new RecordLateReturnCommand(Order, "psp_1", ReconcilePaymentHandler.RefundShort, late)
-                : new RecordLateReturnCommand(Order, "psp_1", null, late, InFlight: true));
+                ? new RecordLateReturnCommand(
+                    PaymentIntentId.First(new OrderId(Order)), "psp_1", ReconcilePaymentHandler.RefundShort, late)
+                : new RecordLateReturnCommand(
+                    PaymentIntentId.First(new OrderId(Order)), "psp_1", null, late, InFlight: true));
     }
 
     [Fact]

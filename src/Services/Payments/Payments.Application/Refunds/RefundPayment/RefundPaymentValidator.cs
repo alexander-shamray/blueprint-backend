@@ -9,6 +9,7 @@ public sealed class RefundPaymentValidator : AbstractValidator<RefundPaymentComm
     {
         RuleFor(c => c.OrderId).NotEmpty();
         RuleFor(c => c.RefundId).NotEmpty();
+        RuleFor(c => c.Sequence).GreaterThanOrEqualTo(0);
         RuleFor(c => c.Currency)
             .Must(RefundPaymentRules.IsCurrency)
             .WithMessage("A currency is three upper-case letters.");

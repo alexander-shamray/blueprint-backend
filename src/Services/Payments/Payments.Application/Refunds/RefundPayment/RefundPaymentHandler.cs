@@ -39,23 +39,25 @@ public sealed class RefundPaymentHandler(
     public async Task<Result> HandleAsync(RefundPaymentCommand command, CancellationToken ct)
     {
         OrderId order = new(command.OrderId);
+        PaymentIntentId payment = new(order, command.Sequence);
         RefundId id = new(command.RefundId);
 
         // First, and held to commit, so a second refund, a cancellation and a report each see what this left.
         await orders.LockAsync(order, ct);
 
-        PaymentIntent? intent = await intents.GetAsync(order, ct);
-        IReadOnlyList<Refund> held = await refunds.ListAsync(order, ct);
+        PaymentIntent? intent = await intents.GetAsync(payment, ct);
+        IReadOnlyList<Refund> held = await refunds.ListAsync(payment, ct);
 
         // The id is the key: the same refund asked again changes nothing, whatever became of the first.
         if ((held.FirstOrDefault(r => r.Id == id) ?? await refunds.GetAsync(id, ct)) is { } known)
-            return IsSame(known, order, command) ? Result.Success() : Result.Failure(RefundErrors.IdInUse);
+            return IsSame(known, payment, command) ? Result.Success() : Result.Failure(RefundErrors.IdInUse);
 
         // An id this service works out for a payment's own refund or void is no caller's to take (ADR-258); an
         // amendment's is keyed by a secret no caller holds (ADR-325).
         foreach (Guid reserving in RefundRequest.OrdersReserving(id.Value))
         {
-            if (reserving == order.Value || await intents.GetAsync(new OrderId(reserving), ct) is not null)
+            if (reserving == order.Value ||
+                await intents.GetAsync(PaymentIntentId.First(new OrderId(reserving)), ct) is not null)
                 return Result.Failure(RefundErrors.IdInUse);
         }
 
@@ -80,7 +82,7 @@ public sealed class RefundPaymentHandler(
 
         // Built before the call, so an amount or a reason the domain refuses reaches no provider.
         Refund refund = Refund.Requested(
-            id, order, reference, amount, intent.Currency, command.Reason, now, command.Lines);
+            id, payment, reference, amount, intent.Currency, command.Reason, now, command.Lines);
 
         RefundResult answer = await provider.RefundAsync(
             new RefundRequest(id.Value, reference, amount, intent.Currency, command.Reason),
@@ -99,8 +101,8 @@ public sealed class RefundPaymentHandler(
 
     // The money and its lines, not the reason: a sender that words the reason anew has not asked for another refund,
     // and one that names other lines would take a success for a receipt that states them (ADR-361).
-    private static bool IsSame(Refund known, OrderId order, RefundPaymentCommand command) =>
-        known.Order == order &&
+    private static bool IsSame(Refund known, PaymentIntentId payment, RefundPaymentCommand command) =>
+        known.Payment == payment &&
         known.Kind == RefundKind.Refund &&
         string.Equals(known.Currency, command.Currency, StringComparison.Ordinal) &&
         PaymentAmounts.AtExponent(known.Amount, known.Currency) ==

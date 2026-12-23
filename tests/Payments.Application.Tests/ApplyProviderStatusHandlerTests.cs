@@ -39,7 +39,8 @@ public class ApplyProviderStatusHandlerTests
 
     private PaymentIntent Waiting()
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now.AddMinutes(-5));
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-5));
         intent.RequireAction(Reference, Redirect, Now.AddMinutes(-5));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -51,7 +52,7 @@ public class ApplyProviderStatusHandlerTests
         PaymentIntent intent = Waiting();
         intent.Cancel(Now.AddMinutes(-1));
         intent.ClearDomainEvents();
-        _orders.Record = new PaymentOrderRecord(intent.Id, Guid.NewGuid(), 42.10m, "EUR", Now, Now.AddMinutes(-1));
+        _orders.Record = new PaymentOrderRecord(intent.Order, Guid.NewGuid(), 42.10m, "EUR", Now, Now.AddMinutes(-1));
         return intent;
     }
 
@@ -65,7 +66,7 @@ public class ApplyProviderStatusHandlerTests
             new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<ApplyProviderStatusHandler>.Instance);
 
         Result<string> result = await handler.HandleAsync(
-            new ApplyProviderStatusCommand(intent.Id.Value, reference, answer, closing),
+            new ApplyProviderStatusCommand(intent.Id, reference, answer, closing),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -83,7 +84,7 @@ public class ApplyProviderStatusHandlerTests
         intent.NextCheckAt.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, Reference, 42.10m, "EUR", Now));
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Order, Reference, 42.10m, "EUR", Now));
         _orders.LockCalls.ShouldBe(1);
         _intents.GetCallsBeforeLock.ShouldBe(0);
     }
@@ -177,7 +178,7 @@ public class ApplyProviderStatusHandlerTests
 
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(intent.Id, Reference, Now));
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(intent.Order, Reference, Now));
         intent.NextCheckAt.ShouldBe(Now);
 
         // ADR-255: the money is still there, so its return is still owed, and nobody is told twice.
@@ -218,7 +219,7 @@ public class ApplyProviderStatusHandlerTests
         PaymentIntent intent = Cancelled();
         intent.ReportPaidAfterCancellation(Now);
         Refund refund = Refund.Requested(
-            new RefundId(RefundRequest.LateRefundId(intent.Id.Value)),
+            new RefundId(RefundRequest.LateRefundId(intent.Order.Value)),
             intent.Id, Reference, 42.10m, "EUR", DeclineReasons.OrderCancelled, Now);
         _refunds.Seed(refund);
 
@@ -292,7 +293,8 @@ public class ApplyProviderStatusHandlerTests
     public async Task A_settled_payment_left_owing_a_check_by_an_older_release_owes_none_after_one_answer()
     {
         // A pod of the release before ADR-252 settles an intent and leaves NextCheckAt as it found it.
-        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Reference, Now);
         intent.ClearDomainEvents();
         typeof(PaymentIntent).GetProperty(nameof(PaymentIntent.NextCheckAt))!.SetValue(intent, Now);
         _intents.Seed(intent);
@@ -348,7 +350,8 @@ public class ApplyProviderStatusHandlerTests
 
     private (PaymentIntent Intent, Refund Refund) AwaitingRefund(decimal amount = 10m)
     {
-        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", Reference, Now);
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Reference, Now);
         intent.Capture(42.10m, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);

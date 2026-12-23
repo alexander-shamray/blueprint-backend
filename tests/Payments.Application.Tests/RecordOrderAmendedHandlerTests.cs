@@ -38,8 +38,10 @@ public class RecordOrderAmendedHandlerTests
             AuthorisationAmount: 45m);
     }
 
-    private Task<Result> AmendAsync(int revision, decimal total) =>
-        new RecordOrderAmendedHandler(
+    // One unit: an order with its first payment alone needs no second.
+    private async Task AmendAsync(int revision, decimal total)
+    {
+        Result<AmendedReturn?> amended = await new RecordOrderAmendedHandler(
                 _orders,
                 _intents,
                 _refunds,
@@ -50,9 +52,13 @@ public class RecordOrderAmendedHandlerTests
                 new RecordOrderAmendedCommand(_order.Value, revision, total, "EUR"),
                 TestContext.Current.CancellationToken);
 
+        amended.Value.ShouldBeNull();
+    }
+
     private PaymentIntent Authorised()
     {
-        PaymentIntent intent = PaymentIntent.Authorised(_order, 45m, "EUR", "default", "psp_1", Now.AddHours(-1));
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 45m, "EUR", "default", "psp_1", Now.AddHours(-1));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
         return intent;
@@ -143,7 +149,8 @@ public class RecordOrderAmendedHandlerTests
     {
         // An operator's refund already returned some; only the excess over the new total goes back.
         Captured(42.10m);
-        _refunds.Seed(Refund.Requested(RefundId.New(), _order, "psp_1", 1.10m, "EUR", "goodwill", Now));
+        _refunds.Seed(Refund.Requested(
+            RefundId.New(), PaymentIntentId.First(_order), "psp_1", 1.10m, "EUR", "goodwill", Now));
 
         await AmendAsync(1, 40m);
 
@@ -209,7 +216,7 @@ public class RecordOrderAmendedHandlerTests
         _refunds.Seed(
             Refund.Requested(
                 new RefundId(RefundRequest.AmendmentRefundId(intent.RefundIdKey, 1)),
-                other,
+                PaymentIntentId.First(other),
                 "psp_9",
                 1m,
                 "EUR",
@@ -240,7 +247,8 @@ public class RecordOrderAmendedHandlerTests
     public void Each_revision_has_a_refund_id_of_its_own_that_no_other_payment_refund_takes()
     {
         Guid order = _order.Value;
-        PaymentIntent payment = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent payment = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now);
         Guid first = RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1);
 
         RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1).ShouldBe(first, "a retried unit replays the refund");
@@ -252,8 +260,10 @@ public class RecordOrderAmendedHandlerTests
     public void An_amendments_refund_id_cannot_be_worked_out_from_the_order()
     {
         // ADR-325: the same order and revision under another payment's key give another id.
-        PaymentIntent payment = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
-        PaymentIntent again = PaymentIntent.Authorised(_order, 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent payment = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent again = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now);
 
         RefundRequest.AmendmentRefundId(again.RefundIdKey, 1)
             .ShouldNotBe(RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1));

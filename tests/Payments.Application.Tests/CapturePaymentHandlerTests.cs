@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Intents.TakeCapture;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
 
@@ -65,7 +67,8 @@ public sealed class CapturePaymentHandlerTests : IDisposable
 
         (await CaptureAsync(dispatcher, 40m, "EUR")).IsSuccess.ShouldBeTrue();
 
-        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new TakeCaptureCommand(_order, 40m, "EUR"));
+        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new TakeCaptureCommand(
+            PaymentIntentId.First(new OrderId(_order)), 40m, "EUR"));
         _counted.ShouldBe([(1L, "second", outcome)]);
     }
 

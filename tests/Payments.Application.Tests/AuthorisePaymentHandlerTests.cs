@@ -1,6 +1,8 @@
 using Common.Application;
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.StartPayment;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
 
@@ -28,7 +30,8 @@ public class AuthorisePaymentHandlerTests
 
         (await Authorise()).IsSuccess.ShouldBeTrue();
 
-        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(Order, 42.10m, "EUR"));
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(
+            PaymentIntentId.First(new OrderId(Order)), 42.10m, "EUR"));
     }
 
     [Fact]

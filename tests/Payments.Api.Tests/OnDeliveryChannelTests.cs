@@ -8,7 +8,9 @@ using Payments.Application.Intents.TakeCapture;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.Application.Refunds.RefundPayment;
+using Payments.Domain.Intents;
 using Payments.Domain.Notifications;
+using Payments.Domain.Orders;
 using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
@@ -48,7 +50,7 @@ public sealed class OnDeliveryChannelTests(ServiceFixture fixture) : IAsyncLifet
         (await ColumnAsync(order, "Reference")).ShouldBe(order.ToString(), "what whoever collects it already knows");
         (await StagedAsync("PaymentAuthorised")).ShouldBe(1);
 
-        await DispatchAsync(new TakeCaptureCommand(order, null, null));
+        await DispatchAsync(new TakeCaptureCommand(PaymentIntentId.First(new OrderId(order)), null, null));
         (await ColumnAsync(order, "Status")).ShouldBe("OnDelivery", "a dispatch takes nothing");
 
         (await ReportAsync("evt_1", order, ProviderNotification.Captured, 4210)).ShouldBe(HttpStatusCode.NoContent);

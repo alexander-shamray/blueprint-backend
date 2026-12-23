@@ -1,5 +1,6 @@
 using Common.Application;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
 
 namespace Payments.Application.Reconciliation.RecordLateReturn;
 
@@ -9,7 +10,7 @@ namespace Payments.Application.Reconciliation.RecordLateReturn;
 /// <param name="Refund">This service's refund of it as the provider holds it; null for a void (ADR-258).</param>
 /// <param name="InFlight">A refund is still to settle, so the checks go on and nothing is concluded.</param>
 public sealed record RecordLateReturnCommand(
-    Guid OrderId,
+    PaymentIntentId Payment,
     string Reference,
     string? Refusal,
     LateRefund? Refund = null,

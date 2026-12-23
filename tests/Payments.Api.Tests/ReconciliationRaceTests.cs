@@ -5,6 +5,8 @@ using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation;
 using Payments.Application.Reconciliation.ReconcilePayment;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
@@ -123,7 +125,14 @@ public sealed class ReconciliationRaceTests(ServiceFixture fixture) : IAsyncLife
         Result<string> result = await scope.ServiceProvider
             .GetRequiredService<IDispatcher>()
             .SendAsync(
-                new ReconcilePaymentCommand(order, PaymentsApiFactory.Channel, reference, 42.10m, "EUR", false),
+                new ReconcilePaymentCommand(
+                    PaymentIntentId.First(new OrderId(order)),
+                    PaymentsApiFactory.Channel,
+                    reference,
+                    42.10m,
+                    "EUR",
+                    false,
+                    Guid.NewGuid()),
                 Ct);
 
         result.IsSuccess.ShouldBeTrue();

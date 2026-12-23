@@ -8,7 +8,7 @@ namespace Payments.Application.Admin.GetPayment;
 /// <summary>§6.5's read side over the write tables: what Payments holds for one order.</summary>
 /// <remarks>
 /// Every writer locks or stamps the record first, through <see cref="Orders.IPaymentOrderStore"/>, so
-/// <c>PaymentOrders</c> leads the join and a missing record is the only <c>null</c>. ADR-258: refunds are several.
+/// a missing record is the only <c>null</c>. ADR-258, ADR-372: refunds are several, and payments may be.
 /// </remarks>
 public sealed class GetPaymentHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetPaymentQuery, PaymentView?>
@@ -18,7 +18,12 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         SELECT
             OrderId         = o.OrderId,
             PlacedAt        = o.PlacedAt,
-            CancelledAt     = o.CancelledAt,
+            CancelledAt     = o.CancelledAt
+        FROM payments.PaymentOrders o
+        WHERE o.OrderId = @OrderId;
+
+        SELECT
+            Sequence        = i.Sequence,
             Status          = i.Status,
             Reference       = i.Reference,
             Amount          = i.Amount,
@@ -33,10 +38,9 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             CapturedAt      = i.CapturedAt,
             CaptureFailedAt = i.CaptureFailedAt,
             CaptureFailure  = i.CaptureFailureReason
-        FROM payments.PaymentOrders o
-        LEFT JOIN payments.PaymentIntents i
-            ON i.OrderId = o.OrderId
-        WHERE o.OrderId = @OrderId;
+        FROM payments.PaymentIntents i
+        WHERE i.OrderId = @OrderId
+        ORDER BY i.Sequence;
 
         -- The column is still named for the void it first held (ADR-258).
         SELECT
@@ -49,7 +53,8 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             Reference     = r.Reference,
             RequestedAt   = r.VoidedAt,
             SettledAt     = r.SettledAt,
-            FailureReason = r.FailureReason
+            FailureReason = r.FailureReason,
+            Sequence      = r.Sequence
         FROM payments.Refunds r
         WHERE r.OrderId = @OrderId
         ORDER BY r.VoidedAt, r.RefundId;
@@ -73,11 +78,12 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         using SqlMapper.GridReader batch = await connection.QueryMultipleAsync(
             new CommandDefinition(Sql, new { query.OrderId }, cancellationToken: ct));
 
-        Row? row = await batch.ReadSingleOrDefaultAsync<Row>();
+        OrderRow? order = await batch.ReadSingleOrDefaultAsync<OrderRow>();
 
-        if (row is null)
+        if (order is null)
             return null;
 
+        IntentView[] payments = [.. (await batch.ReadAsync<IntentRow>()).Select(View)];
         IEnumerable<RefundView> held = await batch.ReadAsync<RefundView>();
         ILookup<Guid, RefundLine> lines = (await batch.ReadAsync<LineRow>())
             .ToLookup(l => l.RefundId, l => new RefundLine(l.LineId, l.Quantity, l.Amount));
@@ -92,42 +98,44 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             })
         ];
 
-        // Status is NOT NULL in its table, so a null here is an absent row.
-        IntentView? intent = row.Status is null
-            ? null
-            : new IntentView(
-                row.Status,
-                row.Reference,
-                row.Amount!.Value,
-                // char(3) pads a shorter code.
-                row.Currency!.Trim(),
-                row.DeclineReason,
-                row.CreatedAt!.Value,
-                row.ActionKind,
-                row.ActionExpiresAt,
-                row.PaidAfterAt,
-                row.ReturnedAt,
-                row.CapturedAmount,
-                row.CapturedAt,
-                row.CaptureFailedAt,
-                row.CaptureFailure);
-
-        return new PaymentView(row.OrderId, new OrderView(row.PlacedAt, row.CancelledAt), intent, refunds);
+        return new PaymentView(
+            order.OrderId,
+            new OrderView(order.PlacedAt, order.CancelledAt),
+            payments.FirstOrDefault(i => i.Sequence == 0),
+            refunds,
+            [.. payments.Where(i => i.Sequence > 0)]);
     }
+
+    private static IntentView View(IntentRow row) => new(
+        row.Status,
+        row.Reference,
+        row.Amount,
+        // char(3) pads a shorter code.
+        row.Currency.Trim(),
+        row.DeclineReason,
+        row.CreatedAt,
+        row.ActionKind,
+        row.ActionExpiresAt,
+        row.PaidAfterAt,
+        row.ReturnedAt,
+        row.CapturedAmount,
+        row.CapturedAt,
+        row.CaptureFailedAt,
+        row.CaptureFailure,
+        row.Sequence);
 
     private sealed record LineRow(Guid RefundId, Guid LineId, decimal Quantity, decimal Amount);
 
-    /// <summary>The join's flat shape, nullable because the join is outer.</summary>
-    private sealed record Row(
-        Guid OrderId,
-        DateTimeOffset? PlacedAt,
-        DateTimeOffset? CancelledAt,
-        string? Status,
+    private sealed record OrderRow(Guid OrderId, DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt);
+
+    private sealed record IntentRow(
+        int Sequence,
+        string Status,
         string? Reference,
-        decimal? Amount,
-        string? Currency,
+        decimal Amount,
+        string Currency,
         string? DeclineReason,
-        DateTimeOffset? CreatedAt,
+        DateTimeOffset CreatedAt,
         string? ActionKind,
         DateTimeOffset? ActionExpiresAt,
         DateTimeOffset? PaidAfterAt,

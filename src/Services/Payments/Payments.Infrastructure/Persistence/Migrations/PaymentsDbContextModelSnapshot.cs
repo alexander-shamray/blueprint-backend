@@ -184,9 +184,13 @@ namespace Payments.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Payments.Domain.Intents.PaymentIntent", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("Order")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("OrderId");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<DateTimeOffset?>("ActionExpiresAt")
                         .HasColumnType("datetimeoffset(7)");
@@ -287,7 +291,7 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("rowversion")
                         .HasColumnName("RowVersion");
 
-                    b.HasKey("Id");
+                    b.HasKey("Order", "Sequence");
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("IX_PaymentIntents_OnDelivery")
@@ -409,6 +413,10 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset(7)")
                         .HasColumnName("VoidedAt");
 
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -471,6 +479,35 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.HasKey("OrderId");
 
                     b.ToTable("PaymentOrders", "payments");
+                });
+
+            modelBuilder.Entity("Payments.Infrastructure.Persistence.PaymentSupplementRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<int?>("AppliedRevision")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.HasKey("OrderId", "Sequence");
+
+                    b.ToTable("PaymentSupplements", "payments");
                 });
 
             modelBuilder.Entity("Payments.Domain.Refunds.Refund", b =>

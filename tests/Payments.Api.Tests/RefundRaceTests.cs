@@ -6,6 +6,8 @@ using Payments.Application.Provider;
 using Payments.Application.Reconciliation;
 using Payments.Application.Reconciliation.ApplyProviderStatus;
 using Payments.Application.Refunds.RefundPayment;
+using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
@@ -172,7 +174,8 @@ public sealed class RefundRaceTests(ServiceFixture fixture) : IAsyncLifetime
 
         return await scope.ServiceProvider
             .GetRequiredService<IDispatcher>()
-            .SendAsync(new ApplyProviderStatusCommand(order, reference, read, Closing: false), Ct);
+            .SendAsync(new ApplyProviderStatusCommand(
+                PaymentIntentId.First(new OrderId(order)), reference, read, Closing: false), Ct);
     }
 
     private async Task CancelAsync(Guid order)

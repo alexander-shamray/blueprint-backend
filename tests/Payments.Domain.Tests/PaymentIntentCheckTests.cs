@@ -14,7 +14,8 @@ public class PaymentIntentCheckTests
     private static readonly PaymentAction Redirect =
         new(PaymentAction.Redirect, "https://pay.invalid/one", Now.AddMinutes(15));
 
-    private static PaymentIntent Opened() => PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+    private static PaymentIntent Opened() => PaymentIntent.Open(
+        PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
 
     private static PaymentIntent AwaitingCustomer()
     {
@@ -32,8 +33,10 @@ public class PaymentIntentCheckTests
     [Fact]
     public void An_intent_settled_as_it_was_opened_owes_none()
     {
-        PaymentIntent.Authorised(OrderId.New(), 1m, "EUR", "default", "psp_1", Now).NextCheckAt.ShouldBeNull();
-        PaymentIntent.Declined(OrderId.New(), 1m, "EUR", "default", "card_declined", Now).NextCheckAt.ShouldBeNull();
+        PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", "psp_1", Now).NextCheckAt.ShouldBeNull();
+        PaymentIntent.Declined(PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", "card_declined", Now)
+            .NextCheckAt.ShouldBeNull();
     }
 
     [Fact]

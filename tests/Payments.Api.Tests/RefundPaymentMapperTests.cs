@@ -63,6 +63,16 @@ public sealed class RefundPaymentMapperTests
             .ShouldBe(new RefundPaymentCommand(Order, Refund, amount, currency, "goods_returned"));
     }
 
+    [Fact]
+    public void The_payment_a_refund_returns_is_the_first_unless_it_names_another()
+    {
+        RefundPayment refund = new(Order, Refund, 1m, "EUR", "goodwill");
+
+        new RefundPaymentMapper().Map(refund).Sequence.ShouldBe(0);
+        new RefundPaymentMapper().Map(refund with { Sequence = 2 }).Sequence.ShouldBe(2);
+        Should.Throw<ContractMappingException>(() => new RefundPaymentMapper().Map(refund with { Sequence = -1 }));
+    }
+
     public static TheoryData<string, RefundedLine?[]> LinesNoRefundHas => new()
     {
         { "a null line", [null] },

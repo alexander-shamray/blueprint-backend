@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Payments.Application;
 using Payments.Application.Intents;
 using Payments.Application.Intents.AuthorisePayment;
+using Payments.Application.Intents.AuthoriseSupplement;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Provider;
 using Payments.Application.Refunds.RefundPayment;
@@ -25,6 +26,9 @@ public static class DependencyInjection
 {
     /// <summary>§3.2's Consumes column; one queue, as each event dispatches a command with no failure branch.</summary>
     public const string EventsQueue = "payments-events";
+
+    /// <summary>ADR-372's proposals, on a queue no earlier release listens on, so none skips one (ADR-283).</summary>
+    public const string AmendmentsQueue = "payments-amendment-events";
 
     /// <summary>§11.7's erasure request, apart from <see cref="EventsQueue"/> so a provider outage never holds
     /// it.</summary>
@@ -40,6 +44,9 @@ public static class DependencyInjection
     /// <summary>In flight on <see cref="PrivacyQueue"/>, stated so the endpoints' share of the pool is a sum
     /// (ADR-218).</summary>
     public const int PrivacyEndpointConcurrency = 4;
+
+    /// <summary>In flight on <see cref="AmendmentsQueue"/>, whose close alone calls the provider (ADR-218).</summary>
+    public const int AmendmentsEndpointConcurrency = 4;
 
     public static IServiceCollection AddMassTransitMessaging(
         this IServiceCollection services,
@@ -64,6 +71,10 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderAmended>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
 
+            // ADR-372: what a customer agreed to pay above what is held, and its proposal's end.
+            x.AddConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>();
+
             // ADR-257: a dispatched order's payment is captured, beside the saga that finalised on the same event.
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
 
@@ -73,6 +84,7 @@ public static class DependencyInjection
 
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>();
+            x.AddConsumer<CommandConsumer<AuthoriseSupplementaryPayment, AuthoriseSupplementCommand>>();
             x.AddConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>();
             x.AddConsumer<CommandConsumer<RefundPayment, RefundPaymentCommand>>();
 
@@ -96,34 +108,24 @@ public static class DependencyInjection
                     EventsQueue,
                     e =>
                     {
-                        Limit(e, ProviderEndpointConcurrency);
-
                         // A cancellation's void or refund, an amendment's refund and a dispatch's capture call the
                         // provider, so its channel's outage holds the message back.
-                        e.UseDelayedRedelivery(ProviderChannelRedelivery.Configure);
-
-                        e.UseMessageRetry(r =>
-                        {
-                            // A provider's 409 on the void key is terminal: the same key
-                            // and different figures is a defect no retry fixes (§9.8).
-                            r.Ignore<PaymentMismatchException>();
-
-                            // No retry restores a channel the configuration no longer names (ADR-234).
-                            r.Ignore<UnknownPaymentChannelException>();
-
-                            // Redelivered above, so it waits without holding a slot (ADR-247).
-                            r.Ignore<PaymentChannelCircuitOpenException>();
-
-                            RetryPolicy.Standard(r);
-                        });
-
-                        // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
-                        e.UseInboxAndInMemoryOutbox(context);
+                        TakeEventsThatCallTheProvider(e, context, ProviderEndpointConcurrency);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmended>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderCancelled>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<ShipmentDispatched>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    AmendmentsQueue,
+                    e =>
+                    {
+                        TakeEventsThatCallTheProvider(e, context, AmendmentsEndpointConcurrency);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
@@ -172,6 +174,8 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<AuthoriseSupplementaryPayment, AuthoriseSupplementCommand>>(
+                            context);
                         e.ConfigureConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<RefundPayment, RefundPaymentCommand>>(context);
                     });
@@ -184,6 +188,34 @@ public static class DependencyInjection
         // AddMassTransit registers the "masstransit-bus" ready check §13.5 picks up. WaitUntilStarted stays
         // false, so a broker outage leaves a pod unready rather than unable to boot (§13.5).
         return services;
+    }
+
+    private static void TakeEventsThatCallTheProvider(
+        IRabbitMqReceiveEndpointConfigurator endpoint,
+        IBusRegistrationContext context,
+        int concurrency)
+    {
+        Limit(endpoint, concurrency);
+
+        endpoint.UseDelayedRedelivery(ProviderChannelRedelivery.Configure);
+
+        endpoint.UseMessageRetry(r =>
+        {
+            // A provider's 409 on the void key is terminal: the same key
+            // and different figures is a defect no retry fixes (§9.8).
+            r.Ignore<PaymentMismatchException>();
+
+            // No retry restores a channel the configuration no longer names (ADR-234).
+            r.Ignore<UnknownPaymentChannelException>();
+
+            // Redelivered above, so it waits without holding a slot (ADR-247).
+            r.Ignore<PaymentChannelCircuitOpenException>();
+
+            RetryPolicy.Standard(r);
+        });
+
+        // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
+        endpoint.UseInboxAndInMemoryOutbox(context);
     }
 
     /// <summary>Both halves, since MassTransit's default prefetch grows with the host's cores (ADR-218).</summary>

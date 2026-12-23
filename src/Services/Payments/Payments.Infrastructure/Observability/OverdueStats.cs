@@ -27,8 +27,8 @@ internal sealed class OverdueStats(
         """;
 
     // ADR-281: from the opening, the one instant Payments has for every such payment. A reported refusal has its
-    // review, and a cancelled order's intent keeps the status and owes nothing (ADR-271). The status and the null
-    // are literals, as IX_PaymentIntents_OnDelivery's filter is.
+    // review, and a payment whose order was cancelled, or whose proposal closed, keeps the status and owes nothing
+    // (ADR-271, ADR-372). The status and the null are literals, as IX_PaymentIntents_OnDelivery's filter is.
     private const string CollectionSql =
         """
         SELECT COUNT(*)
@@ -40,7 +40,13 @@ internal sealed class OverdueStats(
                 SELECT 1
                 FROM payments.PaymentOrders o
                 WHERE o.OrderId = i.OrderId
-                    AND o.CancelledAt IS NOT NULL);
+                    AND o.CancelledAt IS NOT NULL)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM payments.PaymentSupplements s
+                WHERE s.OrderId = i.OrderId
+                    AND s.Sequence = i.Sequence
+                    AND s.ClosedAt IS NOT NULL);
         """;
 
     public int RefundCount() => Count(RefundSql, options.Value.RefundOverdueAge);

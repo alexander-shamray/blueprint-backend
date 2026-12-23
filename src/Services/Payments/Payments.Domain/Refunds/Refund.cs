@@ -22,6 +22,12 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
     private void Raise(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
 
     public OrderId Order { get; private set; }
+
+    /// <summary>Which of the order's payments it returns (ADR-372).</summary>
+    public int Sequence { get; private set; }
+
+    public PaymentIntentId Payment => new(Order, Sequence);
+
     public RefundKind Kind { get; private set; }
     public RefundStatus Status { get; private set; }
     public string Reference { get; private set; } = "";
@@ -44,22 +50,28 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
     private Refund() { }
 
     /// <summary>An authorisation released on its order's cancellation, which is done when it is recorded.</summary>
-    /// <remarks>ADR-258: keyed by the order's id, the key its row always had; an order has one void.</remarks>
-    public static Refund Voided(PaymentIntent authorised, DateTimeOffset now)
+    /// <remarks>A payment has one void. The first payment's is keyed by the order's id, which no caller may take
+    /// (ADR-258); a supplement's by one nobody could have taken (ADR-372).</remarks>
+    /// <param name="reason">Why it was released, as <see cref="PaymentIntent.Cancel"/> has it.</param>
+    public static Refund Voided(
+        PaymentIntent authorised,
+        DateTimeOffset now,
+        string reason = DeclineReasons.OrderCancelled)
     {
         if (authorised.Status != PaymentIntentStatus.Authorised || authorised.Reference is null)
             throw new DomainException("Only an authorised payment can be refunded.");
 
         Refund refund = new()
         {
-            Id = new RefundId(authorised.Id.Value),
-            Order = authorised.Id,
+            Id = authorised.Id.IsSupplement ? RefundId.New() : new RefundId(authorised.Order.Value),
+            Order = authorised.Order,
+            Sequence = authorised.Sequence,
             Kind = RefundKind.Void,
             Status = RefundStatus.Succeeded,
             Reference = authorised.Reference,
             Amount = authorised.Amount,
             Currency = authorised.Currency,
-            Reason = DeclineReasons.OrderCancelled,
+            Reason = reason,
             RequestedAt = now,
             SettledAt = now
         };
@@ -71,7 +83,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
                 refund.Reference,
                 refund.Amount,
                 refund.Currency,
-                now));
+                now,
+                Sequence: refund.Sequence));
         return refund;
     }
 
@@ -79,7 +92,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
     /// <remarks>ADR-258: it raises nothing, since <c>PaymentRefunded</c> says money went back.</remarks>
     public static Refund Requested(
         RefundId id,
-        OrderId order,
+        PaymentIntentId payment,
         string reference,
         decimal amount,
         string currency,
@@ -100,7 +113,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         Refund refund = new()
         {
             Id = id,
-            Order = order,
+            Order = payment.Order,
+            Sequence = payment.Sequence,
             Kind = RefundKind.Refund,
             Status = RefundStatus.Accepted,
             Reference = reference,
@@ -131,7 +145,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
                 Amount,
                 Currency,
                 now,
-                _lines.Count == 0 ? null : [.. _lines]));
+                _lines.Count == 0 ? null : [.. _lines],
+                Sequence));
         return true;
     }
 
@@ -147,7 +162,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         Status = RefundStatus.Failed;
         SettledAt = now;
         FailureReason = reason;
-        Raise(new PaymentRefundFailedDomainEvent(Order, Id, reason, now));
+        Raise(new PaymentRefundFailedDomainEvent(Order, Id, reason, now, Sequence));
         return true;
     }
 
@@ -160,7 +175,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
         foreach (Refund refund in refunds)
         {
-            if (refund is { Kind: RefundKind.Refund, Status: not RefundStatus.Failed })
+            if (refund is { Kind: RefundKind.Refund, Status: not RefundStatus.Failed } && refund.Payment == intent.Id)
                 left -= refund.Amount;
         }
 

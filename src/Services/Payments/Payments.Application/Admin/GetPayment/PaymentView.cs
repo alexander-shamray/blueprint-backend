@@ -4,7 +4,13 @@ namespace Payments.Application.Admin.GetPayment;
 
 /// <summary>What Payments holds for one order, without the payer: an operator needs the money's state.</summary>
 /// <param name="Refunds">The order's void and every refund of it, oldest first; empty where there is none.</param>
-public sealed record PaymentView(Guid OrderId, OrderView Order, IntentView? Intent, IReadOnlyList<RefundView> Refunds);
+/// <param name="Supplements">The payments beside the first, in sequence; empty where there is none (ADR-372).</param>
+public sealed record PaymentView(
+    Guid OrderId,
+    OrderView Order,
+    IntentView? Intent,
+    IReadOnlyList<RefundView> Refunds,
+    IReadOnlyList<IntentView> Supplements);
 
 /// <summary>Both nullable, since either event can arrive first (§9.4).</summary>
 public sealed record OrderView(DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt);
@@ -28,12 +34,14 @@ public sealed record IntentView(
     decimal? CapturedAmount = null,
     DateTimeOffset? CapturedAt = null,
     DateTimeOffset? CaptureFailedAt = null,
-    string? CaptureFailureReason = null);
+    string? CaptureFailureReason = null,
+    int Sequence = 0);
 
 /// <summary>One row of money back (ADR-258): a void of a hold, or a refund under its own id.</summary>
 /// <param name="Kind"><c>Void</c> or <c>Refund</c>; a void returned no money that was taken.</param>
 /// <param name="Status"><c>Accepted</c> while only taken, then <c>Succeeded</c> or <c>Failed</c>.</param>
 /// <param name="SettledAt">When it succeeded or failed; null while accepted.</param>
+/// <param name="Sequence">The payment it returns, as <see cref="IntentView.Sequence"/> numbers them.</param>
 public sealed record RefundView(
     Guid RefundId,
     string Kind,
@@ -44,7 +52,8 @@ public sealed record RefundView(
     string Reference,
     DateTimeOffset RequestedAt,
     DateTimeOffset? SettledAt,
-    string? FailureReason)
+    string? FailureReason,
+    int Sequence = 0)
 {
     /// <summary>The order's lines it was asked for; null where it is by amount (ADR-361).</summary>
     public IReadOnlyList<RefundLine>? Lines { get; init; }

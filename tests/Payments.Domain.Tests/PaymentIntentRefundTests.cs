@@ -12,7 +12,8 @@ public class PaymentIntentRefundTests
 
     private static PaymentIntent Captured()
     {
-        PaymentIntent intent = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "psp_1", Now);
         intent.Capture(42.10m, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         return intent;
@@ -20,7 +21,7 @@ public class PaymentIntentRefundTests
 
     private static PaymentIntent Unreturned()
     {
-        PaymentIntent intent = PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+        PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         intent.HoldUnreturned("psp_06_1").ShouldBeTrue();
         return intent;
     }
@@ -62,9 +63,11 @@ public class PaymentIntentRefundTests
     [Fact]
     public void No_other_intent_awaits_a_refund()
     {
-        PaymentIntent pending = PaymentIntent.Open(OrderId.New(), 1m, "EUR", "default", Now);
-        PaymentIntent authorised = PaymentIntent.Authorised(OrderId.New(), 1m, "EUR", "default", "psp_1", Now);
-        PaymentIntent declined = PaymentIntent.Declined(OrderId.New(), 1m, "EUR", "default", "card_declined", Now);
+        PaymentIntent pending = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", Now);
+        PaymentIntent authorised = PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", "psp_1", Now);
+        PaymentIntent declined = PaymentIntent.Declined(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", "card_declined", Now);
 
         pending.AwaitRefund(Now.AddHours(1)).ShouldBeFalse();
         authorised.AwaitRefund(Now).ShouldBeFalse();

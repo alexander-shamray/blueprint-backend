@@ -20,7 +20,8 @@ public class PaymentIntentTests
     {
         OrderId order = OrderId.New();
 
-        PaymentIntent intent = PaymentIntent.Authorised(order, 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent intent = PaymentIntent.Authorised(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
         intent.Reference.ShouldBe("psp_1");
@@ -34,7 +35,8 @@ public class PaymentIntentTests
     {
         OrderId order = OrderId.New();
 
-        PaymentIntent intent = PaymentIntent.Declined(order, 42.10m, "EUR", "default", "card_declined", Now);
+        PaymentIntent intent = PaymentIntent.Declined(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", "card_declined", Now);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
         intent.Reference.ShouldBeNull();
@@ -46,8 +48,10 @@ public class PaymentIntentTests
     [Fact]
     public void An_authorisation_needs_a_reference_and_a_decline_a_reason()
     {
-        Should.Throw<DomainException>(() => PaymentIntent.Authorised(OrderId.New(), 1m, "EUR", "default", " ", Now));
-        Should.Throw<DomainException>(() => PaymentIntent.Declined(OrderId.New(), 1m, "EUR", "default", "", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", " ", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Declined(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", "", Now));
 
         Should.Throw<DomainException>(() => Pending().Authorise(" ", Later));
         Should.Throw<DomainException>(() => Pending().Decline("", Later));
@@ -57,13 +61,18 @@ public class PaymentIntentTests
     [Fact]
     public void An_intent_names_and_keeps_its_channel()
     {
-        PaymentIntent.Authorised(OrderId.New(), 1m, "EUR", "second", "psp_1", Now).Channel.ShouldBe("second");
-        PaymentIntent.Declined(OrderId.New(), 1m, "EUR", "second", "card_declined", Now).Channel.ShouldBe("second");
-        PaymentIntent.Open(OrderId.New(), 1m, "EUR", "second", Now).Channel.ShouldBe("second");
+        PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "second", "psp_1", Now).Channel.ShouldBe("second");
+        PaymentIntent.Declined(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "second", "card_declined", Now).Channel.ShouldBe("second");
+        PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 1m, "EUR", "second", Now).Channel.ShouldBe("second");
 
-        Should.Throw<DomainException>(() => PaymentIntent.Authorised(OrderId.New(), 1m, "EUR", " ", "psp_1", Now));
-        Should.Throw<DomainException>(() => PaymentIntent.Declined(OrderId.New(), 1m, "EUR", "", "card_declined", Now));
-        Should.Throw<DomainException>(() => PaymentIntent.Open(OrderId.New(), 1m, "EUR", "", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", " ", "psp_1", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Declined(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "", "card_declined", Now));
+        Should.Throw<DomainException>(() => PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "", Now));
     }
 
     [Fact]
@@ -90,7 +99,7 @@ public class PaymentIntentTests
         intent.DomainEvents
             .ShouldHaveSingleItem()
             .ShouldBe(
-                new PaymentActionRequiredDomainEvent(intent.Id, PaymentAction.Redirect, Redirect.ExpiresAt, Later),
+                new PaymentActionRequiredDomainEvent(intent.Order, PaymentAction.Redirect, Redirect.ExpiresAt, Later),
                 "the customer is told the kind and the expiry, never the value");
     }
 
@@ -123,7 +132,7 @@ public class PaymentIntentTests
         intent.Action.ShouldBeNull("a bearer value is kept no longer than it can be used");
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Id, "psp_1", 42.10m, "EUR", Later));
+            .ShouldBe(new PaymentAuthorisedDomainEvent(intent.Order, "psp_1", 42.10m, "EUR", Later));
     }
 
     [Fact]
@@ -140,7 +149,7 @@ public class PaymentIntentTests
         intent.Action.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Id, "card_declined", Later));
+            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Order, "card_declined", Later));
     }
 
     [Fact]
@@ -158,7 +167,7 @@ public class PaymentIntentTests
         intent.Action.ShouldBeNull();
         intent.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Id, DeclineReasons.OrderCancelled, Later));
+            .ShouldBe(new PaymentDeclinedDomainEvent(intent.Order, DeclineReasons.OrderCancelled, Later));
     }
 
     [Theory]
@@ -203,7 +212,8 @@ public class PaymentIntentTests
     [Fact]
     public void A_capture_after_the_void_is_reported_for_an_authorised_intent_alone()
     {
-        PaymentIntent authorised = PaymentIntent.Authorised(OrderId.New(), 42.10m, "EUR", "default", "psp_1", Now);
+        PaymentIntent authorised = PaymentIntent.Authorised(
+            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "psp_1", Now);
         authorised.ClearDomainEvents();
 
         authorised.ReportCapturedAfterVoid(Later).ShouldBeTrue();
@@ -211,7 +221,7 @@ public class PaymentIntentTests
         authorised.Status.ShouldBe(PaymentIntentStatus.Authorised);
         authorised.DomainEvents
             .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(authorised.Id, "psp_1", Later));
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(authorised.Order, "psp_1", Later));
 
         PaymentIntent pending = Pending();
         pending.ReportCapturedAfterVoid(Later).ShouldBeFalse();
@@ -275,7 +285,8 @@ public class PaymentIntentTests
         printed.ShouldContain(PaymentAction.Redirect, Case.Sensitive, "the kind is no bearer value");
     }
 
-    private static PaymentIntent Pending() => PaymentIntent.Open(OrderId.New(), 42.10m, "EUR", "default", Now);
+    private static PaymentIntent Pending() => PaymentIntent.Open(
+        PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
 
     private static PaymentIntent Settled(PaymentIntentStatus status)
     {

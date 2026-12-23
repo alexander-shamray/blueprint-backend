@@ -1,5 +1,7 @@
+using System.Reflection;
 using Common.Domain;
 using Payments.Domain.Intents;
+using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
 using Shouldly;
 using Xunit;
@@ -50,7 +52,12 @@ public class RefundBoundaryTests
     }
 
     private static PaymentIntent Materialised() =>
-        (PaymentIntent)Activator.CreateInstance(typeof(PaymentIntent), nonPublic: true)!;
+        (PaymentIntent)Activator.CreateInstance(
+            typeof(PaymentIntent),
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            args: [OrderId.New(), 0],
+            culture: null)!;
 
     private static void SetPrivately<T>(PaymentIntent intent, string property, T value) =>
         typeof(PaymentIntent).GetProperty(property)!.SetValue(intent, value);
