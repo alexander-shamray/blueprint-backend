@@ -29,6 +29,16 @@ public sealed class ImportOptions
     [TimeSpanRange(MinimumInterval, MaximumInterval)]
     public TimeSpan FullAfterOutage { get; init; } = TimeSpan.FromMinutes(15);
 
+    /// <summary>How long after its last read a flow is reported: twice its interval, and no sooner than ten minutes, so
+    /// that one failed page is not yet news.</summary>
+    public TimeSpan StaleAfter(FlowKind kind)
+    {
+        TimeSpan soonest = TimeSpan.FromMinutes(10);
+        TimeSpan twice = PaceOf(kind).Interval * 2;
+
+        return twice > soonest ? twice : soonest;
+    }
+
     public FlowPace PaceOf(FlowKind kind) =>
         new(
             kind switch
