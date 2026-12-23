@@ -135,6 +135,7 @@ public partial class Program
         // §10.2's route policies beyond Common.Web's "authenticated", as permission checks for §11.4's reason.
         builder.Services
             .AddAuthorizationBuilder()
+            .AddPolicy(GatewayPermissions.ExchangeAdmin, p => p.RequirePermission(GatewayPermissions.ExchangeAdmin))
             .AddPolicy(GatewayPermissions.InventoryAdmin, p => p.RequirePermission(GatewayPermissions.InventoryAdmin))
             .AddPolicy(GatewayPermissions.OrdersFulfil, p => p.RequirePermission(GatewayPermissions.OrdersFulfil))
             .AddPolicy(GatewayPermissions.PaymentsAdmin, p => p.RequirePermission(GatewayPermissions.PaymentsAdmin))
