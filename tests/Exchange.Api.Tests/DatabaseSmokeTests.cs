@@ -270,10 +270,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                     {
                         ["ConnectionStrings:Exchange"] = fixture.ConnectionString,
                         // AddMassTransitMessaging throws without it; unreachable (§12.4), since no bus starts here.
-                        ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@exchange-rabbit.invalid:5672",
-                        // AddRedisConnections throws without both, unreachable on the same convention.
-                        ["ConnectionStrings:RedisCache"] = "exchange-redis.invalid:6379",
-                        ["ConnectionStrings:RedisCoordination"] = "exchange-redis.invalid:6380"
+                        ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@exchange-rabbit.invalid:5672"
                     })
                 .Build());
 
