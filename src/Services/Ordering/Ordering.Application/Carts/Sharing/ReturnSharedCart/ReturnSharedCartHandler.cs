@@ -24,6 +24,8 @@ public sealed class ReturnSharedCartHandler(
         Cart? cart = await carts.GetAsync(customer, ct);
         if (cart?.CopyOf is not { } key)
             return Result.Failure<int>(OrderErrors.CartNotACopy);
+        if (command.Token is { } token && SharedCartToken.Read(token) != key)
+            return Result.Failure<int>(OrderErrors.CartOtherCopy);
 
         DateTimeOffset now = clock.GetUtcNow();
         SharedCart? shared = await shares.GetAsync(key, ct);

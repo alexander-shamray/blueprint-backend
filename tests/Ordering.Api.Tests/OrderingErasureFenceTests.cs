@@ -186,7 +186,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                     new PersonalDataErasureRepository(db),
                     new Caller(recipient.Value),
                     TimeProvider.System)
-                .HandleAsync(new ReturnSharedCartCommand(), token),
+                .HandleAsync(new ReturnSharedCartCommand(Token: null), token),
             ct);
         (await pause.Reached.Task.WaitAsync(Deadline, ct))
             .ShouldBeTrue("the recipient holds their own lock, which the subject's erasure does not ask for");
