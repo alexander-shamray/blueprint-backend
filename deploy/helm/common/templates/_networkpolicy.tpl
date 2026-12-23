@@ -179,6 +179,9 @@ spec:
     {{- if ((.Values.pricing).service).baseUrl }}
     {{- include "commerce.networkPolicyEgress" (list ($np.pricing).to "pricing.to" "pricing.service.baseUrl names the pricing service this host calls (ADR-348)." (($np.pricing).port | default (include "commerce.urlPort" .Values.pricing.service.baseUrl))) | nindent 4 }}
     {{- end }}
+    {{- if (.Values.erp).baseUrl }}
+    {{- include "commerce.networkPolicyEgress" (list ($np.erp).to "erp.to" "erp.baseUrl names the ERP's connector this host calls (ADR-368)." (($np.erp).port | default (include "commerce.urlPort" .Values.erp.baseUrl))) | nindent 4 }}
+    {{- end }}
     {{- if (.Values.sms).baseUrl }}
     {{- include "commerce.networkPolicyEgress" (list ($np.sms).to "sms.to" "sms.baseUrl names the SMS provider this host calls (ADR-285)." (($np.sms).port | default (include "commerce.urlPort" .Values.sms.baseUrl))) | nindent 4 }}
     {{- end }}

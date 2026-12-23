@@ -1,0 +1,12 @@
+apiVersion: v2
+name: exchange
+description: >-
+  Exchange (§4.1) — its API host and migrator hook, with the two workers that
+  read an ERP's products, prices and stock and send it the sales (ADR-368,
+  ADR-370). It exchanges nothing until a deployment names an ERP.
+type: application
+version: 0.1.0
+dependencies:
+  - name: commerce-common
+    version: 0.1.0
+    repository: file://../common

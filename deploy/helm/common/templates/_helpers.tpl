@@ -130,6 +130,31 @@ parsed rather than compared as text, so the host accepts `:08443`. */}}
 {{- $url -}}
 {{- end -}}
 
+{{- /* A peer's address inside the cluster, called with its value, its name and what an absent one means.
+`requireUrl` must not see it: TLS ends at the Ingress (§10.1), so a service is dialled over cleartext, as
+`PricingHop.cs` dials Catalog's, and the hosts' guards accept either scheme. The shape and the port range are
+`requireUrl`'s, with the scheme widened. */}}
+{{- define "commerce.requirePeerUrl" -}}
+{{- $url := include "commerce.require" (list (index . 0) (index . 2)) -}}
+{{- if not (regexMatch "^https?://[\\p{L}\\p{N}\\p{M}._-]+(:[0-9]+)?(/[^?#]*)?$" $url) }}
+{{- fail (printf "%s is not an address this chart will accept: http or https, a host of letters, digits, dots, hyphens and underscores, optionally a numeric port, and optionally a path. User information, a query, a fragment and a wildcard are refused here rather than at startup (§15.4)." (index . 1)) }}
+{{- end }}
+{{- $port := regexFind ":[0-9]+$" (regexFind "^https?://[^/]+" $url) }}
+{{- if $port }}
+{{- $n := atoi (trimPrefix ":" $port) }}
+{{- if or (lt $n 1) (gt $n 65535) }}
+{{- fail (printf "%s's port is outside 1-65535 (§15.4)." (index . 1)) }}
+{{- end }}
+{{- end }}
+{{- $url -}}
+{{- end -}}
+
+{{- /* Whether this release presents a grant of its own (ADR-052). Exchange's host does only where its deployment names
+an ERP (ADR-368), so without one its pod mounts no client secret. */}}
+{{- define "commerce.presentsGrant" -}}
+{{- if and .Values.identity.clientCredentials (or (ne .Chart.Name "exchange") (.Values.erp).baseUrl) }}true{{ end -}}
+{{- end -}}
+
 {{- /* The workload name, which every object's name is built from and which is not
 derived from the release: where a peer dials a workload, through the
 gateway's route file (§10.2), the BFF's pricing hop or Shipping's address
@@ -337,7 +362,7 @@ serves those and registers no bus and no store, whose credentials its pod then n
 Assistant__Only: "true"
 ANTHROPIC_BASE_URL: {{ include "commerce.requireUrl" (list .Values.assistant.baseUrl "assistant.baseUrl is required when assistant.enabled: it is the provider's address, which the network policy opens and the SDK dials (ADR-153).") | quote }}
 {{- end }}
-{{- if .Values.identity.clientCredentials }}
+{{- if include "commerce.presentsGrant" . }}
 {{- /* Two of the three client-credential keys are Config; the secret is a Secret
 (§15.4). The hosts that call out under a grant of their own (ADR-052) bind
 ServiceIdentityOptions with ValidateOnStart, so a missing key refuses to
@@ -409,23 +434,23 @@ Fiscal__Channels__{{ $name }}__BaseUrl: {{ $c.baseUrl | quote }}
 {{- end }}
 {{- end }}
 {{- end }}
+{{- if (.Values.erp).baseUrl }}
+{{- /* ADR-368's exchange. Naming the connector is what switches it on, and the host then requires the seller, the key
+and both owners. HTTPS to the connector unconditionally, as `commerce.requireUrl` argues. */}}
+{{- $erp := .Values.erp }}
+{{- $seller := include "commerce.require" (list $erp.seller "erp.seller is required while erp.baseUrl names an ERP: every imported product is some seller's (ADR-362).") }}
+{{- if or (not (regexMatch "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$" $seller)) (regexMatch "^[0-]+$" $seller) }}
+{{- fail (printf "erp.seller is %q, which is not a seller's id: a GUID, and not the empty one. The host refuses to start on it (ADR-368)." $seller) }}
+{{- end }}
+Exchange__Mode: "Http"
+Exchange__BaseUrl: {{ include "commerce.requireUrl" (list $erp.baseUrl "erp.baseUrl names the connector the key and every packed sale are sent to.") | quote }}
+Exchange__Seller: {{ $seller | quote }}
+Exchange__Catalog__BaseUrl: {{ include "commerce.requirePeerUrl" (list $erp.catalogBaseUrl "erp.catalogBaseUrl" "erp.catalogBaseUrl is required while erp.baseUrl names an ERP: Catalog takes its products and prices (ADR-368).") | quote }}
+Exchange__Inventory__BaseUrl: {{ include "commerce.requirePeerUrl" (list $erp.inventoryBaseUrl "erp.inventoryBaseUrl" "erp.inventoryBaseUrl is required while erp.baseUrl names an ERP: Inventory takes its figures (ADR-368).") | quote }}
+{{- end }}
 {{- if (.Values.addressSource).enabled }}
-{{- /* ADR-052's address read, which `requireUrl` must not see: TLS ends at the
-Ingress (§10.1), so Ordering's HTTP/2-only endpoint is dialled over cleartext,
-as `PricingHop.cs` dials Catalog's, and the host's guard accepts either scheme.
-The shape and the port range are `requireUrl`'s, with the scheme widened. */}}
-{{- $addressSource := include "commerce.require" (list .Values.addressSource.baseUrl "addressSource.baseUrl is required when addressSource.enabled: the worker resolves the address owner eagerly (ADR-052) and does not start without it (§15.4).") }}
-{{- if not (regexMatch "^https?://[\\p{L}\\p{N}\\p{M}._-]+(:[0-9]+)?(/[^?#]*)?$" $addressSource) }}
-{{- fail "addressSource.baseUrl is not an address this chart will accept: http or https, a host of letters, digits, dots, hyphens and underscores, optionally a numeric port, and optionally a path. User information, a query, a fragment and a wildcard are refused here rather than at startup (§15.4)." }}
-{{- end }}
-{{- $addressPort := regexFind ":[0-9]+$" (regexFind "^https?://[^/]+" $addressSource) }}
-{{- if $addressPort }}
-{{- $n := atoi (trimPrefix ":" $addressPort) }}
-{{- if or (lt $n 1) (gt $n 65535) }}
-{{- fail "addressSource.baseUrl's port is outside 1-65535 (§15.4)." }}
-{{- end }}
-{{- end }}
-AddressSource__BaseUrl: {{ $addressSource | quote }}
+{{- /* ADR-052's address read, of a peer in the cluster. */}}
+AddressSource__BaseUrl: {{ include "commerce.requirePeerUrl" (list .Values.addressSource.baseUrl "addressSource.baseUrl" "addressSource.baseUrl is required when addressSource.enabled: the worker resolves the address owner eagerly (ADR-052) and does not start without it (§15.4).") | quote }}
 {{- end }}
 {{- if (.Values.jurisdiction).enabled }}
 {{- /* ADR-053 rule 1's kinds, none defaulted: a language set, the zone dates are
@@ -844,11 +869,17 @@ has two: its worker asks the provider what it has not reported (ADR-252). */}}
 {{- if and .Values.pricing (ne .Chart.Name "ordering") }}
 {{- fail (printf "pricing is set on the %s chart, and only ordering prices what stands beside an order's goods (ADR-345): it would be a charge nothing reads." .Chart.Name) }}
 {{- end }}
+{{- if and .Values.erp (ne .Chart.Name "exchange") }}
+{{- fail (printf "erp is set on the %s chart, and only exchange calls an ERP (ADR-368). This would mount the connector's key into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
+{{- end }}
+{{- if and (.Values.erp).seller (not (.Values.erp).baseUrl) }}
+{{- fail "erp.seller is set and erp.baseUrl is empty. With no address the exchange is off, and a host that is off discards every sale packed meanwhile (ADR-370). Clear both where the deployment has no ERP." }}
+{{- end }}
 {{- if and (.Values.mail).enabled (ne .Chart.Name "notifications") }}
 {{- fail (printf "mail.enabled is true on the %s chart, and only notifications submits to a relay (§3.2). This would mount the relay's Secret into a pod that never reads it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
 {{- end }}
-{{- if and .Values.identity.clientCredentials (not (has .Chart.Name (list "web-bff" "web-bff-assistant" "shipping" "notifications"))) }}
-{{- fail (printf "identity.clientCredentials is true on the %s chart, and the hosts that call out under a grant of their own are the BFF's two releases (§9.7, ADR-017, ADR-153) and the workers ADR-052 gives a read. This would mount one of their client secrets into a pod that never presents it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
+{{- if and .Values.identity.clientCredentials (not (has .Chart.Name (list "web-bff" "web-bff-assistant" "shipping" "notifications" "exchange"))) }}
+{{- fail (printf "identity.clientCredentials is true on the %s chart, and the hosts that call out under a grant of their own are the BFF's two releases (§9.7, ADR-017, ADR-153), the workers ADR-052 gives a read and the exchange with an ERP (ADR-368). This would mount one of their client secrets into a pod that never presents it — a credential crossing a service boundary, which no value in an environment file may do." .Chart.Name) }}
 {{- end }}
 {{- if and (or (.Values.assistant).provider (.Values.assistant).baseUrl (.Values.assistant).apiKeySecretRef) (not (.Values.assistant).enabled) }}
 {{- fail "assistant.enabled is false but an assistant setting is set. A capability is a fact about the release, not an environment setting: the provider's key would be mounted into a pod that never reads it, or its address opened for one that never dials it (ADR-153)." }}
@@ -893,7 +924,7 @@ the guard above refuses one key for both. */}}
       name: {{ include "commerce.require" (list .Values.redis.secretRef.name "redis.secretRef.name is required when redis.enabled.") | quote }}
       key: {{ include "commerce.require" (list .Values.redis.secretRef.coordinationKey "redis.secretRef.coordinationKey is required when redis.enabled: it is the noeviction instance §8.5's idempotency claims are written to, and pointing it at the cache one is a duplicate write nobody can reproduce (§8.1).") | quote }}
 {{- end }}
-{{- if .Values.identity.clientCredentials }}
+{{- if include "commerce.presentsGrant" . }}
 - name: Identity__Client__ClientSecret
   valueFrom:
     secretKeyRef:
@@ -1001,6 +1032,13 @@ product service's reads it and writes products/, and neither lists or deletes (�
     secretKeyRef:
       name: {{ include "commerce.require" (list (.Values.pricing.service.apiKeySecretRef).name "pricing.service.apiKeySecretRef.name is required while pricing.service.baseUrl names a service. The key is a reference, never a value (§15.3).") | quote }}
       key: {{ include "commerce.require" (list (.Values.pricing.service.apiKeySecretRef).key "pricing.service.apiKeySecretRef.key is required while pricing.service.baseUrl names a service.") | quote }}
+{{- end }}
+{{- if (.Values.erp).baseUrl }}
+- name: Exchange__ApiKey
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "commerce.require" (list (.Values.erp.apiKeySecretRef).name "erp.apiKeySecretRef.name is required while erp.baseUrl names an ERP. The key is a reference, never a value (§15.3).") | quote }}
+      key: {{ include "commerce.require" (list (.Values.erp.apiKeySecretRef).key "erp.apiKeySecretRef.key is required while erp.baseUrl names an ERP.") | quote }}
 {{- end }}
 {{- if (.Values.sms).baseUrl }}
 - name: Sms__ApiKey
