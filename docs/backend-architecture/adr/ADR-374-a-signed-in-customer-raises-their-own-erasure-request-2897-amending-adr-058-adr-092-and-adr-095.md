@@ -28,7 +28,7 @@ since a customer's client has no use for it.
 nothing undoes it. The platform asks for no second confirmation and no recent
 sign-in; the client that offers the button is where a person is asked whether
 they mean it. Nobody looks at the request before the holders act, so an order
-still waiting to be shipped loses its address and ships to nobody, where a
+with no carrier booked yet loses its address and ships to nobody, where a
 privacy officer could have waited. The answer is the request's id, which the
 customer can quote but not read, so a client that wants to show progress needs a
 route that does not exist yet. The account at the identity provider is not a
