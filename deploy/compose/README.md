@@ -725,7 +725,7 @@ export Jurisdiction__ReceiptRetention='1021.00:00:00'
 dotnet run --project src/Services/Receipts/Receipts.Api
 ```
 
-Exchange needs nothing beyond the four lines every host does, and reads no ERP
+Exchange needs nothing beyond the lines every host does, and reads no ERP
 until `Exchange__Mode` names one:
 
 ```bash
