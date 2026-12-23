@@ -9,8 +9,8 @@
 
 ## What it means
 
-A staff principal raised an erasure request, every holder in the responder set
-the request stored was asked to delete the subject's personal data, and at
+Staff or the customer raised an erasure request, every holder in the responder
+set the request stored was asked to delete the subject's personal data, and at
 least one has not said it did within `Privacy:CompletionSlo`
 ([ADR-092](../backend-architecture/adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)).
 Silence is the one outcome a choreography cannot tell from success, which is
