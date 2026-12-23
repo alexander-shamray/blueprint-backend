@@ -15,6 +15,12 @@ import harness
 import runbook_coverage as coverage
 
 
+def dispatcher_source():
+    """The outbox dispatcher's text, from whichever one building block holds it."""
+    [path] = harness.ROOT.glob("src/BuildingBlocks/*/Outbox/OutboxDispatcher.cs")
+    return path.read_text(encoding="utf-8")
+
+
 class Clock:
     """A clock that only moves when the code under test sleeps."""
 
@@ -538,8 +544,7 @@ class Scenarios(unittest.TestCase):
                          outbox_abandoned._REMOVE)
 
     def test_the_ceiling_is_the_dispatchers(self):
-        source = (harness.ROOT / "src/BuildingBlocks/Common.Infrastructure/Outbox/OutboxDispatcher.cs").read_text(
-            encoding="utf-8")
+        source = dispatcher_source()
         self.assertRegex(source, r"MaxAttempts = 10;")
 
     def test_abandoned_first_step_finds_the_planted_row_by_id_on_the_broker_lane(self):
@@ -550,8 +555,7 @@ class Scenarios(unittest.TestCase):
         self.assertFalse(outbox_abandoned.first_step(self.world(sql_result="")[0])[0])
 
     def test_the_log_patterns_are_the_dispatchers_own_templates(self):
-        source = (harness.ROOT / "src/BuildingBlocks/Common.Infrastructure/Outbox/OutboxDispatcher.cs").read_text(
-            encoding="utf-8")
+        source = dispatcher_source()
         self.assertIn("Outbox claim failed; retrying next tick.", source)
         self.assertTrue(re.search(r"Outbox message \{MessageId\} on lane \{Lane\} failed, attempt \{Attempt\} of \{Max\}",
                                   source))
