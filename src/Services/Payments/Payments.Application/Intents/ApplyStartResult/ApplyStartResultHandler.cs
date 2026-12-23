@@ -41,7 +41,7 @@ public sealed class ApplyStartResultHandler(
         LoggerMessage.Define<Guid, string>(
             LogLevel.Information,
             new EventId(3, nameof(UndoneAfterCancellation)),
-            "Order {OrderId} was cancelled while its provider was asked; payment {Reference} was undone.");
+            "The payment for order {OrderId} was ended while its provider was asked; {Reference} was undone.");
 
     private static readonly Action<ILogger, Guid, string, Exception?> DueOnDelivery =
         LoggerMessage.Define<Guid, string>(
