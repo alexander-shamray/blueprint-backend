@@ -798,12 +798,14 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
         app.MapSharedCartEndpoints();     // ADR-355, the link's read anonymous
         app.MapPackingEndpoints();        // ADR-330, behind orders:fulfil
 
+        RouteGroupBuilder grpc = app.MapGrpcPort();   // §9.7
+
         // ADR-052, on the Http2 endpoint appsettings.json declares; [Authorize] travels on the service class, and
         // Get reads one address.
-        app.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);
+        grpc.MapGrpcService<DeliveryAddressService>().RetrySafe(RetrySafety.ReadOnly);
 
         // ADR-365, on the same endpoint: the caller's own profile, for the BFF's assistant.
-        app.MapGrpcService<RegularPurchaseService>().RetrySafe(RetrySafety.ReadOnly);
+        grpc.MapGrpcService<RegularPurchaseService>().RetrySafe(RetrySafety.ReadOnly);
 
         return app;
 ```
