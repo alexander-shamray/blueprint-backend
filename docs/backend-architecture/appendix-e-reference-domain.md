@@ -985,6 +985,8 @@ quantity that is not a multiple of its product's step with
 `order.quantity_off_step`, another, and one too small to cost a minor unit
 with `order.quantity_below_minor_unit`
 ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
+The description of each of the three names the ids of the products it refuses,
+so whoever reads the refusal can tell which lines it is about.
 Its `substitution` is `allow`, `ask` or `refuse`, what a packer may do with a
 product the customer did not order; it is `ask` where it is left out, and any
 other code is a 400
@@ -1646,7 +1648,7 @@ public static class OrderErrors
     // The products are unpriceable, which is a fact about this service's state
     // and not something the caller phrased wrongly.
     public static Error ProductsUnavailable(IReadOnlyList<ProductId> missing) =>
-        Error.Rule("order.products_unavailable", $"No price for {missing.Count} product(s).");
+        Error.Rule("order.products_unavailable", $"No price for {missing.Count} product(s): {Named(missing)}.");
 }
 ```
 
