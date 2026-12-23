@@ -297,6 +297,9 @@ class Parser(Fixture):
 class ThisRepository(unittest.TestCase):
     """The subject is coverage: a host or a row the gate cannot see is one it never compares."""
 
+    # The hosts whose decision is that they exchange no message, by the record that says so.
+    SILENT = {"Exchange": "ADR-368"}
+
     def test_every_host_under_src_has_a_row_and_every_row_a_host(self) -> None:
         hosts = set(messaging_gate.host_directories(messaging_gate.ROOT))
         table = messaging_gate.read_table((messaging_gate.ROOT / messaging_gate.TABLE_FILE).read_text(encoding="utf-8"))
@@ -312,7 +315,11 @@ class ThisRepository(unittest.TestCase):
         owed, _ = messaging_gate.read_owed(messaging_gate.OWED.read_text(encoding="utf-8"))
         for name, host in messaging_gate.read_code(messaging_gate.ROOT).items():
             with self.subTest(host=name):
-                if host.publishes | host.consumes | host.accepts:
+                read = host.publishes | host.consumes | host.accepts
+                if name in self.SILENT:
+                    self.assertFalse(read, f"{name} exchanges messages now, so SILENT names it no longer")
+                    continue
+                if read:
                     continue
                 stated = {(name, column, item) for column in messaging_gate.COLUMNS
                           for item in table[name].column(column)}
