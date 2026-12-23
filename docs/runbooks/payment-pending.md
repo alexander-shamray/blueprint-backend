@@ -17,6 +17,11 @@ payment still pending at an hour belongs to an order that has stopped waiting
 for it, or to one that never learned to stop**. If the provider is holding
 the customer's money for it, nothing on this platform is about to release it.
 
+A payment whose `Sequence` is above zero is a supplement, which pays for a
+proposal and not for the order, and no saga waits for it: the end of its
+proposal ends it, or the order's cancellation does
+([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
+
 The alert reads what Payments' worker saw when it last asked the provider
 ([ADR-252](../backend-architecture/adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)),
 so it fires on a payment the loop is still checking and says nothing of one
@@ -44,6 +49,7 @@ The alert's threshold sits past both, which is why it needs no `for`.
 ```sql
 SELECT
     i.OrderId,
+    i.Sequence,
     i.Channel,
     i.Reference,
     i.Amount,
@@ -52,10 +58,14 @@ SELECT
     i.NextCheckAt,
     i.CheckAttempts,
     i.LockedUntil,
+    s.ClosedAt,
     o.CancelledAt
 FROM payments.PaymentIntents i
 LEFT JOIN payments.PaymentOrders o
     ON o.OrderId = i.OrderId
+LEFT JOIN payments.PaymentSupplements s
+    ON s.OrderId = i.OrderId
+    AND s.Sequence = i.Sequence
 WHERE i.Status = 'Pending'
     AND i.CreatedAt < DATEADD(hour, -1, SYSDATETIMEOFFSET())
 ORDER BY i.CreatedAt;
@@ -67,7 +77,9 @@ the order in Ordering.
 | The row and its order | What it is | Where next |
 |---|---|---|
 | `CancelledAt` is null, and Ordering holds the order as cancelled | `OrderCancelled` never reached Payments | The `payments-events` queue and `payments-events_error` ([`error-queue.md`](error-queue.md)), then Ordering's broker lane ([`outbox-broker.md`](outbox-broker.md)) |
-| `CancelledAt` is null, and Ordering holds the order as open | The saga has not ended the order | [`stuck-saga.md`](stuck-saga.md) |
+| `Sequence` is zero, `CancelledAt` is null, and Ordering holds the order as open | The saga has not ended the order | [`stuck-saga.md`](stuck-saga.md) |
+| `Sequence` is above zero, `CancelledAt` and `ClosedAt` are null, and Ordering holds the order as open | The proposal is open still, or `OrderAmendmentClosed` never reached Payments | The proposal in Ordering; if it has closed, the `payments-amendment-events` queue and `payments-amendment-events_error` ([`error-queue.md`](error-queue.md)) |
+| `ClosedAt` is set | Payments recorded the proposal's end and the payment did not end with it | The worker's and the API's error lines for that `OrderId`, below |
 | `CancelledAt` is set | Payments recorded the cancellation and the payment did not end with it | The worker's and the API's error lines for that `OrderId`, below |
 | `Reference` is null | Start has never answered for this payment, and each check issues it again | [`payment-reconciliation-faults.md`](payment-reconciliation-faults.md) |
 
