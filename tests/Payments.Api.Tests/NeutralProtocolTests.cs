@@ -1,9 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Hosting;
 using Payments.Application;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
@@ -625,37 +622,18 @@ public sealed class NeutralProtocolTests : IDisposable
             .RespondWith(Response.Create().WithStatusCode(status).WithBody(body));
     }
 
-    private static ServiceProvider Build(string baseUrl, string? secret, string? previous = null)
-    {
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["Payments:DefaultChannel"] = "default",
-                    ["Payments:Channels:default:BaseUrl"] = baseUrl,
-                    ["Payments:Channels:default:ApiKey"] = "not-a-real-key",
-                    ["Payments:Channels:default:NotificationSecret"] = secret,
-                    ["Payments:Channels:default:NotificationSecretPrevious"] = previous,
-                    ["Payments:Channels:default:ReturnUrl"] = "https://shop.example/orders/{orderId}",
-                    ["Payments:Channels:default:Description"] = "Order {orderId}",
-                    ["Payments:Channels:default:Locale"] = "en"
-                })
-            .Build();
-
-        ServiceCollection services = new();
-        services.AddMetrics();
-        services.AddPaymentChannels(configuration, new Development());
-        return services.BuildServiceProvider();
-    }
-
-    private sealed class Development : IHostEnvironment
-    {
-        public string ApplicationName { get; set; } = "Payments.Api.Tests";
-
-        public string EnvironmentName { get; set; } = Environments.Development;
-
-        public string ContentRootPath { get; set; } = string.Empty;
-
-        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
-    }
+    // PaymentChannelsTests' host sets no deadline, past which a starved server is asked again (§9.7).
+    private static ServiceProvider Build(string baseUrl, string? secret, string? previous = null) =>
+        PaymentChannelsTests.Build(
+            new Dictionary<string, string?>
+            {
+                ["Payments:DefaultChannel"] = "default",
+                ["Payments:Channels:default:BaseUrl"] = baseUrl,
+                ["Payments:Channels:default:ApiKey"] = "not-a-real-key",
+                ["Payments:Channels:default:NotificationSecret"] = secret,
+                ["Payments:Channels:default:NotificationSecretPrevious"] = previous,
+                ["Payments:Channels:default:ReturnUrl"] = "https://shop.example/orders/{orderId}",
+                ["Payments:Channels:default:Description"] = "Order {orderId}",
+                ["Payments:Channels:default:Locale"] = "en"
+            });
 }
