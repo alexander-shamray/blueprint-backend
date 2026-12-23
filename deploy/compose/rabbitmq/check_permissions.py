@@ -138,9 +138,11 @@ OPERATOR_TAGS = ["management"]
 
 # A service outside the platform has no source here to derive a grant from, so its grant says what it does, and what
 # that takes is stated: an event consumed, a context of its own published, an erasure request answered (ADR-278), an
-# order amended and packed (ADR-338).
+# order amended and packed (ADR-338), another outside service's event consumed (ADR-375).
 OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.json"]
 OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
+# What a grant that hears another outside service is spelled with: no probe knows that service's other events.
+NAMES_ALONE = re.compile(r"(?:[\w:^$|()-]|\\\.)*")
 COMPLETIONS = "privacy-completions"
 PICKING_EXAMPLE = HERE / "outside-picking.json"
 # The one other queue an outside account may write, since it takes a picking service's commands alone (ADR-338).
@@ -827,6 +829,24 @@ def sends_picking(entry: dict) -> bool:
     return any(matches(entry.get(verb) or "", PICKING) for verb in VERBS)
 
 
+def publishes_outside(name: str, entry: dict) -> bool:
+    """Whether a grant publishes: it writes its own namespace, or the interface exchange a publish binds to."""
+    own = f"{own_namespace(name)}Anything:Anything"
+    return first_covered(entry.get("write") or "", [own, INTERFACE_EXCHANGE]) is not None
+
+
+def outside_events(entry: dict, publishers: set[str]) -> set[str]:
+    """Every exchange of another outside service that a grant names in full in `configure` or `read` (ADR-375).
+
+    No type of an outside service is known, so a publisher's namespace says whose a name is. A name ends at `$`,
+    or `--$` in its fault exchange, since no probe would find how far an open one reaches.
+    """
+    named = " ".join(re.sub(r"\\(.)", r"\1", entry.get(verb) or "") for verb in ("configure", "read"))
+    return {event for publisher in publishers
+            for event in re.findall(rf"(?<![\w.]){re.escape(own_namespace(publisher))}(?:\w+\.)*\w+:\w+(?:-\w+)*(?=(?:--)?\$)",
+                                    named)}
+
+
 def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[str, str]]:
     """Every resource each verb is owed and what owes it, from what the grant itself says the service does.
 
@@ -867,7 +887,7 @@ def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[st
 
     # The interface exchange with it: the outbox stages an IIntegrationEvent alone, and its publish binds to that.
     own = f"{own_namespace(name)}Anything:Anything"
-    if any(first_covered(entry.get(verb) or "", [own, INTERFACE_EXCHANGE]) for verb in VERBS):
+    if publishes_outside(name, entry):
         owe("publishing events of its own", VERBS, [own, f"{FAULT_ROOT}--{own}--"])
         owe("publishing events of its own", ("configure", "write"), [INTERFACE_EXCHANGE])
     return owed
@@ -901,6 +921,10 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
     # Every account's prefix before any grant is judged, or a file could name the queues of one given after it.
     given = {user["name"][: -len(USER_SUFFIX)] for _, definitions in files for user in definitions.get("users") or []
              if OUTSIDE_ACCOUNT.fullmatch(user["name"])}
+    publishers = {entry["user"][: -len(USER_SUFFIX)] for _, definitions in files
+                  for entry in definitions.get("permissions") or []
+                  if OUTSIDE_ACCOUNT.fullmatch(entry["user"])
+                  and publishes_outside(entry["user"][: -len(USER_SUFFIX)], entry)}
     for path, definitions in files:
         check_definitions_shape(definitions, path.name)
         accounts = {user["name"]: user for user in definitions.get("users") or []}
@@ -939,7 +963,27 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
             for other in given - {name}:
                 foreign = f"{own_namespace(other)}Anything:Anything"
                 others |= {foreign, f"{FAULT_ROOT}--{foreign}--"}
-            check_outside_grant(user, outside_grant(name, grants[user], events), grants[user], known | others)
+            heard = outside_events(grants[user], publishers - {name})
+            probed = known | others | heard | {f"{event}Anything" for event in heard}
+            check_outside_grant(user, outside_grant(name, grants[user], events | heard), grants[user], probed)
+            for verb in VERBS if heard else ():
+                if not names_alone(grants[user].get(verb) or ""):
+                    fail(f"{user}: {verb} hears another outside service's event and is not one `^(...)` of names, `$`, "
+                         f"`|`, groups and escaped dots, so it may reach events the grant does not name")
+
+
+def names_alone(pattern: str) -> bool:
+    """Whether a pattern is empty, or one `^(...)` group of names, so no branch of it is open on the left."""
+    if not pattern:
+        return True
+    if not pattern.startswith("^(") or not NAMES_ALONE.fullmatch(pattern):
+        return False
+    depth = 0
+    for index, character in enumerate(pattern):
+        depth += {"(": 1, ")": -1}.get(character, 0)
+        if character == ")" and depth == 0:
+            return index == len(pattern) - 1
+    return False
 
 
 def check_outside_grant(user: str, owed: dict[str, dict[str, str]], entry: dict, known: set[str]) -> None:

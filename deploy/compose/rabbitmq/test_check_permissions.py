@@ -1782,6 +1782,100 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                          "takes"],
                         self.judge(*files))
 
+    POINTS = "Rewards.Contracts.V1:PointsEarned"
+
+    def inside(self, entry: dict, verb: str, alternative: str) -> None:
+        """One more branch of the grant's own group."""
+        entry[verb] = f"{entry[verb][:-1]}|{alternative})"
+
+    def publisher(self) -> dict:
+        return json.loads(json.dumps(self.example()).replace("loyalty", "rewards").replace("Loyalty", "Rewards"))
+
+    def test_another_outside_services_event_is_heard_when_its_file_is_given(self):
+        reader = self.consumer(re.escape(self.POINTS))
+        for files in ((reader, self.publisher()), (self.publisher(), reader)):
+            with self.subTest(first=files[0]["users"][0]["name"]):
+                self.assertEqual([], self.judge(*files))
+
+    def test_an_event_nobody_given_publishes_is_refused(self):
+        reader = self.consumer(re.escape(self.POINTS))
+        quiet = self.publisher()
+        permission(quiet, "rewards-svc").update(
+            configure="^(rewards-|MassTransit:)", write="^(rewards-|MassTransit:)",
+            read="^(rewards-|MassTransit:ReceiveFault$)")
+        for files in ((reader,), (reader, quiet)):
+            with self.subTest(files=len(files)):
+                failures = self.judge(*files)
+                self.assertEqual([f"{self.USER}: {verb} names" for verb in ("configure", "read")],
+                                 [f[: f.index(" names") + len(" names")] for f in failures])
+
+    def test_a_grant_past_the_event_it_hears(self):
+        cases = [
+            ("write", f"^{re.escape(self.POINTS)}$", self.POINTS),
+            ("read", f"^{re.escape(self.POINTS)}", f"{self.POINTS}Anything"),
+            ("read", r"^Rewards\.", "Rewards.Anything:Anything"),
+        ]
+        for verb, alternative, resource in cases:
+            with self.subTest(verb=verb, alternative=alternative):
+                reader = self.consumer(re.escape(self.POINTS))
+                self.inside(permission(reader, self.USER), verb, alternative)
+                self.assertEqual([f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes"],
+                                 self.judge(reader, self.publisher()))
+
+    def test_an_event_whose_name_the_pattern_leaves_open_is_refused(self):
+        event = re.escape(self.POINTS)
+        for tail in (".?", "s?"):
+            with self.subTest(tail=tail):
+                failures = self.judge(self.consumer(f"{event}{tail}"), self.publisher())
+                self.assertEqual([f"{self.USER}: {verb} names" for verb in ("configure", "read")],
+                                 [f[: f.index(" names") + len(" names")] for f in failures])
+
+    def test_a_pattern_built_of_a_heard_events_words_is_refused(self):
+        space = r"Rewards\.Contracts\.V1:"
+        tails = [f"^{space}{tail}" for tail in (r"(?!PointsEarned).+$", "." * 12 + "$", "PointsEarned.?$")]
+        spelled = [r"^Rewards[.]Contracts[.]V1:(?!PointsEarned).+$", r"^(Rewards)\.Contracts\.V1:(?!PointsEarned).+$",
+                   r"Contracts\.V1:(?!PointsEarned).+$", r"V1:(?!PointsEarned).+$"]
+        for alternative in (*tails, *spelled):
+            for verb in ("configure", "write", "read"):
+                with self.subTest(verb=verb, alternative=alternative):
+                    reader = self.consumer(re.escape(self.POINTS))
+                    self.inside(permission(reader, self.USER), verb, alternative)
+                    failures = self.judge(reader, self.publisher())
+                    self.assertTrue(any(f.startswith(f"{self.USER}: {verb} ") for f in failures), failures)
+
+    def test_a_branch_open_on_the_left_is_refused_beside_a_heard_event(self):
+        for verb in ("configure", "write", "read"):
+            for alternative in ("PointsEarned$", r"V1:PointsEarned$"):
+                reader = self.consumer(re.escape(self.POINTS))
+                entry = permission(reader, self.USER)
+                entry[verb] = f"{entry[verb]}|{alternative}"
+                with self.subTest(verb=verb, alternative=alternative):
+                    failures = self.judge(reader, self.publisher())
+                    self.assertTrue(any(f.startswith(f"{self.USER}: {verb} hears") for f in failures), failures)
+
+    def test_another_services_event_is_owed_whole(self):
+        event = re.escape(self.POINTS)
+        for verb, cut, resource in (("configure", f"|{event}$", self.POINTS),
+                                    ("read", f"|MassTransit:Fault--{event}--$", f"MassTransit:Fault--{self.POINTS}--")):
+            with self.subTest(verb=verb):
+                reader = self.consumer(event)
+                entry = permission(reader, self.USER)
+                self.assertIn(cut, entry[verb], "the case, not the gate")
+                entry[verb] = entry[verb].replace(cut, "")
+                self.assertEqual(
+                    [f"{self.USER}: {verb} does not cover `{resource}`, which consuming `{self.POINTS}` takes"],
+                    self.judge(reader, self.publisher()))
+
+    def test_a_grant_that_writes_nothing_of_its_own_is_asked_to_publish_nothing(self):
+        interface = "|Common\\.Contracts:IIntegrationEvent$"
+        reader = self.consumer(f"{self.EVENTS}OrderPlaced")
+        entry = permission(reader, self.USER)
+        entry["configure"] = entry["configure"][:-1] + interface + ")"
+        self.assertEqual(
+            [f"{self.USER}: configure COVERS `Common.Contracts:IIntegrationEvent`, which nothing the grant is for "
+             "takes"],
+            self.judge(reader))
+
     def test_two_names_on_one_namespace(self):
         def named(name: str) -> dict:
             return json.loads(json.dumps(self.example()).replace("loyalty", name).replace("Loyalty", "Field1"))
