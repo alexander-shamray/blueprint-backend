@@ -206,6 +206,14 @@ public sealed class OrderProjection(
             {InsertLinesSql}
         END;
 
+        -- Whatever the revision: a later amendment that arrived first says nothing of this one's payment (ADR-374).
+        UPDATE bff.Orders
+        SET
+            AppliedSupplement = @SupplementSequence,
+            AsOf              = @Now
+        WHERE OrderId = @OrderId
+            AND @SupplementSequence > COALESCE(AppliedSupplement, 0);
+
         COMMIT;
 
         {DeleteOwnerlessErasedSql}
@@ -270,6 +278,43 @@ public sealed class OrderProjection(
                 ON p.OrderId = o.OrderId
                 AND p.ProposalId = @ProposalId
             WHERE o.OrderId = @OrderId
+                AND p.ClosedAt IS NULL;
+
+        COMMIT;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>ADR-374: that a proposal was accepted and waits for its payment, beside what was proposed.</summary>
+    private const string PaymentAwaitedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        {OrderRowSql}
+
+        MERGE bff.OrderProposals WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId, ProposalId = @ProposalId) AS source
+            ON target.OrderId = source.OrderId
+            AND target.ProposalId = source.ProposalId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, ProposalId, SupplementAmount, SupplementSequence, PaymentExpiresAt)
+            VALUES (@OrderId, @ProposalId, @SupplementAmount, @SupplementSequence, @PaymentExpiresAt)
+        WHEN MATCHED AND target.SupplementSequence IS NULL THEN
+            UPDATE SET
+                SupplementAmount   = @SupplementAmount,
+                SupplementSequence = @SupplementSequence,
+                PaymentExpiresAt   = @PaymentExpiresAt;
+
+        IF @@ROWCOUNT > 0
+            UPDATE o
+            SET AsOf = @Now
+            FROM bff.Orders o
+            INNER JOIN bff.OrderProposals p
+                ON p.OrderId = o.OrderId
+                AND p.ProposalId = @ProposalId
+            WHERE o.OrderId = @OrderId
+                AND p.ProposedAt IS NOT NULL
                 AND p.ClosedAt IS NULL;
 
         COMMIT;
@@ -559,6 +604,7 @@ public sealed class OrderProjection(
                     integrationEvent.Charges?.Select(ChargeOf),
                     integrationEvent.Revision),
                 integrationEvent.Revision,
+                integrationEvent.SupplementSequence,
                 Now = clock.GetUtcNow(),
                 Lines = LinesJson(
                     integrationEvent.Lines.Select(LineOf),
@@ -597,11 +643,24 @@ public sealed class OrderProjection(
     }
 
     public Task HandleAsync(OrderAmendmentAccepted integrationEvent, CancellationToken ct) =>
-        ProposalClosedAsync(
-            integrationEvent.OrderId,
-            integrationEvent.ProposalId,
-            integrationEvent.OccurredAt,
-            ct);
+        integrationEvent.SupplementSequence is null
+            ? ProposalClosedAsync(
+                integrationEvent.OrderId,
+                integrationEvent.ProposalId,
+                integrationEvent.OccurredAt,
+                ct)
+            : WriteAsync(
+                PaymentAwaitedSql,
+                new
+                {
+                    integrationEvent.OrderId,
+                    integrationEvent.ProposalId,
+                    integrationEvent.SupplementAmount,
+                    integrationEvent.SupplementSequence,
+                    PaymentExpiresAt = integrationEvent.SupplementExpiresAt,
+                    Now = clock.GetUtcNow()
+                },
+                ct);
 
     public Task HandleAsync(OrderAmendmentClosed integrationEvent, CancellationToken ct) =>
         ProposalClosedAsync(
@@ -642,6 +701,10 @@ public sealed class OrderProjection(
 
     public Task HandleAsync(PaymentActionRequired integrationEvent, CancellationToken ct)
     {
+        // The columns are the first payment's; a supplement's action is read from Payments by its sequence (ADR-374).
+        if (integrationEvent.Sequence is not null)
+            return Task.CompletedTask;
+
         // A kind no client knows how to act on is dropped like a value that cannot fit; the schema refuses it too.
         if (!PaymentActionKinds.IsKnown(integrationEvent.Kind))
         {

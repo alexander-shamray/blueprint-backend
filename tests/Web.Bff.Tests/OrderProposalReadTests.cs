@@ -174,7 +174,7 @@ public sealed class OrderProposalReadTests(BffServiceFixture fixture) : IAsyncLi
 
         page.RootElement.GetProperty("items")[0].TryGetProperty("proposal", out _).ShouldBeFalse();
         JsonElement proposal = detail.RootElement.GetProperty("proposal");
-        Names(proposal).ShouldBe(["expiresAt", "lines", "proposalId", "proposedAt", "total"]);
+        Names(proposal).ShouldBe(["expiresAt", "lines", "payment", "proposalId", "proposedAt", "total"]);
         Names(proposal.GetProperty("lines")[0]).ShouldBe(
         [
             "currentQuantity",
@@ -203,6 +203,79 @@ public sealed class OrderProposalReadTests(BffServiceFixture fixture) : IAsyncLi
 
         (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM bff.OrderProposals")).ShouldBe(0);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_accepted_one_that_waits_for_its_payment_says_what_it_waits_for(bool proposedFirst)
+    {
+        OrderAmendmentProposed proposed = OrderEvents.Proposed(_order, _proposal, At);
+        if (proposedFirst)
+            await ApplyAsync(proposed);
+        await ApplyAsync(AwaitingPayment());
+        if (!proposedFirst)
+            await ApplyAsync(proposed);
+
+        ProposalFacts shown = (await ReadAsync()).Proposal.ShouldNotBeNull();
+        shown.ProposalId.ShouldBe(_proposal);
+        shown.Payment.ShouldBe(new ProposalPayment(new Money(5.20m, OrderEvents.Currency), 1, At.AddMinutes(6)));
+
+        await EndAsync(accepted: false);
+        (await ReadAsync()).Proposal.ShouldBeNull("unpaid, withdrawn or cancelled alike");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_amendment_its_payment_applied_ends_it_in_either_order(bool acceptedFirst)
+    {
+        OrderAmended amended = OrderEvents.Amended(_order, At.AddMinutes(2)) with { SupplementSequence = 1 };
+        await ApplyAsync(OrderEvents.Proposed(_order, _proposal, At));
+        if (acceptedFirst)
+            await ApplyAsync(AwaitingPayment());
+        await ApplyAsync(amended);
+        if (!acceptedFirst)
+            await ApplyAsync(AwaitingPayment());
+
+        (await ReadAsync()).Proposal.ShouldBeNull();
+
+        var second = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Proposed(_order, second, At.AddMinutes(3)));
+        await ApplyAsync(AwaitingPayment() with { ProposalId = second, SupplementSequence = 2 });
+        (await ReadAsync()).Proposal.ShouldNotBeNull().Payment!.Sequence.ShouldBe(2, "the first's payment ended one");
+    }
+
+    [Fact]
+    public async Task An_amendment_overtaken_by_a_later_one_still_ends_the_proposal_it_was()
+    {
+        await ApplyAsync(OrderEvents.Proposed(_order, _proposal, At));
+        await ApplyAsync(AwaitingPayment());
+        await ApplyAsync(OrderEvents.Amended(_order, At.AddMinutes(4), revision: 2, quantity: 1));
+
+        await ApplyAsync(OrderEvents.Amended(_order, At.AddMinutes(2)) with { SupplementSequence = 1 });
+
+        OrderDetail detail = await ReadAsync();
+        detail.Proposal.ShouldBeNull();
+        detail.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1, "the later revision's lines stand");
+    }
+
+    [Fact]
+    public async Task The_action_of_a_supplement_is_not_shown_as_the_first_payments()
+    {
+        await ApplyAsync(OrderEvents.ActionRequired(_order, At) with { Sequence = 1 });
+        (await ReadAsync()).PaymentAction.ShouldBeNull();
+
+        await ApplyAsync(OrderEvents.ActionRequired(_order, At));
+        (await ReadAsync()).PaymentAction.ShouldNotBeNull();
+    }
+
+    private OrderAmendmentAccepted AwaitingPayment() =>
+        OrderEvents.ProposalAccepted(_order, _proposal, At.AddMinutes(1)) with
+        {
+            SupplementAmount = 5.20m,
+            SupplementSequence = 1,
+            SupplementExpiresAt = At.AddMinutes(6)
+        };
 
     private static string[] Names(JsonElement element) =>
         [.. element.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];

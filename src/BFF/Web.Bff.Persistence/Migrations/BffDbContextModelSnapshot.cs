@@ -158,8 +158,18 @@ namespace Web.Bff.Persistence.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTimeOffset?>("PaymentExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<DateTimeOffset?>("ProposedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("SupplementAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<int?>("SupplementSequence")
+                        .HasColumnType("int");
 
                     b.Property<decimal?>("TotalAmount")
                         .HasPrecision(19, 4)
@@ -197,6 +207,9 @@ namespace Web.Bff.Persistence.Migrations
                 {
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("AppliedSupplement")
+                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("AsOf")
                         .HasColumnType("datetimeoffset(7)");
