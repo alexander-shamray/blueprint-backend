@@ -63,7 +63,7 @@ an account may also be granted `ordering-picking-commands`, the queue that takes
 a picking service's two commands.
 
 **Amended by
-[ADR-375](ADR-375-an-outside-account-may-read-another-outside-services-events-2890.md)**:
+[ADR-376](ADR-376-an-outside-account-may-read-another-outside-services-events-2890.md)**:
 an account may also consume another outside service's events, named in full,
 and publishes only when it writes its own namespace or the interface exchange.
 

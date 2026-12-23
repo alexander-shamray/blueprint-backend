@@ -42,7 +42,7 @@ are.
    | Publishes events of its own | `Loyalty\\.` in all three, `Common\\.Contracts:IIntegrationEvent$` in `configure` and `write`, and `Fault--Loyalty\\.` in `read` |
    | Answers erasure requests | `privacy-completions$` and the two `PersonalDataDelete…` events, as in [`outside-responder.json`](outside-responder.json), which is this part alone |
    | Amends and packs orders | `ordering-picking-commands$` in `configure` and `write`, never in `read`, as in [`outside-picking.json`](outside-picking.json), which is this part alone |
-   | Consumes another outside service's event | What a platform event takes, on the event's full name, as `Rewards\\.Contracts\\.V1:PointsEarned$`, never a group or a whole namespace. Each verb of such a grant is one `^(...)` with no wildcard, class or lookaround. The check needs that service's file beside yours ([ADR-375](../../../docs/backend-architecture/adr/ADR-375-an-outside-account-may-read-another-outside-services-events-2890.md)) |
+   | Consumes another outside service's event | What a platform event takes, on the event's full name, as `Rewards\\.Contracts\\.V1:PointsEarned$`, never a group or a whole namespace. Each verb of such a grant is one `^(...)` with no wildcard, class or lookaround. The check needs that service's file beside yours ([ADR-376](../../../docs/backend-architecture/adr/ADR-376-an-outside-account-may-read-another-outside-services-events-2890.md)) |
 
    A service publishes when its `write` covers its own namespace or the
    interface exchange. One that does neither is asked for no publishing grant.
