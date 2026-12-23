@@ -198,6 +198,21 @@ public sealed class ImportCycleTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_identifier_with_a_space_at_its_end_is_nobodys_and_fails_no_page()
+    {
+        _erp.Products = _ => FakeErp.Page("c", FakeErp.Product("MILK"));
+        _erp.Stock = (_, _) => FakeErp.StockPage(
+            "s",
+            FakeErp.Figure("MILK", 1m, "B1"),
+            FakeErp.Figure("MILK ", 2m, "B2"));
+
+        await RunAsync();
+
+        _stock.Pages.ShouldHaveSingleItem().Records.ShouldHaveSingleItem().OnHand.ShouldBe(1m);
+        (await RefusalsAsync()).ShouldHaveSingleItem().Reason.ShouldBe(ExchangeRefusals.ProductUnknown);
+    }
+
+    [Fact]
     public async Task A_figure_inventory_refuses_is_kept_by_the_erps_identifier()
     {
         _erp.Products = _ => FakeErp.Page("c", FakeErp.Product("MILK"));
