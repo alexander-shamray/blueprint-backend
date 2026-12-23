@@ -178,6 +178,7 @@ public sealed class ExportCycleTests(ServiceFixture fixture) : IAsyncLifetime
         _erp.Posted.ShouldBeEmpty();
         RefusedDocumentDto refused = (await RefusedAsync()).ShouldHaveSingleItem();
         refused.Reason.ShouldBe(SaleRefusal.ProductUnknown);
+        (await StatusAsync()).Sales.ShouldHaveSingleItem().LastAnswered.ShouldBeNull("nobody was asked");
         (await SendAsync(new ResendDocumentCommand(refused.DocumentId))).Error.ShouldBe(SaleErrors.ProductUnknown);
 
         await NameAsync(Unnamed, "KETTLE");
