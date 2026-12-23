@@ -99,7 +99,7 @@ public sealed class TakeCaptureHandler(
         // An amendment later than the one that applied this supplement may have been handled first, and has been
         // refunded out of what was taken: what is kept already is not taken twice, by the despatch either (ADR-373).
         if (command.Amount is null && record?.TotalAmount is { } due)
-            amount = Math.Clamp(due - await KeptAsync(payments, ct), 0m, amount);
+            amount = Math.Clamp(due - await KeptAsync(payments.Where(i => record.Counts(i.Id)), ct), 0m, amount);
 
         if (amount > intent.Amount)
             return Refused(CaptureErrors.AboveAuthorised);
@@ -170,8 +170,8 @@ public sealed class TakeCaptureHandler(
         }
     }
 
-    /// <summary>What the captured payments keep of the order, less what went back or is on its way.</summary>
-    private async Task<decimal> KeptAsync(IReadOnlyList<PaymentIntent> payments, CancellationToken ct)
+    /// <summary>What the captured ones of the payments keep, less what went back or is on its way.</summary>
+    private async Task<decimal> KeptAsync(IEnumerable<PaymentIntent> payments, CancellationToken ct)
     {
         decimal kept = 0m;
 
