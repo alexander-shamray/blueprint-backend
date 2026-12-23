@@ -42,4 +42,6 @@ cases whose subject is the parser, and two whose subject is coverage of this
 repository: every host under `src/` has a row and every row a host, and every
 host's code yields at least one name, unless the host reads nothing and every
 name its row states is in `owed.txt`, which is how a freshly rendered service
-can arrive before the code that builds what its row says.
+can arrive before the code that builds what its row says. A host the suite's
+`SILENT` names, beside the record that decides it exchanges no message, is let
+off too, and has to read nothing.

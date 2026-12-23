@@ -53,6 +53,8 @@ The calls are HTTP and not the gRPC
 [§9.7](../09-messaging.md) gives a synchronous hop, because the imports are HTTP
 routes and one caller is no reason to serve them twice. They are a worker's, so
 no customer waits, and each is outside any transaction ([§6.3](../06-cqrs.md)).
+Exchange publishes and consumes no message: an owner's answer is what moves a
+cursor, and an event would carry none.
 
 One lease rather than one a flow, because the order of the flows is part of the
 rule, and because both imports leave it to their one caller never to send an
