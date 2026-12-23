@@ -1,13 +1,16 @@
 using Catalog.Application.Categories.CreateCategory;
+using Catalog.Application.Categories.GetCategories;
+using Catalog.Application.Categories.LocaliseCategory;
 using Catalog.Application.Products.CategoriseProduct;
 using Catalog.Domain.Categories;
+using Catalog.Domain.Products;
 using FluentValidation.Results;
 using Shouldly;
 using Xunit;
 
 namespace Catalog.Application.Tests;
 
-/// <summary>ADR-298's two writes' bounds, each a field-keyed 400 (§10.5).</summary>
+/// <summary>ADR-298's two writes' bounds and ADR-376's, each a field-keyed 400 (§10.5).</summary>
 public class CategoryValidatorTests
 {
     private static readonly CreateCategoryValidator Create = new();
@@ -47,6 +50,57 @@ public class CategoryValidatorTests
                 nameof(CreateCategoryCommand.ParentId)
             ],
             ignoreOrder: true);
+    }
+
+    private static readonly LocaliseCategoryValidator Localise = new();
+
+    private static ValidationResult Localised(params CategoryLocalisationInput[]? localisations) =>
+        Localise.Validate(new LocaliseCategoryCommand(Guid.CreateVersion7(), Guid.CreateVersion7(), localisations));
+
+    [Fact]
+    public void Localisations_at_their_bounds_pass_and_so_does_an_empty_list()
+    {
+        Localised(new CategoryLocalisationInput("sr-Latn-RS", new string('c', Category.MaxNameLength)))
+            .IsValid.ShouldBeTrue();
+        Localised().IsValid.ShouldBeTrue("an empty list removes every localisation");
+    }
+
+    [Theory]
+    [InlineData("DE", "Licht", "Localisations[0].Locale")]
+    [InlineData("", "Licht", "Localisations[0].Locale")]
+    [InlineData("de", "", "Localisations[0].Name")]
+    [InlineData("de", "Li\u200Bcht", "Localisations[0].Name")]
+    public void A_localisation_out_of_form_is_refused_on_its_field(string locale, string name, string field)
+    {
+        Localised(new CategoryLocalisationInput(locale, name)).Errors.ShouldContain(f => f.PropertyName == field);
+    }
+
+    [Fact]
+    public void An_omitted_list_a_null_entry_a_long_name_a_repeated_locale_and_too_many_are_each_refused()
+    {
+        CategoryLocalisationInput german = new("de", "Licht");
+
+        Localised(null).Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations");
+        Localised([null!]).Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations[0]");
+        Localised(german with { Name = new string('c', Category.MaxNameLength + 1) })
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations[0].Name");
+        Localised(german, german).Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations");
+        Localised(
+                [.. Enumerable.Range(0, Category.MaxLocalisations + 1)
+                    .Select(n => new CategoryLocalisationInput($"a{(char)('a' + n)}", "Licht"))])
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations");
+    }
+
+    [Fact]
+    public void A_locale_the_tree_is_asked_for_is_bounded_and_held_to_no_form()
+    {
+        GetCategoriesValidator validator = new();
+
+        validator.Validate(new GetCategoriesQuery()).IsValid.ShouldBeTrue();
+        validator.Validate(new GetCategoriesQuery(new string('d', ProductLocalisation.MaxLocaleLength)))
+            .IsValid.ShouldBeTrue();
+        validator.Validate(new GetCategoriesQuery(new string('d', ProductLocalisation.MaxLocaleLength + 1)))
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(GetCategoriesQuery.Locale));
     }
 
     [Fact]

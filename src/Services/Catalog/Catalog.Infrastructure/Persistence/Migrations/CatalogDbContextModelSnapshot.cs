@@ -55,6 +55,25 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                     b.ToTable("Categories", "catalog");
                 });
 
+            modelBuilder.Entity("Catalog.Domain.Categories.CategoryLocalisation", b =>
+                {
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(35)
+                        .HasColumnType("nvarchar(35)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("CategoryId", "Locale");
+
+                    b.ToTable("CategoryLocalisations", "catalog");
+                });
+
             modelBuilder.Entity("Catalog.Domain.Products.GalleryImage", b =>
                 {
                     b.Property<Guid>("ProductId")
@@ -441,6 +460,15 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Catalog.Domain.Categories.CategoryLocalisation", b =>
+                {
+                    b.HasOne("Catalog.Domain.Categories.Category", null)
+                        .WithMany("Localisations")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Catalog.Domain.Products.GalleryImage", b =>
                 {
                     b.HasOne("Catalog.Domain.Products.Product", null)
@@ -474,6 +502,11 @@ namespace Catalog.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Catalog.Domain.Categories.Category", b =>
+                {
+                    b.Navigation("Localisations");
                 });
 
             modelBuilder.Entity("Catalog.Domain.Products.Product", b =>
