@@ -132,7 +132,9 @@ them.
 > [ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)
 > has a worker hand another system's records to the services that own them, a
 > page at a time, because each answers what it refused and the cursor moves
-> only on that answer.
+> only on that answer. The same service's workers ask which locations the other
+> system counts
+> ([ADR-370](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
 
 ## 2.4 The consistency model
 

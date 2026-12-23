@@ -12,7 +12,7 @@ and bodies.
 | Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
 | Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep`, `HttpReservationSettler` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
 | Receipt, version 1 | [`receipt-v1.yaml`](receipt-v1.yaml) | `HttpFiscalChannel` | [`deploy/compose/receipt-simulator/`](../../deploy/compose/receipt-simulator/README.md) |
-| ERP exchange, version 1 | [`erp-exchange-v1.yaml`](erp-exchange-v1.yaml) | `HttpErpConnector`, its reads alone | [`deploy/compose/erp-simulator/`](../../deploy/compose/erp-simulator/README.md) |
+| ERP exchange, version 1 | [`erp-exchange-v1.yaml`](erp-exchange-v1.yaml) | `HttpErpConnector` | [`deploy/compose/erp-simulator/`](../../deploy/compose/erp-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -140,9 +140,10 @@ are held to what the carrier's are above: `https` outside the Development
 environment, a path kept, no user name, query or fragment, no redirect followed,
 and the key sent as `Authorization: Bearer <key>`.
 
-**Only the reads are asked for so far.** No sale is sent and no status, so an
-`External` location's figures are imported and what the platform sells there is
-not posted. A connector may answer `documents` as `false` until that part lands.
+**A connector that offers stock offers documents too.** One that answers
+`documents` as `false` is sent no sale: the sales of its locations wait, each
+asked for again at the pace a failure is, and the goods stay committed
+([ADR-370](../backend-architecture/adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
 
 **The platform polls, and a connector never calls it.** A connector that is
 down is a read that failed, and is asked again from the cursor held. How often,
@@ -157,6 +158,10 @@ connector that cannot say it offers no stock flow.
 order cancelled before that is never heard of, and one cancelled after is a
 status of its document. A connector remembers a location's numbers, with what
 each came to, for as long as the ERP keeps the sale.
+
+**One location is sent one thing at a time**, its documents by number and then
+the statuses it is owed. Numbers may have gaps: a document refused before it was
+sent took one.
 
 ## Signing a notification
 

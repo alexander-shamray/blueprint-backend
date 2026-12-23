@@ -10,8 +10,8 @@ info:
     it, and each sale packed at one of its locations is handed to it as a
     document, whose later status follows.
     README.md beside this file owns the rules for changing a version. x-caller
-    holds the figures Exchange reads with: its timeouts, its pace and the largest
-    answer it takes. It sends no document yet, so no figure here is of one.
+    holds the figures Exchange calls with: its timeouts, its pace and the largest
+    answer it takes.
 
 
     A read is asked for page by page and answered with a cursor, which only the
@@ -61,6 +61,9 @@ x-caller:
   everythingAfterOutage: PT15M
   # How long a flow waits after a page that failed.
   retryAfterFailure: PT30S
+  # How long a location waits after a document or a status that was not answered, doubled each time up to the last.
+  documentRetryFirst: PT5S
+  documentRetryLast: PT5M20S
 paths:
   /v1/capabilities:
     get:

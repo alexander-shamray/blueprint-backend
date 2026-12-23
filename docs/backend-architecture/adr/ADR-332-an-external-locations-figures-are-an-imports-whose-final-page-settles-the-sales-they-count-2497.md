@@ -100,6 +100,10 @@ Exchange calls the route, for one deployment-named ERP, at
 client to hold `inventory:import`. It names no settled order until its export
 lands.
 
+**Amended by
+[ADR-370](ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)**:
+the last page of a read names the orders its figures count.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

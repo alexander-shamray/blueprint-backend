@@ -25,6 +25,11 @@ under `inventory:admin`. `GET http://localhost:5114/v1/exchange/status` and
 `/v1/exchange/refusals`, under `exchange:admin`, say what has arrived and what
 was refused; `demo` holds both permissions.
 
+An order filled from such a location is sent as a sale once it is packed
+([ADR-370](../../../docs/backend-architecture/adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
+`GET http://localhost:5114/v1/exchange/documents` lists the refused ones, each
+with `resend` and `close` under its id.
+
 ## What it holds
 
 A page has five items at most, so a full read of the products, of the prices or
