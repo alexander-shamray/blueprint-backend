@@ -7,8 +7,7 @@ namespace Payments.Application.Intents.TakeCapture;
 /// <remarks>Not keyed: the status it finds under the intent's lock stops a second capture (ADR-257).</remarks>
 /// <param name="Amount">Null for the payment's share of the order's total (ADR-372).</param>
 /// <param name="Currency">Null with a null amount; otherwise held to the intent's.</param>
-/// <param name="AfterDespatch">Of the first payment, asks only which supplements a despatch left; a supplement takes
-/// no more than the order still owes.</param>
+/// <param name="AfterDespatch">The first payment only says what a despatch left to take (ADR-372).</param>
 public sealed record TakeCaptureCommand(
     PaymentIntentId Payment,
     decimal? Amount,
