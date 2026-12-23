@@ -182,7 +182,11 @@ class TheRealTree(unittest.TestCase):
         self.assertEqual(sorted(set(holding) - set(self.result.read)), [])
 
     def test_raw_string_literals_and_sql_fences_are_judged(self) -> None:
-        sites = ("src/BuildingBlocks/Common.Infrastructure/Outbox/OutboxDispatcher.cs",
+        # Found, not named: which building block holds the dispatcher is not this gate's business.
+        found = [path.relative_to(gate.REPO_ROOT).as_posix()
+                 for path in gate.REPO_ROOT.glob("src/BuildingBlocks/*/Outbox/OutboxDispatcher.cs")]
+        self.assertEqual(len(found), 1, found)
+        sites = (*found,
                  "tests/Platform.IntegrationTests/Journey/PersonalDataScan.cs",
                  "docs/backend-architecture/09-messaging.md",
                  "docs/backend-architecture/06-cqrs.md")
