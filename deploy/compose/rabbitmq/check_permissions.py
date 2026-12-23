@@ -842,9 +842,9 @@ def outside_events(entry: dict, publishers: set[str]) -> set[str]:
     or `--$` in its fault exchange, since no probe would find how far an open one reaches.
     """
     named = " ".join(re.sub(r"\\(.)", r"\1", entry.get(verb) or "") for verb in ("configure", "read"))
+    tail = r"(?:\w+\.)*\w+:\w+(?:-\w+)*(?=(?:--)?\$)"
     return {event for publisher in publishers
-            for event in re.findall(rf"(?<![\w.]){re.escape(own_namespace(publisher))}(?:\w+\.)*\w+:\w+(?:-\w+)*(?=(?:--)?\$)",
-                                    named)}
+            for event in re.findall(rf"(?<![\w.]){re.escape(own_namespace(publisher))}{tail}", named)}
 
 
 def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[str, str]]:
