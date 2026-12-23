@@ -2379,6 +2379,32 @@ so a label the harness lacks fails the create rather than being made. Residual:
 `/ship` can file any text in the harness that names no private target, which is
 its whole use.
 
+**`gh-issue-sibling.sh` files a defect in the sibling whose code it is, and
+only /ship holds it.** `<repository> <security|bug|test-gap|enhancement>
+<critical|high|medium|low> <harness|code|documentation|harness,test|code,test>
+<file> <symbol>`, with the stdin shape and last line of
+`gh-issue-harness.sh`. Here a word does select the repository, so what bounds it
+is a list the caller cannot write: the harness's own of the repositories a
+conductor may work in, read from its main checkout beside this one and never
+from a branch under work. The private targets of the owner's list are added, but
+a repository GitHub does not read as public is refused unless this checkout's
+own reads as private, so no public repository's session files, or prints in its
+results, where a private target's issues are. A text naming a private target is
+refused with exit 5 before anything is searched or published, as
+`private-names.sh` judges from this checkout; the filing itself is
+`issue_filing.py`'s, the module a conductor files through too, which runs the
+sibling checkout's own `gh-issue-create.sh`, and with it the closed sets, the
+labels and the same refusal judged from there. It searches first: the owner's
+open issue there with the same title, or naming both the file and the symbol,
+takes the text as a comment, and not a tracker or a batch, which holds many
+defects by design. An issue anyone else opened takes nothing, as in
+`gh-issue-harness.sh`; a failed search, or a list that may be cut, files
+nothing. The settings do not allow it, and both sweeps deny it, as they deny
+`gh-issue-harness.sh`. Residual: `/ship` can file any text naming no private
+target in any listed repository; the code that files is what the sibling's main
+checkout holds; and two sessions filing one defect at the same moment both find
+no issue, so both file.
+
 **`gh-issue-batch.sh` puts a low finding on the one `Low findings batch`, and
 only /ship holds it.** `<harness|here>
 <harness|harness,test|documentation|code|code,test>`, with one item line on stdin that opens with its `file:line` in backticks and
@@ -2430,12 +2456,28 @@ command it chains uses, because a deny on one of those outlasts the step.
 `test_command_grants.py` walks every command in the tree it runs in, a target's
 local ones too, so whether a route needs an entry point is a question about
 every target, not the payload.
-The `request` route has none, since no command in any target files under it; it
-stays reachable by calling `gh-issue-create.sh` directly, and a command that
-comes to need it gets its own entry point of the same shape. Residual: a prefix
+The `request` route has no helper, since no command but a conductor's
+(`docs/commands/dispatch.md`, *The conducted token*) files under it, through the
+two entry points of its own named below; it stays reachable by calling
+`gh-issue-create.sh` directly, and another command that comes to need it gets
+its own entry point of the same shape. Residual: a prefix
 grant on a helper lets its holder choose that helper's own arguments, which here
 are the severity, the area and, on every entry but the mutation one, the kind,
 all in closed sets.
+
+**A conductor's `autofile` setting lets it file here with no prompt, and grants
+nothing else.** Its `file-issue`, and `approve-issue`, which asks, run this
+checkout's `gh-issue-create.sh`, so the closed sets, the trailer and the
+refusal of a private name are the ones above, under the `hand` or the `request`
+route alone. The owner turns the setting on or off at a prompt. While it is on,
+the conductor files in the repositories of its run, one text once, never under
+the title of an open issue the owner or an admitted workflow opened, and at
+most fifty a day; while it is off, each filing is the owner's to allow at
+`approve-issue`'s own prompt. It lifts no prompt for a script, a merge, a label
+or a comment, adds no permission to `.claude/settings.json` and touches nothing
+in the managed deny core. Residual: what it files in a day is text the session
+wrote, which nobody read before it was public, and the issue is the owner's by
+its author, so a night may work on it as on any other of theirs.
 
 **The replay's provenance and its divergence baseline are files under `.git`,
 and that is a stated limit.** The helper keeps a record in the git directory
@@ -3719,7 +3761,13 @@ named `main`, file only for a heard run whose event is `push`, `schedule` or
 the last two only where its target's CI runs some jobs on a schedule or by hand,
 whose red runs it reruns too; neither can come from a fork, and a `pull_request`
 run stays out. That condition is what the red-main admission rests on, and a
-filer that hears any other event reopens the reading. Admitted on 2026-12-01
+filer that hears any other event reopens the reading. `main-red-retry.yml`
+hears the same event and files nothing: it runs `main`'s own script, reads of
+the run it heard only its conclusion, in the job's condition, and writes on the
+open issue only the job and step names of the default branch's workflow, a
+commit, a run link, an attempt's number and conclusion, the event and id of a
+run no push started and fixed text, never a line of a log, which can hold
+outside text. Admitted on 2026-12-01
 (#741), and read again for the two added events on 2026-12-11 (#1151): the
 red-main titles by `main-red-open.sh`'s own rule, whose suffix is a workflow
 name in the repository's file and whose body holds a commit, a run link, the
@@ -3734,9 +3782,15 @@ the *Red main tracker* alone; `gh-issue-owned.sh` admits it by a pattern that
 holds the suffix to an id's characters, so a subtest's parameters, which a test
 may take from outside, never reach a title it admits; read again on 2026-12-11
 (#1161) for a .NET runner's `failed` or `Failed` id, a namespace-qualified
-name whose theory arguments are dropped the same way. Held: the NuGet audit,
-whose body quotes advisory text; the ruleset read-back, answered by a ruleset;
-and the deployed object store and realm checks, answered by a deployment.
+name whose theory arguments are dropped the same way; and the red-main issue's
+body on 2026-12-22 (#1259), above which the recorder writes the names of the
+jobs no runner took, their time in the queue, the names, conclusions and
+attempts of those that failed before, a commit and fixed text, and the same,
+with the run's link, in the comment `record.sh --beside` writes on an issue
+already open. Held:
+the NuGet audit, whose body quotes advisory text; the ruleset read-back,
+answered by a ruleset; and the deployed object store and realm checks,
+answered by a deployment.
 Accepted residual: a workflow later changed to write an admitted title, or
 outside text under one, is not caught by the helper, so a title's reading is
 redone with any change to a workflow that files it.
