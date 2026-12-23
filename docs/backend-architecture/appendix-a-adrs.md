@@ -377,6 +377,7 @@ decision looks wrong.
 | **ADR-368** | [Exchange reads an ERP page by page and hands each record to its owner (#2499), amending ADR-052, ADR-332 and ADR-362](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md) |
 | **ADR-369** | [A customer scans their fridge frame by frame, and no photo is stored or enters a conversation (#2511), amending ADR-151, ADR-204 and ADR-365](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md) |
 | **ADR-370** | [Exchange sends each packed sale to the ERP in its location's lane and settles what the figures count (#2499), amending ADR-332, ADR-367 and ADR-368](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md) |
+| **ADR-371** | [A conformance image outlasts the prune's window, so a digest a consumer pins stays (#2883), amending ADR-199 and ADR-259](adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md) |
 
 ---
 

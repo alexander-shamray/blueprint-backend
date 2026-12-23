@@ -72,6 +72,10 @@ leaves the digest of a release `deploy.yml` makes from then on to the prune.
 which deletes every untagged version of the compose layer cache whatever its
 age, and keeps every tagged one.
 
+**Amended by
+[ADR-371](ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)**,
+which gives a conformance image a longer window than `KEEP_DAYS`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
