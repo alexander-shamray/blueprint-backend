@@ -109,6 +109,7 @@
     "Currency": "required System.String",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
+    "OnDelivery": "required System.Boolean",
     "OrderId": "required System.Guid",
     "Reference": "required System.String",
     "Sequence": "required System.Int32"

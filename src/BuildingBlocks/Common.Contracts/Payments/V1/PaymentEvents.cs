@@ -39,7 +39,10 @@ public sealed record PaymentDeclined : IIntegrationEvent
 }
 
 /// <summary>A supplement was authorised, so the amendment it pays for may be applied (ADR-372).</summary>
-/// <remarks>Apart from <see cref="PaymentAuthorised"/>, which its consumers read as a fact about the order.</remarks>
+/// <remarks>
+/// Apart from <see cref="PaymentAuthorised"/>, which its consumers read as a fact about the order. With
+/// <see cref="OnDelivery"/> nothing is held, as there (ADR-271).
+/// </remarks>
 public sealed record SupplementaryPaymentAuthorised : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }
@@ -58,6 +61,8 @@ public sealed record SupplementaryPaymentAuthorised : IIntegrationEvent
     public required decimal Amount { get; init; }
 
     public required string Currency { get; init; }
+
+    public required bool OnDelivery { get; init; }
 }
 
 /// <summary>A supplement will not be paid; the order's first payment stands (ADR-372).</summary>
