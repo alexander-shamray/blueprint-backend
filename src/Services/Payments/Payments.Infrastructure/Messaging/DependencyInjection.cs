@@ -110,7 +110,10 @@ public static class DependencyInjection
                     {
                         // A cancellation's void or refund, an amendment's refund and a dispatch's capture call the
                         // provider, so its channel's outage holds the message back.
-                        TakeEventsThatCallTheProvider(e, context, ProviderEndpointConcurrency);
+                        RetryProviderCalls(e, ProviderEndpointConcurrency);
+
+                        // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
+                        e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmended>>(context);
@@ -122,7 +125,9 @@ public static class DependencyInjection
                     AmendmentsQueue,
                     e =>
                     {
-                        TakeEventsThatCallTheProvider(e, context, AmendmentsEndpointConcurrency);
+                        RetryProviderCalls(e, AmendmentsEndpointConcurrency);
+
+                        e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>(context);
@@ -190,10 +195,8 @@ public static class DependencyInjection
         return services;
     }
 
-    private static void TakeEventsThatCallTheProvider(
-        IRabbitMqReceiveEndpointConfigurator endpoint,
-        IBusRegistrationContext context,
-        int concurrency)
+    /// <summary>The limit and both retries; each endpoint types its own inbox after them (§9.8).</summary>
+    private static void RetryProviderCalls(IRabbitMqReceiveEndpointConfigurator endpoint, int concurrency)
     {
         Limit(endpoint, concurrency);
 
@@ -213,9 +216,6 @@ public static class DependencyInjection
 
             RetryPolicy.Standard(r);
         });
-
-        // The inbox around the in-memory outbox, so its row commits after the flush (§9.8).
-        endpoint.UseInboxAndInMemoryOutbox(context);
     }
 
     /// <summary>Both halves, since MassTransit's default prefetch grows with the host's cores (ADR-218).</summary>
