@@ -626,13 +626,16 @@ groups:
 
       # The fewest open in 26 h, so one the daily read of everything healed is no
       # news, against those of two days ago, so a single jump is told of for a day.
-      # The `or` is a flow with no history: none counts as zero once it is 26 h old.
+      # The last two are for a gap then, an exchange paused, and for a flow with no
+      # history, whose refusals count from zero once it is 26 h old.
       - alert: ExchangeRefusalsRising
         expr: |
           min_over_time((max by (service_name, flow) (exchange_import_refusals_open))[26h:5m])
           >
           (
             max_over_time((max by (service_name, flow) (exchange_import_refusals_open))[1h:5m] offset 50h)
+            or
+            max_over_time((max by (service_name, flow) (exchange_import_refusals_open))[7d:5m] offset 50h)
             or
             0 * max by (service_name, flow) (exchange_import_refusals_open offset 26h)
           )
