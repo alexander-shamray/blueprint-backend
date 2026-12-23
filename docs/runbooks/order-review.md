@@ -1011,8 +1011,9 @@ parcel is now is something only whoever carried it knows. Ask them first.
   the intent stays `OnDelivery`.
 - **`Captured` with `collected_short`: the customer paid less.**
   `capturedAmount` is what was collected. What was due is the order's total on
-  Payments' record, `payments.PaymentOrders.TotalAmount`, up to
-  `intent.amount`, or `intent.amount` where there is no record
+  Payments' record, `payments.PaymentOrders.TotalAmount`, less every applied
+  supplement's own amount, up to `intent.amount`, or `intent.amount` where there
+  is no record; of a supplement, its own amount
   ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)).
   No sale receipt is due for a collection below what was due. Either return what
   was collected, as step 2 of `refund_failed` asks for it, and the sale does
@@ -1024,8 +1025,10 @@ Then resolve the row with whichever was done.
 
 **Money collected above the amended total raises no row.** The intent reads
 `Captured`, and `Payments.Api` logs an error, *Order {OrderId} was collected
-{Collected} on delivery, above its amended total {Total}.* The difference
-is a refund a person makes, asked for as step 2 of `refund_failed` does
+{Collected} on delivery, above the {Total} due.* `{Total}` is that payment's
+share of the amended total
+([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
+The difference is a refund a person makes, asked for as step 2 of `refund_failed` does
 ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)),
 and no sale receipt is due until the refund settles.
 
