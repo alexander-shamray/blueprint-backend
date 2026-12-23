@@ -320,6 +320,19 @@ public sealed class ExportCycleTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_turn_with_nothing_left_to_send_is_given_back_at_once()
+    {
+        _erp.Offering = () => fixture.ExecuteAsync("UPDATE exchange.SaleDocuments SET State = 'Accepted'");
+        await PackAsync(Line(FakeStock.Shop));
+
+        await DrainAsync();
+
+        _erp.Posted.ShouldBeEmpty();
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM exchange.SaleLanes WHERE LockedUntil IS NULL AND Attempts = 0")).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_connector_that_takes_no_documents_is_sent_none()
     {
         _erp.Offered = _erp.Offered with { Documents = false };

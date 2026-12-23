@@ -66,6 +66,14 @@ internal sealed class SaleTurns(IDbConnectionFactory connections)
             AND LockedUntil = @LockedUntil;
         """;
 
+    private const string ReleaseSql =
+        """
+        UPDATE exchange.SaleLanes
+        SET LockedUntil = NULL
+        WHERE LocationId = @LocationId
+            AND LockedUntil = @LockedUntil;
+        """;
+
     public async Task<IReadOnlyList<SaleTurn>> ClaimAsync(CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
@@ -73,11 +81,16 @@ internal sealed class SaleTurns(IDbConnectionFactory connections)
         return [.. await connection.QueryAsync<SaleTurn>(new CommandDefinition(ClaimSql, cancellationToken: ct))];
     }
 
-    public async Task BackOffAsync(SaleTurn turn, CancellationToken ct)
+    public Task BackOffAsync(SaleTurn turn, CancellationToken ct) => EndAsync(BackOffSql, turn, ct);
+
+    /// <summary>Gives back a turn that had nothing to send, which is no failure.</summary>
+    public Task ReleaseAsync(SaleTurn turn, CancellationToken ct) => EndAsync(ReleaseSql, turn, ct);
+
+    private async Task EndAsync(string sql, SaleTurn turn, CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
 
         await connection.ExecuteAsync(
-            new CommandDefinition(BackOffSql, new { turn.LocationId, turn.LockedUntil }, cancellationToken: ct));
+            new CommandDefinition(sql, new { turn.LocationId, turn.LockedUntil }, cancellationToken: ct));
     }
 }
