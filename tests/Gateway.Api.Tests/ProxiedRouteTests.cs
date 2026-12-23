@@ -388,6 +388,30 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Last().ShouldBe($"/v1/privacy/erasure-requests/{request}");
     }
 
+    /// <summary>ADR-366: a customer's own read, so a signed-in caller needs no permission at the edge.</summary>
+    [Fact]
+    public async Task The_receipts_route_forwards_a_signed_in_caller_and_refuses_an_anonymous_one()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+        Guid order = Guid.CreateVersion7();
+        int before = stub.ReceivedPaths.Count;
+
+        HttpResponseMessage anonymous = await client.GetAsync(
+            $"/api/v1/receipts/{order}",
+            TestContext.Current.CancellationToken);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+
+        using HttpRequestMessage message = new(HttpMethod.Get, $"/api/v1/receipts/{order}");
+        message.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        HttpResponseMessage response = await client.SendAsync(message, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        stub.ReceivedPaths.Last().ShouldBe($"/v1/receipts/{order}");
+    }
+
     /// <summary>ADR-330: the packing workspace is Ordering's, under a permission no customer holds.</summary>
     [Theory]
     [InlineData("GET", "/orders")]

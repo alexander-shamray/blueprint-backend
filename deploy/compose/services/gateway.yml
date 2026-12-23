@@ -52,4 +52,5 @@ services:
       ordering-api: { condition: service_started }
       payments-api: { condition: service_started }
       privacy-api: { condition: service_started }
+      receipts-api: { condition: service_started }
       web-bff: { condition: service_started }

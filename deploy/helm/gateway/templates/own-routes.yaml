@@ -4,8 +4,8 @@ reads an id as one ADR-104 names (ADR-280). Owned by the route file,
 SuspendedRoute, GatewayPermissions and GatewayRateLimiterPolicies. */}}
 {{- define "gateway.shipped" -}}
 {
-  "routes": ["catalog-own", "catalog-public", "catalog-write", "inventory-admin", "ordering", "ordering-cart", "ordering-packing", "ordering-shared-cart", "ordering-visitor-cart", "ordering-visitor-cart-open", "payments-action", "payments-admin", "payments-refund", "privacy-erase", "web-bff", "web-bff-assistant"],
-  "clusters": ["catalog", "inventory", "ordering", "payments", "privacy", "web-bff", "web-bff-assistant"],
+  "routes": ["catalog-own", "catalog-public", "catalog-write", "inventory-admin", "ordering", "ordering-cart", "ordering-packing", "ordering-shared-cart", "ordering-visitor-cart", "ordering-visitor-cart-open", "payments-action", "payments-admin", "payments-refund", "privacy-erase", "receipts", "web-bff", "web-bff-assistant"],
+  "clusters": ["catalog", "inventory", "ordering", "payments", "privacy", "receipts", "web-bff", "web-bff-assistant"],
   "suspendable": ["notifications", "privacy", "shipping"],
   "permissions": ["inventory:admin", "orders:fulfil", "payments:admin", "privacy:erase"],
   "limiters": ["anonymous", "authenticated", "visitor-cart"]

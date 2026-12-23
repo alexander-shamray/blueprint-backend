@@ -278,7 +278,9 @@ already uses for `admin/admin` and the broker's service accounts:
 
 `orders:admin` is grantable and held by **nobody**, deliberately: it overrides
 §11.4's ownership check, and the 404 that hides another customer's order stays
-demonstrable only while no shipped login can bypass it. `orders:personal-data`
+demonstrable only while no shipped login can bypass it. `receipts:admin` is held
+by nobody for the same reason: it opens any order's receipts, where a customer's
+token opens their own. `orders:personal-data`
 is grantable and held by nobody too, so the staff order list below names no
 buyer until somebody is granted it. `catalog:import` and `inventory:import` are
 grantable and held by nobody because each is a service's and not a person's.

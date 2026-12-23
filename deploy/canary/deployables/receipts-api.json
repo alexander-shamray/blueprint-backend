@@ -3,7 +3,7 @@
   "chart": "receipts",
   "source": "src/Services/Receipts",
   "signals": ["consume"],
-  "httpExemption": "Receipts maps no route of its own yet (ADR-354): its chart renders no Service, nothing dials it, and its only traffic is §13.5's probes, which the http templates exclude by route. A declared http signal would read a series that is empty by construction, and an empty result rolls every rung back, so the rollout could only ever fail. Its events arrive on the broker and are judged by consume. The issuing worker is where this service's risk sits and is no consumer, so its calls to the fiscal channel carry no canary signal of their own: receipts.ended and receipts.overdue watch them, outside the rollout, and docs/runbooks/receipt-failed.md and docs/runbooks/receipt-overdue.md say what to do.",
+  "httpExemption": "Receipts maps one route, a customer's read of one order's receipts (ADR-366), and a customer opens it when they want a receipt and not on a schedule, so a rung may pass with no call to it. An http signal then reads an empty series, and an empty result rolls the rung back, so a quiet hour would fail a good release. Its events arrive on the broker and are judged by consume. The issuing worker is where this service's risk sits and is no consumer, so its calls to the fiscal channel carry no canary signal of their own: receipts.ended and receipts.overdue watch them, outside the rollout, and docs/runbooks/receipt-failed.md and docs/runbooks/receipt-overdue.md say what to do.",
   "smoke": {
     "migrator": true,
     "database": true,

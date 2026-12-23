@@ -34,6 +34,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
             ["inventory"] = ["/v1/inventory"],
             ["payments"] = ["/v1/payments"],
             ["privacy"] = ["/v1/privacy/erasure-requests"],
+            ["receipts"] = ["/v1/receipts"],
 
             // A second namespace (§10.2), stripped whole; only the BFF's versioned API is routed.
             ["web-bff"] = ["/v1"],
