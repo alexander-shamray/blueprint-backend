@@ -85,6 +85,10 @@ which publisher it did not read.
 `orders:admin` is: it overrides an ownership check
 ([§14.1](../14-local-development.md)).
 
+**Note, 2026-12-23.** The images that know `receipt-issued` are published, so
+the reference values now require `receipt-issued/email`, and a customer of a
+deployment that takes them may not switch that mail off.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

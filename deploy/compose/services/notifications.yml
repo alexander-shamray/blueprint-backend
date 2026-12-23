@@ -112,8 +112,7 @@ services:
       Jurisdiction__OrderRetention: "97.00:00:00"
       Jurisdiction__ConsentRetention: "1009.00:00:00"
       # ADR-120's reference values: every order email is a duty, so the journal governs push and SMS.
-      # order-amendment-proposed is always sent and needs no entry (ADR-336), and receipt-issued's waits for the images
-      # that know it (ADR-366). notifications-api's list is the same.
+      # order-amendment-proposed is always sent and needs no entry (ADR-336). notifications-api's list is the same.
       Jurisdiction__Required__0: "order-placed/email"
       Jurisdiction__Required__1: "order-confirmed/email"
       Jurisdiction__Required__2: "order-cancelled/email"
@@ -122,6 +121,7 @@ services:
       Jurisdiction__Required__5: "shipment-dispatched/email"
       Jurisdiction__Required__6: "shipment-delivered/email"
       Jurisdiction__Required__7: "order-packed/email"
+      Jurisdiction__Required__8: "receipt-issued/email"
       # ADR-052's give-up age: a notice a day late is worse than none, and an
       # operator lengthens it during an outage rather than a release.
       Delivery__GiveUpAge: "1.00:00:00"
@@ -170,6 +170,7 @@ services:
       Jurisdiction__Required__5: "shipment-dispatched/email"
       Jurisdiction__Required__6: "shipment-delivered/email"
       Jurisdiction__Required__7: "order-packed/email"
+      Jurisdiction__Required__8: "receipt-issued/email"
     # §13.5's readiness, asked by the host itself through HealthProbe, because
     # the image has no shell or HTTP client; the timeout outlasts the probe's.
     healthcheck:
