@@ -484,9 +484,9 @@ and no dispatcher of ours can replay a delay it never held — so an application
 outbox would carry `AuthorisePayment` and not `PaymentTimeout`, closing half the
 window and leaving the half with no bound at all.
 
-**A timer armed outside a saga goes out directly too**, from the `Local` lane
-(§9.6): the event's own outbox row is what makes it durable, so nothing is
-written twice.
+**A timer armed outside a saga goes out directly too, and so does a command sent
+beside one**, from the `Local` lane (§9.6): the event's own outbox row is what
+makes each durable, so nothing is written twice.
 
 The prohibition applies to **Application code**, which is where the dual-write
 risk actually lives.

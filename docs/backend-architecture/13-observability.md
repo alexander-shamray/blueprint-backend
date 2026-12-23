@@ -326,7 +326,7 @@ its meaning drifts. The type, from
 ```csharp
 namespace <Service>.Application.Orders;
 
-/// <summary>§13.3's business instruments, recorded by §6.6's projection after commit, never by a handler.</summary>
+/// <summary>§13.3's business instruments, recorded by projections after commit, never by a handler.</summary>
 /// <remarks>Not in Common.Application, because <c>Placed</c> takes a domain <see cref="Money"/> (§13.3).</remarks>
 public sealed class OrderMetrics
 {
@@ -407,16 +407,17 @@ coincidence:
 > unreachable in the write model, and a metric that can reach it is a metric no
 > reconciliation can trust.
 >
-> So each counter is a **claim against the row**: a flag column, flipped and
-> read in one `UPDATE`, with a predicate naming everything that must already be
-> true. Every write runs all three after itself, and `RecordPendingFactsAsync`
-> records each one it won, because any write may be the one that completes a
-> pair.
+> So each counter of `OrderSummaryProjection` is a **claim against the row**: a
+> flag column, flipped and read in one `UPDATE`, with a predicate naming
+> everything that must already be true. Every write runs all three after itself,
+> and `RecordPendingFactsAsync` records each one it won, because any write may
+> be the one that completes a pair.
 >
 > The rule generalises: **a business counter is state, not a side effect.** It
 > fires once per fact, the fact is the row satisfying a predicate, and "it
-> already fired" belongs in the same table as the fact — not in the control flow
-> of whichever handler happened to arrive first.
+> already fired" is a claim in the database, on the fact's own row or, where an
+> order has any number of them, in a row of its own (below) — not in the control
+> flow of whichever handler happened to arrive first.
 
 The three claims are `UPDATE` constants beside the handlers in
 `OrderSummaryProjection.cs`, under `<Service>.Infrastructure/Projections/`.
@@ -1538,15 +1539,16 @@ nobody will be told to follow.
 | Alert | Condition | Symptom | Likely cause | Runbook |
 |---|---|---|---|---|
 | **Broker lane stalled** | `outbox.oldest.age{lane="Broker"}` > 2 min | *Other services* are working from stale data; sagas stop advancing | Broker unreachable, credentials expired, queue at its length limit, network policy change | `outbox-broker.md` |
-| **Local lane stalled** | `outbox.oldest.age{lane="Local"}` > 30 s | The read models this service feeds from its **own** events are stale — users see missing or outdated list data. Not the ones another service's contract feeds: those never touch this lane, and §13.7 records that their staleness has no direct signal yet. A timer armed from this lane ([§9.6](09-messaging.md)) is late too | A projection handler throwing, read-model deadlock, schema drift after a migration; the broker, for a timer | `projection-lag.md` |
+| **Local lane stalled** | `outbox.oldest.age{lane="Local"}` > 30 s | The read models this service feeds from its **own** events are stale — users see missing or outdated list data. Not the ones another service's contract feeds: those never touch this lane, and §13.7 records that their staleness has no direct signal yet. A timer armed or a command sent from this lane ([§9.6](09-messaging.md)) is late too | A projection handler throwing, read-model deadlock, schema drift after a migration; the broker, for a timer or a command | `projection-lag.md` |
 | **Outbox growth** | `outbox.pending.count` > 1000 and rising over 10 min, replicas deduplicated | Either lane, not keeping up | Dispatcher not running, batch size too small for load, a slow deliverer. **Not a failed purge** — this gauge counts `ProcessedAt IS NULL` and the purge deletes *processed* rows, so a stopped purge grows the table without moving this number | `outbox-growth.md` |
-| **Abandoned rows** | `outbox.abandoned.count` > 0, per lane | Permanent data loss, disguised as an ordinary stall | A message that will never be delivered and is no longer being retried. The `lane` tag says whose loss: `Broker`, and other services never learned something; `Local`, and this service's read model is permanently wrong, or a timer ([§9.6](09-messaging.md)) was never armed | `outbox-abandoned.md` |
+| **Abandoned rows** | `outbox.abandoned.count` > 0, per lane | Permanent data loss, disguised as an ordinary stall | A message that will never be delivered and is no longer being retried. The `lane` tag says whose loss: `Broker`, and other services never learned something; `Local`, and this service's read model is permanently wrong, or a timer was never armed or a command never sent ([§9.6](09-messaging.md)) | `outbox-abandoned.md` |
 
 Thresholds differ by an order of magnitude because the lanes have different
-floors. The local lane is in-process with no network hop, but for a handler
-that arms a timer on the broker ([§9.6](09-messaging.md)), so 30 seconds of lag
-already means something is wrong. The broker lane crosses a network and should
-absorb a short RabbitMQ blip or a rolling broker restart without paging anyone.
+floors. The local lane is in-process with no network hop, but for a handler that
+arms a timer on the broker or sends a command ([§9.6](09-messaging.md)), so 30
+seconds of lag already means something is wrong. The broker lane crosses a
+network and should absorb a short RabbitMQ blip or a rolling broker restart
+without paging anyone.
 
 > **Alert on abandoned rows specifically.** The dispatcher claims rows below
 > `OutboxDispatcher.MaxAttempts` (§9.4), so a row that reaches the cap is

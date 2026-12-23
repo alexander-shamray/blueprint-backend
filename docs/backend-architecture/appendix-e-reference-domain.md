@@ -450,7 +450,7 @@ Ordering's three, each with the comments that name the line's owner.
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RequestMetrics>();
 
-        // §13.3's business instruments; Infrastructure's projection is the only caller (§6.6).
+        // §13.3's business instruments; Infrastructure's projections are its only callers.
         services.AddSingleton<OrderMetrics>();
 
         // Registration order is pipeline order; idempotency sits inside validation and outside the transaction (§6.3).
@@ -1112,11 +1112,10 @@ half is built: `OrderSummaryProjection` keeps `ordering.OrderSummaries` from
 the lifecycle events, `OrderPlacedDomainEvent`,
 `OrderStockConfirmedDomainEvent`, `OrderConfirmedDomainEvent`,
 `OrderPackedDomainEvent`, `OrderAmendedDomainEvent`, `OrderShippedDomainEvent`
-and `OrderCancelledDomainEvent`, is
-`OrderMetrics`' only call site, and gives Ordering's `projection.lag` its first
-writer. Not built: the thumbnail in `ordering.Products`, the
-`ProductPublished` handler that writes it, and the history query at either
-level.
+and `OrderCancelledDomainEvent`, records [§13.3](13-observability.md)'s counters
+of them, and gives Ordering's `projection.lag` its first writer. Not built: the
+thumbnail in `ordering.Products`, the `ProductPublished` handler that writes it,
+and the history query at either level.
 
 | Table | Fed by | Read by |
 |---|---|---|
@@ -1139,8 +1138,8 @@ Catalog's. Each is a file of its name in
 `Ordering.Infrastructure/Projections`.
 `OrderStockConfirmedDomainEvent` is absent from [§9.3](09-messaging.md)'s
 publish allow-list as internal bookkeeping no service subscribes to
-([§3.2](03-bounded-contexts.md)); `AwaitingPayment` is a state only
-Ordering's own reads show, and a buyer is shown it as `placed`
+([§3.2](03-bounded-contexts.md)); `OrderStatus.AwaitingPayment` is a
+state only Ordering's own reads show, and a buyer is shown it as `placed`
 ([E.6.10](#e610-the-buyers-order-read)).
 
 ### E.4.6 The price projection's rebuild
@@ -2084,6 +2083,7 @@ unless it is paid. That, and no longer the proposal's own `expiresAt`, is when a
 client hides it. What the buyer has to do is Payments' to say, at
 `GET /api/v1/payments/{orderId}/action?sequence=`. Paid, the amendment is
 applied and `proposal` is null; unpaid, it is null and the order is as it was.
+The yes is not taken back: a decline is then `order.proposal_closed`.
 
 **`productName` is nullable, and the null is not an edge case.** The name is
 resolved on read from the product service's stream, not snapshotted with the
@@ -3250,9 +3250,9 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 **Cases §13 was argued from.**
 
 - *Where the business metrics live (§13.3).* `OrderMetrics` records domain
-  quantities, so it cannot sit in `Common.Application`. Its only call site is
-  `OrderSummaryProjection`, which is Infrastructure, so Infrastructure would
-  also compile; it belongs in `Ordering.Application` anyway, because the type
+  quantities, so it cannot sit in `Common.Application`. Its call sites
+  are projections, which are Infrastructure, so Infrastructure would also
+  compile; it belongs in `Ordering.Application` anyway, because the type
   is a statement about the business vocabulary (placed, cancelled, fulfilled).
 - *The never-log vocabulary (§13.4).* `pin` is absent from `SensitiveKeys`
   because matching is by substring and `Shipping` contains it. The remark in
@@ -3695,7 +3695,8 @@ language set and the time zone, `Ordering:Jurisdiction` holds the table of tax
 rates, `Ordering:Pricing` what delivery costs, how a tip is taxed and who prices
 what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
-`Ordering:Amendment` the consent window, `Ordering:Cart` how long an abandoned
+`Ordering:Amendment` the consent window and whether a supplement may be asked
+for, `Ordering:Cart` how long an abandoned
 cart of each kind is kept, `Ordering:SharedCart` how long an exchange of one
 may take and `Saga` §9.6's waits,
 `Payments:Reconciliation` the pace of the provider checks and the overdue
