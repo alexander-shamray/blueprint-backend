@@ -81,7 +81,8 @@ the stages a pull request's own run skipped run on its merge commit before
 **Amended by
 [ADR-356](ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)**:
 an open issue's failed jobs are tried again by `main-red-retry.yml`, which
-closes it on a green try; any other green push run is still a close by hand.
+closes it on a green try, but for the case that record's note gives; any other
+green push run is still a close by hand.
 This record is otherwise unchanged.
 
 ---

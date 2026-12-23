@@ -59,8 +59,8 @@ on `main` after this merges.
 **Amended by
 [ADR-356](ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)**:
 once the issue is filed, `main-red-retry.yml` tries the failed jobs again,
-within the bound ADR-356 gives, and closes the issue on a green try. The one
-rerun before the filing is otherwise unchanged.
+within the bound ADR-356 gives, and closes the issue on a green try, but for the
+case its note gives. The one rerun before the filing is otherwise unchanged.
 
 ---
 
