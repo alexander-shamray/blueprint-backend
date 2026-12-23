@@ -1,81 +1,56 @@
 namespace Common.TestSupport;
 
-/// <summary>Starts a host that must refuse to start until it says why, not that its provider is disposed.</summary>
+/// <summary>Starts a host that must refuse to start, and answers with why it refused.</summary>
 /// <remarks>
-/// A failed start can dispose the provider the factory still reads, reporting <see cref="ObjectDisposedException"/>
-/// with no inner exception; only a failed start does that, so a re-ask cannot invent a refusal.
+/// <see cref="HeldStart.Create"/> keeps a failed start from disposing the provider the factory reads. A factory without
+/// it can report <see cref="ObjectDisposedException"/> instead of its reason, which fails here as no refusal.
 /// </remarks>
 public static class StartRefusal
 {
-    public const int Attempts = 5;
-
-    /// <summary>Asks a fresh factory to start until its refusal is not the disposal race.</summary>
-    /// <param name="unstartable">A factory that cannot start; each attempt gets its own and disposes it.</param>
+    /// <param name="unstartable">A factory that cannot start, disposed once it has answered.</param>
     /// <param name="start">The first use that builds the host, such as <c>factory.CreateClient()</c>.</param>
     public static Exception Ask<TFactory>(Func<TFactory> unstartable, Action<TFactory> start)
         where TFactory : IDisposable
     {
-        Exception? last = null;
+        using TFactory factory = unstartable();
 
-        for (int attempt = 0; attempt < Attempts; attempt++)
+        try
         {
-            using TFactory factory = unstartable();
-            Exception? refusal = null;
-
-            try
-            {
-                start(factory);
-            }
-            catch (Exception thrown)
-            {
-                refusal = thrown;
-            }
-
-            if (Answered(refusal))
-                return refusal;
-
-            last = refusal;
+            start(factory);
+        }
+        catch (Exception thrown)
+        {
+            return Reason(thrown);
         }
 
-        throw Exhausted(last);
+        throw Started();
     }
 
     /// <summary><see cref="Ask{TFactory}"/> for a start that is awaited.</summary>
     public static async Task<Exception> AskAsync<TFactory>(Func<TFactory> unstartable, Func<TFactory, Task> start)
         where TFactory : IDisposable
     {
-        Exception? last = null;
+        using TFactory factory = unstartable();
 
-        for (int attempt = 0; attempt < Attempts; attempt++)
+        try
         {
-            using TFactory factory = unstartable();
-            Exception? refusal = null;
-
-            try
-            {
-                await start(factory);
-            }
-            catch (Exception thrown)
-            {
-                refusal = thrown;
-            }
-
-            if (Answered(refusal))
-                return refusal;
-
-            last = refusal;
+            await start(factory);
+        }
+        catch (Exception thrown)
+        {
+            return Reason(thrown);
         }
 
-        throw Exhausted(last);
+        throw Started();
     }
 
-    /// <summary>True when the host said why it refused; false for the race, which asks again.</summary>
-    private static bool Answered([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Exception? refusal) =>
-        refusal is null
-            ? throw new InvalidOperationException("The host started, so it refused nothing.")
-            : refusal is not ObjectDisposedException { ObjectName: nameof(IServiceProvider) };
+    private static Exception Reason(Exception thrown) =>
+        thrown is ObjectDisposedException { ObjectName: nameof(IServiceProvider) }
+            ? throw new InvalidOperationException(
+                "The host reported a disposed provider, not why it refused to start: " +
+                "its factory's CreateHost must return HeldStart.Create.",
+                thrown)
+            : thrown;
 
-    private static InvalidOperationException Exhausted(Exception? last) => new(
-        "Every host started here reported a disposed provider, so none of them said why it refused to start.",
-        last);
+    private static InvalidOperationException Started() => new("The host started, so it refused nothing.");
 }
