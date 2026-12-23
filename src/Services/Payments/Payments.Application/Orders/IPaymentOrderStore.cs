@@ -19,6 +19,9 @@ public interface IPaymentOrderStore
 
     Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct);
 
+    /// <summary>Records the despatch, the first one's instant however often it is delivered (ADR-373).</summary>
+    Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct);
+
     /// <summary>Replaces the total with an amendment's, at its revision; the caller holds the lock (ADR-322).</summary>
     Task RecordAmendedAsync(OrderId id, int revision, decimal total, string currency, CancellationToken ct);
 

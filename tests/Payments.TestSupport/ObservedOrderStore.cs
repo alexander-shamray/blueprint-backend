@@ -57,6 +57,9 @@ public sealed class ObservedOrderStore
             return inner.RecordCancelledAsync(id, cancelledAt, ct);
         }
 
+        public Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct) =>
+            inner.RecordDispatchedAsync(id, dispatchedAt, ct);
+
         public async Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct)
         {
             observer._lockedAt.GetOrAdd(id.Value, _ => new()).Enqueue(Stopwatch.GetTimestamp());

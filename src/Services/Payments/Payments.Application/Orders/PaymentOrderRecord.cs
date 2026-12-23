@@ -21,7 +21,8 @@ public sealed record PaymentOrderRecord(
     DateTimeOffset? PlacedAt,
     DateTimeOffset? CancelledAt,
     decimal? AuthorisationAmount = null,
-    int? Revision = null)
+    int? Revision = null,
+    DateTimeOffset? DispatchedAt = null)
 {
     /// <summary>What <c>AuthorisePayment</c> must ask for: the stored authorisation amount, or the total on a record
     /// older than it (ADR-315).</summary>
@@ -29,6 +30,7 @@ public sealed record PaymentOrderRecord(
 
     public bool IsPlaced => PlacedAt is not null;
     public bool IsCancelled => CancelledAt is not null;
+    public bool IsDispatched => DispatchedAt is not null;
 
     public IReadOnlyList<PaymentSupplement> Supplements { get; init; } = [];
 

@@ -68,6 +68,33 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_despatch_keeps_its_first_instant_and_commutes_with_the_placement()
+    {
+        OrderId order = OrderId.New();
+
+        await InTransaction(s => s.RecordDispatchedAsync(order, Cancelled, TestContext.Current.CancellationToken));
+        await InTransaction(s =>
+            s.RecordPlacedAsync(
+                order,
+                Guid.CreateVersion7(),
+                25.50m,
+                28.05m,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
+        await InTransaction(s =>
+            s.RecordDispatchedAsync(order, Cancelled.AddHours(1), TestContext.Current.CancellationToken));
+        PaymentOrderRecord? record = await InTransaction(s =>
+            s.LockAsync(order, TestContext.Current.CancellationToken));
+
+        record.ShouldNotBeNull();
+        record.DispatchedAt.ShouldBe(Cancelled);
+        record.IsPlaced.ShouldBeTrue();
+        record.TotalAmount.ShouldBe(25.50m);
+    }
+
+    [Fact]
     public async Task An_amendment_replaces_the_total_at_its_revision_and_keeps_the_rest()
     {
         OrderId order = OrderId.New();

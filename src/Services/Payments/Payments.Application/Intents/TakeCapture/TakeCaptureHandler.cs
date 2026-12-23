@@ -56,14 +56,13 @@ public sealed class TakeCaptureHandler(
         IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
         PaymentIntent? intent = payments.FirstOrDefault(i => i.Id == command.Payment);
 
+        // An amendment before the despatch leaves everything held for it (ADR-373).
+        if (command.AfterDespatch && record is not { IsDispatched: true })
+            return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
+
         // The second trigger, a dispatch after an adopter's amount or the reverse, changes nothing.
         if (intent is { Status: PaymentIntentStatus.Captured })
             return Ended(CaptureOutcome.Unchanged);
-
-        // Neither taken nor refused for good, the first payment does not show a despatch, so nothing is taken;
-        // ADR-372's consequences name the despatches it does not show.
-        if (command is { AfterDespatch: true, Payment.IsSupplement: false } && intent?.CaptureFailedAt is null)
-            return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
 
         // ADR-271: a dispatch takes nothing that is due on delivery, and an amount asked for is not one collected.
         if (intent is { Status: PaymentIntentStatus.OnDelivery })
@@ -98,8 +97,8 @@ public sealed class TakeCaptureHandler(
             (record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : intent.Amount);
 
         // An amendment later than the one that applied this supplement may have been handled first, and has been
-        // refunded out of what was taken: what is kept already is not taken twice (ADR-372).
-        if (command.AfterDespatch && record?.TotalAmount is { } due)
+        // refunded out of what was taken: what is kept already is not taken twice, by the despatch either (ADR-373).
+        if (command.Amount is null && record?.TotalAmount is { } due)
             amount = Math.Clamp(due - await KeptAsync(payments, ct), 0m, amount);
 
         if (amount > intent.Amount)
