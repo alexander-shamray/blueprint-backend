@@ -394,6 +394,21 @@ A `/deps` night sends a repair that yields back the same way and leaves it to
 the next `/dispatch` (`docs/commands/deps.md`, *One cause, one
 repair*).
 
+## A session the network ended
+
+`/ship` step 6 waits up to an hour while GitHub's reads go unanswered, and past
+it hands back with a `reason` opening `network:` (`docs/commands/ship.md`, *Step
+6: the network*). As a plain hand-back it asked the owner about a pull request
+that nothing was wrong with, and no night took it up until they answered
+(blueprint-harness#1307). So `result` reads it as a yield that waits on the
+network and on no group: `yielded`, `waits on the network`, its row back ready
+with nothing added to its *Task* cell, and the next `wake` that can read GitHub
+launches it on its own branch. Every condition and bound of a yield holds, the
+three in a row included, and an approved launch's hand-back stays the owner's,
+its one yes being spent. A sync holds no row, so its hand-back is recorded as
+waiting on no issue: the next look takes it again, within the two retakes a
+night allows.
+
 ## A group merged in two pull requests
 
 A task cell may ask for a follow-up pull request once the first is green, and
@@ -575,6 +590,45 @@ where it made one there, which only its own executor can carry to a merge.
 After it, and before the heaviest, goes a group holding a cause that has turned
 `main` red again (*A recurring cause*), and then a rest passed over twice.
 
+## The mode
+
+A conducted night runs in `speed` or in `economy`, the conductor's `mode` in
+the run's `state.json`, which it may change while the night runs; a night with
+none is in `economy`, as is every night the owner starts. In `economy` an
+overlap waits, as *Ready and free* says. In `speed` groups that overlap start
+together, the later to land rebases and is rechecked, and only a clash sure to
+lose work waits (blueprint-harness#1306). `clashes` calls an overlap one where:
+
+- both groups' texts name the same function, type or column in backticks, called
+  or spelled with an underscore or a capital inside; or, where both are about
+  a migration, the same plain word in backticks, a table's name;
+- a conflicts cell keeps the two apart for more than a file: one that says
+  they conflict `on` a path it names says no more than the overlap does;
+- either claim is unknown, since nobody can say what it touches;
+- either is another session's *In progress* row, whose half-finished files
+  nothing goes over, or a group that yielded its seat, which waits for a path
+  and would only yield it again.
+
+It reads texts and not code, so a rewrite whose issue names no function is
+seen as another part of the file. That costs a conflict at the rebase, which the
+later group resolves and has rechecked, and loses nothing silently. On
+2026-12-23, over every pair of the last 40 to 120 issues each of the six
+repositories' nights had kept, 3883 pairs overlapped by path and 184 of them
+named a common function or type.
+
+`speed` launches a small `Low findings batch` beside other work too, since a
+free pair is what it spends. `held` answers as in `economy`: a group that
+reaches past what its issue named still asks, and a session that asks for a
+next part's paths ends where another group now holds one.
+
+A `wake` records the mode it chose by as `woke_mode`. Turned to `speed` since,
+a `watch` beside a free pair ends on `mode: economy to speed`, so what was held
+launches then and not at the next exit; the other way needs no wake. Nothing
+running is stopped by either. `result.json`'s `modes` gives, for the groups last
+launched under each, their number, the rebases onto `main` they began, read
+from the worktree's own log, how many ended with nothing merged, and their
+tokens.
+
 ## Shared documents
 
 An index that nearly every change adds a row to is no claim. On 2026-12-23 one
@@ -692,7 +746,7 @@ decision is taken, and a hand-back is returned as on any night.
 **The rebuild acts on the answers, because the interview does not.** On an
 ordinary night step 1.4 rebuilds the list after each answer, and that is what
 takes `OWNER` off the row. A conducted night has no step 1, and `tasks
-reconcile` leaves a row already in *Remaining* exactly as it is, so an answered
+reconcile` takes no `OWNER` off a row already in *Remaining*, so an answered
 row would wait on a human for good (blueprint-harness#936). Step 0.5 therefore
 runs `tasks lift`, which frees each row its issue's `## Owner decisions`
 answer. It is a helper and not a read the dispatcher makes, because a step left
@@ -700,6 +754,19 @@ to prose was skipped: one night read both answers, printed no `unanswered`
 line, and still ended with both rows held (blueprint-harness#1064). It mends
 every cell the ready test reads: *Labels* still says `question` after the label
 is lifted on GitHub, and that holds the row by itself.
+
+A decision may also be on a row that waits on another issue, which no mark on
+the row says: one conductor recorded that a wait was over, and the night
+started for that issue freed no row and ended `drained`
+(blueprint-harness#1308).
+`tasks lift` therefore prints `answered #<n>: <why>; its newest decision: …`
+beside the `freed` lines, the decision in full, since whether it settles that
+wait is a judgement and the re-cut that follows makes it. It is printed only
+for an issue `gh-issue-owned.sh` admits, whose text is no stranger's, and not
+where the newest decision holds the row. A dependency the issue itself dropped
+needs no such reading: `tasks reconcile` has taken it off by then
+(`docs/harness/task-list.md`, *The events and their calls*).
+
 Every `wake` of a conducted night runs the same release over the list before
 it chooses, and prints `freed #<n>` for each row it frees: the conductor
 records an answer whenever the owner gives one, and an answer recorded once
@@ -799,7 +866,8 @@ worktree holds the branch; the executor works on that older base, as a
 resumed group does, and `/ship` lands it by rebase. A refusal at `launch`
 was tried and withdrawn (blueprint-harness#996): `tasks back` would have
 marked its rows `OWNER` and turned ready work into a question, and once a
-group is moved the conductor counts it and lowers the night no further. A
+group is moved the conductor counts it and lowers the night no further, but
+while the machine is overloaded, when what is moved still launches. A
 night the owner started holds its number, and `tasks move` counts nothing
 there.
 
@@ -819,6 +887,7 @@ holds:
 | `hangs` | Each command `run` ended as hung, or as a wait that outlived its runs, by group, with how long it stood and what followed (*A hung command*) |
 | `questions` | Each open issue in *Remaining* that waits on a human or is not the owner's, with its hand-back's reason or else its task, after the night's limit where that holds it (*An issue landed in parts*) |
 | `left` | Every other open issue the list holds, with what holds it |
+| `modes` | The executors' groups, rebases and tokens by mode (*The mode*) |
 | `tokens` | The executors' sum; `input` counts cache writes and reads too |
 
 `--limit` is for Token Weather's pause notice (*When the night ends*), which
@@ -1545,12 +1614,19 @@ recorded a decision per issue to free them, and even then the two groups stayed
 
 So `dispatch_board.py` tells GitHub's failure from anyone's answer. A helper
 that only reads GitHub, and `main-red-open.sh`, is read again after 5 and then
-15 seconds while GitHub answers 5xx; a read past its bound, which has waited
-already, is not. A read still failing on GitHub's side is *waiting on GitHub*:
-`launch` says so in its refusal and keeps it on the moved group, and the `tasks
-back` the dispatcher owes it returns the rows as the move took them, adds no
+15 seconds while GitHub answers 5xx or the connection drops; a read past its
+bound, which has waited already, is not. The helper itself then makes one try
+(`GH_READ_PAUSES`, empty for every child held to two minutes or less), since its
+own pauses would outlast that limit. A read still failing on GitHub's side is
+*waiting on GitHub*: `launch` says so in its refusal and keeps it on the moved
+group, and the `tasks back` the dispatcher owes it returns the rows as the move
+took them, adds no
 `OWNER` and no `sent back under --berserk`, keeps any hand-back record, and
 leaves the group `pending`, which the next `wake` launches as any ready group.
+An approval whose read failed so is said by the `wake`, as `approval held`, and
+is not recorded as seen, so the watch ends on it again, ten minutes on, so that
+an outage does not start a wake a minute: one passed by in silence
+left an approved, green pull request standing (blueprint-harness#1307).
 A refusal a person answers still returns its rows marked, and every back of a
 group no executor ran keeps the refusal as the group's `reason`, which the
 report and the viewer show. A pending group holds no row, so it keeps no run
