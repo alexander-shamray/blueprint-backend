@@ -1266,8 +1266,8 @@ each other.
 > left neither value a way to arrive by event. The argument above is why each
 > took a record rather than a registration: the count of hosts holding a
 > client secret is the count of hosts that couple synchronously under a grant,
-> and it moves only by a decision that says what each new secret reads when it is
-> stolen.
+> and it moves only by a decision that says what each new secret reads when it
+> is stolen.
 
 Mechanically this is a `DelegatingHandler` attached to every outbound client
 that calls a peer under a grant of its own (§9.7), so no call site has to
