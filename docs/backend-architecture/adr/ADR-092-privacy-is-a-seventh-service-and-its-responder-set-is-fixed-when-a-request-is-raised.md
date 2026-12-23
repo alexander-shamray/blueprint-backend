@@ -123,6 +123,11 @@ the request, and is counted when the request admits the date.
 **Amended by [ADR-366](ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)**:
 Receipts is a sixth holder of a customer's data, named `receipts`.
 
+**Amended by
+[ADR-374](ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)**:
+a signed-in customer raises a request about themselves, with no permission, so a
+staff principal is no longer the only one who may raise one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

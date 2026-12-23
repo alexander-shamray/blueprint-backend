@@ -212,9 +212,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
 
 ## Privacy
 
-- Erasure across every holder: a privacy officer raises a request, each holder
-  erases its own rows and reports back, a request can be reissued or its
-  holders amended, and the request is kept as the record
+- Erasure across every holder: a privacy officer raises a request, or a
+  signed-in customer raises their own, each holder erases its own rows and
+  reports back, a request can be reissued or its holders amended, and the
+  request is kept as the record
   ([`src/Services/Privacy/`](../src/Services/Privacy/),
   [Appendix E.6.9](backend-architecture/appendix-e-reference-domain.md#e69-personal-data-erasure)).
 - A map of where personal data lives ([`personal-data.md`](personal-data.md)),
