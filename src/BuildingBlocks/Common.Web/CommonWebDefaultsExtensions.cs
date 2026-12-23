@@ -31,6 +31,7 @@ public static class CommonWebDefaultsExtensions
 
         builder.Services.AddCommonProblemDetails();            // §10.5
         builder.Services.AddCommonRequestTimeouts(requestTimeout);   // §9.7
+        builder.Services.AddGrpcPort();                        // §9.7
 
         // Liveness only; readiness checks need connection strings a service owns (§13.5).
         builder.Services.AddHealthChecks();

@@ -80,6 +80,11 @@ of the assistant is untouched, Ordering being no part of the BFF's readiness.
 The call is made inside a turn, on no request path, so it spends no hop of
 [§9.7](../09-messaging.md)'s budget, and Ordering calls nobody to answer it.
 
+**Note, 2026-12-23.** A host's `grpc` port now answers its gRPC methods alone
+([§9.7](../09-messaging.md)), so the edge admits the pod to Ordering's and to
+none of its HTTP routes. The network does add that much to the token's narrow
+client.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

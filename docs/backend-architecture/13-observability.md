@@ -44,6 +44,7 @@ single call every `Program.cs` makes (§4.2). Both overloads, from
 
         builder.Services.AddCommonProblemDetails();            // §10.5
         builder.Services.AddCommonRequestTimeouts(requestTimeout);   // §9.7
+        builder.Services.AddGrpcPort();                        // §9.7
 
         // Liveness only; readiness checks need connection strings a service owns (§13.5).
         builder.Services.AddHealthChecks();
