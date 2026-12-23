@@ -3,7 +3,7 @@ using Ordering.Domain.Common;
 
 namespace Ordering.Application.Orders;
 
-/// <summary>§13.3's business instruments, recorded by §6.6's projection after commit, never by a handler.</summary>
+/// <summary>§13.3's business instruments, recorded by projections after commit, never by a handler.</summary>
 /// <remarks>Not in Common.Application, because <c>Placed</c> takes a domain <see cref="Money"/> (§13.3).</remarks>
 public sealed class OrderMetrics
 {

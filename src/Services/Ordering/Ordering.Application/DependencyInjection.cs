@@ -35,7 +35,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RequestMetrics>();
 
-        // §13.3's business instruments; Infrastructure's projection is the only caller (§6.6).
+        // §13.3's business instruments; Infrastructure's projections are its only callers.
         services.AddSingleton<OrderMetrics>();
 
         // Registration order is pipeline order; idempotency sits inside validation and outside the transaction (§6.3).
