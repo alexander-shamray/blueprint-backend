@@ -124,6 +124,7 @@ graph TB
     GW --> INV
     GW --> PAY
     GW --> PRV
+    GW --> REC
     GW --> BFF
 
     BFF -->|gRPC, pricing| CAT
@@ -235,8 +236,8 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `RegularPurchasesRunningOut`, `ReceiptIssued`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
-| **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | `ReceiptIssued`, `ReceiptFailed` | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded` | — |
-| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | `ReceiptIssued`, `ReceiptFailed` | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ReceiptIssued`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
 
@@ -1223,10 +1224,10 @@ addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
-| Notifications | | `notifications-events`, `notifications-amendment-events`, `notifications-reminder-events`, `notifications-privacy` |
+| Notifications | | `notifications-events`, `notifications-amendment-events`, `notifications-reminder-events`, `notifications-receipt-events`, `notifications-privacy` |
 | Catalog | | `catalog-inventory-events` |
 | Privacy | `privacy-completions` | |
-| Receipts | | `receipts-events` |
+| Receipts | | `receipts-events`, `receipts-privacy` |
 
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
@@ -1340,9 +1341,9 @@ name the payment's channel
 ([ADR-361](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
-publishes `ReceiptIssued` once there is one, whose notice Notifications does not
-send yet
-([#2495](https://github.com/alexander-shamray/blueprint-backend/issues/2495)).
+publishes `ReceiptIssued` once there is one. Notifications tells the customer,
+and the BFF shows on the order when its newest receipt was issued
+([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
 One the channel or Receipts itself refuses, or the channel never answers for, is
 `ReceiptFailed`, which Ordering consumes on `ordering-commands` and raises as a
 `receipt_failed` review
@@ -1522,6 +1523,7 @@ routes, by cluster and policy:
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
 | `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId}/refunds` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
+| `receipts` | `receipts` | `authenticated` | `GET /api/v1/receipts/{orderId}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |
 | `web-bff-assistant` | `web-bff-assistant` | `authenticated` | `/bff/v1/assistant/{**catch-all}` |
 
@@ -1548,6 +1550,11 @@ channel calls on Payments' own host, is not reachable from the edge
 path a customer may reach, since a customer holds no permission; Payments
 answers only the customer the order's record names
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
+
+**An order's receipts are `receipts`**, on the same terms: a customer holds no
+permission, so the edge asks for a signed-in caller and Receipts decides whose
+order it is
+([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
 
 **The BFF makes two synchronous calls on a request path, to Catalog and to
 Notifications.Api**
@@ -1645,6 +1652,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 | Inventory | `inventory:admin`, `inventory:import` | `inventory:admin` is registered at the gateway as well (§10.2); `inventory:import` is for the service that reads another system's figures, which calls Inventory directly, and no person holds it ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
 | Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
+| Receipts | `receipts:admin` | Read inside the one route and never a policy, since that route serves an order's own customer, who holds none; it opens any order's receipts and says why one was refused ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)) |
 
 The gateway's own four are `GatewayPermissions` in `Gateway.Api`, and its
 `Program.cs` registers one policy for each.
@@ -1684,7 +1692,7 @@ against a loaded aggregate, and `orders:personal-data` by `GetOrdersHandler`,
 where it decides whether an order on the list shows its buyer.
 `GrantablePermissionTests` sits in `Gateway.Api.Tests`,
 `Catalog.Api.Tests`, `Ordering.Api.Tests`, `Inventory.Api.Tests`,
-`Payments.Api.Tests` and `Privacy.Api.Tests`.
+`Payments.Api.Tests`, `Privacy.Api.Tests` and `Receipts.Api.Tests`.
 
 ### E.6.6 The cancel walk-through
 
@@ -1738,8 +1746,8 @@ against a Keycloak of its own. The minimal host those tests call runs
 ### E.6.9 Personal data erasure
 
 The holders in the reference domain are Ordering, Notifications, Shipping,
-Payments and the BFF, and Privacy owns the request; the diagram in §11.7 is
-this case, and this table is the owner of what each edge of it erases:
+Payments, Receipts and the BFF, and Privacy owns the request; the diagram in
+§11.7 is this case, and this table is the owner of what each edge of it erases:
 
 | Holder | Erases | Reports as |
 |---|---|---|
@@ -1747,6 +1755,7 @@ this case, and this table is the owner of what each edge of it erases:
 | Notifications | ended `NotificationLog` and `PushDeliveries` rows anonymised, contacts, waiting notices, pending deliveries and `OrderRecords` deleted, device rows cleared to their installation id and sequence ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)) and their key's hash ([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)), keeping the last-seen time the retention pass deletes them by ([ADR-118](adr/ADR-118-notifications-gains-an-api-host-for-device-registration-and-preferences-and-the-push-adapters-stay-in-the-worker-474.md)), consent journal entries anonymised, keeping their topic, channel, opt-in, times, client and chain as the evidence that the sends before the erasure were lawful ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), bar an order placed under the request with its notices and deliveries, and a device row or entry written under it (ADR-099, ADR-138) | `notifications` |
 | Shipping | `DeliveryAddresses` rows deleted (ADR-052), `Shipments.ErasedUnder` emptied (ADR-103), bar an order placed under the request ([ADR-140](adr/ADR-140-shippings-erasure-keeps-an-order-placed-under-its-request-1275-amending-adr-052.md)) | `shipping` |
 | Payments | `PaymentOrders.CustomerId` anonymised and `PaymentOrders.ErasedUnder` emptied, bar an order placed under the request ([ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)) | `payments` |
+| Receipts | `Orders.CustomerId` anonymised and `Orders.ErasedUnder` emptied, bar an order placed under the request; the receipts are kept ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)) | `receipts` |
 | The BFF | order ids recorded, the subject's `bff.Orders` rows and saved addresses deleted, bar one placed or saved under the request (ADR-098, ADR-099, ADR-107, ADR-135) | `bff` |
 
 `PersonalDataDeleteRequested`, `PersonalDataDeleteCompleted` and
@@ -1761,8 +1770,8 @@ a request closed before that release, where Privacy may announce its close,
 is told once an operator runs a republish of Privacy's migrator image
 ([ADR-143](adr/ADR-143-privacys-migrator-republishes-the-close-of-each-request-it-may-announce-on-adr-090s-gate-1300-amending-adr-090-and-adr-139.md)).
 The holders that write from an event feed and so ask their own audit rows after
-they write are the BFF's projection, Notifications' intake, Payments' intake and
-Shipping's fulfilment worker
+they write are the BFF's projection, Notifications' intake, Payments' intake,
+Receipts' record of a packing and Shipping's fulfilment worker
 ([ADR-097](adr/ADR-097-a-holder-that-writes-from-a-feed-asks-its-own-erasure-rows-after-it-writes.md);
 Payments' by [ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)).
 Privacy is a seventh service and its responder set is fixed when a request is
@@ -1924,7 +1933,11 @@ amendment leaves, and which is zero on a line it added
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)). For the
 order it adds `authorisationAmount`, the most the buyer may be charged, fixed
 when they placed it, and `packedAt`, null until `OrderPacked` says the content
-is final; packing is no status, since the vocabulary above is closed. Each of
+is final; packing is no status, since the vocabulary above is closed.
+`receiptIssuedAt` is when Receipts recorded the order's newest fiscal receipt as
+issued, null until there is one, and a client that sees it move reads the
+receipts again. It is not that receipt's own `issuedAt`
+([E.6.22](#e622-an-orders-receipts)). Each of
 these but the quantity and the price is null where the row cannot say
 ([ADR-329](adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md)).
 
@@ -1999,10 +2012,11 @@ projection on a queue of its own and replaces every locale's name at once
 
 Both shipment events and the payment events ADR-051 lists carry an order id and
 no customer, the payments by ADR-028's decision that a money movement carries no
-subject, and so do `OrderAmended`, `OrderPacked` and the three events of a
-proposal. They are attributed by joining to a row one of the order service's
-three events that name the customer created, and §9.4 does not promise that one
-did.
+subject, and so do `OrderAmended`, `ReceiptIssued` and the three events of a
+proposal. `OrderPacked` may name one, which is for Receipts and which this
+projection does not read (ADR-366). They are attributed by joining to a row that
+`OrderPlaced`, `OrderConfirmed` or `OrderCancelled` created, and §9.4 does not
+promise that one did.
 
 **§10.7's rule applies to both routes**: the projection inserts on a missing
 row rather than dropping the event, and a row with no owner is never returned.
@@ -2310,9 +2324,9 @@ follows is the wire contract.
 It needs no gateway change. A topic goes by its template key. The order
 events come first — `order-placed`, `order-confirmed`,
 `order-amendment-proposed`, `order-packed`, `order-cancelled`,
-`payment-declined`, `payment-refunded`, `shipment-dispatched` and
-`shipment-delivered`, `order-amendment-proposed` an amendment waiting for the
-customer's answer
+`payment-declined`, `payment-refunded`, `shipment-dispatched`,
+`shipment-delivered` and `receipt-issued`, `order-amendment-proposed` an
+amendment waiting for the customer's answer
 ([ADR-336](adr/ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md))
 and `order-packed` an amended order's final total
 ([ADR-327](adr/ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md))
@@ -2845,6 +2859,45 @@ answered with the cart unchanged. A copy with every difference settled is no
 longer listed, and one nobody settles is deleted after
 `Ordering:SharedCart:Window`.
 
+### E.6.22 An order's receipts
+
+[ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)
+decides who may read an order's fiscal receipts and where the customer's id
+comes from. What follows is the wire contract.
+
+| | Path |
+|---|---|
+| Client calls | `GET /api/v1/receipts/{orderId}` |
+| Gateway matches | the same, for `GET` alone |
+| Service receives | `/v1/receipts/{orderId}` |
+
+It answers 200 with `orderId` and `receipts`, the sale's first and then each
+refund's by when it fell due. The list is empty while a packed order owes none
+yet.
+Each receipt is:
+
+| Field | Holds |
+|---|---|
+| `receiptId` | The receipt's own id |
+| `kind` | `sale` or `refund` |
+| `state` | `pending`, `issued`, `refused` or `abandoned` |
+| `refundId` | The refund it is for, `null` on a sale's |
+| `amount`, `currency` | What it states |
+| `dueAt` | When it fell due |
+| `issuedAt`, `fiscalReference` | When the fiscal channel says it was issued, and under what reference; `null` until it is |
+| `verificationUrl`, `verificationCode` | Where the customer checks it, and what a code on a screen holds; either may be `null` on an issued one |
+| `refusalReason` | Why it was refused, to a caller with `receipts:admin`; `null` to a customer |
+
+To a customer, an order is a 404 where it is another's, where its packing has
+not reached Receipts, where it was cancelled unpacked, where its customer was
+erased, and where it was packed before the packing named one. To a caller with
+`receipts:admin` it is a 404 only where Receipts has not heard of it. A client
+offers the read once the order's detail has a `receiptIssuedAt`
+([E.6.10](#e610-the-buyers-order-read)), which an order can have and still
+answer 404 here, where it was packed before then. Every answer is
+`Cache-Control: no-store`, because whoever holds a verification value can open
+the receipt.
+
 ## E.7 §12: the test strategy
 
 This section holds what [§12](12-test-strategy.md) no longer states: which
@@ -3060,9 +3113,8 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 - *Hosts with no public API (§13.5, §13.6).* Shipping and Notifications both
   ship a migrator and register a SQL check, and neither has a public API, so
   without an initialiser `RequestMetrics` would not exist on either until its
-  first dispatched command or query. Receipts' API host stands where they do
-  until it maps an endpoint (ADR-354). The BFF's readiness set is its
-  own SQL and the bus, but its SQL alone on its assistant release
+  first dispatched command or query. The BFF's readiness set is
+  its own SQL and the bus, but its SQL alone on its assistant release
   ([ADR-223](adr/ADR-223-the-assistants-release-runs-under-assistantonly-holding-no-broker-account-and-no-store-pair-2166-item-14.md)), and Catalog's hop is
   kept out of it.
 - *Second hosts (§13.6).* `Payments.Worker` has `WorkerMetricsInitialiser`,
@@ -3403,9 +3455,9 @@ consumes from the broker and exposes no API, and each chart,
 Against Ordering, a worker differs by `service.enabled` alone among those two
 keys. The Ingress is the gateway's alone; every API host and the BFF are
 reached through the edge (§10.1, §10.2), and Notifications' API host through
-the BFF. Receipts' maps no endpoint yet (ADR-354), so its chart,
-`deploy/helm/receipts/`, writes `service.enabled: false` down as a worker's
-does, and its descriptor declares `consume` alone. It runs two replicas without
+the BFF. Receipts' maps one read (ADR-366), which a customer calls when they
+want a receipt, so its chart, `deploy/helm/receipts/`, renders a Service and its
+descriptor still declares `consume` alone. It runs two replicas without
 an autoscaler, and an operator may not switch it off: ADR-104 has no row for
 it, and the chart leaves it so because a receipt may be owed within a time only
 the jurisdiction knows.
@@ -3569,7 +3621,7 @@ and no chart gains them. The host refuses to start without a required one.
 | `Jurisdiction__ContactRetention` | Config | Helm `jurisdiction.contactRetention` → ConfigMap | ✓ — **Notifications only**; ADR-052's contact row's window, refused at start when shorter than `ContactOptions.StaleCeiling` |
 | `Jurisdiction__OrderRetention` | Config | Helm `jurisdiction.orderRetention` → ConfigMap | ✓ — **Notifications only**; the order record's window, and the host refuses to start without it |
 | `Jurisdiction__ConsentRetention` | Config | Helm `jurisdiction.consentRetention` → ConfigMap | ✓ — **Notifications' worker only**; [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)'s statutory window for a consent entry once it stops being current, kept longer while a kept send names it or the entry it ended, and the host refuses to start without it |
-| `Jurisdiction__Required__0…n` | Config | Helm `jurisdiction.required` → ConfigMap, in both Notifications charts | ✓ **in the chart** — **Notifications only, both hosts**; ADR-120's topic/channel pairs the deployment is obliged to send, which take no preference. The charts refuse it unstated and take `[]` as none; a host reads it absent as none, since configuration binds no key for an empty list, and refuses a pair outside the vocabulary or the service class at start, and the worker an SMS pair while no SMS provider is named. The reference values require the email of every order event but `order-amendment-proposed`, which no preference switches off whatever this lists; `running-out`, a reminder, may not be listed (ADR-364) |
+| `Jurisdiction__Required__0…n` | Config | Helm `jurisdiction.required` → ConfigMap, in both Notifications charts | ✓ **in the chart** — **Notifications only, both hosts**; ADR-120's topic/channel pairs the deployment is obliged to send, which take no preference. The charts refuse it unstated and take `[]` as none; a host reads it absent as none, since configuration binds no key for an empty list, and refuses a pair outside the vocabulary or the service class at start, and the worker an SMS pair while no SMS provider is named. The reference values require the email of every order event but two: `order-amendment-proposed`, which no preference switches off whatever this lists, and `receipt-issued`, until the images that know it are published (ADR-366); `running-out`, a reminder, may not be listed (ADR-364) |
 | `Fcm__BaseUrl`, `__TokenUri` | Config | Helm `fcm.baseUrl`, `fcm.tokenUri` → ConfigMap, defaulted in the chart to Google's | ✓ **while an `fcm` app is named** — **Notifications' worker only**; FCM's API and the token endpoint the signed assertion is exchanged at, HTTPS outside Development |
 | `Fcm__ProjectId`, `__ClientEmail` | Config | Helm `fcm.projectId`, `fcm.clientEmail` → ConfigMap | ✓ **while an `fcm` app is named** — **Notifications' worker only**; the Firebase project sent to and the service account the assertion is issued by |
 | `Fcm__PrivateKey` | Secret | Helm `fcm.privateKeySecretRef` → External Secrets | ✓ **outside Development, while an `fcm` app is named** — **Notifications' worker only**; the service account's RSA key, generated by the worker in Development and absent in Compose |

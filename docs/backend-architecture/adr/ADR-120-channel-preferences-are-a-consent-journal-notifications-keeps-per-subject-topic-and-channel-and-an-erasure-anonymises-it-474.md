@@ -209,6 +209,9 @@ is asked when the event arrives as well, and nothing is recorded where it is
 off, so an opt-in made later is not honoured for that reminder. The rest of
 this record holds for it unchanged.
 
+**Amended by [ADR-366](ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)**:
+`receipt-issued` is one more order topic, for each receipt issued.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
