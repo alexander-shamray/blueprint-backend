@@ -18,12 +18,10 @@ public sealed record PackingOrder(
     IReadOnlyList<PackingLine> Lines,
     PackingProposal? Proposal);
 
-/// <summary>An amendment put to the customer: open, or what became of it (ADR-335).</summary>
+/// <summary>One put to the customer: open, awaiting its supplement (ADR-374), or what became of it (ADR-335).</summary>
 /// <param name="State">A <see cref="ProposalStates"/> code.</param>
 /// <param name="Total">What the order would come to, or came to once it was accepted.</param>
 /// <param name="ExpiresAt">When it can no longer be accepted.</param>
-/// <param name="SupplementAmount">What its customer pays before it is applied, or null for nothing (ADR-374).</param>
-/// <param name="PaymentExpiresAt">When it closes unless that is paid.</param>
 /// <param name="Lines">The lines it moves or adds, and no other.</param>
 public sealed record PackingProposal(
     Guid ProposalId,

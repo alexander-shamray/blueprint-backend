@@ -524,9 +524,10 @@ inserted a row
 | `orders.packing.claims_lapsed` | Claims found lapsed as an order is taken again | none |
 
 Note the cardinality discipline: tags are `currency`, `reason` and `outcome` —
-small, bounded sets. **Never tag a metric with an order ID, customer ID or URL with an
-embedded ID.** Each distinct tag combination is a separate time series, and
-unbounded cardinality is the standard way to take down a Prometheus instance.
+small, bounded sets. **Never tag a metric with an order ID, customer ID or URL
+with an embedded ID.** Each distinct tag combination is a separate time series,
+and unbounded cardinality is the standard way to take down a Prometheus
+instance.
 
 > **Only two of these are alerted on, and that is deliberate.**
 > `orders.placed` backs the business-volume alert (§13.6) because a drop in it

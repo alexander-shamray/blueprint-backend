@@ -13,9 +13,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
 {
     /// <summary>§3.2's Publishes column for Ordering, and exactly it.</summary>
     /// <remarks>
-    /// <c>OrderStockConfirmedDomainEvent</c> and <c>PackingClaimLapsedDomainEvent</c> are internal bookkeeping no
-    /// service subscribes to (§3.2), and
-    /// <c>OrderShippedDomainEvent</c> would republish Shipping's <c>ShipmentDispatched</c> with two owners (§9.2).
+    /// No service subscribes to a confirmed stock or a lapsed claim (§3.2), and a shipped order would republish
+    /// Shipping's <c>ShipmentDispatched</c> with two owners (§9.2).
     /// </remarks>
     private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = new()
     {
