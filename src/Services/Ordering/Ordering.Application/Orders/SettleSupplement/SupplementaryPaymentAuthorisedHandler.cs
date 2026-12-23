@@ -3,7 +3,7 @@ using Common.Contracts.Payments.V1;
 
 namespace Ordering.Application.Orders.SettleSupplement;
 
-/// <summary>§3.2's subscription: the supplement is paid, so its amendment is applied (ADR-374).</summary>
+/// <summary>§3.2's subscription: the supplement is paid, so its amendment is applied (ADR-379).</summary>
 public sealed class SupplementaryPaymentAuthorisedHandler(IDispatcher dispatcher)
     : IIntegrationEventHandler<SupplementaryPaymentAuthorised>
 {

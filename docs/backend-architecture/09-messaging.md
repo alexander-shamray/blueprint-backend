@@ -3406,7 +3406,7 @@ the reference domain that is `ProposalTimer`
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
 and `SupplementRequest`, which sends a command after its timer for the same
 reason
-([ADR-374](adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 
 ### Who moves the order while the saga coordinates it
 

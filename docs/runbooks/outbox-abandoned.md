@@ -54,7 +54,7 @@ are different:
   So is an `OrderAmendmentAcceptedDomainEvent` with a supplement: its row arms
   that payment's timer and asks Payments for it, so the order waits until a
   packer withdraws the proposal
-  ([ADR-374](../backend-architecture/adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
+  ([ADR-379](../backend-architecture/adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 
 ```promql
 max by (service_name, lane) (outbox_abandoned_count)

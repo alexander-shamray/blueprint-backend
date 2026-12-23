@@ -4,7 +4,7 @@ using Ordering.Domain.Orders;
 namespace Ordering.Application.Orders.ExpireProposal;
 
 /// <summary>Closes a proposal nobody answered, or nobody paid for; <see cref="Order"/> owns both rules (ADR-335,
-/// ADR-374).</summary>
+/// ADR-379).</summary>
 public sealed class ExpireProposalHandler(IOrderRepository orders, TimeProvider clock)
     : ICommandHandler<ExpireProposalCommand, Result>
 {

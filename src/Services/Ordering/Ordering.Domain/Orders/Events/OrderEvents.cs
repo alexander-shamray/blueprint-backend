@@ -69,7 +69,7 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<OrderChargeSnapshot>? Charges = null,
     CustomerId? CustomerId = null) : IDomainEvent;
 
-/// <param name="SupplementSequence">The supplement paid for it, or null where none was (ADR-374).</param>
+/// <param name="SupplementSequence">The supplement paid for it, or null where none was (ADR-379).</param>
 /// <param name="OrderedTotal">What the order came to as it was placed; null on an older row.</param>
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
@@ -108,7 +108,7 @@ public sealed record OrderAmendmentProposedDomainEvent(
     IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 /// <remarks>The <see cref="OrderAmendedDomainEvent"/> of the same unit of work carries the lines (ADR-335), or, where
-/// there is a <paramref name="Supplement"/>, the one raised once it is paid (ADR-374).</remarks>
+/// there is a <paramref name="Supplement"/>, the one raised once it is paid (ADR-379).</remarks>
 /// <param name="ProposedAt">Null on an older row.</param>
 public sealed record OrderAmendmentAcceptedDomainEvent(
     OrderId OrderId,
@@ -118,7 +118,7 @@ public sealed record OrderAmendmentAcceptedDomainEvent(
     Supplement? Supplement = null,
     DateTimeOffset? ProposedAt = null) : IDomainEvent;
 
-/// <summary>The payment an accepted proposal waits for, and how long (ADR-374).</summary>
+/// <summary>The payment an accepted proposal waits for, and how long (ADR-379).</summary>
 /// <param name="Sequence">Its number within the order, one or more (ADR-372).</param>
 public sealed record Supplement(int Sequence, Money Amount, DateTimeOffset ExpiresAt);
 

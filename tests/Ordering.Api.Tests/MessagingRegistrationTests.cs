@@ -168,7 +168,7 @@ public class MessagingRegistrationTests
                 // ADR-357: a fiscal receipt that will not be asked for again, raised as a review the same way.
                 typeof(IntegrationEventConsumer<ReceiptFailed>),
 
-                // ADR-374: Payments' verdicts on a supplement, which apply or close the amendment it is for.
+                // ADR-379: Payments' verdicts on a supplement, which apply or close the amendment it is for.
                 typeof(IntegrationEventConsumer<SupplementaryPaymentAuthorised>),
                 typeof(IntegrationEventConsumer<SupplementaryPaymentDeclined>),
 

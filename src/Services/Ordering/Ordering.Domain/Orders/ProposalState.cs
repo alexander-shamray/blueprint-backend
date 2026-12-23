@@ -1,7 +1,7 @@
 namespace Ordering.Domain.Orders;
 
 /// <summary>Where a proposal stands; open or awaiting its supplement's payment, and otherwise final (ADR-335,
-/// ADR-374).</summary>
+/// ADR-379).</summary>
 public enum ProposalState
 {
     Open,

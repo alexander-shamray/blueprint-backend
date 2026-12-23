@@ -81,7 +81,7 @@ a packer also says which batches a line came from, which renews the claim as an
 amendment does.
 
 **Amended by
-[ADR-374](ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)**:
+[ADR-379](ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)**:
 a claim found lapsed as the order is next taken raises an event, which
 `orders.packing.claims_lapsed` counts.
 

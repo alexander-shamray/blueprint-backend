@@ -8,7 +8,7 @@ using Xunit;
 namespace Ordering.Domain.Tests;
 
 /// <summary>A proposal above the amount held: accepted, it waits for its supplement, and is applied once that is paid
-/// (ADR-374).</summary>
+/// (ADR-379).</summary>
 public class OrderSupplementTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);

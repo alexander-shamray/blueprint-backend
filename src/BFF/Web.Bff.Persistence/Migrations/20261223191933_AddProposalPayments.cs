@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Web.Bff.Persistence.Migrations;
 
-/// <summary>What an accepted proposal waits to be paid, and the last supplement an order was amended on (ADR-374).
+/// <summary>What an accepted proposal waits to be paid, and the last supplement an order was amended on (ADR-379).
 /// </summary>
 /// <remarks>Additive and nullable, so the version before reads and writes both tables as it did (§7.4).</remarks>
 public partial class AddProposalPayments : Migration

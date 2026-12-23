@@ -178,7 +178,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public IReadOnlyList<AmendmentProposal> Proposals => _proposals.AsReadOnly();
     public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
 
-    // The one the order stands still for: open, or accepted and waiting for its payment (ADR-374).
+    // The one the order stands still for: open, or accepted and waiting for its payment (ADR-379).
     public AmendmentProposal? PendingProposal =>
         _proposals.SingleOrDefault(p => p.State is ProposalState.Open or ProposalState.AwaitingPayment);
 
@@ -206,7 +206,7 @@ public sealed class Order : AggregateRoot<OrderId>
             : Sum(line => line.UpperAmount);
 
     // What the payments authorised, each supplement applied included, which an
-    // amendment is judged against (ADR-315, ADR-374).
+    // amendment is judged against (ADR-315, ADR-379).
     private decimal? _heldAmount;
     public Money? HeldAmount =>
         _heldAmount is { } held ? Money.Of(held, _currency)
@@ -448,7 +448,7 @@ public sealed class Order : AggregateRoot<OrderId>
         if (PackerAt(now, claimTimeout) is { } holder && holder != packer)
             throw new DomainException("Another packer holds the order.");
 
-        // A lapse writes nothing, so it is known only as the order is next taken (ADR-374).
+        // A lapse writes nothing, so it is known only as the order is next taken (ADR-379).
         if (_packingClaimedAt is { } lapsed && PackerAt(now, claimTimeout) is null)
             Raise(new PackingClaimLapsedDomainEvent(Id, lapsed, now));
 
@@ -517,7 +517,7 @@ public sealed class Order : AggregateRoot<OrderId>
     // Puts the amendment to the customer instead of applying it, by the same
     // rules but for those they are asked about: a product under Ask, a line past
     // both its bound and what it holds (ADR-335), and, where the deployment asks
-    // for supplements, a total above the amount held (ADR-374).
+    // for supplements, a total above the amount held (ADR-379).
     public void Propose(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
@@ -538,7 +538,7 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     // The customer's yes, which applies what they were shown and nothing else,
-    // or asks for the payment it needs first (ADR-374).
+    // or asks for the payment it needs first (ADR-379).
     public void AcceptProposal(ProposalId id, DateTimeOffset now, TimeSpan paymentTimeout)
     {
         AmendmentProposal proposal = OpenProposalOf(id);
@@ -796,7 +796,7 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<OrderChargeSnapshot>? Charges = null,
     CustomerId? CustomerId = null) : IDomainEvent;
 
-// The supplement paid for it, or null where none was (ADR-374).
+// The supplement paid for it, or null where none was (ADR-379).
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
     int Revision,
@@ -821,7 +821,7 @@ public sealed record OrderAmendmentProposedDomainEvent(
     IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
 // The OrderAmendedDomainEvent of the same unit of work carries the lines, or,
-// where there is a supplement, the one raised once it is paid (ADR-374).
+// where there is a supplement, the one raised once it is paid (ADR-379).
 public sealed record OrderAmendmentAcceptedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,

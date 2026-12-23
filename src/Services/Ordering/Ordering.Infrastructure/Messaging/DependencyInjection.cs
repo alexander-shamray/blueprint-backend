@@ -62,7 +62,7 @@ public static class DependencyInjection
     /// <summary>ADR-335's timers, on a queue no earlier release listens on, so none skips one (ADR-283).</summary>
     public const string ProposalTimersQueue = "ordering-proposal-timers";
 
-    /// <summary>ADR-374's verdicts, on a queue no earlier release listens on, for the same reason.</summary>
+    /// <summary>ADR-379's verdicts, on a queue no earlier release listens on, for the same reason.</summary>
     public const string SupplementsQueue = "ordering-supplement-events";
 
     /// <summary>
@@ -132,7 +132,7 @@ public static class DependencyInjection
             // ADR-258: and its report of a refund refused for good.
             x.AddConsumer<IntegrationEventConsumer<PaymentRefundFailed>>();
 
-            // ADR-374: Payments' verdicts on a supplement, which are never the saga's (ADR-372).
+            // ADR-379: Payments' verdicts on a supplement, which are never the saga's (ADR-372).
             x.AddConsumer<IntegrationEventConsumer<SupplementaryPaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<SupplementaryPaymentDeclined>>();
 

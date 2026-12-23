@@ -34,7 +34,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
 
-    /// <summary>The one the order stands still for: open, or accepted and waiting for its payment (ADR-374).</summary>
+    /// <summary>The one the order stands still for: open, or accepted and waiting for its payment (ADR-379).</summary>
     public AmendmentProposal? PendingProposal =>
         _proposals.SingleOrDefault(p => p.State is ProposalState.Open or ProposalState.AwaitingPayment);
 
@@ -82,7 +82,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private decimal? _heldAmount;
 
     /// <summary>What Payments authorised for the order, each supplement applied included, which an amendment is judged
-    /// against (ADR-315, ADR-374).</summary>
+    /// against (ADR-315, ADR-379).</summary>
     /// <remarks>Null until confirmed; a confirmation older than the column was for the authorisation amount (ADR-311).
     /// </remarks>
     public Money? HeldAmount =>
@@ -416,7 +416,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>Whether the customer has to agree to an amendment first: one that puts a product on the order under
     /// <see cref="SubstitutionPolicy.Ask"/>, takes a line past what they have agreed to (ADR-335), or comes to more
-    /// than the amount held (ADR-374).</summary>
+    /// than the amount held (ADR-379).</summary>
     /// <exception cref="DomainException">It breaks a rule their consent does not lift.</exception>
     public bool NeedsConsent(
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
@@ -449,7 +449,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// <summary>Puts an amendment to the customer instead of applying it: the lines and the total stay as they are
     /// until they accept (ADR-335).</summary>
     /// <param name="mayExceedHeld">Whether it may come to more than the amount held, the customer paying the rest once
-    /// they accept (ADR-374).</param>
+    /// they accept (ADR-379).</param>
     public void Propose(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
@@ -489,7 +489,7 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     /// <summary>The customer's yes, which applies what they were shown and nothing else (ADR-335), or asks for the
-    /// payment it needs first (ADR-374).</summary>
+    /// payment it needs first (ADR-379).</summary>
     /// <param name="paymentTimeout">How long that payment is waited for.</param>
     public void AcceptProposal(ProposalId id, DateTimeOffset now, TimeSpan paymentTimeout)
     {
@@ -519,7 +519,7 @@ public sealed class Order : AggregateRoot<OrderId>
             Apply(proposal.Lines, now);
     }
 
-    /// <summary>The supplement is paid, so its amendment is applied and it is held beside the rest (ADR-374).</summary>
+    /// <summary>The supplement is paid, so its amendment is applied and it is held beside the rest (ADR-379).</summary>
     /// <remarks>A verdict on one no longer waited for changes nothing: the proposal's end already told Payments to
     /// give the money back (ADR-372).</remarks>
     public void ApplySupplement(int sequence, DateTimeOffset now)
@@ -533,7 +533,7 @@ public sealed class Order : AggregateRoot<OrderId>
         Apply(proposal.Lines, now, sequence);
     }
 
-    /// <summary>The supplement was declined, or its time ran out; the order stays as it was (ADR-374).</summary>
+    /// <summary>The supplement was declined, or its time ran out; the order stays as it was (ADR-379).</summary>
     public void CloseUnpaid(int sequence, DateTimeOffset now)
     {
         if (AwaitingSupplement(sequence) is { } proposal)
@@ -551,7 +551,7 @@ public sealed class Order : AggregateRoot<OrderId>
         Close(OpenProposalOf(id), ProposalState.Declined, now);
 
     /// <summary>The packer's change of mind, which frees the order for another amendment (ADR-335), while its payment
-    /// is waited for as well (ADR-374).</summary>
+    /// is waited for as well (ADR-379).</summary>
     public void WithdrawProposal(ProposalId id, DateTimeOffset now) =>
         Close(
             PendingProposal is { } proposal && proposal.Id == id ? proposal : throw NotOpen(),
@@ -588,7 +588,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>The lines an amendment would leave changed and what it would come to, or a refusal.</summary>
     /// <param name="consented">Whether the customer is to be asked, so what they would be asked about passes.</param>
-    /// <param name="mayExceedHeld">Whether they may be asked to pay above the amount held (ADR-374).</param>
+    /// <param name="mayExceedHeld">Whether they may be asked to pay above the amount held (ADR-379).</param>
     private (IReadOnlyList<ProposedLine> Changes, OrderBreakdown Breakdown) Plan(
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         IReadOnlyList<OrderAddition> added,

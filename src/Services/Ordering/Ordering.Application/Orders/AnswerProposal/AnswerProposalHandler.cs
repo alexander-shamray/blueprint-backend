@@ -24,7 +24,7 @@ public sealed class AnswerProposalHandler(
         if (order.Proposals.SingleOrDefault(p => p.Id == id) is not { } proposal)
             return Result.Failure(OrderErrors.ProposalNotFound);
 
-        // An acceptance that still waits for its payment was given all the same (ADR-374).
+        // An acceptance that still waits for its payment was given all the same (ADR-379).
         bool given = command.Accept
             ? proposal.State is ProposalState.Accepted or ProposalState.AwaitingPayment
             : proposal.State is ProposalState.Declined;
