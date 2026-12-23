@@ -30,7 +30,8 @@ several**, each with an error queue of its own:
 | `ordering-picking-commands` | `MarkOrderPacked` and `AmendOrder` from a picking service, which may be one outside the platform ([ADR-338](../backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)); one left here was not applied, so the order waits unpacked or at its old quantities |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |
-| `ordering-proposal-timers` | The end of a customer's time to answer a proposed amendment ([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)); one left here keeps the order from being packed until the proposal is answered or withdrawn |
+| `ordering-proposal-timers` | The end of a customer's time to answer a proposed amendment, or to pay for it ([ADR-335](../backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md), [ADR-374](../backend-architecture/adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)); one left here keeps the order from being packed until the proposal is answered, paid for or withdrawn |
+| `ordering-supplement-events` | Payments' `SupplementaryPaymentAuthorised` and `SupplementaryPaymentDeclined` → the accepted amendment, applied or closed ([ADR-374](../backend-architecture/adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)); one left here is closed as `unpaid` by its timer, and its money goes back |
 | `ordering-privacy` | The erasure request and its closing (§11.7) |
 
 **List them from `Endpoints`/`DependencyInjection.cs` rather than from memory.**
