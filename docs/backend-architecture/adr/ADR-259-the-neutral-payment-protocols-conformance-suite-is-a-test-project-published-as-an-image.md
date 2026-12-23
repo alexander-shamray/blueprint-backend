@@ -104,6 +104,11 @@ each redelivery check is a rule a profile excuses by itself, beside the three
 named above, and excusing the approval still excuses both. The image no longer
 carries the suite's own tests or the simulator it starts in process.
 
+**Amended by
+[ADR-371](ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)**:
+a digest a connector's repository pinned stays for `CONFORMANCE_KEEP_DAYS`, not
+for the window every other image has.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

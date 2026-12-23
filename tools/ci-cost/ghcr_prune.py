@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delete the GHCR versions ADR-199, and for the layer cache ADR-307, do not keep. Without --delete, only report.
+"""Delete the GHCR versions ADR-199, ADR-307 and ADR-371 do not keep. Without --delete, only report.
 
     python tools/ci-cost/ghcr_prune.py [--repo owner/name] [--delete | --unmatrixed]
 """
@@ -17,6 +17,9 @@ from ci_cost import (Fetch, Manifest, SEARCH_CAP, WORKERS, gh, origin_repo, pack
                      versions_path)
 
 KEEP_DAYS = 14
+# A conformance image's own window (ADR-371): the repository that pins one records nothing a prune can read.
+CONFORMANCE_KEEP_DAYS = 180
+CONFORMANCE_SUFFIX = "-conformance"
 KEEP_NEWEST = 10
 # A six-hourly run at this cap outpaces what publish-images pushed in Window B, and limits what one bad run can do.
 MAX_DELETES = 400
@@ -87,13 +90,18 @@ def touched(version: dict) -> datetime:
     return max(parse(version["created_at"]), parse(version["updated_at"]))
 
 
-def kept_for_themselves(versions: list[dict], rolled: set[str], now: datetime) -> list[dict]:
+def keep_days(package: str) -> int:
+    return CONFORMANCE_KEEP_DAYS if package.endswith(CONFORMANCE_SUFFIX) else KEEP_DAYS
+
+
+def kept_for_themselves(versions: list[dict], rolled: set[str], now: datetime,
+                        days: int = KEEP_DAYS) -> list[dict]:
     """The versions kept whatever else names them: recent, among the newest images, rolled, or with another tag.
 
     Another tag is neither a commit nor a referrers tag: `main`, one put on by hand, and the rollout's own on the
     digest it verified (ADR-201), so a rebuilt commit tag moves alone.
     """
-    cut = now - timedelta(days=KEEP_DAYS)
+    cut = now - timedelta(days=days)
     images = [v for v in versions if any(COMMIT_TAG.fullmatch(tag) for tag in tags_of(v))]
     newest = sorted(images, key=touched, reverse=True)[:KEEP_NEWEST]
     return [v for v in versions if v in newest or touched(v) >= cut or any(
@@ -124,7 +132,7 @@ def deletion_order(version: dict) -> tuple[int, datetime]:
 def plan(manifest: Manifest, package: str, versions: list[dict], rolled: set[str], now: datetime,
          workers: int = WORKERS) -> list[dict]:
     """What may go. Any manifest left unread raises, so a package is never judged on half its graph."""
-    kept = kept_for_themselves(versions, rolled, now)
+    kept = kept_for_themselves(versions, rolled, now, keep_days(package))
     referrers = {tag: v["name"] for v in versions for tag in tags_of(v) if REFERRER_TAG.fullmatch(tag)}
     needed = {v["name"] for v in kept}
     with ThreadPoolExecutor(workers) as pool:

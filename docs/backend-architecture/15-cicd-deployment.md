@@ -782,6 +782,8 @@ and attestations go only after it. Its packages are the image matrix's
 ([ADR-200](adr/ADR-200-the-prune-takes-its-packages-from-the-image-matrix-1915-amending-adr-199.md)),
 and the compose layer cache, of which only untagged versions go
 ([ADR-307](adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)),
+a conformance image has a longer window than the rest
+([ADR-371](adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)),
 and the rollout tags each digest it verified before Helm pins it, so a rebuilt
 commit tag does not leave the digest of a release `deploy.yml` makes to the
 prune

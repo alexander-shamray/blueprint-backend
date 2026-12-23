@@ -72,8 +72,8 @@ def newer_images():
 
 
 class Plan(unittest.TestCase):
-    def going(self, versions, registry, rolled=frozenset()):
-        return names_of(ghcr_prune.plan(registry, "pkg", versions, set(rolled), NOW, workers=1))
+    def going(self, versions, registry, rolled=frozenset(), package="pkg"):
+        return names_of(ghcr_prune.plan(registry, package, versions, set(rolled), NOW, workers=1))
 
     def test_an_old_image_nothing_names_goes_with_everything_only_it_needs(self):
         versions = image_family("gone") + [version("orphan")]
@@ -113,6 +113,16 @@ class Plan(unittest.TestCase):
 
     def test_an_untagged_version_inside_the_window_stays_whatever_names_it(self):
         self.assertEqual(self.going([version("fresh", when=RECENT)], Registry()), set())
+
+    def test_a_conformance_image_past_the_common_window_keeps_its_whole_family_until_its_own_ends(self):
+        """ADR-371: a consumer elsewhere pins the digest, whether or not a rebuild took its commit tag."""
+        expired = "2026-01-01T00:00:00Z"
+        kept = image_family("pinned") + [version("rebuilt")]
+        gone = image_family("gone", when=expired)
+        versions = kept + gone + newer_images()
+        registry = Registry("pinned", "gone")
+        self.assertEqual(self.going(versions, registry, package="repo/some-conformance"), names_of(gone))
+        self.assertEqual(self.going(versions, registry, package="repo/some-api"), names_of(kept + gone))
 
     def test_a_manifest_left_unread_judges_nothing(self):
         versions = image_family("kept", when=RECENT) + [version("orphan")]
@@ -187,6 +197,16 @@ class ImagePackages(unittest.TestCase):
         text = ghcr_prune.CI_WORKFLOW.read_text(encoding="utf-8")
         strategy = text[text.index("&image-legs"):text.index("*image-legs")]
         self.assertEqual(len(ghcr_prune.image_packages(REPO)), len(re.findall(r"\bdockerfile:", strategy)))
+
+    def test_each_conformance_suite_s_image_and_no_other_has_the_longer_window(self):
+        root = Path(ghcr_prune.__file__).parents[2]
+        legs = re.findall(r"^\s+image: ([a-z0-9-]+)\s*\n\s+dockerfile: (\S+)", ghcr_prune.CI_WORKFLOW.read_text(
+            encoding="utf-8"), re.MULTILINE)
+        suites = {path.relative_to(root).as_posix() for path in root.glob("tests/*.Conformance.Tests/Dockerfile")}
+        longer = {dockerfile for image, dockerfile in legs
+                  if ghcr_prune.keep_days(f"repo/{image}") == ghcr_prune.CONFORMANCE_KEEP_DAYS}
+        self.assertTrue(suites)
+        self.assertEqual(longer, suites)
 
     def test_a_workflow_that_names_no_image_refuses(self):
         with self.assertRaisesRegex(LookupError, "names no image"):

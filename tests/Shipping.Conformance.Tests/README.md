@@ -28,9 +28,15 @@ begin `conformance:` beside the result: each is a scenario or a rule the
 profile excused, and every check that needs it passes unasked. The image is
 signed and attested as every image here is
 ([§15.2](../../docs/backend-architecture/15-cicd-deployment.md)); verify it
-before trusting its verdict, and pin `main` or a digest you keep, since the
-prune of ADR-199 removes old digests. Whether a pull needs a login is the
-package's visibility, a registry setting no workflow sets.
+before trusting its verdict, and pin `main` or a digest.
+
+A digest can be pulled for `CONFORMANCE_KEEP_DAYS` days after its push, a figure
+[`ghcr_prune.py`](../../tools/ci-cost/ghcr_prune.py) holds, and then the prune
+may delete it
+([ADR-371](../../docs/backend-architecture/adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)).
+To stay on one for longer, copy it to a registry of your own.
+Whether a pull needs a login is the package's visibility, a registry setting no
+workflow sets.
 
 ## What it is given
 
