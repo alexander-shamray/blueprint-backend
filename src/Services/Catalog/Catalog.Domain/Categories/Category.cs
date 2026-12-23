@@ -1,3 +1,4 @@
+using Catalog.Domain.Products;
 using Common.Domain;
 
 namespace Catalog.Domain.Categories;
@@ -17,7 +18,16 @@ public sealed class Category : AggregateRoot<CategoryId>
     /// <summary>The whole tree is read in one response, so its size is bounded rather than paged (ADR-298).</summary>
     public const int MaxCategories = 1000;
 
+    /// <summary>A product's bound, since a shop names its aisles in the languages it names its goods in.</summary>
+    public const int MaxLocalisations = Product.MaxLocalisations;
+
+    private readonly List<CategoryLocalisation> _localisations = [];
+
+    /// <summary>The name a caller whose locale has no localisation reads.</summary>
     public string Name { get; private set; }
+
+    /// <summary>The category's name per locale, one each (ADR-376).</summary>
+    public IReadOnlyCollection<CategoryLocalisation> Localisations => _localisations;
 
     /// <summary>Null for a root.</summary>
     public CategoryId? Parent { get; private set; }
@@ -51,4 +61,27 @@ public sealed class Category : AggregateRoot<CategoryId>
 
         return new Category(CategoryId.New(), name, parent?.Id, depth);
     }
+
+    /// <summary>Replaces the names per locale, whole; a locale that stays keeps its row (ADR-376).</summary>
+    public void Localise(IReadOnlyCollection<CategoryLocalisation> localisations)
+    {
+        // Bug guards: the validator refuses each first (§5.7).
+        if (localisations.Count > MaxLocalisations)
+            throw new DomainException("A category has too many localisations.");
+        if (localisations.DistinctBy(l => l.Locale, StringComparer.OrdinalIgnoreCase).Count() != localisations.Count)
+            throw new DomainException("A category has two localisations for one locale.");
+
+        _localisations.RemoveAll(held => !localisations.Any(given => IsLocaleOf(given, held)));
+        foreach (CategoryLocalisation given in localisations)
+        {
+            if (_localisations.Find(held => IsLocaleOf(given, held)) is { } held)
+                held.Rename(given.Name);
+            else
+                _localisations.Add(given);
+        }
+    }
+
+    // One locale has one row, whatever case a tag arrives in, as the guard above counts them.
+    private static bool IsLocaleOf(CategoryLocalisation given, CategoryLocalisation held) =>
+        string.Equals(given.Locale, held.Locale, StringComparison.OrdinalIgnoreCase);
 }

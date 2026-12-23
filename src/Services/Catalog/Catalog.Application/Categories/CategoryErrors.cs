@@ -6,6 +6,8 @@ namespace Catalog.Application.Categories;
 /// <summary>Every <see cref="Error"/> Catalog's category slice returns, constructed here alone (§10.5).</summary>
 public static class CategoryErrors
 {
+    public static readonly Error NotFound = Error.NotFound("category.not_found", "No category with that id.");
+
     /// <summary>A rule failure and not a 404: the id is a body member, and the route named no category.</summary>
     public static readonly Error ParentNotFound =
         Error.Rule("category.parent_not_found", "No category with the parent's id.");

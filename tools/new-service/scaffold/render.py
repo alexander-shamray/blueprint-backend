@@ -251,6 +251,10 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Application/Categories/CreateCategory/CreateCategoryValidator.cs",
         "src/Services/Catalog/Catalog.Application/Categories/GetCategories/GetCategoriesHandler.cs",
         "src/Services/Catalog/Catalog.Application/Categories/GetCategories/GetCategoriesQuery.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/GetCategories/GetCategoriesValidator.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/LocaliseCategory/LocaliseCategoryCommand.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/LocaliseCategory/LocaliseCategoryHandler.cs",
+        "src/Services/Catalog/Catalog.Application/Categories/LocaliseCategory/LocaliseCategoryValidator.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductCommand.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductHandler.cs",
         "src/Services/Catalog/Catalog.Application/Products/WithdrawProduct/WithdrawProductValidator.cs",
@@ -277,6 +281,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Domain/Products/GalleryImage.cs",
         "src/Services/Catalog/Catalog.Domain/Categories/Category.cs",
         "src/Services/Catalog/Catalog.Domain/Categories/CategoryId.cs",
+        "src/Services/Catalog/Catalog.Domain/Categories/CategoryLocalisation.cs",
         "src/Services/Catalog/Catalog.Domain/Categories/ICategoryRepository.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductLocalisation.cs",
         "src/Services/Catalog/Catalog.Domain/Products/ProductStatus.cs",
@@ -295,6 +300,7 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/ProductConfiguration.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/ProductRepository.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/CategoryConfiguration.cs",
+        "src/Services/Catalog/Catalog.Infrastructure/Persistence/CategoryLocalisationConfiguration.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/CategoryRepository.cs",
         # §3.2 gives Catalog one Consumes cell, and the projection of it is the
         # slice's: a rendered service consumes nothing and projects nothing.

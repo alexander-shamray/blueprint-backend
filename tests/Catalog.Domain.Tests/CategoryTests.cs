@@ -48,4 +48,43 @@ public class CategoryTests
         Category.Create(new string('c', Category.MaxNameLength), null).Name.Length.ShouldBe(Category.MaxNameLength);
         Should.Throw<DomainException>(() => Category.Create(new string('c', Category.MaxNameLength + 1), null));
     }
+
+    [Fact]
+    public void Localising_replaces_the_names_whole_and_a_locale_that_stays_keeps_its_row()
+    {
+        var category = Category.Create("Lighting", null);
+        category.Localise([new CategoryLocalisation("de", "Licht"), new CategoryLocalisation("fr", "Luminaires")]);
+        CategoryLocalisation german = category.Localisations.Single(l => l.Locale == "de");
+
+        category.Localise([new CategoryLocalisation("de", "Beleuchtung"), new CategoryLocalisation("pl", "Lampy")]);
+
+        category.Localisations.Select(l => (l.Locale, l.Name)).ShouldBe([("de", "Beleuchtung"), ("pl", "Lampy")]);
+        category.Localisations.ShouldContain(german);
+        category.Name.ShouldBe("Lighting");
+        category.DomainEvents.ShouldBeEmpty("nothing outside Catalog reads the tree");
+    }
+
+    [Fact]
+    public void Two_names_for_one_locale_and_too_many_are_bugs_the_aggregate_refuses()
+    {
+        var category = Category.Create("Lighting", null);
+
+        Should.Throw<DomainException>(() => category.Localise(
+            [new CategoryLocalisation("de-DE", "Licht"), new CategoryLocalisation("DE-de", "Lampen")]));
+        Should.Throw<DomainException>(() => category.Localise(
+            [
+                .. Enumerable.Range(0, Category.MaxLocalisations + 1)
+                    .Select(n => new CategoryLocalisation($"l{n}", "Licht"))
+            ]));
+        category.Localisations.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("de", 0)]
+    [InlineData("de", Category.MaxNameLength + 1)]
+    public void A_localisation_with_no_locale_or_a_name_out_of_bounds_is_a_bug_it_refuses(string locale, int length)
+    {
+        Should.Throw<DomainException>(() => new CategoryLocalisation(locale, new string('c', length)));
+    }
 }

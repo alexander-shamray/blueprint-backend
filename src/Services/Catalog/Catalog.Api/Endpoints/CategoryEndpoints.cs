@@ -1,5 +1,6 @@
 using Catalog.Application.Categories.CreateCategory;
 using Catalog.Application.Categories.GetCategories;
+using Catalog.Application.Categories.LocaliseCategory;
 using Common.Application;
 using Common.Web;
 
@@ -11,6 +12,8 @@ namespace Catalog.Api.Endpoints;
 /// </summary>
 public static class CategoryEndpoints
 {
+    private static readonly CategoryLocalisationInput[] SampleLocalisations = [new("de-DE", "Schreibtischlampen")];
+
     public static void MapCategoryEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app
@@ -38,15 +41,40 @@ public static class CategoryEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("CreateCategory");
 
+        // ADR-376's names per locale, whole, under the permission that creates a category.
+        group
+            .MapPut(
+                "/{id:guid}/localisations",
+                async (Guid id, LocaliseCategoryRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new LocaliseCategoryCommand(request.CommandId, id, request.Localisations),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(CatalogPermissions.Admin)
+            .Idempotent<LocaliseCategoryCommand>()
+            .WithRequestExample(
+                new LocaliseCategoryRequest(
+                    Guid.Parse("0199b0c4-1f2a-7b3c-8d4e-5f60718293a4"),
+                    SampleLocalisations))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("LocaliseCategory");
+
         // The whole tree, read whole: Category.MaxCategories bounds it, so it is not paged (ADR-298).
         group
             .MapGet(
                 "/",
-                async (IDispatcher dispatcher, CancellationToken ct) =>
-                    Results.Ok(await dispatcher.QueryAsync(new GetCategoriesQuery(), ct)))
+                async (string? locale, IDispatcher dispatcher, CancellationToken ct) =>
+                    Results.Ok(await dispatcher.QueryAsync(new GetCategoriesQuery(locale), ct)))
             // Anonymous, as the listing it narrows is (§10.2), and stated because the group fails closed.
             .AllowAnonymous()
             .Produces<IReadOnlyList<CategoryDto>>()
             .WithName("GetCategories");
     }
 }
+
+// Nullable for the reason LocaliseCategoryCommand gives: an omitted list must be a 400, not every one removed.
+public sealed record LocaliseCategoryRequest(Guid CommandId, IReadOnlyList<CategoryLocalisationInput>? Localisations);
