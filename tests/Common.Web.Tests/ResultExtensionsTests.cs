@@ -54,6 +54,28 @@ public class ResultExtensionsTests
     }
 
     [Fact]
+    public void A_failure_about_some_ids_carries_them_under_the_member_it_names()
+    {
+        Guid[] ids = [Guid.CreateVersion7(), Guid.CreateVersion7()];
+        Error error = Error.Rule("test.rule", "A description written for a person.", new ErrorIds("things", ids));
+
+        ProblemHttpResult problem = Result.Failure(error).ToHttpResult().ShouldBeOfType<ProblemHttpResult>();
+
+        problem.ProblemDetails.Extensions["things"].ShouldBe(ids);
+        problem.ProblemDetails.Extensions["code"].ShouldBe("test.rule");
+    }
+
+    [Fact]
+    public void A_failure_about_no_ids_carries_its_code_alone()
+    {
+        IResult result = Result.Failure(ErrorOf(ErrorType.Rule)).ToHttpResult();
+
+        result
+            .ShouldBeOfType<ProblemHttpResult>()
+            .ProblemDetails.Extensions.Keys.ShouldBe(["code"]);
+    }
+
+    [Fact]
     public void A_void_success_has_no_body_to_return()
     {
         IResult result = Result.Success().ToHttpResult();

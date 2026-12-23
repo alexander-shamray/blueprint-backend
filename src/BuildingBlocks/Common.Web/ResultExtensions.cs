@@ -15,11 +15,17 @@ public static class ResultExtensions
     public static IResult ToHttpResult<TValue>(this Result<TValue> result) =>
         result.IsSuccess ? Results.Ok(result.Value) : Problem(result.Error);
 
-    private static IResult Problem(Error error) =>
-        Results.Problem(
+    private static IResult Problem(Error error)
+    {
+        Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
+        if (error.About is { } about)
+            extensions.Add(about.Member, about.Ids);
+
+        return Results.Problem(
             detail: error.Description,
             statusCode: StatusFor(error.Type),
-            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+            extensions: extensions);
+    }
 
     // Code goes into an extension rather than the title, because it is what a client switches on (§10.5).
     private static int StatusFor(ErrorType type) => type switch
