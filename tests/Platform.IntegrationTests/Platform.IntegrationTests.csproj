@@ -54,6 +54,9 @@
     <ProjectReference Include="..\Notifications.TestSupport\Notifications.TestSupport.csproj" />
     <ProjectReference Include="..\Privacy.TestSupport\Privacy.TestSupport.csproj" />
     <ProjectReference Include="..\Receipts.TestSupport\Receipts.TestSupport.csproj" />
+    <!-- Exchange stands on no fulfilment path: ErpExchangeTests runs it over the simulated ERP (ADR-368). -->
+    <ProjectReference Include="..\Exchange.TestSupport\Exchange.TestSupport.csproj" />
+    <ProjectReference Include="..\..\tools\erp-simulator\ErpSimulator.csproj" />
   </ItemGroup>
 
   <ItemGroup>
