@@ -281,6 +281,7 @@ notifications:
       - payment-refunded/email
       - shipment-dispatched/email
       - shipment-delivered/email
+      - receipt-issued/email
 notifications-api:
   jurisdiction:
     # The same list, which the API host reads to show and refuse a duty.
