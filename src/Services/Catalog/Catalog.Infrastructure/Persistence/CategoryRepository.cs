@@ -7,9 +7,17 @@ namespace Catalog.Infrastructure.Persistence;
 internal sealed class CategoryRepository(CatalogDbContext db) : ICategoryRepository
 {
     public Task<Category?> GetAsync(CategoryId id, CancellationToken ct) =>
-        db.Set<Category>().SingleOrDefaultAsync(c => c.Id == id, ct);
+        db.Set<Category>()
+            .Include(c => c.Localisations)
+            .SingleOrDefaultAsync(c => c.Id == id, ct);
 
     public void Add(Category category) => db.Add(category);
+
+    public Task LockAsync(CategoryId id, CancellationToken ct) =>
+        db.Database
+            .SqlQuery<Guid>(
+                $"SELECT Value = c.Id FROM catalog.Categories c WITH (UPDLOCK, HOLDLOCK) WHERE c.Id = {id.Value}")
+            .ToListAsync(ct);
 
     // UPDLOCK and HOLDLOCK keep the table's range until the commit, so a second writer waits here and counts the
     // first's row, and the name read after it sees that row too (ProductRepository's form, ADR-283).

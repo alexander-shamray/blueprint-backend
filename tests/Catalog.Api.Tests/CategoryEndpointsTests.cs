@@ -93,6 +93,41 @@ public sealed class CategoryEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         tree.ShouldBe([new CategoryBody(lamps, "Desk lamps", lighting), new CategoryBody(lighting, "Lighting", null)]);
     }
 
+    private Task<HttpResponseMessage> LocaliseAsync(Guid categoryId, object body, string permission) =>
+        SendAsync(HttpMethod.Put, $"/v1/catalog/categories/{categoryId}/localisations", body, permission);
+
+    [Fact]
+    public async Task The_operator_names_a_category_per_locale_and_anyone_reads_the_tree_in_one()
+    {
+        Guid lighting = await CreatedAsync("Lighting");
+        object body = new
+        {
+            CommandId = Guid.CreateVersion7(),
+            Localisations = new[] { new { Locale = "de", Name = "Beleuchtung" } }
+        };
+
+        (await LocaliseAsync(lighting, body, CatalogPermissions.Write)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await LocaliseAsync(lighting, body, CatalogPermissions.Admin)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        List<CategoryBody>? tree = await _client.GetFromJsonAsync<List<CategoryBody>>(
+            "/v1/catalog/categories?locale=de-AT",
+            TestContext.Current.CancellationToken);
+        tree.ShouldBe([new CategoryBody(lighting, "Beleuchtung", null)]);
+    }
+
+    [Fact]
+    public async Task Localising_an_unknown_category_is_a_404_and_an_omitted_list_a_400()
+    {
+        Guid lighting = await CreatedAsync("Lighting");
+        object empty = new { CommandId = Guid.CreateVersion7(), Localisations = Array.Empty<object>() };
+        object omitted = new { CommandId = Guid.CreateVersion7() };
+
+        (await LocaliseAsync(Guid.CreateVersion7(), empty, CatalogPermissions.Admin))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await LocaliseAsync(lighting, omitted, CatalogPermissions.Admin))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task The_listing_is_read_in_a_locale_and_one_too_long_is_a_400()
     {

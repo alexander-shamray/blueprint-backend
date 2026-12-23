@@ -33,13 +33,33 @@ internal static class LocalisationRules
 
     public static void Localisations<T>(
         AbstractValidator<T> validator,
-        Expression<Func<T, IEnumerable<LocalisationInput>?>> localisations)
+        Expression<Func<T, IEnumerable<LocalisationInput>?>> localisations) =>
+        Localisations(
+            validator,
+            localisations,
+            l => l.Locale,
+            l => l.Name,
+            Product.MaxLocalisations,
+            PublishProductValidator.MaxNameLength,
+            localisation => Description(localisation, l => l.Description));
+
+    public static void Localisations<T, TInput>(
+        AbstractValidator<T> validator,
+        Expression<Func<T, IEnumerable<TInput>?>> localisations,
+        Expression<Func<TInput, string>> locale,
+        Expression<Func<TInput, string>> name,
+        int maxLocalisations,
+        int maxNameLength,
+        Action<InlineValidator<TInput>>? others = null)
+        where TInput : class
     {
+        Func<TInput, string> localeOf = locale.Compile();
+
         validator
             .RuleFor(localisations)
-            .Must(values => values is null || values.Count() <= Product.MaxLocalisations)
-            .WithMessage($"'{{PropertyName}}' must hold at most {Product.MaxLocalisations} localisations.")
-            .Must(HaveDistinctLocales)
+            .Must(values => values is null || values.Count() <= maxLocalisations)
+            .WithMessage($"'{{PropertyName}}' must hold at most {maxLocalisations} localisations.")
+            .Must(values => HaveDistinctLocales(values, localeOf))
             .WithMessage("'{PropertyName}' must name each locale once.");
 
         validator
@@ -48,26 +68,27 @@ internal static class LocalisationRules
             .ChildRules(localisation =>
             {
                 localisation
-                    .RuleFor(l => l.Locale)
+                    .RuleFor(locale)
                     .NotEmpty()
                     .Matches(LocaleTag)
                     .WithMessage(
                         "'{PropertyName}' must be a language, then optionally a script and a region, each in its " +
                         "registry's case, such as de, de-AT or sr-Latn-RS.");
                 localisation
-                    .RuleFor(l => l.Name)
+                    .RuleFor(name)
                     .NotEmpty()
-                    .MaximumLength(PublishProductValidator.MaxNameLength)
+                    .MaximumLength(maxNameLength)
                     .Must(PublishProductValidator.BeVisibleText)
                     .WithMessage("'{PropertyName}' must not contain control, format, line-break or broken characters.");
-                Description(localisation, l => l.Description);
+                others?.Invoke(localisation);
             });
     }
 
     // A missing element or locale is the element rules' failure, so it is left out here.
-    private static bool HaveDistinctLocales(IEnumerable<LocalisationInput>? values)
+    private static bool HaveDistinctLocales<TInput>(IEnumerable<TInput>? values, Func<TInput, string> localeOf)
+        where TInput : class
     {
-        List<string> locales = values?.Select(v => v?.Locale).OfType<string>().ToList() ?? [];
+        List<string> locales = values?.OfType<TInput>().Select(localeOf).OfType<string>().ToList() ?? [];
         return locales.Distinct(StringComparer.OrdinalIgnoreCase).Count() == locales.Count;
     }
 

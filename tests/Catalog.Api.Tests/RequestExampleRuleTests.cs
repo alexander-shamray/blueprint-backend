@@ -38,6 +38,7 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
                 "IdentifyProduct",
                 "ImportPrices",
                 "ImportProducts",
+                "LocaliseCategory",
                 "PublishDraft",
                 "PublishProduct",
                 "SetAttributes",

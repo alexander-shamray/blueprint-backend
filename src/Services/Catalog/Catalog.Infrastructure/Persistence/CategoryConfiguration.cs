@@ -39,6 +39,17 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
             .IsUnique()
             .HasFilter(null);
 
+        builder
+            .HasMany(c => c.Localisations)
+            .WithOne()
+            .HasForeignKey("CategoryId")
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+        builder
+            .Navigation(c => c.Localisations)
+            .HasField("_localisations")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.Property(c => c.Version).IsRowVersion();
 
         builder.Ignore(c => c.DomainEvents);

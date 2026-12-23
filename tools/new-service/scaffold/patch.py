@@ -767,6 +767,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "IdentifyProduct",\n'
             '                "ImportPrices",\n'
             '                "ImportProducts",\n'
+            '                "LocaliseCategory",\n'
             '                "PublishDraft",\n'
             '                "PublishProduct",\n'
             '                "SetAttributes",\n'
@@ -817,6 +818,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             '                "IdentifyProduct",\n'
             '                "ImportPrices",\n'
             '                "ImportProducts",\n'
+            '                "LocaliseCategory",\n'
             '                "PublishDraft",\n'
             '                "PublishProduct",\n'
             '                "SetAttributes",\n'
@@ -869,7 +871,7 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"
             "        string[] applied = await fixture.AppliedMigrationsAsync();\n"
-            "        applied.Length.ShouldBe(31);\n"
+            "        applied.Length.ShouldBe(32);\n"
             "        applied[0].ShouldEndWith(\"_InitialCreate\");\n"
             "        applied[1].ShouldEndWith(\"_AddProducts\");\n"
             "        applied[2].ShouldEndWith(\"_AddOutbox\");\n"
@@ -900,7 +902,8 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        applied[27].ShouldEndWith(\"_WidenQuantitiesToDecimal\");\n"
             "        applied[28].ShouldEndWith(\"_IndexProductVersion\");\n"
             "        applied[29].ShouldEndWith(\"_IncludeQuantityStepInListingIndexes\");\n"
-            "        applied[30].ShouldEndWith(\"_AddProductTaxCategory\");\n",
+            "        applied[30].ShouldEndWith(\"_AddProductTaxCategory\");\n"
+            "        applied[31].ShouldEndWith(\"_AddCategoryLocalisations\");\n",
             "        schema.ShouldBe(1, \"InitialCreate's hand-written EnsureSchema is what creates it\");\n"
             "\n"
             "        // Named and ordered, since a count passes on a shorter prefix applied twice.\n"

@@ -1,6 +1,7 @@
 using Catalog.Application.Categories;
 using Catalog.Application.Categories.CreateCategory;
 using Catalog.Application.Categories.GetCategories;
+using Catalog.Application.Categories.LocaliseCategory;
 using Catalog.Application.Products;
 using Catalog.Application.Products.CategoriseProduct;
 using Catalog.Application.Products.DraftProduct;
@@ -43,13 +44,13 @@ public sealed class CategoryHandlerTests(ServiceFixture fixture) : IAsyncLifetim
         return created.Value;
     }
 
-    private async Task<IReadOnlyList<CategoryDto>> TreeAsync()
+    private async Task<IReadOnlyList<CategoryDto>> TreeAsync(string? locale = null)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
 
         return await scope.ServiceProvider
             .GetRequiredService<IDispatcher>()
-            .QueryAsync(new GetCategoriesQuery(), TestContext.Current.CancellationToken);
+            .QueryAsync(new GetCategoriesQuery(locale), TestContext.Current.CancellationToken);
     }
 
     private async Task<Guid> PublishedAsync()
@@ -78,6 +79,41 @@ public sealed class CategoryHandlerTests(ServiceFixture fixture) : IAsyncLifetim
                 new CategoryDto(lighting, "Lighting", null)
             ]);
         (await fixture.OutboxAsync()).ShouldBeEmpty("nothing outside Catalog reads the tree");
+    }
+
+    private Task<Result> LocaliseAsync(Guid category, params CategoryLocalisationInput[] localisations) =>
+        SendAsync(new LocaliseCategoryCommand(Guid.CreateVersion7(), category, localisations));
+
+    [Fact]
+    public async Task The_tree_is_named_and_ordered_in_the_locale_else_its_language_else_as_each_node_is()
+    {
+        Guid lighting = await CreateAsync("Lighting");
+        Guid lamps = await CreateAsync("Desk lamps", lighting);
+        (await LocaliseAsync(lighting, new("de", "Beleuchtung"), new("de-AT", "Licht"))).IsSuccess.ShouldBeTrue();
+
+        CategoryDto own = new(lamps, "Desk lamps", lighting);
+        (await TreeAsync("de-AT")).ShouldBe([own, new CategoryDto(lighting, "Licht", null)]);
+        (await TreeAsync("de-CH")).ShouldBe([new CategoryDto(lighting, "Beleuchtung", null), own]);
+        foreach (string? locale in new[] { "fr", "", null })
+            (await TreeAsync(locale)).ShouldBe([own, new CategoryDto(lighting, "Lighting", null)]);
+        (await fixture.OutboxAsync()).ShouldBeEmpty("nothing outside Catalog reads the tree");
+    }
+
+    [Fact]
+    public async Task Localisations_are_replaced_whole_and_an_unknown_category_is_not_found()
+    {
+        Guid lighting = await CreateAsync("Lighting");
+        (await LocaliseAsync(lighting, new("de", "Licht"), new("fr", "Luminaires"))).IsSuccess.ShouldBeTrue();
+
+        (await LocaliseAsync(lighting, new("de", "Beleuchtung"), new("pl", "Lampy"))).IsSuccess.ShouldBeTrue();
+
+        (await TreeAsync("de")).ShouldHaveSingleItem().Name.ShouldBe("Beleuchtung");
+        (await TreeAsync("fr")).ShouldHaveSingleItem().Name.ShouldBe("Lighting");
+        (await TreeAsync("pl")).ShouldHaveSingleItem().Name.ShouldBe("Lampy");
+        (await LocaliseAsync(lighting)).IsSuccess.ShouldBeTrue();
+        (await TreeAsync("de")).ShouldHaveSingleItem().Name.ShouldBe("Lighting");
+        (await LocaliseAsync(Guid.CreateVersion7(), new CategoryLocalisationInput("de", "Licht")))
+            .Error.ShouldBe(CategoryErrors.NotFound);
     }
 
     [Fact]
