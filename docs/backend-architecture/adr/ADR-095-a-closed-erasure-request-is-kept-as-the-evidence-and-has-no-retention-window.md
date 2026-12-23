@@ -34,6 +34,11 @@ the staff user who made it, so a closed request no longer always names
 nobody. Its window is still none, on ADR-136's ground rather than this one:
 the record of who changed the set is the control on the change.
 
+**Amended by [ADR-374](ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md).**
+A customer raises a request about themselves too, and may raise another once
+one has closed, so the rows are no longer one per person and staff's alone.
+There is still no window.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
