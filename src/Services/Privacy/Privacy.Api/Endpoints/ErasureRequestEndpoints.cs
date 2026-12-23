@@ -3,6 +3,7 @@ using Common.Web;
 using Privacy.Application.ErasureRequests.AmendResponders;
 using Privacy.Application.ErasureRequests.GetErasureRequest;
 using Privacy.Application.ErasureRequests.RaiseErasureRequest;
+using Privacy.Application.ErasureRequests.RaiseOwnErasureRequest;
 using Privacy.Application.ErasureRequests.ReissueErasureRequest;
 using Privacy.Domain.ErasureRequests;
 
@@ -11,7 +12,8 @@ namespace Privacy.Api.Endpoints;
 /// <summary>
 /// One static class per aggregate (ADR-015); the gateway strips <c>/api</c> (§10.2), so routes start at the version.
 /// </summary>
-/// <remarks>The gateway's privacy-erase route admits holders of <c>privacy:erase</c> to this group (§10.2).</remarks>
+/// <remarks>The gateway's privacy-erase route admits holders of <c>privacy:erase</c> to this group, and its privacy-own
+/// route any signed-in caller to the one write about themselves (§10.2).</remarks>
 public static class ErasureRequestEndpoints
 {
     public static void MapErasureRequestEndpoints(this IEndpointRouteBuilder app)
@@ -41,6 +43,21 @@ public static class ErasureRequestEndpoints
                     nameof(SubjectKind.Customer)))
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("RaiseErasureRequest");
+
+        // A customer's own (ADR-374), so no permission. The subject is the token's, and neither the request nor the
+        // command has anywhere to name another (§11.4).
+        group
+            .MapPost(
+                "/mine",
+                async (IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result<Guid> result = await dispatcher.SendAsync(new RaiseOwnErasureRequestCommand(), ct);
+
+                    return result.ToHttpResult();
+                })
+            // The staff route's reason: the request open for the caller is the answer to a repeat.
+            .RetrySafe(RetrySafety.Convergent)
+            .WithName("RaiseOwnErasureRequest");
 
         // Asks the holders again under the same request (ADR-092). Keyed, since a repeat would broadcast again.
         group
