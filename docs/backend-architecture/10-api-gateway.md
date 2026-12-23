@@ -18,12 +18,15 @@ request size limits.
 >
 > **The number is one mebibyte**, in `GatewayLimits.MaxRequestBodyBytes`, and
 > it is a constant rather than configuration for §15.4's reason — it does not
-> vary between environments. Every request this platform accepts is a JSON
-> command, and the largest one it can construct is an order at
+> vary between environments. Every request this platform accepts but one is a
+> JSON command, and the largest one it can construct is an order at
 > `OrderLimits.MaxLines`, which is tens of kilobytes
 > ([§6.4](06-cqrs.md)). A mebibyte is two orders of magnitude above that
 > and two below what an upload endpoint would want, which is the shape of a
-> limit chosen for a platform that has none.
+> limit chosen for a platform that has none. The one is a frame of the
+> assistant's fridge scan, a picture `PhotoScanEndpoints.MaxFrameBytes` keeps
+> under this ceiling rather than the ceiling being raised for it
+> ([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
 >
 > **It is enforced where the body is read, which is inside the forwarder.**
 > Neither authentication nor authorization touches the body, so an oversized
@@ -40,8 +43,9 @@ request size limits.
 > the reason that section's 413 row gives — unlike the 400 and 409 rows, which
 > each needed one.
 >
-> **The limit is the edge's, and it is the only one.** A service reached
-> directly inside the cluster still carries Kestrel's own default, because
+> **The limit is the edge's, and it covers every service.** One reached
+> directly inside the cluster still carries Kestrel's own default, unless a
+> route of its own sets a lower one, because
 > §4.2 gives the gateway no way to impose anything on a host it merely
 > forwards to. That is a statement about the trust boundary rather than a gap:
 > everything outside arrives here first.
@@ -109,7 +113,8 @@ graph LR
 The shape of the pattern, not this platform's topology: a second BFF per client
 type is what the pattern looks like at scale, and the fan-out to two services is
 what [§9.7](09-messaging.md) permits. What is actually built here is one
-`Web.Bff` calling two services, one per request
+`Web.Bff` calling two services, one per request, and a third for the request
+that opens a fridge scan where a deployment turns that on
 ([§2.2](02-architecture-at-a-glance.md), §9.7; in the reference domain
 [E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)
 is the roster and
@@ -926,13 +931,13 @@ no host can take the one without the others.
 | An installation's sequence is out of order | 409 | From the BFF's device registration (§10.10, [ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)), `code` `device.stale_sequence`, with a `sequence` member carrying the row's. It says retry, but not as sent: the app sets its counter one past `sequence` and sends its present state again |
 | An installation is held under another key | 409 | From the same registration ([ADR-225](adr/ADR-225-a-device-registration-moves-its-row-only-under-the-installations-key-2166-item-6.md)), `code` `device.installation_claimed`, with **no** `sequence` member: the refusal tells a caller without the installation's key no sequence. It does not say retry as sent: the app mints a new installation id and key and registers under them |
 | `If-Match` / `If-None-Match` failed | **412** | The client *did* send a precondition and it did not hold. Distinguishing this from 409 tells the client whether retrying with a fresh ETag is the fix. From the BFF's preference write (§10.11, [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), `code` `preference.precondition_failed`, with a `preference` member holding the pair as it now stands |
-| Request body past the edge's ceiling | **413** | The gateway only (§10.1). Kestrel's `BadHttpRequestException` is answered inside the forwarder, which sets this status and writes no body, so it never reaches `UseExceptionHandler` and `UseStatusCodePages` writes the shape. `ExceptionHandlerMiddleware` reads no status off an exception — one that escapes is the unreadable-request row's, at its own status |
+| Request body past the edge's ceiling | **413** | The gateway (§10.1), and the BFF for a scan's frame past `PhotoScanEndpoints.MaxFrameBytes`, which is lower. At the gateway, Kestrel's `BadHttpRequestException` is answered inside the forwarder, which sets this status and writes no body, so it never reaches `UseExceptionHandler` and `UseStatusCodePages` writes the shape. `ExceptionHandlerMiddleware` reads no status off an exception — one that escapes is the unreadable-request row's, at its own status |
 | Domain rule violated | 422 | The request was well-formed but not allowed |
-| Downstream dependency unavailable | 503 | With `Retry-After` where known. Never 500 — the fault is not in this service |
+| Downstream dependency unavailable | 503 | With `Retry-After` where known. Never 500 — the fault is not in this service. A frame of the assistant's fridge scan that its model gave no usable answer to is this row too, `code` `PhotoScanEndpoints.FrameUnreadCode`: the client sends its next frame ([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)) |
 | A route an operator has switched off | 503 | The gateway only (§10.2), `code` `service.suspended`, with `Retry-After`; nothing is forwarded. Not the row above: that one is a fault and this is a decision ([ADR-116](adr/ADR-116-a-gateway-route-to-a-service-an-operator-may-stop-is-switched-off-in-its-configuration-and-answers-503-at-the-edge-955.md)) |
 | A lock the request needed was not taken, because it stayed held or the wait ended as a deadlock victim | 503 | An exception thrown by the repository method that takes the lock, with `Retry-After` and a `code`. Contention inside this service, so not the row above, and 503 because the lock is taken before any work, so nothing took effect. A consumer meets the same exception and its retry stands. In the reference domain two services take such a lock, and [Appendix E.6.2](appendix-e-reference-domain.md#e62-error-catalogue-and-refusals) names each one's exception, method and `code` |
 | The request outlived its host's deadline | **504** | From the request-timeout middleware every host registers ([§9.7](09-messaging.md), [ADR-066](adr/ADR-066-a-request-past-its-hosts-deadline-is-answered-504.md)), `code` `request.timed_out`. Not 503, which says nothing was done: the deadline can fall after a commit, so whether the request took effect is unknown, and a write is retried under its own command identifier rather than a new one |
-| Rate limited | 429 | With `Retry-After`, but for the BFF's AI assistant, whose 429s carry none ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) and a `code` instead, `AssistantEndpoints.RateLimitedCode` from its limiters, `AssistantEndpoints.ConversationsFullCode` from a full conversation store and `AssistantEndpoints.DailyLimitCode` from a spent daily token budget ([ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)), and for the BFF's order event stream (§10.7), whose 429 carries none either and `OrderStreamPolicy.TooManyStreamsCode` ([ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)). The gateway's carries no `code`, so a client tells the BFF's refusal from the edge's by the code, never by a missing header ([ADR-156](adr/ADR-156-the-bffs-assistant-gains-a-keyless-scripted-provider-for-development-1484-1485.md)) |
+| Rate limited | 429 | With `Retry-After`, but for the BFF's AI assistant, whose 429s carry none ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) and a `code` instead, `AssistantEndpoints.RateLimitedCode` from its limiters, `AssistantEndpoints.ConversationsFullCode` from a full conversation store `PhotoScanEndpoints.ScansFullCode` while the host holds as many fridge scans or reads as many frames as it may ([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)) and `AssistantEndpoints.DailyLimitCode` from a spent daily token budget ([ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)), and for the BFF's order event stream (§10.7), whose 429 carries none either and `OrderStreamPolicy.TooManyStreamsCode` ([ADR-222](adr/ADR-222-the-buyers-order-event-streams-are-bounded-per-subject-by-a-concurrency-limit-2166-item-4.md)). The gateway's carries no `code`, so a client tells the BFF's refusal from the edge's by the code, never by a missing header ([ADR-156](adr/ADR-156-the-bffs-assistant-gains-a-keyless-scripted-provider-for-development-1484-1485.md)) |
 | Unhandled | 500 | **Never** include the exception message or stack trace |
 
 ### `Error`, and why its code is a closed vocabulary
@@ -1124,9 +1129,12 @@ exactly this: `request.concurrency_conflict`, `request.in_progress`,
 ([ADR-057](adr/ADR-057-a-command-id-is-bound-to-the-fingerprint-of-the-command-that-claimed-it.md)),
 `device.stale_sequence` for §10.10's out-of-order registration,
 `device.installation_claimed` for one refused under a key that is not the
-installation's, and
+installation's,
 `assistant.turn_running` for a turn sent while the conversation's last one
-still runs ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)).
+still runs ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)),
+and `assistant.frame_running` and `assistant.scan_spent` for a frame sent while
+the fridge scan's last one is read, or after its last
+([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
 The `Error` path carries a `code` on the same terms, and so does the one 412,
 `preference.precondition_failed`.
 
@@ -1312,11 +1320,14 @@ next with a 429 (§10.5,
 ## 10.8 A client-supplied file
 
 [ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md)
-decides that the bytes of a client-supplied file go from the client to an
-S3-compatible store and through no service. In the reference domain the
-contract is
+decides that the bytes of a client-supplied file the platform keeps go from the
+client to an S3-compatible store and through no service. In the reference
+domain the contract is
 [Appendix E.6.11](appendix-e-reference-domain.md#e611-the-product-image-upload);
-this section is the rules that make such a file safe to publish.
+this section is the rules that make such a file safe to publish. A frame of the
+fridge scan is no such file: the BFF reads it in memory and drops it with its
+request
+([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
 
 **The request names a type from a closed list and a size, and the server
 chooses everything else.** A type that is a document able to carry script is

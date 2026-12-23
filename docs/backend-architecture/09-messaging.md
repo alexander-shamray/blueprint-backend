@@ -3498,13 +3498,18 @@ this platform.
 `Web.Bff`'s pricing hop to Catalog (below) and its hop to Notifications, for
 the device registration and the preferences, are, in the reference domain
 ([E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops)), the
-two synchronous calls between the platform's services on a request path, each
-the one hop of its own request, and neither callee calls anybody, so the deepest
-chain is `Client → Gateway → BFF → Catalog`, or the same ending at
-Notifications. Ordering's call to a pricing service, where a deployment names
-one, is as deep and ends at a third party
+two synchronous calls between the platform's services that a request always
+makes, each the one hop of its own request, and neither callee calls anybody, so
+the deepest chain is `Client → Gateway → BFF → Catalog`, or the same ending at
+Notifications. Where a deployment turns the assistant's fridge scan on, the
+request that opens one reads the regular purchases below from Ordering, which is
+as deep
+([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
+Ordering's call to a pricing service, where a deployment names one, is as deep
+and ends at a third party
 ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
-The other synchronous calls between services are on no request path:
+The other synchronous calls between services, and that read but for that one
+request, are on no request path:
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
 has a Shipping worker read a delivery address from Ordering with nothing
 waiting on the answer, so it spends no hop of this budget and §2.3's callout
@@ -3602,9 +3607,10 @@ assert in a configuration-validation test at startup.
    operation" does not bind them:
    `ServiceOptions.OperationTimeout` is a request's deadline, and a hop no
    request waits on answers to its own caller's budget instead.
-   `ExternalPricingHop` is the third party a request does wait on, so the band
-   and the hierarchy bind it as they bind a peer's: a pricing service too slow
-   for them is an outage to the customer waiting
+   `ExternalPricingHop` is the third party a request does wait on, but for the
+   assistant's model below, so the band and the hierarchy bind it as they bind
+   a peer's: a pricing service too slow for them is an outage to the customer
+   waiting
    ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
    `NeighbourHop` is a peer's and above the band all the same: a worker hands
    an import a page, which may take the callee's whole operation deadline
@@ -3667,17 +3673,23 @@ push providers, Receipts' `FiscalHop`, to its fiscal channel, Exchange's
 `ErpHop`, to an ERP's connector where the deployment names one, and Ordering's
 `ExternalPricingHop`, to a pricing service where the deployment names one — and
 each is registered by the service that makes the call. The BFF's call to the AI
-assistant's model provider is none of these rules' subject: no request waits on
+assistant's model provider is not held to these rules: no request waits on
 a turn's call, which runs off the request that started it, and the status route
 waits only on the adapter's model probe, cached and bounded by its own timeout
-inside `ServiceOptions.OperationTimeout`. It is the provider SDK's own client,
-with that SDK's timeout and retries ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)). A call under the caller's
-own token is a third kind, and §4.2's helper registers none of it either: in the
-reference domain the BFF's hop to Notifications forwards the buyer's access
-token unchanged and holds no grant for it ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md), [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), so
+inside `ServiceOptions.OperationTimeout`. One request does wait on the model, a
+frame of the fridge scan, for `FrameReader.ReadTimeout` at most: inside the same
+deadline, but above the band, since a model takes seconds to read a picture, and
+with no breaker
+([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
+It is the provider SDK's own client, with that SDK's timeout and retries
+([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)).
+A call under the caller's own token is a third kind, and §4.2's helper registers
+none of it either: in the reference domain the BFF's hop to Notifications
+forwards the buyer's access token unchanged and holds no grant for it
+([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md), [ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)), so
 `NotificationsHop` sizes it as `PricingHop` sizes its own, and no client secret
 counts it (§11.5). The assistant's hop to Ordering is of that kind too, under
-the token that started the turn
+the token that started the turn or opened a scan
 ([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)),
 with the stock hop's budget. `PricingHop`, beside the pricing client's
 registration in `Program.cs`, names the client and Catalog's address once:

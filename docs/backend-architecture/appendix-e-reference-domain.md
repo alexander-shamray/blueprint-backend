@@ -1390,7 +1390,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | Pricing | `Web.Bff` | Catalog, `pricing.proto` | `src/BFF/Web.Bff/PricingHop.cs` |
 | Device registration and preferences | `Web.Bff` | Notifications.Api, `devices.proto` and `preferences.proto` | `src/BFF/Web.Bff/NotificationsHop.cs` |
 | Stock availability, for the assistant's `get_stock`, off every request path | `Web.Bff` | Inventory.Api, `stock.proto` | `src/BFF/Web.Bff/StockHop.cs` ([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md)) |
-| Regular purchases, for the assistant's `list_regular_purchases`, off every request path | `Web.Bff` | Ordering, `regular_purchases.proto` | `src/BFF/Web.Bff/RegularPurchasesHop.cs` ([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)) |
+| Regular purchases, for the assistant's `list_regular_purchases`, off every request path, and for the request that opens a [fridge scan](#e623-the-fridge-scan) | `Web.Bff` | Ordering, `regular_purchases.proto` | `src/BFF/Web.Bff/RegularPurchasesHop.cs` ([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)) |
 | Delivery address | Shipping's worker, and a fulfilment service outside the platform, which sizes its own hop ([ADR-344](adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)) | Ordering, `delivery_addresses.proto` | `Shipping.Infrastructure/Addresses/AddressHop.cs` |
 | Contact | Notifications' worker | Keycloak's admin API | `Notifications.Infrastructure/Contacts/ContactHop.cs` |
 | Payment provider, one hop per channel ([ADR-234](adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md)) | Payments' consumers | the channel's provider, over [the neutral protocol](../protocols/README.md) | `Payments.Infrastructure/Provider/ProviderHop.cs`; a channel collected on delivery has no hop (ADR-271) |
@@ -1404,7 +1404,7 @@ one `OrderSummaries` earns ([§6.6](06-cqrs.md)).
 | SMS provider, for a sign-in code ([ADR-303](adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)) | Keycloak's telephone sign-in, on the page's request | the provider, over [the neutral protocol](../protocols/README.md), and never a second | `deploy/keycloak/phone-sign-in/src/main/java/blueprint/phonesignin/SmsSender.java`, sized by the `sms-timeout` provider option |
 | FCM | Notifications' worker | FCM, and Google's token endpoint | `Notifications.Infrastructure/Push/FcmHop.cs` |
 | APNs | Notifications' worker | APNs | `Notifications.Infrastructure/Push/ApnsHop.cs` |
-| Model provider | `Web.Bff`'s assistant turn, and its status route's cached probe; off by default | the AI assistant's provider | `src/BFF/Web.Bff/Assistant/AnthropicProviderFactory.cs`, the SDK's own client ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) |
+| Model provider | `Web.Bff`'s assistant turn, its status route's cached probe, and a frame of its fridge scan, which a request waits on ([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)); off by default | the AI assistant's provider | `src/BFF/Web.Bff/Assistant/AnthropicProviderFactory.cs`, the SDK's own client ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) |
 
 Catalog owns `pricing.proto` in `Catalog.Api/Protos`, and `Web.Bff` links it;
 Inventory owns `stock.proto` in `Inventory.Api/Protos`, which `Web.Bff` links on
@@ -1414,11 +1414,14 @@ whether a product is in stock and never how many; Notifications owns
 `Web.Bff` links both too, one gRPC client each on the one hop's numbers;
 Ordering owns `regular_purchases.proto` in `Ordering.Api/Protos`, which
 `Web.Bff` links on the pricing hop's numbers and calls under the token of the
-customer whose turn it is. The command path never calls Catalog: it reads
-Ordering's price projection. The deepest chains on a request path are `Client →
-Gateway → BFF → Catalog` and `Client → Gateway → BFF → Notifications.Api`, and
-neither callee calls anybody, beside `Client → Gateway → Ordering → the pricing
-service` where one is named; the stock read and the regular purchases' run
+customer whose turn or scan it is. The command path never calls Catalog: it
+reads Ordering's price projection. The deepest chains on a request path are
+`Client → Gateway → BFF → Catalog` and
+`Client → Gateway → BFF → Notifications.Api`, with
+`Client → Gateway → BFF → Ordering` for the request that opens a
+[fridge scan](#e623-the-fridge-scan) where one is turned on, and no callee
+calls anybody, beside `Client → Gateway → Ordering → the pricing service` where
+one is named; the stock read and a turn's read of the regular purchases run
 inside an assistant turn and are on no request path. The registration and the
 preferences carry the caller's own token and no client credentials
 ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md),
@@ -1583,12 +1586,13 @@ order it is
 ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
 
 **The BFF makes two synchronous calls on a request path, to Catalog and to
-Notifications.Api**
+Notifications.Api**, and a third, to Ordering, for the request that opens a
+[fridge scan](#e623-the-fridge-scan) where a deployment turns that on
 ([§2.2](02-architecture-at-a-glance.md), [§9.7](09-messaging.md),
 [ADR-017](adr/ADR-017-one-synchronous-hop.md)), each its own request's one
-hop, so those two are the hops whose request the correlation ID crosses. The
-assistant's stock read to Inventory.Api and its read of the regular purchases
-from Ordering are made inside a turn, off any request, and
+hop, so those are the hops whose request the correlation ID crosses. The
+assistant's stock read to Inventory.Api, and its read of the regular purchases
+from Ordering for a turn, are made off any request, and
 `CorrelationIdHandler` is registered on each all the same, sending an ID only
 when a request is there to supply one
 ([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md),
@@ -2930,6 +2934,50 @@ answer 404 here, where it was packed before then. Every answer is
 `Cache-Control: no-store`, because whoever holds a verification value can open
 the receipt.
 
+### E.6.23 The fridge scan
+
+[ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)
+decides that a customer may scan their fridge with a camera, and what becomes of
+the photos. What follows is the wire contract. Each path is a 404 while the
+scan is off.
+
+| Client calls, under `/bff/v1/assistant/scans` | Does |
+|---|---|
+| `GET /` | What to show before the camera opens |
+| `POST /` | Opens a scan, in place of any the customer had, with `locale`, the language products are named in |
+| `POST /{id}/frames` | Reads one frame, the request's whole body, and answers with the scan so far |
+| `DELETE /{id}` | Forgets the scan; 204 |
+
+`GET /` answers `notice`, `frameType`, `maxFrameBytes` and `maxFrames`. **A
+client shows `notice` before it opens the camera**, as it is written: it says
+where a photo goes and how long it is kept. `POST /` answers `id`, `expiresAt`
+and `regularPurchases`.
+
+A frame is answered with:
+
+| Field | Holds |
+|---|---|
+| `found` | The products found since the scan opened, past `PhotoScan.MaxFound` only the regular ones: `name`, and `productId` for one the customer buys regularly, otherwise `null` |
+| `regularNotSeen` | The products they buy regularly that no frame has shown, each `productId` and `name`: the first `PhotoScan.MaxRegular` of the profile, less those that `lapsed` or have no name |
+| `regularPurchases` | `read`, `switched_off` where the customer switched the [profile](#e620-what-a-customer-buys-regularly) off, or `unavailable`; under the last two `regularNotSeen` is empty and says nothing |
+| `partsSeen` | The parts of the fridge seen so far, of `FrameReader.Parts` |
+| `hint` | What to ask of the customer next, of `FrameReader.Hints`, which the client words itself |
+| `complete` | `true` when the whole fridge was seen, with the hint `done` |
+| `framesLeft` | How many more frames the scan takes |
+
+**One frame is read at a time.** The client waits for an answer and then sends
+the camera's latest frame, not the ones it passed over. A frame sent meanwhile
+is a 409, `assistant.frame_running`, and one past the last a 409,
+`assistant.scan_spent`. A 503, `assistant.frame_unread`, is a frame the model
+gave no usable answer to: the scan stands, and the client sends another. A 404
+is a scan that ended, and the client opens a new one.
+
+**The client sends a frame upright and small.** The server drops a photo's
+metadata, the note that says which way up it is included.
+
+`found` is what a model saw, so a client lets the customer correct it.
+`regularNotSeen` is what no frame showed, which is not the same as run out.
+
 ## E.7 §12: the test strategy
 
 This section holds what [§12](12-test-strategy.md) no longer states: which
@@ -3625,7 +3673,7 @@ and no chart gains them. The host refuses to start without a required one.
 | `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)) |
 | `CarrierPacing__*` | Config | no chart renders it | — **Shipping's worker only**; the pace of the loops that wait on the carrier, defaulting in `CarrierPacingOptions` and set by the stress run's override alone, and the host refuses to start on a lease a pass can outlive ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)) |
 | `SendPacing__*` | Config | no chart renders it | — **Notifications' worker only**; the pace of the send, push and SMS status loops, defaulting in `SendPacingOptions`, on the terms of the row above |
-| `Assistant__*`, but for the two keys §15.4 lists | Config | no chart renders it | — **Web.Bff's assistant release only**; the model, its effort and the limits per customer, per conversation and per host, defaulting in `AssistantOptions` ([ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md), [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)) |
+| `Assistant__*`, but for the two keys §15.4 lists | Config | no chart renders it | — **Web.Bff's assistant release only**; the model, its effort, the limits per customer, per conversation and per host, and the fridge scan, which is off, defaulting in `AssistantOptions`; with `Assistant__PhotoScan` on and a real provider, `Assistant__PhotoRetentionDays` is required ([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md), [ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md), [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)) |
 | `Carrier__BaseUrl` | Config | Helm `carrier.baseUrl` → ConfigMap | ✓ — **Shipping only**; the carrier's address, and the host refuses to start without it |
 | `Carrier__ApiKey` | Secret | Helm `carrier.apiKeySecretRef` → External Secrets | ✓ — **Shipping only**; the carrier's credential, and the host refuses to start without it |
 | `Fiscal__BaseUrl` | Config | Helm `fiscal.baseUrl` → ConfigMap | ✓ — **Receipts only**; the fiscal channel's address ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)), and the host refuses to start without it |

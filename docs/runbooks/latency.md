@@ -80,7 +80,12 @@ whose `Ordering:Pricing:Mode` is `External` adds a third party: a quote, an
 order and a cart wait on its pricing service
 ([ADR-347](../backend-architecture/adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md),
 [ADR-349](../backend-architecture/adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)),
-and `ordering.pricing.duration` says how long, by outcome. If the BFF is
+and `ordering.pricing.duration` says how long, by outcome. One whose BFF has
+`Assistant:PhotoScan` on adds two more: opening a scan waits on Ordering, and a
+frame waits on the model provider, for `FrameReader.ReadTimeout` at most, so a
+frame of several seconds is no fault
+([ADR-369](../backend-architecture/adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
+If the BFF is
 the service alerting, check which route is slow, then the callee's
 own p99, then the resilience handler's timeout hierarchy —
 `ServiceOptions.OperationTimeout` is 20 s and a request sitting near it is a
