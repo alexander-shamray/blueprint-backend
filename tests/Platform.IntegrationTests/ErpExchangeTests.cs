@@ -36,9 +36,8 @@ public sealed class ErpExchangeTests : IAsyncLifetime
 
     private readonly SqlServerContainer _sql = new();
 
-    // Rooted away from this directory, whose appsettings.json is one of the hosts' and names the ports it binds.
     private readonly WebApplication _erp = ErpSimulatorApp.Build(
-        [$"--contentRoot={Path.GetTempPath()}", "--urls=http://127.0.0.1:0", "--Logging:LogLevel:Default=None"],
+        ["--urls=http://127.0.0.1:0", "--Logging:LogLevel:Default=None"],
         TimeProvider.System);
 
     private CatalogApiFactory _catalog = null!;
