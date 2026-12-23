@@ -8,8 +8,8 @@ An `OrderAmended` that names a supplement asks for a capture that takes nothing
 unless that stamp is there. Where it is, the order's payments are taken as the
 despatch would take them: each supplement already applied, and the first payment
 where it is still held. Neither that capture nor the despatch's own takes more
-than the total less what the order's payments already keep. This replaces the
-sentence of
+than the total less what the order's payments already keep, a supplement that is
+no part of the total left out. This replaces the sentence of
 [ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)'s
 fourth point that read the first payment's own state for the despatch.
 **Why.** The first payment is a poor witness. One due on delivery never says

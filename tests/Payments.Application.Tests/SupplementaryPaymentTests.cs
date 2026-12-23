@@ -335,6 +335,19 @@ public sealed class SupplementaryPaymentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_supplement_its_provider_captured_unasked_takes_nothing_off_the_first_payment()
+    {
+        // Its proposal is still open, and its end returns the money (ADR-372).
+        PaymentIntent first = Authorised(0, 45m);
+        PaymentIntent second = Authorised(1, 5m, applied: false);
+        second.Capture(5m, Now.AddMinutes(-10)).ShouldBeTrue();
+
+        await DespatchAsync();
+
+        first.CapturedAmount.ShouldBe(40m, "the whole of what was ordered");
+    }
+
+    [Fact]
     public async Task A_supplement_applied_after_the_despatch_of_an_order_paid_on_delivery_is_taken()
     {
         PaymentIntent first = PaymentIntent.Open(Payment(0), 40m, "EUR", "default", Now.AddMinutes(-30));
