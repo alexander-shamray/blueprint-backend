@@ -145,10 +145,17 @@ public class AmendOrderHandlerTests
         Guid pears = Priced(3.90m, "KGM", step: 0.1m);
         Guid saffron = Priced(0.01m, "KGM", step: 0.1m);
 
-        (await Add(order, new AddedProduct(Guid.CreateVersion7(), 1m)))
-            .Error.Code.ShouldBe("order.products_unavailable");
-        (await Add(order, new AddedProduct(pears, 0.05m))).Error.Code.ShouldBe("order.quantity_off_step");
-        (await Add(order, new AddedProduct(saffron, 0.1m))).Error.Code.ShouldBe("order.quantity_below_minor_unit");
+        Guid unpriced = Guid.CreateVersion7();
+
+        Error unavailable = (await Add(order, new AddedProduct(unpriced, 1m))).Error;
+        unavailable.Code.ShouldBe("order.products_unavailable");
+        unavailable.Description.ShouldContain(unpriced.ToString());
+        Error offStep = (await Add(order, new AddedProduct(pears, 0.05m))).Error;
+        offStep.Code.ShouldBe("order.quantity_off_step");
+        offStep.Description.ShouldContain(pears.ToString());
+        Error costless = (await Add(order, new AddedProduct(saffron, 0.1m))).Error;
+        costless.Code.ShouldBe("order.quantity_below_minor_unit");
+        costless.Description.ShouldContain(saffron.ToString());
 
         order.Lines.Count.ShouldBe(1);
     }

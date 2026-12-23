@@ -126,6 +126,19 @@ public class OrderPricingTests
     }
 
     [Fact]
+    public async Task A_quote_refused_for_want_of_a_price_names_each_product_that_has_none_and_no_other()
+    {
+        Guid chair = Guid.CreateVersion7();
+        Guid desk = Guid.CreateVersion7();
+
+        Error refused = (await QuoteAsync(
+            new QuoteOrderQuery([new(chair, 1m), new(Lamp, 1m), new(desk, 2m), new(chair, 1m)], Home, "EUR"))).Error;
+
+        refused.Code.ShouldBe("order.products_unavailable");
+        refused.Description.ShouldBe($"No price for 2 product(s): {chair}, {desk}.");
+    }
+
+    [Fact]
     public async Task A_code_is_refused_by_the_quote_and_by_the_order_which_is_not_placed()
     {
         Error quoted = (await QuoteAsync(new QuoteOrderQuery([new(Lamp, 1m)], Home, "EUR", ["SPRING"]))).Error;
