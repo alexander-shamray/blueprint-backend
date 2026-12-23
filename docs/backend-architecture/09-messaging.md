@@ -3504,8 +3504,7 @@ chain is `Client → Gateway → BFF → Catalog`, or the same ending at
 Notifications. Ordering's call to a pricing service, where a deployment names
 one, is as deep and ends at a third party
 ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
-There are three more synchronous calls between services and none is on a
-request path:
+The other synchronous calls between services are on no request path:
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
 has a Shipping worker read a delivery address from Ordering with nothing
 waiting on the answer, so it spends no hop of this budget and §2.3's callout
@@ -3514,6 +3513,9 @@ stock from Inventory, and what its customer buys regularly from Ordering, inside
 a turn, which runs off the request that started it
 ([ADR-154](adr/ADR-154-the-assistant-reads-whether-a-product-is-in-stock-through-an-inventory-grpc-hop-1452.md),
 [ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
+Exchange's worker hands an ERP's pages to the imports of Catalog and Inventory
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)),
+which §2.3 records too.
 ADR-052 also has a Notifications worker read a
 mailbox from Keycloak's admin API on the same terms, which reaches no service
 of the platform at all, and only a verified one
@@ -3590,11 +3592,13 @@ assert in a configuration-validation test at startup.
    infinite. Where in that band is decided by the arithmetic below, not by taste
    — the attempts plus their backoff have to fit the client total. A third party
    sits outside the band, and `ProviderHop`, `CarrierHop`, `MailHop`,
-   `SmsHop`, `FcmHop`, `ApnsHop` and `FiscalHop` are each sized to theirs: a
+   `SmsHop`, `FcmHop`, `ApnsHop`, `FiscalHop` and
+   `ErpHop` are each sized to theirs: a
    third party's latency is not a peer's, and none of them has a waiting
    caller — the provider's fits the saga's payment wait (§9.6), and the
    carrier's, the relay's, the SMS provider's, the push providers' and the
-   fiscal channel's a worker's leased row. So the hierarchy's "< service
+   fiscal channel's a worker's leased row, and the ERP connector's a
+   worker's page. So the hierarchy's "< service
    operation" does not bind them:
    `ServiceOptions.OperationTimeout` is a request's deadline, and a hop no
    request waits on answers to its own caller's budget instead.
@@ -3602,6 +3606,9 @@ assert in a configuration-validation test at startup.
    and the hierarchy bind it as they bind a peer's: a pricing service too slow
    for them is an outage to the customer waiting
    ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+   `NeighbourHop` is a peer's and above the band all the same: a worker hands
+   an import a page, which may take the callee's whole operation deadline
+   ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
    The worker that ends an order's reservation keeps to the same timeouts and
    retries, through a client of its own whose circuit is sized to a worker
    ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
@@ -3648,12 +3655,16 @@ registers the pricing hop; Shipping's worker registers the address read
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
 gives it, and Notifications' worker the contact read the same record gives it,
 both off every request path, and `ContactHop` sits inside the band because
-Keycloak is the deployment's own and no third party. The outbound clients of the
+Keycloak is the deployment's own and no third party. Exchange's host registers
+its calls to two peers' imports under a grant too, off every request path and
+over HTTP
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)). The outbound clients of the
 other kind call third parties — Payments' `ProviderHop`, behind the
 anti-corruption layer that, in the reference domain, [E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map) gives Payments,
 Shipping's `CarrierHop`, to the carrier, and Notifications' `MailHop`, to its
 relay, `SmsHop`, to its SMS provider, and `FcmHop` and `ApnsHop`, to the two
-push providers, Receipts' `FiscalHop`, to its fiscal channel, and Ordering's
+push providers, Receipts' `FiscalHop`, to its fiscal channel, Exchange's
+`ErpHop`, to an ERP's connector where the deployment names one, and Ordering's
 `ExternalPricingHop`, to a pricing service where the deployment names one — and
 each is registered by the service that makes the call. The BFF's call to the AI
 assistant's model provider is none of these rules' subject: no request waits on

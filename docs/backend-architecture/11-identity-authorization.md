@@ -1208,6 +1208,8 @@ about who did what.
 their own**, each by the decision that minted it — the BFF by §9.7, the
 workers by
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md),
+the service that imports from another system by
+[ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md),
 and a fulfilment service outside the platform by
 [ADR-344](adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md).
 The gateway forwards the caller's token unchanged rather than exchanging it
@@ -1366,11 +1368,11 @@ no user to blame it on.
 The realm has to close the gap. In Keycloak the client scope `commerce-api`
 needs an **audience mapper** adding `commerce-api` to `aud`, and the BFF's
 service-account client needs that scope assigned as default, and so does the
-client of a worker that calls a service (`shipping-worker` below), for the same
-reason and by the same mapper (ADR-052). The client of a worker that calls the
-realm's admin API (`notifications-worker`) takes neither the scope nor the
-audience, because the one thing it calls is the realm's own admin API, whose
-audience Keycloak's `kc-admin-api` scope writes instead:
+client of a worker that calls a service (`shipping-worker` and `exchange-api`
+below), for the same reason and by the same mapper (ADR-052). The client of a
+worker that calls the realm's admin API (`notifications-worker`) takes neither
+the scope nor the audience, because the one thing it calls is the realm's own
+admin API, whose audience Keycloak's `kc-admin-api` scope writes instead:
 
 | Realm object | Setting | Why |
 |---|---|---|
@@ -1379,6 +1381,7 @@ audience Keycloak's `kc-admin-api` scope writes instead:
 | Client `commerce-api` | No flow enabled, holds the permission roles | The API as an object in the realm, so permissions are a closed set somebody can grant. Nothing can obtain a token *as* it |
 | Client `web-bff` | Service accounts enabled, `commerce-api` a **default** client scope | Client-credentials tokens request no scope explicitly; a client scope left optional is silently absent |
 | Client `shipping-worker` | Service accounts enabled, `commerce-api` a **default** client scope, the client role `orders:delivery-address` on its service account, full scope off with that role its one scope mapping ([ADR-077](adr/ADR-077-a-workers-token-is-capped-by-its-clients-scope-and-the-realm-gate-reads-the-cap.md)) | The second synchronous coupling, and the first grant a host holds ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)). The role is what the `permission` mapper emits for a service account, so without it the token is valid and the read is 403 |
+| Client `exchange-api` | As `shipping-worker`, with the client roles `catalog:import` and `inventory:import` | The third grant a host holds, and the first that writes ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)). A deployment that names no ERP creates none |
 | A client for each fulfilment service outside the platform, in no file here | As `shipping-worker`, under a name of its own ([ADR-344](adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)) | It reads the same addresses, for a stock location and a route chosen when the order is confirmed. The realm gate finds it by the role its scope maps |
 | Client `notifications-worker` | Service accounts enabled, `commerce-api` in neither scope list, `roles` the scope its host requests, `kc-admin-api` a **default** client scope, defined in the export ([ADR-207](adr/ADR-207-the-contact-readers-client-holds-keycloaks-kc-admin-api-scope-defined-in-the-realm-from-keycloak-2682-2003-amending-adr-052.md)), `view-users` on `realm-management` for its service account — with the two query roles that role composes — and full scope off with `view-users` its one scope mapping ([ADR-077](adr/ADR-077-a-workers-token-is-capped-by-its-clients-scope-and-the-realm-gate-reads-the-cap.md)) | The contact reader ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)). It reads the realm's admin API, so it holds no audience any service validates — `realm-management`'s, which the `roles` scope writes, and the admin API's, which Keycloak 26.8.2 and later require: a stolen secret reads every user's profile and calls no service. The worker refuses a token whose `realm-management` roles are not exactly that set |
 | Clients for browser flows | Same scope, so a user's token validates at the same services | One audience for the whole platform (§11.3) — per-service audiences are a later split, not a v1 one |
@@ -1413,9 +1416,11 @@ satisfy.
 > holds.
 
 The suite that runs a real Keycloak against that realm is
-`tests/Web.Bff.Tests/KeycloakIdentityTests.cs`, and it proves the BFF's grant
-and `shipping-worker`'s
+`tests/Web.Bff.Tests/KeycloakIdentityTests.cs`, and it proves the BFF's grant,
+`shipping-worker`'s
 ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md))
+and `exchange-api`'s
+([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md))
 both ways. §12.4's
 fixture deliberately does the opposite: it points at an unreachable authority
 and swaps the JWT scheme for `TestAuthHandler`, because the several hundred

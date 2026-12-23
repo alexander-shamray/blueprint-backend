@@ -12,7 +12,7 @@ and bodies.
 | Carrier, version 1 | [`carrier-v1.yaml`](carrier-v1.yaml) | `HttpCarrierGateway` | [`deploy/compose/carrier-simulator/`](../../deploy/compose/carrier-simulator/README.md) |
 | Pricing service, version 1 | [`pricing-v1.yaml`](pricing-v1.yaml) | `HttpPricingStep`, `HttpReservationSettler` | [`deploy/compose/pricing-simulator/`](../../deploy/compose/pricing-simulator/README.md) |
 | Receipt, version 1 | [`receipt-v1.yaml`](receipt-v1.yaml) | `HttpFiscalChannel` | [`deploy/compose/receipt-simulator/`](../../deploy/compose/receipt-simulator/README.md) |
-| ERP exchange, version 1 | [`erp-exchange-v1.yaml`](erp-exchange-v1.yaml) | Nothing yet | [`deploy/compose/erp-simulator/`](../../deploy/compose/erp-simulator/README.md) |
+| ERP exchange, version 1 | [`erp-exchange-v1.yaml`](erp-exchange-v1.yaml) | `HttpErpConnector`, its reads alone | [`deploy/compose/erp-simulator/`](../../deploy/compose/erp-simulator/README.md) |
 | SMS provider, version 1 | [`sms-provider-v1.yaml`](sms-provider-v1.yaml) | `HttpSmsChannel` | [`deploy/compose/sms-simulator/`](../../deploy/compose/sms-simulator/README.md) |
 
 Whatever serves the payment protocol is held to it by the conformance
@@ -130,12 +130,23 @@ is asked again under the same key. It therefore keeps what each key came to.
 
 ## Being the platform's ERP connector
 
-No service speaks this protocol yet, so no deployment can name a connector. It
-is published first because the connector is an adopter's work and the longer
-half of it.
+A deployment names its connector by `Exchange__Mode` as `Http`, with
+`Exchange__BaseUrl` and `Exchange__ApiKey`, and says whose the products are by
+`Exchange__Seller`
+([ADR-367](../backend-architecture/adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md),
+[ADR-368](../backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)).
+Exchange has no chart yet, so nothing here renders them. The address and the key
+are held to what the carrier's are above: `https` outside the Development
+environment, a path kept, no user name, query or fragment, no redirect followed,
+and the key sent as `Authorization: Bearer <key>`.
+
+**Only the reads are asked for so far.** No sale is sent and no status, so an
+`External` location's figures are imported and what the platform sells there is
+not posted. A connector may answer `documents` as `false` until that part lands.
 
 **The platform polls, and a connector never calls it.** A connector that is
-down is a read that failed, and is asked again from the cursor held.
+down is a read that failed, and is asked again from the cursor held. How often,
+and how much of an answer is read, are the document's `x-caller`.
 
 **What a connector has to be able to say is `documentsThrough`**: the last sale
 a stock figure already counts. The platform goes on subtracting every sale after

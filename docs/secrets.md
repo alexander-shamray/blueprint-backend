@@ -113,9 +113,10 @@ per environment; §15.4 names the types that have earned one.
 **A running host holds a datastore credential, or the credential of an
 outbound call it makes itself** — `Identity__Client__ClientSecret`, for each
 host §15.4's rows name — the BFF, which calls a peer on a request path
-([§9.7](backend-architecture/09-messaging.md), ADR-017), and every worker
+([§9.7](backend-architecture/09-messaging.md), ADR-017), every worker
 [ADR-052](backend-architecture/adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
-gives a read of its own
+gives a read of its own, and Exchange where its deployment names an ERP
+([ADR-368](backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md))
 ([§11.5](backend-architecture/11-identity-authorization.md)),
 `Payments__Channels__default__ApiKey`, for Payments' provider behind §3.2's
 anti-corruption layer, `Carrier__ApiKey`, for Shipping's carrier behind the
@@ -124,7 +125,8 @@ same, `Mail__Password`, for Notifications' relay, `Sms__ApiKey` and
 `Fcm__PrivateKey` and `Apns__PrivateKey`, for its push providers,
 `Ordering__Pricing__ApiKey`, for Ordering's pricing service where a deployment
 names one (ADR-348), `Fiscal__ApiKey`, for Receipts' fiscal channel (ADR-357),
-with one for each further channel it names (ADR-363), and `ANTHROPIC_API_KEY`,
+with one for each further channel it names (ADR-363), `Exchange__ApiKey`, for
+the connector of the ERP a deployment names (ADR-368), and `ANTHROPIC_API_KEY`,
 for the BFF's assistant release's model provider (ADR-153)
 ([§15.4](backend-architecture/15-cicd-deployment.md)). The push keys are the
 worker's alone, and never the BFF's. Keycloak holds one of the same kind, the
@@ -175,13 +177,17 @@ the realm gate does not read (ADR-052), so a deployed realm is held to them
 here. `shipping-worker`'s service account holds `orders:delivery-address` on
 `commerce-api` and nothing else. `notifications-worker`'s holds `view-users`
 on `realm-management` — Keycloak composes `query-groups` and `query-users`
-into it — and nothing else. **What reaches the token is capped by the client,
+into it — and nothing else. `exchange-api`'s holds `catalog:import` and
+`inventory:import` on `commerce-api` and nothing else, and it can write what it
+is stolen for: any seller's products and prices, and any `External` location's
+figures. **What reaches the token is capped by the client,
 and that the gate does read**
 ([ADR-077](backend-architecture/adr/ADR-077-a-workers-token-is-capped-by-its-clients-scope-and-the-realm-gate-reads-the-cap.md)):
 each worker client is created with full scope off, its grant as its one scope
 mapping, `offline_access` taken out of its optional scopes, and no role of its
-own, so a role added to the account later is issued to nobody. Each worker
-also refuses a token wider than its grant at its first read. A fulfilment
+own, so a role added to the account later is issued to nobody. The first two
+also refuse a token wider than their grant at their first read, and Exchange
+does not (ADR-368). A fulfilment
 service outside the platform that reads addresses has a client of its own on
 `shipping-worker`'s terms, and its secret is the adopter's to keep and rotate
 ([ADR-344](backend-architecture/adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
@@ -584,6 +590,8 @@ to be tidied away:
 | SMS provider key, Notifications' and the telephone sign-in's | `local-dev-sms` |
 | Pricing service key, in the override that names one | `local-dev-pricing` |
 | Shipping worker client secret | `${SHIPPING_CLIENT_SECRET:-local-dev-shipping-secret}` |
+| Exchange client secret, in the override that names an ERP | `${EXCHANGE_CLIENT_SECRET:-local-dev-exchange-secret}` |
+| ERP connector key, in the same override | `local-dev-erp` |
 | Notifications worker client secret | `${NOTIFICATIONS_CLIENT_SECRET:-local-dev-notifications-secret}` |
 
 These defaults are what make `docker compose up` work with no prior setup, and

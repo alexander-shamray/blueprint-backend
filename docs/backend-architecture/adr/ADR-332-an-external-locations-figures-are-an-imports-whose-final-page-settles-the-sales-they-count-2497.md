@@ -93,6 +93,13 @@ sellable-until instant.
 a settled line holding nothing is moved when an amendment puts its product back
 from another location.
 
+**Amended by
+[ADR-368](ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)**:
+Exchange calls the route, for one deployment-named ERP, at
+`ImportOptions.StockInterval` for each `External` location, under the first
+client to hold `inventory:import`. It names no settled order until its export
+lands.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
