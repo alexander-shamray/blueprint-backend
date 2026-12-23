@@ -204,7 +204,9 @@ and what it answers is the whole of what a sender is told:
 A channel collected on delivery has no provider and speaks this call alone
 ([ADR-271](../backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 Its body is the protocol's `Notification`, with the order's id as `reference`,
-in lower case with its hyphens, and one of four kinds:
+in lower case with its hyphens, and one of four kinds. An order's second
+payment, or a later one, adds a hyphen and its sequence, `{order}-{sequence}`
+([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)):
 
 | `kind` | When | `amountMinor` |
 |---|---|---|
@@ -258,8 +260,9 @@ two keys, when a message whose first attempt reached the peer under the old
 key is redelivered to the new version. Such a release is made with the
 consuming endpoint stopped until none of its messages is in flight. For
 Payments those are the endpoints whose consumers call the provider
-(ADR-070), `payments-events` and `payments-commands`. Version 2 changed the
-key that opens a payment from `authorise:{OrderId}` to `start:{OrderId}`.
+(ADR-070), `payments-events`, `payments-commands` and
+`payments-amendment-events`. Version 2 changed the key that opens a payment from
+`authorise:{OrderId}` to `start:{OrderId}`.
 
 Shipping's two, `book:{ShipmentId}` and `cancel:{ShipmentId}`, are repeated
 from its table and not from a queue, so stopping the host drains nothing. A
