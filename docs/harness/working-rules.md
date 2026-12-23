@@ -188,19 +188,48 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   else resumes — waiting on a review included. Fix the gate to match the
   failure only when the gate is what is wrong, and say which direction was
   taken. A red found while waiting on something else is found early, not
-  at the merge. A check the pull request touched none of is `main`'s, below.
+  at the merge. `/ship` step 6, which merges, fixes only a gate that judges
+  the pull request's own text or added lines, and stops on any other red, a
+  sync's one rebase aside, for a session to fix (`docs/commands/ship.md`,
+  *Step 6: the gates*).
+  A check the pull request touched none of is `main`'s, below.
 - **A red `main` is reverted first and fixed forward second.** The next
   pull request to land reverts the one that turned `main` red, by
   `git-revert-pr.sh <n>`; the fix forward is a pull request of its own
   after it. A red run that a rerun turns green is a flake: it is a comment
-  on the flaky tests tracker, and an issue filed for the red `main`
-  closes on that green run. That open issue, titled `main is red` or
+  on the flaky tests tracker, but for a `main-red-retry.yml` try's green
+  (below), which is recorded on the issue it closes; an issue filed for the
+  red `main` closes on that green run. That open issue, titled `main is red` or
   `main is red: <workflow>` and labelled `bug`, is the signal: `/ship` step 6
   reads it with `main-red-open.sh` and stops as on a red check, but for a run
   started as `/ship #<n>` to answer it. While it is open `/dispatch`'s `wake`
-  names only a group whose one issue it is, the fix a night may launch, its sync
-  launches refuse, and on a night the rerun and the close are the owner's
-  (`docs/commands/dispatch.md`, *A red main*).
+  names only a group whose one issue it is, the fix a night may launch, and its
+  sync launches refuse (`docs/commands/dispatch.md`, *A red main*).
+  An issue that opens by saying there is no commit to revert, since no runner
+  took any red job, is answered otherwise: the runner is brought back and the
+  failed jobs are rerun. The recorder writes that line,
+  `.github/main-red/record.sh`, where the target's main-red job runs it; run
+  with `--beside`, it says so in a comment, for a red run an issue already
+  open only takes a comment on.
+- **A red `main` is tried again by a workflow, never by a night.** While the
+  issue of a red push run is open, `main-red-retry.yml` reruns the failed jobs
+  of that workflow's newest push run, on the same commit, 15, 30 and 60
+  minutes after the attempt before ended, writes each try on the issue before
+  it starts, and closes the issue with its `Cause:` line on a try that is
+  green. Where the target's main-red job hears later attempts and closes the
+  issue inside the run, that close comes first and its words are the ones
+  recorded. The retry leaves a green try's close to the owner while a
+  `schedule` or `workflow_dispatch` run of that workflow is red, or a `Red
+  again` comment on the issue names a run no push started. Three tries an
+  issue are all there are, so a red that stays is not hidden: the rerun and
+  the close are then the owner's, as they are for a run no push started and
+  for a green no try made. A session reruns nothing on a
+  night, since a second caller would spend the same tries faster and a grant
+  to rerun is one to hide a red with. The issue is answered meanwhile as
+  above, its fix launched without waiting for a try. A green try is recorded
+  on the issue it closes, not on the flaky tests tracker. A private target has
+  the tries only where `CI_RUNS_ON` names a runner of its own, and there only
+  when GitHub starts the workflow, so they can come hours late.
 - **A red `main` closes on its cause, and a cause that recurs is removed.**
   Each `main is red` filing is a record on the open `Red main tracker`
   issue, where the target's main-red job keeps one. Whoever closes it states
@@ -209,7 +238,9 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   run's head where none did. A pull request closing it carries that line
   as its `| Cause |` row, which `closure-gate` refuses it without
   (`.github/closure-gate/README.md`, *A red main's cause*); a close by hand
-  carries it as a `Cause:` line in its closing comment. Each record names
+  carries it as a `Cause:` line in its closing comment, and the retry's close
+  names the job and step that were red, having no cause to count: a cause it
+  closed on is counted by whoever next states one. Each record names
   its issue, whose closing pull request or comment keeps the cause, so
   whoever states one reads the causes of the tracker's earlier records,
   and a cause found twice within seven days, or three times in all, is a
@@ -315,18 +346,40 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   Batch issues titled `Low findings left by #<n>: …` already open are
   drained as they are, not merged into the batch; a `nit` is not filed
   (`docs/commands/ship.md`, *Step 5: the local review*).
+- **Tests that stop at one limit under load are one issue.** Tests that fail
+  only on a loaded machine, each at the same limit, such as the test
+  runner's default timeout, are taken to share one cause, the load: the
+  first one to recur opens one issue for the repository, which names the
+  limit, and each later test at that limit is a line on it, not an issue. A
+  test with a cause of its own keeps its own issue: one that races a
+  deadline it sets itself, one that fails well inside the limit, or one
+  whose lost time was measured and is its own work. No test is skipped,
+  retried or loosened in what it asserts to answer either. The issue a red
+  `main`'s recorder files for a test it counted is by test, whatever the
+  limit, and stands (*CI*, above).
 - **An issue, comment or batch item in a public repository names no private
   target**: neither its repository nor a word its `.harness/config.json`
   lists under `own_words`; write `a private target` in its place.
-  `gh-issue-create.sh`, `gh-issue-harness.sh` and `gh-issue-batch.sh` refuse
-  such a text with exit 5 before anything is published, taking the private
-  targets, by each repository's visibility, from this checkout's config and
-  from the owner's list, `.private/harness-targets.json` beside the main
-  checkout. The harness names no private target in its own files, so its
-  checkout publishes nothing where that list is missing; a target's knows
-  itself alone there. So an
-  issue or comment in another repository goes through them, never a raw `gh
-  issue create` or `gh issue comment`.
+  `gh-issue-create.sh`, `gh-issue-harness.sh`, `gh-issue-sibling.sh` and
+  `gh-issue-batch.sh` refuse such a text with exit 5 before anything is
+  published, taking the private targets, by each repository's visibility,
+  from this checkout's config and from the owner's list,
+  `.private/harness-targets.json` beside the main checkout. The harness names
+  no private target in its own files, so its checkout publishes nothing where
+  that list is missing; a target's knows itself alone there. So an issue or
+  comment in another repository goes through them, never a raw `gh issue
+  create` or `gh issue comment`.
+- **A defect is filed once, in the repository whose code it is.** For a
+  sibling's, `gh-issue-sibling.sh <repo> <kind> <severity> <area> <file>
+  '<symbol>'` files it there, `<repo>` being one the harness lists as a
+  sibling and `<file>` a path from its root, or comments on the owner's open
+  issue there that names both. A private target is in reach of another
+  private one alone. No second issue is filed at home unless work is left
+  there; that one's body says `Depends on <owner>/<repo>#<n>`, and it is not
+  the owner's to answer. A `low` of the harness's is an item on its batch
+  instead (`gh-issue-batch.sh harness`), and one of any other sibling's is an
+  issue there, since no helper reaches that sibling's batch
+  (`docs/commands/ship.md`, *A sibling's defect is filed in the sibling*).
 - **An issue's comments are read before it is judged unblocked**: the
   owner records live measurements that block an issue as comments.
 - **A comment or review feed is read whole, never cut with `head` or

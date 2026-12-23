@@ -177,10 +177,10 @@ executor's tag holds numbers and no labels. An ordinary group is not marked
 and hands back whole: its issues share files or one argument, so half of it
 is seldom a change worth landing, and its worktree is what a resume needs.
 
-What the rule does not cover is a stop. A red check or a refused push ends
-the batch as it ends any group, finished issues included, and a batch claims
-every file its rows name, so fewer groups are free beside it. Both grow with
-its size, which is why it has a ceiling.
+What the rule does not cover is a stop. A red check `/ship` step 6 does not
+repair, or a refused push, ends the batch as it ends any group, finished
+issues included, and a batch claims every file its rows name, so fewer groups
+are free beside it. Both grow with its size, which is why it has a ceiling.
 
 ## The low findings batch
 
@@ -260,7 +260,8 @@ each:
   or names it as left open too;
 - the result was lost, or kept no such line, and the merge read from GitHub
   (*Waking*), so nothing says what landed;
-- the cell the dispatcher gave is missing or holds `OWNER`;
+- the cell the dispatcher gave is missing or holds `OWNER`, until a decision the
+  merged group did not have is recorded (*The conducted token*);
 - a part left no less to do than the part before it, counted in the words of
   each `left:`, or `PARTS_A_NIGHT` merges of the run, six, have left the issue
   open.
@@ -282,6 +283,67 @@ The *Merged* line of each part carries what landed and what is left, uncut where
 another decision is cut at 200 characters, up to 600 for each. An issue at the
 limit is under *Needs a human* with that reason, which its entry in
 `result.json`'s `questions` opens with.
+
+## When a session goes on to another part
+
+A session that has merged a part may start the next one itself, which saves
+the reading a new session repeats. It then keeps its files, so the ready
+groups behind it wait for every part: on 2026-12-22 one group of a backend
+night held seven that way, its third part still in CI 3 h 43 min after the
+launch, beside an idle pair (blueprint-harness#1269).
+
+**So it asks first**, with the part merged and nothing uncommitted:
+`dispatch_board.py held <group> <path>... --part <run-dir>`, the paths being
+those the next part touches. It is a form of `held` because it asks the same
+question about the same claims, and so needs no grant of its own. It answers:
+
+- `yield: <groups>`, exit 1, where a ready group overlaps those paths and no
+  other claim, a running group's or an *In progress* row's: this session is all
+  that keeps it waiting. The session writes `part landed` and ends.
+- `<group> holds <path>`, exit 1, where another group took a path meanwhile.
+  The session ends the same way, since the claim it gave up is not its to take
+  back.
+- `go on`, exit 0, where neither holds. It also covers a group that waited only
+  for the merged part's files: the narrower claim frees that one by itself.
+- a refusal, exit 2, where the part is not merged, something is uncommitted, or
+  a read failed. The session ends as on a yield, which costs a new session and
+  never two pull requests that collide.
+
+The helper reads the run in the main checkout and writes nothing there, since
+only the dispatcher writes a run.
+
+**The claim narrows as it goes on.** The answer leaves `artifacts/pr/part.json`
+in the executor's worktree: the paths, the merged head and the digest of the
+merged pull request's body. From then on the group claims those paths, what the
+worktree has changed or holds uncommitted since that head, and the Touch set
+once `/pr` writes another body. What its issues' texts, its rows' tasks and the
+merged part named, it holds no more; a group or an issue its conflicts cell
+names is still kept apart. `wake`, `board` and `held` all read the record,
+which finds the group after it leaves the branch its launch recorded. A record
+out of shape narrows nothing. A `watch` beside a free pair ends on
+`narrowed: <group>`, so what the merged part let go launches then and not at
+the next exit.
+
+**The next `wake` orders the rest by the rule it has**, *Ready and free*'s: what
+unblocks the most goes first. On equal weight, the rest and the groups it
+overlaps go by how long each has waited, whatever their waves, from the first
+wake that left it ready and unlaunched (`waiting` in `state.json`). A rest just
+placed has waited least, so it is not first for being half done.
+
+**A rest passed over twice goes next**, before the heaviest, so it is not behind
+for ever either. It is passed over when a wake launches another group while the
+rest was ready and free to launch alone; one a running group holds only waits,
+and is not counted (`passed_over`, by issue). Once it is due, a group that
+overlaps it does not launch round it while a group of the run still holds its
+files. Behind another session's row it reserves nothing, since no wake can say
+when that ends. The two is a choice and not a measurement.
+
+**What a yield costs is a new session.** Over 192 executor sessions of the 40
+latest runs of four repositories, read on 2026-12-23, the median one took 8.3
+minutes and 14 turns to its first edit: 112 thousand tokens of new input, 1.3
+million read from cache and 14 thousand written. That is paid once for each
+yielded part, against the hour or more a part takes with a ready group behind
+it.
 
 ## A group merged in two pull requests
 
@@ -427,8 +489,9 @@ with five pairs idle (#1137). The narrow claim stays safe because an
 executor asks `dispatch_board.py held` before it edits a path outside it
 (`docs/commands/ship.md`, *Dispatched: the one token /dispatch passes*), and
 `held` reads another executor's uncommitted files and Touch set as `wake`
-does. `board --run` checks a group against the same claims `wake` does,
-the running groups' recorded rows and the *In progress* rows; which free
+does. A session on a later part claims less still (*When a session goes on to
+another part*). `board --run` checks a group against the same claims `wake`
+does, the running groups' recorded rows and the *In progress* rows; which free
 group launches first is `wake`'s order, below.
 
 Another session's *In progress* row is left alone and its paths are taken,
@@ -444,7 +507,9 @@ the tie-break (blueprint-harness#1078). The waves are set by hand per
 repository and a night's pool once followed how many rows were ready, so on
 2026-12-10 a run held eight pairs and used two while 43 open issues in three
 other repositories waited on one backend chain. Then the earliest wave goes
-first and table order breaks a tie; a later wave's group runs beside an
+first and table order breaks a tie, but for the rest of an issue landed in
+parts and what it overlaps, which go by how long each has waited (*When a
+session goes on to another part*); a later wave's group runs beside an
 earlier one when it is ready and free, since the wave is an order and the
 dependency is the rule (spec §6.1). A part-landed issue keeps its weight for
 its next part, since the rows behind it still name it. A dry run's list of what
@@ -455,7 +520,8 @@ owner's script resumed (*Resume*), or whose pull request the owner approved
 wave: its work is all but done, and its worktree holds that work, with the
 script's uncommitted edit where it made one there, which only its own
 executor can carry to a merge. After it, and before the heaviest, goes a
-group holding a cause that has turned `main` red again (*A recurring cause*).
+group holding a cause that has turned `main` red again (*A recurring cause*),
+and then a rest passed over twice.
 
 ## The berserk token
 
@@ -581,24 +647,41 @@ it, since a `wake` there reads no answer and the watch would end again at once.
 
 An entry is one line of the issue's one `## Owner decisions` section, outside a
 fence; an entry-shaped line anywhere else is the author's text. The helper reads
-no entry's question, so on a row no run gave back any entry frees it, unless a
-run's `state.json` cannot be read, below: a conductor that leaves a row waiting
-on a further question keeps `question` on its issue. A row a run gave back
-waits on that hand-back, so a
-decision the executor already had frees nothing, or the night would relaunch it
-into the same obstacle. Neither the row nor an entry's date can show which came
-first, so `tasks back` and `done` record the decisions each issue held, and a
-conducted `board` prints `unanswered #<n>` with the hand-back's reason for a row
-that has none since. For a rest a merge left open the line names the decision
-that left it or the hold on that rest, which the merge's own reason, none or
-`merged with no review round`, does not say, and a row
-nothing the run recorded held gets no line, its `OWNER` being its placement's:
-`no reason recorded` read as an owner wait where it was a night's part limit
-(blueprint-harness#1128). `tasks lift` leaves that row held, and with it one
-a run gave back before it kept that record, unless a decision is dated after
-the run's day. A run whose `state.json` it cannot read could have given back any
-row, so from there it holds every answered row no newer run accounts for, one
-no run ever gave back included. Nor does an entry
+no entry's question or answer, so on a row no run gave back and no merge left
+open any entry frees it but one that holds, unless a run's `state.json` cannot
+be read, below: a conductor that leaves a row waiting on a further question
+keeps `question` on its issue.
+
+An answer that means "not yet" or "this stays the owner's" is recorded with
+`issue_decisions.py record --holds`, which writes the entry as `- <date>
+(holds): Q: …`. While an issue's newest entry is so marked, neither `tasks
+lift` nor a `wake` frees its row, and `tasks lift` prints `held #<n>` with the
+entry's date where no `question` or `paused` label holds the row too; a later
+answer recorded without the mark frees it as any other does. Unmarked, such an
+answer released the row like a yes, and `OWNER` written back was lifted again
+at the next `wake` (blueprint-harness#1273). A row that waits only on a date
+takes the date in *Depends on* instead of `OWNER`, and becomes ready by itself
+when it passes.
+
+A row a run gave back waits on that hand-back, so a decision the executor
+already had frees nothing, or the night would relaunch it into the same
+obstacle. Neither the row nor an entry's date can show which came first, so
+`tasks back` and `done` record the decisions each issue held, and a conducted
+`board` prints `unanswered #<n>` with the hand-back's reason for a row that has
+none since. For a rest a merge left open the line names the decision that left
+it or the hold on that rest, which the merge's own reason, none or `merged with
+no review round`, does not say, and a row nothing the run recorded held gets no
+line, its `OWNER` being its placement's: `no reason recorded` read as an owner
+wait where it was a night's part limit (blueprint-harness#1128). `tasks lift`
+leaves a row so listed held, and with it one a run gave back before it kept that
+record, unless a decision is dated after the run's day. A rest whose `OWNER` is
+its placement's it holds too, as a conducted `wake` does, until a decision the
+merged group did not have, and says `held #<n>`: the merge deleted the issue's
+row, so the mark is newer than every decision that group had. One of those once
+freed such a row, and `wake` named for launch what its dispatcher had just
+placed for a human (blueprint-harness#1250). A run whose `state.json` it cannot
+read could have given back any row, so from there it holds every answered row no
+newer run accounts for, one no run ever gave back included. Nor does an entry
 free a row beside a `question` or `paused` label still on the issue: the helper
 cannot read which part an answer settles, so the conductor lifts the label only
 where its answer settles the whole wait. Such a row keeps its `OWNER`, and
@@ -652,7 +735,7 @@ holds:
 | `limit_reset` | When the last of those limits resets; `null` where one's reset is not known, and for a refused account, which no reset mends |
 | `merged` | Each group GitHub showed merged, a sync's with no issues |
 | `handbacks` | Each group that ended unmerged and waits on a human, and each sync an issue holds, whose `why` opens with what it waits for. `script` and `sha256` are the script `tasks back` recorded in `handbacks.json`, by absolute path and digest, and `null` where it recorded none |
-| `filed` | The report's *Filed overnight* |
+| `filed` | The report's *Filed overnight*: this repository's by number, a sibling's as `<repo>#<n>` |
 | `hangs` | Each command `run` ended as hung, or as a wait that outlived its runs, by group, with how long it stood and what followed (*A hung command*) |
 | `questions` | Each open issue in *Remaining* that waits on a human or is not the owner's, with its hand-back's reason or else its task, after the night's limit where that holds it (*An issue landed in parts*) |
 | `left` | Every other open issue the list holds, with what holds it |
@@ -800,7 +883,8 @@ can be hours away. So a wake that leaves a place free, `launch: none` or a
 launch of fewer groups than `free slots`, starts one `watch`, a script that
 reads the task list every minute and exits only on an unplaced row it did not
 start beside, a conductor's raised `pairs` (*The conducted token*), a row made
-ready by an issue's close, an answer or an approval while a pair is free, the
+ready by an issue's close, an answer or an approval while a pair is free, a
+claim narrowed then (*When a session goes on to another part*), the
 stop file, no executor
 left running, or its limit of 110
 minutes, under the two hours a background task gets unless something raises
@@ -829,9 +913,9 @@ kept its group, since a lift made while the night ran otherwise waited under
 *Paused* for the next night (blueprint-harness#1102). Each wake records
 that reason as `held_back` in `state.json`, every ready group it left
 waiting with the group or *In progress* row its paths overlap, its own paths
-unknown, no slot left, a red `main`, or a small low findings batch other work
-goes ahead of, and a conductor's `status` names it
-beside the night's ready count.
+unknown, no slot left, a red `main`, a rest that goes next (*When a session goes
+on to another part*), or a small low findings batch other work goes ahead of,
+and a conductor's `status` names it beside the night's ready count.
 
 The exit of another group is no better a moment for it, so `to-place --run`
 holds it: an issue with no row that last changed after the launch of a group
@@ -978,6 +1062,59 @@ its hold, and a `week` group refused on its hold prints `week`, or
 same directory, so a directory refusing every write
 still holds the slot; what this separates is a marker that only another
 process holds.
+
+**A recorded executor is alive only while it has left no session record.** The
+system hands an ended process's pid out again, so a live pid may be another
+program's: one night's `sync-drop` kept a closed sync's worktree for an
+unrelated `tail` that had its executor's number. `run` writes
+`<group>.session.json` once its executor has exited, and a launch removes it
+before it writes the next pid, so a record beside a pid file says that
+executor is over, whoever holds the number now. The `exit` in `state.json`
+says less: it is the last session read, and stays through a live relaunch. An
+executor whose `run` was killed leaves no record, and its pid alone is asked.
+
+## Cores
+
+On a hybrid processor Windows runs what an executor starts on the slow cores,
+however full they are, while the fast ones stand idle, and the machine reads
+as a third loaded (blueprint-harness#1274). What does it is the quality of
+service Windows gives by itself to a process that is not the foreground
+window's, not a setting of the harness: the executors' processes have a normal
+priority, every core in their affinity, and no throttling of their own.
+Measured on an i9-12900HX, on mains power on 2026-12-23, four busy workers ran
+0 to 3 % of their time on the fast cores as they are, with a raised priority,
+with no window, detached, given the fast cores as their CPU sets, or held to
+fast and slow cores together. They ran 99 to 100 % there once each turned
+power throttling off for itself. A child does not inherit that switch, and an
+executor starts thousands of short processes; it does inherit an affinity. So
+`run` holds itself to fast cores before it starts the executor.
+
+**Three executors at once share four fast cores, and the rest stay where
+Windows puts them.** Heat bounds the cores: with the nights filling the slow
+ones, a full burn of 15 seconds on four levelled off at 76 C, and on six or
+eight passed 80 C within seconds. Moving every executor would leave the slow
+cores idle, and the two halves do about the same work, so three is half of the
+six the owner's machine runs. Sixteen spec files of blueprint-frontend, the
+nights running:
+
+| Where | Suites at once | Wall | Peak |
+|---|---|---|---|
+| four fast cores | 1 | 45 s | 77 C |
+| as Windows places it, at the same time | 1 | 132 s | as above |
+| four fast cores, shared | 3 | 98 s each | 79 C |
+
+Three at once finish sooner than three in turn would, 98 s against 135, so a
+queue for full suites would gain nothing there (blueprint-harness#1265). Node
+and .NET count the cores they are held to, so a suite starts fewer workers too.
+
+A slot is a named kernel object of the owner's logon session, so every night
+on the machine counts against the same three, and it is free again however
+`run` ends. The executor keeps the cores it started with: one that started
+with no slot free does not move when one frees. The mask is a plain affinity
+and not a job's limit, so a script that cools the machine by moving processes
+still can, and a `run` already held to fewer cores takes no slot. Off Windows,
+on a processor of one class of core or of fewer than eight fast ones, and
+where any of the calls fails, `run` starts the executor as it did.
 
 ## A hung command
 
@@ -1237,7 +1374,8 @@ checks pass whenever it does not recur, so a night can land a revert of a pull
 request that did not turn `main` red. The issue opens only once the workflow's
 own rerun was red too, or could not run, which most flakes do not reach, and
 the revert is itself undone with `git-revert-pr.sh`; telling a flake from a
-breakage needs the rerun the dispatcher holds no grant for. The merge bar is
+breakage needs a later rerun, which `main-red-retry.yml` makes beside the fix
+and the dispatcher holds no grant for. The merge bar is
 the pull request's required checks, since none can show a green `main` behind
 it, and `verify` reads the merge from
 GitHub as it does for every group. Its pull request closes the issue on merge,
@@ -1255,16 +1393,30 @@ goes over the other, which step 6 refuses. Rejected: fixing forward first, which
 the issue's text and `docs/harness/working-rules.md`, *CI*, put second; and a
 second attempt, whose executor would meet the same red with the same tree.
 
-**The rest of the answers are the owner's.** `docs/harness/working-rules.md`,
-*CI*, says a rerun comes first and an issue closes on its green run. The
-dispatcher does none of it: it holds no grant for `gh run rerun` or for raw `gh
-issue close`, and nothing the night does widens a grant (*Grants*), while a
-revert is a landing only the fix's executor makes. So the owner reruns the
-failed jobs with `gh run rerun <run id> --failed`, comments on the flaky tests
-tracker and closes the issue on a green run, or reverts, and the next `wake`
-launches. Giving the dispatcher the rerun was the other answer, and it would
-save a night a flake holds; it is rejected because it needs a new write grant on
-a session nobody is watching.
+**The rest of the answers are the workflow's, then the owner's.**
+`docs/harness/working-rules.md`, *CI*, says a rerun comes first and an issue
+closes on its green run. The dispatcher does none of it: it holds no grant for
+`gh run rerun` or for raw `gh issue close`, and nothing the night does widens a
+grant (*Grants*), while a revert is a landing only the fix's executor makes.
+`main-red-retry.yml` makes the rerun instead, within the bound that document
+gives, and closes the issue on a green try, and the next `wake` launches what
+was held. It does not wake a night: one that ended first leaves the held groups
+to the next.
+
+It was written for blueprint-backend#2810: on 2026-12-15 Maven Central did not
+answer, the one rerun came minutes later inside the same outage, and `main`
+stayed red for about three and a half hours, with two finished pull requests
+handed back, until the owner woke and reran one job. A fixed-argument helper for
+the dispatcher was the other answer, and is rejected: the workflow runs whether
+or not a night is open, the bound is counted on the issue by one writer, where a
+second would spend the same tries faster, and the grant would be a write on a
+session nobody is watching, one that could hide a red.
+
+What is left is the owner's: a red that outlasts the tries, a run no push
+started, and a green no try made, since a later push can skip the job that was
+red. The owner reruns the failed jobs with `gh run rerun <run id> --failed`,
+comments on the flaky tests tracker and closes the issue on a green run, or
+reverts, and the next `wake` launches.
 
 `launch` reads it too, so resume's `moved, never launched` cannot start a group
 an earlier `wake` named before `main` turned red: unless the one open issue is

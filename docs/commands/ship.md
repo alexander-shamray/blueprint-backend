@@ -1170,20 +1170,40 @@ something the merge can refuse.
 
 `mergeable` must be `MERGEABLE` and every check must pass. **A merge onto a
 red `main` is not a recommended option**, so a failed check stops here and is
-reported as what it is, once a sync behind `main` has taken its one rebase (*A
-sync pull request is reviewed once, for this target*).
+reported as what it is, unless it is a gate this run repairs, below, and once a
+sync behind `main` has taken its one rebase (*A sync pull request is reviewed
+once, for this target*).
 
 **A red `commit-gate` or `closure-gate` judges text, and the text is this run's
-to change.** Every other red check is about the tree, the base or `main`, and
-stops, a sync's one rebase aside. These two read the commit messages and the
-description, which no build or review depends on, and a run that could change
-neither handed a finished pull request to the owner over two lines (#949, from
-a private target, whose remaining issues then waited on it). `/commit`,
+to change.** These two read the commit messages and the description, which no
+build or review depends on, and a run that could change neither handed a
+finished pull request to the owner over two lines (#949, from a private
+target, whose remaining issues then waited on it). `/commit`,
 `/pr` and `gh-pr-create.sh` now ask both gates before anything is published, so
 this is the route for a text that slipped past them: a branch pushed by another
 route, an issue a commit closes and the description omits, which no check reads
 before the pull request is open, or a disagreement only GitHub's own parse
 shows.
+
+**A gate that refuses the lines this pull request adds is fixed in place too.**
+`comment-gate` is the common one, and `duplication-gate` is another where the
+rise it names is the branch's. What such a gate names is in the diff this run
+wrote, so the fix is the run's, in its own commit, as
+`docs/harness/working-rules.md`, *CI*, has it: a gate's refusal of its own
+commits, body or added lines is its own to fix. This file once said both that a
+red check is fixed here and that every red check but the two above stops, and a
+red `comment-gate` met both readings (blueprint-admin#1211). The fix won over
+the stop because handing back a finished pull request over a comment's width is
+the cost #949 removed for a commit's subject. Unlike a reword, the fix moves the
+tree, so the new head is one no round reviewed and takes that recheck, and the
+checks run again on it. The same gate red on that head stops, so the repair
+ends. A sync's branch takes no commit, so there the red is the stop.
+
+**Every other red check stops**, a sync's one rebase aside. A build, a test or a
+drift gate is red over the tree, the base or `main`, and which of them it is has
+to be found before anything is changed. The stop ends this run and not the rule
+that a red check is fixed at once (`docs/harness/working-rules.md`, *CI*): the
+session that takes the branch up again makes that fix.
 
 **One commit at a time, and the form is asked again after each.** A reword
 rewrites every commit above the one it names, so a second SHA from the first
@@ -1489,9 +1509,9 @@ on every pull request there (#51). A *Ship checks* naming no required check
 fails the wait rather than passing it, because an empty list is exactly the
 `CONFLICTING` case above: nothing to look for reads as nothing failing.
 
-**The task only waits.** It decides nothing: a red check is fixed here, in
-its own commit, as the gate above already says, and a verdict it cannot
-reach — no exit in the task's result — is the gate not having run, which
+**The task only waits.** It decides nothing: a red check is this session's to
+answer, repaired or the stop as *Step 6: the gates* says, and a verdict it
+cannot reach — no exit in the task's result — is the gate not having run, which
 stops the chain like any helper that did not.
 
 ## Step 6: the guard
@@ -1833,6 +1853,28 @@ A failed tick comes after the merge, beside a filed issue or over a fix already
 on `main`, so nothing is lost and it is no stop; the result says the batch was
 left open and why, and the owner sees the row.
 
+## A sibling's defect is filed in the sibling
+
+An executor could file in the
+harness alone, so a defect in any other sibling was filed where the executor
+stood, marked as the owner's, and the conductor then filed a second issue where
+the code is: on 2026-12-22 two defects became four issues of the thirteen a
+run opened in two hours, each first one open until its second closed, and each
+asking for the owner's word twice (blueprint-harness#1264).
+`gh-issue-sibling.sh` files it once, there. It takes the file and the symbol as
+arguments because they are what tells one defect from another when two sessions
+word it differently: the owner's open issue there that names both, or has the
+same title, takes the text as a comment, and a text that leaves either out is
+refused, since no later search would find it. The issue's row is not placed
+from here: the sibling's list has its own writer, whose next `tasks reconcile`
+adds it. The result's `filed` holds `<repo>#<n>`, so the report and a conductor
+read which repository it is in, where a bare number had to be guessed from what
+changed during the night. An issue here is only for work that is left here, and
+it waits on the sibling's by a reference the board reads
+(`docs/harness/task-list.md`, *Placing a row in Remaining*), so no one has to
+answer it. The helper's refusals stop nothing: the change the run was started
+for does not depend on where a finding beside it is written down.
+
 ## Dispatched: the one token /dispatch passes
 
 `/dispatch` forks a worktree per task-list group and starts `/ship` in it as
@@ -1908,7 +1950,11 @@ request, for the reasons *Draining the low findings batch* gives.
 **An issue too large for one pull request lands in parts**, and the result says
 so, since the dispatcher cannot tell from a merge whether the issue it left open
 met an obstacle or has work left that needs nobody
-(`docs/commands/dispatch.md`, *An issue landed in parts*). The part stands alone
+(`docs/commands/dispatch.md`, *An issue landed in parts*). The session goes on
+to another part only where `dispatch_board.py held --part` says `go on`: with a
+ready group waiting on its files alone it ends instead, and the next `wake`
+orders the rest against that group (`docs/commands/dispatch.md`, *When a session
+goes on to another part*). The part stands alone
 on `main` because nothing promises the next one lands that night.
 
 **`--berserk` lifts the second of those, for one run.** A run the owner started
@@ -2097,7 +2143,8 @@ design's §6.2, and the suite pins the list. Two grants go beyond it: the
 hand-back record's helper, `dispatch_board.py handoff`, since a record
 typed with `Write` named a receipt the dispatcher never found, and
 `dispatch_board.py held`, which step 5.2's widening asks before it adds a
-path another executor of the night may hold.
+path another executor of the night may hold, and, with `--part`, a session
+before it starts another part of its issue.
 
 The same helper is asked before the first edit to a path outside the
 group's claim. Once its executor has a branch, `wake` holds a running group
