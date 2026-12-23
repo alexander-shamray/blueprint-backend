@@ -169,6 +169,31 @@ public sealed class SharedCartEndpointTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_return_that_names_another_link_than_the_copys_is_refused()
+    {
+        Guid lamp = await SeedPriceAsync(30m);
+        using HttpClient sender = Authenticated(Sender);
+        using HttpClient recipient = Authenticated(Recipient);
+        await SetAsync(sender, lamp, 1m);
+        string first = (await ShareAsync(sender)).Token;
+        await SetAsync(sender, lamp, 2m);
+        recipient.DefaultRequestHeaders.Add(SharedCartEndpoints.HeaderName, (await ShareAsync(sender)).Token);
+        await AdoptAsync(recipient);
+
+        using HttpRequestMessage request = new(HttpMethod.Post, "/v1/cart/copy/return");
+        request.Headers.Add(SharedCartEndpoints.HeaderName, first);
+        using HttpClient elsewhere = Authenticated(Recipient);
+        HttpResponseMessage refused = await elsewhere.SendAsync(request, Ct);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain("cart.other_copy");
+        (await ReturnedAsync(sender)).ShouldBeEmpty();
+
+        // A return that names no link sends back whatever copy the cart is.
+        await ReturnAsync(elsewhere);
+    }
+
+    [Fact]
     public async Task Two_recipients_of_one_link_return_a_copy_each()
     {
         Guid lamp = await SeedPriceAsync(30m);

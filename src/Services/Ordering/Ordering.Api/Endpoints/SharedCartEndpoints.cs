@@ -88,9 +88,12 @@ public static class SharedCartEndpoints
         group
             .MapPost(
                 "/copy/return",
-                async (IDispatcher dispatcher, CancellationToken ct) =>
+                async (
+                    [FromHeader(Name = HeaderName)] string? token,
+                    IDispatcher dispatcher,
+                    CancellationToken ct) =>
                 {
-                    Result<int> returned = await dispatcher.SendAsync(new ReturnSharedCartCommand(), ct);
+                    Result<int> returned = await dispatcher.SendAsync(new ReturnSharedCartCommand(token), ct);
 
                     return returned.IsSuccess
                         ? Results.Ok(new ReturnedCopy(returned.Value))

@@ -146,6 +146,24 @@ public class SharedCartTests
     }
 
     [Fact]
+    public async Task A_return_that_names_another_link_than_the_copys_sends_nothing_back()
+    {
+        Cart cart = Fill(Sender, (Cheese, 1m));
+        SharedCartKey first = (await ShareAsync()).Value.Key;
+        cart.Set(Cheese, 2m, "EUR", _clock.Now);
+        SharedCartKey second = (await ShareAsync()).Value.Key;
+        await AdoptAsync(Recipient, first);
+        await AdoptAsync(Recipient, second, replace: true);
+
+        foreach (string named in new[] { first.Token, "no such token", "" })
+            (await ReturnAsync(named)).Error.Code.ShouldBe("cart.other_copy");
+        _store.Returned.ShouldBeEmpty();
+
+        (await ReturnAsync(second.Token)).IsSuccess.ShouldBeTrue();
+        _store.Returned.ShouldHaveSingleItem().Shared.ShouldBe(second);
+    }
+
+    [Fact]
     public async Task The_sender_applies_one_difference_and_ignores_another()
     {
         Cart cart = Fill(Sender, (Cheese, 1m), (Lamp, 1m));
@@ -294,9 +312,9 @@ public class SharedCartTests
         new AdoptSharedCartHandler(_store, _store, _erasures, caller, _clock)
             .HandleAsync(new AdoptSharedCartCommand(key, replace), Ct);
 
-    private Task<Result<int>> ReturnAsync() =>
+    private Task<Result<int>> ReturnAsync(string? named = null) =>
         new ReturnSharedCartHandler(_store, _store, _store, _erasures, Recipient, _clock)
-            .HandleAsync(new ReturnSharedCartCommand(), Ct);
+            .HandleAsync(new ReturnSharedCartCommand(named), Ct);
 
     private Task<Result> SettleAsync(TestUser caller, Guid returned, ProductId product, bool apply) =>
         new SettleDifferenceHandler(_store, _store, _erasures, caller, _clock)
