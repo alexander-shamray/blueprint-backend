@@ -86,6 +86,9 @@
     },
     "receipts-api": {
       "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5110" } } }
+    },
+    "exchange-api": {
+      "Kestrel": { "Endpoints": { "Rest": { "Url": "http://0.0.0.0:5114" } } }
     }
   }
 }

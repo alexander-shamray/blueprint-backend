@@ -63,6 +63,12 @@
       "password_hash": "5DOCI6a9NRDkjpVkYRg2vJcId4NHypdyeSmAhLwF1dVO/kst",
       "hashing_algorithm": "rabbit_password_hashing_sha256",
       "tags": []
+    },
+    {
+      "name": "exchange-svc",
+      "password_hash": "WRSkyPGtiBiwveDy2jhZTsRjrgRvGgGu4uoY093o7eaprykD",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": []
     }
   ],
   "vhosts": [
@@ -140,6 +146,13 @@
       "configure": "^(receipts-|privacy-completions$|Common\\.Contracts(\\.(Ordering|Payments|Privacy|Receipts)\\.V1:|\\.Ordering\\.V2:|:)|MassTransit:)",
       "write": "^(receipts-|privacy-completions$|Common\\.Contracts(\\.Receipts\\.V1:|:)|MassTransit:)",
       "read": "^(receipts-|Common\\.Contracts\\.(Ordering|Payments|Privacy|Receipts)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderPacked|Payments\\.V1:(PaymentCaptured|PaymentRefunded)|Privacy\\.V1:(PersonalDataDeleteClosed|PersonalDataDeleteRequested))--$|Receipts\\.Infrastructure\\.Messaging:)))"
+    },
+    {
+      "user": "exchange-svc",
+      "vhost": "/",
+      "configure": "^(exchange-|Common\\.Contracts(\\.Exchange\\.V1:|:)|MassTransit:)",
+      "write": "^(exchange-|Common\\.Contracts(\\.Exchange\\.V1:|:)|MassTransit:)",
+      "read": "^(exchange-|Common\\.Contracts\\.Exchange\\.V1:|MassTransit:(ReceiveFault$|Fault--(Exchange\\.Infrastructure\\.Messaging:)))"
     }
   ],
   "topic_permissions": [],

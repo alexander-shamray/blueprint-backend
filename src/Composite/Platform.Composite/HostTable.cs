@@ -1,4 +1,5 @@
 extern alias CatalogApi;
+extern alias ExchangeApi;
 extern alias GatewayApi;
 extern alias InventoryApi;
 extern alias NotificationsApi;
@@ -38,6 +39,7 @@ public static class HostTable
         new("catalog-api", CatalogApi::Program.Build),
         new("inventory-api", InventoryApi::Program.Build),
         new("receipts-api", ReceiptsApi::Program.Build),
+        new("exchange-api", ExchangeApi::Program.Build),
         new("gateway", GatewayApi::Program.Build)
     ];
 }

@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\Gateway\Gateway.Api\Gateway.Api.csproj" Aliases="GatewayApi" />
     <ProjectReference Include="..\..\BFF\Web.Bff\Web.Bff.csproj" Aliases="WebBff" />
     <ProjectReference Include="..\..\Services\Catalog\Catalog.Api\Catalog.Api.csproj" Aliases="CatalogApi" />
+    <ProjectReference Include="..\..\Services\Exchange\Exchange.Api\Exchange.Api.csproj" Aliases="ExchangeApi" />
     <ProjectReference Include="..\..\Services\Inventory\Inventory.Api\Inventory.Api.csproj" Aliases="InventoryApi" />
     <ProjectReference Include="..\..\Services\Notifications\Notifications.Api\Notifications.Api.csproj" Aliases="NotificationsApi" />
     <ProjectReference Include="..\..\Services\Notifications\Notifications.Worker\Notifications.Worker.csproj" Aliases="NotificationsWorker" />

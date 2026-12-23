@@ -155,3 +155,17 @@ tests/Receipts.Api.Tests/HostSmokeTests.cs | connection-string-password | da3fd0
 tests/Receipts.Api.Tests/MessageTypeMapValidatorTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the validator suite.
 tests/Receipts.Api.Tests/MessagingRegistrationTests.cs | credential-assignment | f3c33aa911be | A broker URI pointing at a hostname that does not resolve.
 tests/Receipts.Api.Tests/MetricsRegistrationTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the metrics registration suite.
+
+
+# --- Exchange, rendered by tools/new-service ------------------------------
+#
+# One entry per finding the gate reported over this render, carrying the
+# fingerprints it computed rather than any this script worked out. The
+# equivalent literals for a hand-built service are entries above, written
+# the day that service landed; these are the same decision, taken by the
+# tool that rendered them (#161).
+
+tests/Exchange.Api.Tests/HostSmokeTests.cs | connection-string-password | da3fd0c5abaa | A deliberately unusable value in a host that must not reach a database.
+tests/Exchange.Api.Tests/MessageTypeMapValidatorTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the validator suite.
+tests/Exchange.Api.Tests/MessagingRegistrationTests.cs | credential-assignment | e3bb05af7a4b | A broker URI pointing at a hostname that does not resolve.
+tests/Exchange.Api.Tests/MetricsRegistrationTests.cs | connection-string-password | da3fd0c5abaa | The same unusable fixture in the metrics registration suite.

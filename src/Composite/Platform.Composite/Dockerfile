@@ -21,6 +21,10 @@ COPY src/Services/Catalog/Catalog.Domain/Catalog.Domain.csproj src/Services/Cata
 COPY src/Services/Catalog/Catalog.Application/Catalog.Application.csproj src/Services/Catalog/Catalog.Application/
 COPY src/Services/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj src/Services/Catalog/Catalog.Infrastructure/
 COPY src/Services/Catalog/Catalog.Api/Catalog.Api.csproj src/Services/Catalog/Catalog.Api/
+COPY src/Services/Exchange/Exchange.Domain/Exchange.Domain.csproj src/Services/Exchange/Exchange.Domain/
+COPY src/Services/Exchange/Exchange.Application/Exchange.Application.csproj src/Services/Exchange/Exchange.Application/
+COPY src/Services/Exchange/Exchange.Infrastructure/Exchange.Infrastructure.csproj src/Services/Exchange/Exchange.Infrastructure/
+COPY src/Services/Exchange/Exchange.Api/Exchange.Api.csproj src/Services/Exchange/Exchange.Api/
 COPY src/Services/Inventory/Inventory.Domain/Inventory.Domain.csproj src/Services/Inventory/Inventory.Domain/
 COPY src/Services/Inventory/Inventory.Application/Inventory.Application.csproj src/Services/Inventory/Inventory.Application/
 COPY src/Services/Inventory/Inventory.Infrastructure/Inventory.Infrastructure.csproj src/Services/Inventory/Inventory.Infrastructure/
@@ -78,5 +82,5 @@ COPY --from=build /app/publish .
 
 USER $APP_UID
 # The ports composite.json gives the hosts §14.1's units publish.
-EXPOSE 5000 5101 5102 5103 5104 5105 5110 5200
+EXPOSE 5000 5101 5102 5103 5104 5105 5110 5114 5200
 ENTRYPOINT ["dotnet", "Platform.Composite.dll"]

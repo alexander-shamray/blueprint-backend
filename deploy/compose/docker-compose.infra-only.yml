@@ -45,3 +45,7 @@ services:
     profiles: [ "excluded" ]
   receipts-api:
     profiles: [ "excluded" ]
+  exchange-migrator:
+    profiles: [ "excluded" ]
+  exchange-api:
+    profiles: [ "excluded" ]
