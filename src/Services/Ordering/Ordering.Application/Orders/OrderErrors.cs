@@ -181,7 +181,7 @@ public static class OrderErrors
             (changes.Length > 0 ? string.Join(", ", changes) : "its lines are the order's") + ".");
     }
 
-    /// <summary>So a client can mark the line a refusal is about.</summary>
+    /// <summary>So whoever reads a refusal can tell which lines it is about (§10.5).</summary>
     private static string Named(IReadOnlyList<ProductId> products) =>
         string.Join(", ", products.Select(p => p.Value));
 
