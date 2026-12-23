@@ -56,7 +56,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Sequence = sequence,
         Reference = e.Reference,
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
-        Currency = e.Currency
+        Currency = e.Currency,
+        OnDelivery = e.OnDelivery
     };
 
     private static PaymentAuthorised ToContract(PaymentAuthorisedDomainEvent e) => new()

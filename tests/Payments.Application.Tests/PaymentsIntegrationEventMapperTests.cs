@@ -226,6 +226,23 @@ public class PaymentsIntegrationEventMapperTests
             ignoreOrder: true);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_supplement_due_on_delivery_says_that_nothing_is_held(bool onDelivery)
+    {
+        Mapper()
+            .Map(
+                [
+                    new PaymentAuthorisedDomainEvent(
+                        OrderId.New(), "ord_1-1", 5.2m, "EUR", Raised, OnDelivery: onDelivery, Sequence: 1)
+                ])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<SupplementaryPaymentAuthorised>()
+            .OnDelivery
+            .ShouldBe(onDelivery);
+    }
+
     [Fact]
     public void A_supplements_verdicts_have_contracts_of_their_own()
     {
