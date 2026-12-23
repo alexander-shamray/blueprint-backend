@@ -94,7 +94,7 @@ take the payment. A proposal above the amount held is still refused, until
 Ordering asks for one.
 
 **Amended by
-[ADR-374](ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)**:
+[ADR-379](ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)**:
 where its setting is on, an amendment above the amount held is a proposal too,
 and one accepted waits for its payment before it is applied. It then ends as
 `unpaid` if that is declined or late, and a packer may withdraw it meanwhile.

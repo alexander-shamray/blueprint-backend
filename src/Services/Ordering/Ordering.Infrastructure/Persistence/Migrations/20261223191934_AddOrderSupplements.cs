@@ -2,9 +2,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Ordering.Infrastructure.Persistence.Migrations;
 
-/// <summary>The payment an accepted proposal waits for, and which of an order's facts were counted (ADR-374).</summary>
+/// <summary>The payment an accepted proposal waits for, and which of an order's facts were counted (ADR-379).</summary>
 /// <remarks>Additive, the columns nullable, so the version before reads and writes each table as it did (§7.4). It
-/// knows neither state a supplement brings, which is why none is asked for until every replica does (ADR-374).
+/// knows neither state a supplement brings, which is why none is asked for until every replica does (ADR-379).
 /// </remarks>
 public partial class AddOrderSupplements : Migration
 {

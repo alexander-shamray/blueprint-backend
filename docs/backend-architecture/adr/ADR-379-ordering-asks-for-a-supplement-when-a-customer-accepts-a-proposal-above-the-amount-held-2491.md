@@ -1,4 +1,4 @@
-# ADR-374 — Ordering asks for a supplement when a customer accepts a proposal above the amount held (#2491), amending ADR-330, ADR-335 and ADR-372
+# ADR-379 — Ordering asks for a supplement when a customer accepts a proposal above the amount held (#2491), amending ADR-330, ADR-335 and ADR-372
 
 **Decision.** An amendment that comes to more than the amount held is a
 proposal, whatever else it changes, where

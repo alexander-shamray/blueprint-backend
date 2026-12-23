@@ -18,7 +18,7 @@ public sealed record PackingOrder(
     IReadOnlyList<PackingLine> Lines,
     PackingProposal? Proposal);
 
-/// <summary>One put to the customer: open, awaiting its supplement (ADR-374), or what became of it (ADR-335).</summary>
+/// <summary>One put to the customer: open, awaiting its supplement (ADR-379), or what became of it (ADR-335).</summary>
 /// <param name="State">A <see cref="ProposalStates"/> code.</param>
 /// <param name="Total">What the order would come to, or came to once it was accepted.</param>
 /// <param name="ExpiresAt">When it can no longer be accepted.</param>

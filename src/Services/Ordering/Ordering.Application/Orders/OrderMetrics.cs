@@ -125,7 +125,7 @@ public sealed class OrderMetrics
         _consentSeconds.Record(proposedToAccepted.TotalSeconds);
 
     /// <param name="outcome">A final <see cref="ProposalStates"/> code.</param>
-    /// <param name="supplemented">Whether it had asked for a payment, which ended the same way (ADR-374).</param>
+    /// <param name="supplemented">Whether it had asked for a payment, which ended the same way (ADR-379).</param>
     public void ProposalEnded(string outcome, bool supplemented)
     {
         _proposals.Add(1, new KeyValuePair<string, object?>("outcome", outcome));

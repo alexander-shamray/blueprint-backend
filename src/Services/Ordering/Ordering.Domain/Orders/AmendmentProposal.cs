@@ -23,7 +23,7 @@ public sealed class AmendmentProposal : Entity<ProposalId>
     /// <summary>When its customer agreed; null too on one accepted before the column, whose end it was.</summary>
     public DateTimeOffset? AcceptedAt { get; private set; }
 
-    /// <summary>What <see cref="Total"/> was above the amount held, or null where that covered it (ADR-374).</summary>
+    /// <summary>What <see cref="Total"/> was above the amount held, or null where that covered it (ADR-379).</summary>
     public decimal? SupplementAmount { get; private set; }
 
     /// <summary>The number of the payment it asked for within its order, one or more (ADR-372).</summary>

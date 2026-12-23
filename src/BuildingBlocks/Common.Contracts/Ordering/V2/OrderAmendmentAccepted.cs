@@ -27,6 +27,6 @@ public sealed record OrderAmendmentAccepted : IIntegrationEvent
     /// <summary>The number of that payment within its order, one or more; absent with the amount.</summary>
     public int? SupplementSequence { get; init; }
 
-    /// <summary>When the proposal closes unless that payment is made; absent with the amount (ADR-374).</summary>
+    /// <summary>When the proposal closes unless that payment is made; absent with the amount (ADR-379).</summary>
     public DateTimeOffset? SupplementExpiresAt { get; init; }
 }

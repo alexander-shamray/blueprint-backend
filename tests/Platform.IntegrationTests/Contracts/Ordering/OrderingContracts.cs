@@ -242,7 +242,7 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.OrderAmendmentClosed.SupplementSequence",
         "Common.Contracts.Ordering.V2.OrderAmended.SupplementSequence",
 
-        // Absent means what the two above it do, or that no publisher asked for a payment yet (ADR-374).
+        // Absent means what the two above it do, or that no publisher asked for a payment yet (ADR-379).
         "Common.Contracts.Ordering.V2.OrderAmendmentAccepted.SupplementExpiresAt",
 
         // Absent means published before a packing named its customer (ADR-366).

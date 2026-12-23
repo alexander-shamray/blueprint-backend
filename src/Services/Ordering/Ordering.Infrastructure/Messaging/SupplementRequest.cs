@@ -5,7 +5,7 @@ using Ordering.Domain.Orders.Events;
 
 namespace Ordering.Infrastructure.Messaging;
 
-/// <summary>Asks Payments for the supplement an acceptance needs, once that has committed (ADR-374).</summary>
+/// <summary>Asks Payments for the supplement an acceptance needs, once that has committed (ADR-379).</summary>
 /// <remarks>Off the outbox's <c>Local</c> lane, as <see cref="ProposalTimer"/> is. A row delivered twice asks for the
 /// same payment again, which Payments answers as the first (ADR-372).</remarks>
 public sealed class SupplementRequest(IMessageScheduler scheduler, ISendEndpointProvider sends)

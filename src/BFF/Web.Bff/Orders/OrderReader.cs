@@ -92,7 +92,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         WHERE l.OrderId = @OrderId;
 
         -- Ordering holds one pending at a time (ADR-335); TOP answers the moment a second arrived before the first's
-        -- end. One that was paid for has none of its own: the amendment applied on its supplement is it (ADR-374).
+        -- end. One that was paid for has none of its own: the amendment applied on its supplement is it (ADR-379).
         WITH Latest AS (
             SELECT TOP (1) op.ProposalId, op.Currency, op.TotalAmount, op.Lines, op.ProposedAt, op.ExpiresAt,
                 op.SupplementAmount, op.SupplementSequence, op.PaymentExpiresAt

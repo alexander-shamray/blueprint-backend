@@ -12,7 +12,7 @@ using Xunit;
 namespace Ordering.Api.Tests;
 
 /// <summary>§13.3's counters of what packing changes, each fact counted once however often its row is delivered
-/// (ADR-374).</summary>
+/// (ADR-379).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderAmendmentMetricsTests(ServiceFixture fixture) : IAsyncLifetime
 {

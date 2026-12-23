@@ -206,7 +206,7 @@ public sealed class OrderProjection(
             {InsertLinesSql}
         END;
 
-        -- Whatever the revision: a later amendment that arrived first says nothing of this one's payment (ADR-374).
+        -- Whatever the revision: a later amendment that arrived first says nothing of this one's payment (ADR-379).
         UPDATE bff.Orders
         SET
             AppliedSupplement = @SupplementSequence,
@@ -285,7 +285,7 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>ADR-374: that a proposal was accepted and waits for its payment, beside what was proposed.</summary>
+    /// <summary>ADR-379: that a proposal was accepted and waits for its payment, beside what was proposed.</summary>
     private const string PaymentAwaitedSql =
         $"""
         SET XACT_ABORT ON;
@@ -701,7 +701,7 @@ public sealed class OrderProjection(
 
     public Task HandleAsync(PaymentActionRequired integrationEvent, CancellationToken ct)
     {
-        // The columns are the first payment's; a supplement's action is read from Payments by its sequence (ADR-374).
+        // The columns are the first payment's; a supplement's action is read from Payments by its sequence (ADR-379).
         if (integrationEvent.Sequence is not null)
             return Task.CompletedTask;
 
