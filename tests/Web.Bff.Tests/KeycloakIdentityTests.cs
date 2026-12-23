@@ -50,15 +50,18 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
         jwt.Claims.ShouldNotContain(c => c.Type == PermissionClaim.Type);
     }
 
-    [Fact]
-    public async Task The_worker_client_is_issued_exactly_the_grant_the_record_names()
+    [Theory]
+    [InlineData(KeycloakFixture.WorkerClient, KeycloakFixture.WorkerSecret, "orders:delivery-address")]
+    [InlineData(KeycloakFixture.ImportClient, KeycloakFixture.ImportSecret, "catalog:import inventory:import")]
+    public async Task A_calling_hosts_client_is_issued_exactly_the_grant_its_record_names(
+        string client,
+        string secret,
+        string grant)
     {
-        (bool granted, string token) = await keycloak.ClientCredentialsAsync(
-            KeycloakFixture.WorkerClient,
-            KeycloakFixture.WorkerSecret);
+        (bool granted, string token) = await keycloak.ClientCredentialsAsync(client, secret);
 
         granted.ShouldBeTrue(
-            "the realm must hold shipping-worker with service accounts enabled (ADR-052)");
+            $"the realm must hold {client} with service accounts enabled (ADR-052, ADR-368)");
 
         JwtSecurityToken jwt = Tokens.ReadJwtToken(token);
 
@@ -71,7 +74,7 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
             .. jwt.Claims.Where(c => c.Type == PermissionClaim.Type).Select(c => c.Value)
         ];
 
-        permissions.ShouldBe(["orders:delivery-address"]);
+        permissions.ShouldBe(grant.Split(' '), ignoreOrder: true);
     }
 
     [Fact]

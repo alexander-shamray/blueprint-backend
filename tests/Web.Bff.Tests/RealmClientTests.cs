@@ -97,6 +97,9 @@ public class RealmClientTests
     /// <summary>ADR-052's contact reader, which reads a customer's mailbox from the realm itself.</summary>
     private const string ContactClient = "notifications-worker";
 
+    /// <summary>ADR-368's importer, which writes to Catalog and Inventory.</summary>
+    private const string ImportClient = "exchange-api";
+
     [Fact]
     public void The_service_account_clients_are_exactly_the_credentialed_hosts()
     {
@@ -112,6 +115,6 @@ public class RealmClientTests
         ];
 
         // Each secret holder is a synchronous coupling (§11.5), so an undecided client fails.
-        serviceAccounts.ShouldBe([ClientId, WorkerClient, ContactClient], ignoreOrder: true);
+        serviceAccounts.ShouldBe([ClientId, WorkerClient, ContactClient, ImportClient], ignoreOrder: true);
     }
 }

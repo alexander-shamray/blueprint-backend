@@ -67,6 +67,11 @@ deploy/compose/README.md | credential-assignment | 9f5482218873 | Section 14.1's
 deploy/compose/keycloak/realm-export.json | credential-assignment | eb26d4a9a0ef | The realm export's copy of the same local BFF client default.
 deploy/compose/keycloak/realm-export.json | credential-assignment | afcf12beb59c | ADR-052's second client, and §14.1's local default for it.
 deploy/compose/keycloak/realm-export.json | credential-assignment | c9e80f5d4b22 | ADR-052's contact reader, and §14.1's local default for it.
+deploy/compose/keycloak/realm-export.json | credential-assignment | 090a097467d5 | ADR-368's importer, and §14.1's local default for it.
+deploy/compose/docker-compose.external-erp.yml | credential-assignment | 090a097467d5 | The same local default for ADR-368's importer, behind its own variable.
+deploy/compose/docker-compose.external-erp.yml | credential-assignment | 8cb3c02ba850 | Section 14.1's local key for the simulated ERP; the simulator takes any.
+deploy/compose/README.md | credential-assignment | c39e0a1e07a1 | Exchange's local connection recipe against a published port.
+deploy/compose/README.md | credential-assignment | f174792a0fe5 | The host-run broker recipe for Exchange, its own service account.
 deploy/compose/keycloak/realm-export.json | credential-assignment | 96d649b3eeda | A Keycloak creation timestamp under a dotted attribute name.
 
 

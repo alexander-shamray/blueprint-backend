@@ -33,6 +33,8 @@ tests/Ordering.Api.Tests/MessagingRegistrationTests.cs | credential-assignment |
 tests/Common.Web.Tests/RealmImportTests.cs | credential-assignment | eb26d4a9a0ef | The suite pinning the realm export's documented local client default.
 tests/Common.Web.Tests/RealmImportTests.cs | credential-assignment | afcf12beb59c | The suite pinning the realm export's second documented local client default.
 tests/Common.Web.Tests/RealmImportTests.cs | credential-assignment | c9e80f5d4b22 | The suite pinning the realm export's third documented local client default.
+tests/Web.Bff.Tests/KeycloakFixture.cs | credential-assignment | 090a097467d5 | The real-Keycloak suite's copy of the local default for ADR-368's importer.
+tests/Common.Web.Tests/RealmImportTests.cs | credential-assignment | 090a097467d5 | The suite pinning the realm export's fourth documented local client default.
 tests/Common.Web.Tests/RedactingScopeProviderTests.cs | connection-string-password | f52fbd32b2b3 | The throwaway value the scope redactor is asserted to remove.
 tests/Common.Web.Tests/SensitiveDataRedactorTests.cs | connection-string-password | f52fbd32b2b3 | The same throwaway value in the record redactor's suite.
 tests/Common.Web.Tests/SensitiveDataRedactorTests.cs | connection-string-password | 75857a458999 | An English word in a message template the suite asserts about.

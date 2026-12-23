@@ -469,6 +469,15 @@
           "attributes": {}
         },
         {
+          "id": "bf51b12e-c57c-4b69-aa85-afd80a5a853f",
+          "name": "exchange:admin",
+          "description": "Read how far the ERP exchange has got and which records were refused, and ask for a full exchange, under /v1/exchange (ADR-368). Granted to demo locally, beside orders:saga-read, since neither names a customer (§14.1).",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "e55a8854-8088-495c-8db4-331d4b5eb68e",
+          "attributes": {}
+        },
+        {
           "id": "6b2f8d14-3e97-4c0a-9a15-d7e4c1b08f63",
           "name": "orders:saga-read",
           "description": "Read an order's fulfilment saga state through GET /v1/orders/{id}/saga (§9.6). Granted to demo locally, beside payments:admin, because the saga holds no customer, so the route has no ownership check to override (§14.1).",
@@ -619,6 +628,13 @@
         "client": "shipping-worker",
         "roles": [
           "orders:delivery-address"
+        ]
+      },
+      {
+        "client": "exchange-api",
+        "roles": [
+          "catalog:import",
+          "inventory:import"
         ]
       }
     ],
@@ -1148,6 +1164,57 @@
       "alwaysDisplayInConsole": false,
       "clientAuthenticatorType": "client-secret",
       "secret": "local-dev-shipping-secret",
+      "redirectUris": [],
+      "webOrigins": [],
+      "notBefore": 0,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "publicClient": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "attributes": {
+        "realm_client": "false",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
+      },
+      "authenticationFlowBindingOverrides": {},
+      "fullScopeAllowed": false,
+      "nodeReRegistrationTimeout": -1,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "commerce-api"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "organization",
+        "microprofile-jwt"
+      ],
+      "access": {
+        "view": true,
+        "configure": true,
+        "manage": true
+      }
+    },
+    {
+      "id": "1e3adf38-2281-4898-9b54-d5e87e475830",
+      "clientId": "exchange-api",
+      "name": "Exchange",
+      "description": "The host that hands an ERP's products, prices and stock to their owners (ADR-368). Service accounts only, holding catalog:import and inventory:import and nothing else.",
+      "surrogateAuthRequired": false,
+      "enabled": true,
+      "alwaysDisplayInConsole": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-dev-exchange-secret",
       "redirectUris": [],
       "webOrigins": [],
       "notBefore": 0,
@@ -2950,7 +3017,8 @@
           "payments:admin",
           "orders:saga-read",
           "orders:list",
-          "orders:fulfil"
+          "orders:fulfil",
+          "exchange:admin"
         ]
       },
       "realmRoles": [
@@ -3005,6 +3073,17 @@
       "clientRoles": {
         "commerce-api": [
           "orders:delivery-address"
+        ]
+      }
+    },
+    {
+      "username": "service-account-exchange-api",
+      "enabled": true,
+      "serviceAccountClientId": "exchange-api",
+      "clientRoles": {
+        "commerce-api": [
+          "catalog:import",
+          "inventory:import"
         ]
       }
     },

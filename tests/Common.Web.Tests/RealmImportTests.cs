@@ -261,7 +261,8 @@ public class RealmImportTests
                 "payments:admin",
                 "orders:saga-read",
                 "orders:list",
-                "orders:fulfil"
+                "orders:fulfil",
+                "exchange:admin"
             ],
             ignoreOrder: true);
 
@@ -369,7 +370,8 @@ public class RealmImportTests
                 "orders:fulfil",
                 "orders:personal-data",
                 "privacy:erase",
-                "receipts:admin"
+                "receipts:admin",
+                "exchange:admin"
             ],
             ignoreOrder: true);
     }
@@ -438,6 +440,11 @@ public class RealmImportTests
 
     private const string DocumentedLocalContactSecret = "local-dev-notifications-secret";
 
+    /// <summary>ADR-368's importer, and its own default.</summary>
+    private const string ImportCredentialClient = "exchange-api";
+
+    private const string DocumentedLocalImportSecret = "local-dev-exchange-secret";
+
     /// <summary>The client Keycloak's admin roles live on, the contact reader's among them (ADR-052).</summary>
     private const string RealmManagement = "realm-management";
 
@@ -446,7 +453,8 @@ public class RealmImportTests
         {
             [CredentialClient] = DocumentedLocalSecret,
             [WorkerCredentialClient] = DocumentedLocalWorkerSecret,
-            [ContactCredentialClient] = DocumentedLocalContactSecret
+            [ContactCredentialClient] = DocumentedLocalContactSecret,
+            [ImportCredentialClient] = DocumentedLocalImportSecret
         };
 
     [Fact]
@@ -489,15 +497,17 @@ public class RealmImportTests
             present.ShouldContain(credentialed);
     }
 
-    [Fact]
-    public void The_worker_service_account_holds_exactly_the_role_its_grant_names()
+    [Theory]
+    [InlineData(WorkerCredentialClient, "orders:delivery-address")]
+    [InlineData(ImportCredentialClient, "catalog:import inventory:import")]
+    public void A_calling_hosts_service_account_holds_exactly_the_roles_its_grant_names(string clientId, string roles)
     {
         // The mapper reads a service account's roles from its own user, exported with serviceAccountClientId.
         JsonElement account = Root
             .GetProperty("users")
             .EnumerateArray()
             .Single(u => u.TryGetProperty("serviceAccountClientId", out JsonElement client) &&
-                client.GetString() == WorkerCredentialClient);
+                client.GetString() == clientId);
 
         string[] granted =
         [
@@ -510,7 +520,7 @@ public class RealmImportTests
         ];
 
         // Exactly, since ADR-052 sizes this credential by what it reads when stolen.
-        granted.ShouldBe(["orders:delivery-address"]);
+        granted.ShouldBe(roles.Split(' '));
 
         // Nor anything beside it, which would widen the same stolen secret.
         string[] clients = [.. account.GetProperty("clientRoles").EnumerateObject().Select(c => c.Name)];
@@ -551,7 +561,8 @@ public class RealmImportTests
     [Theory]
     [InlineData(WorkerCredentialClient, Audience, "orders:delivery-address")]
     [InlineData(ContactCredentialClient, RealmManagement, "view-users")]
-    public void Each_worker_client_caps_its_token_at_exactly_its_grant(string clientId, string owner, string role)
+    [InlineData(ImportCredentialClient, Audience, "catalog:import inventory:import")]
+    public void Each_worker_client_caps_its_token_at_exactly_its_grant(string clientId, string owner, string roles)
     {
         // With full scope off, Keycloak keeps only these roles in the token whatever the account holds (ADR-077).
         Root
@@ -573,7 +584,7 @@ public class RealmImportTests
                     .SelectMany(e => e.GetProperty("roles").EnumerateArray().Select(r => $"{o.Name}/{r.GetString()}")))
         ];
 
-        mapped.ShouldBe([$"{owner}/{role}"]);
+        mapped.ShouldBe(roles.Split(' ').Select(role => $"{owner}/{role}"));
         Root
             .GetProperty("scopeMappings")
             .EnumerateArray()
