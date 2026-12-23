@@ -63,6 +63,24 @@ public sealed class RequestTests
         tools[0]!["description"]!.GetValue<string>().ShouldBe("The open_screen tool.");
     }
 
+    [Fact]
+    public async Task A_photo_goes_as_a_base64_jpeg_before_its_words_and_neither_enters_the_cache()
+    {
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xD9];
+
+        JsonArray messages =
+            (await SentFor(Given.Request(new PhotoMessage(jpeg, "What is this?")))).Body!["messages"]!.AsArray();
+
+        JsonArray content = messages.ShouldHaveSingleItem()!["content"]!.AsArray();
+        messages[0]!["role"]!.GetValue<string>().ShouldBe("user");
+        content.Select(b => b!["type"]!.GetValue<string>()).ShouldBe(["image", "text"]);
+        content[0]!["source"]!["type"]!.GetValue<string>().ShouldBe("base64");
+        content[0]!["source"]!["media_type"]!.GetValue<string>().ShouldBe("image/jpeg");
+        Convert.FromBase64String(content[0]!["source"]!["data"]!.GetValue<string>()).ShouldBe(jpeg);
+        content[1]!["text"]!.GetValue<string>().ShouldBe("What is this?");
+        content.ShouldAllBe(b => !b!.AsObject().ContainsKey("cache_control"));
+    }
+
     private static ToolDescriptor Optionals(string name, int optional)
     {
         JsonObject properties = [];

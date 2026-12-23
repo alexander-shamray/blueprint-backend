@@ -249,6 +249,9 @@ internal static class RequestBuilder
             (BetaMessageParamRole role, List<Block> blocks)? message = history[i] switch
             {
                 UserMessage user => (BetaMessageParamRole.User, [mark => TextBlock(user.Content, mark)]),
+                // Never marked: the next photo differs, so a cache entry would only be paid for and keep this one.
+                PhotoMessage photo =>
+                    (BetaMessageParamRole.User, [_ => Photo(photo.Jpeg), _ => TextBlock(photo.Content, null)]),
                 AssistantMessage assistant => (BetaMessageParamRole.Assistant, Blocks(assistant)),
                 ToolResultsMessage results => (BetaMessageParamRole.User, Results(results)),
                 _ => null,
@@ -311,6 +314,16 @@ internal static class RequestBuilder
         mark is null
             ? new BetaTextBlockParam { Text = text }
             : new BetaTextBlockParam { Text = text, CacheControl = mark };
+
+    private static BetaImageBlockParam Photo(ReadOnlyMemory<byte> jpeg) =>
+        new()
+        {
+            Source = new BetaBase64ImageSource
+            {
+                Data = Convert.ToBase64String(jpeg.Span),
+                MediaType = MediaType.ImageJpeg,
+            },
+        };
 
     private static BetaToolUseBlockParam ToolUse(ToolCall call, BetaCacheControlEphemeral? mark)
     {
