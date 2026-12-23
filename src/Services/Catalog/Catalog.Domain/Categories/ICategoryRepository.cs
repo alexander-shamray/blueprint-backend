@@ -9,7 +9,7 @@ public interface ICategoryRepository
     void Add(Category category);
 
     /// <summary>Holds the category's row until the caller's transaction ends, so a second writer waits.</summary>
-    /// <remarks>For a write that changes only the category's names, which no row version sees (ADR-376).</remarks>
+    /// <remarks>For a write that changes only the category's names, which no row version sees (ADR-377).</remarks>
     Task LockAsync(CategoryId id, CancellationToken ct);
 
     /// <summary>How many categories the tree holds, held against a second writer until the transaction ends.</summary>

@@ -4,7 +4,7 @@ namespace Catalog.Application.Categories.GetCategories;
 
 /// <summary>
 /// The whole category tree, bounded by <c>Category.MaxCategories</c> rather than paged (ADR-298), each node named in
-/// <c>locale</c> where it has a name for it (ADR-376).
+/// <c>locale</c> where it has a name for it (ADR-377).
 /// </summary>
 public sealed record GetCategoriesQuery(string? Locale = null) : IQuery<IReadOnlyList<CategoryDto>>;
 

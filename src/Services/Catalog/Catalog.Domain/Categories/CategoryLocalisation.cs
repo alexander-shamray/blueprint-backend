@@ -3,7 +3,7 @@ using Common.Domain;
 
 namespace Catalog.Domain.Categories;
 
-/// <summary>A <see cref="Category"/>'s name in one locale (ADR-376).</summary>
+/// <summary>A <see cref="Category"/>'s name in one locale (ADR-377).</summary>
 public sealed class CategoryLocalisation
 {
     public string Locale { get; private set; }

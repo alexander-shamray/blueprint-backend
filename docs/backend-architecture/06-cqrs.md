@@ -1611,7 +1611,7 @@ and names the query a searched page answered where it corrected `Q`, and
 `Locale` names each row in the caller's language where the product has a name
 for it, after the page is cut, so it moves neither the order nor the cursor,
 and a sort by name is by the product's own
-([ADR-376](adr/ADR-376-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)).
+([ADR-377](adr/ADR-377-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)).
 
 ## 6.6 The progression — escalating to a physical split
 

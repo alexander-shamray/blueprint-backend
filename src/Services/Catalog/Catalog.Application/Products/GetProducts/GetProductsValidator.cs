@@ -3,7 +3,7 @@ using FluentValidation;
 
 namespace Catalog.Application.Products.GetProducts;
 
-/// <summary>The listing's bounds (ADR-073, ADR-298, ADR-376), §10.5's field-keyed 400 before a read.</summary>
+/// <summary>The listing's bounds (ADR-073, ADR-298, ADR-377), §10.5's field-keyed 400 before a read.</summary>
 public sealed class GetProductsValidator : AbstractValidator<GetProductsQuery>
 {
     /// <summary>A published name's own ceiling, which bounds what one search spells (ADR-306).</summary>

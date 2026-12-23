@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Catalog.Infrastructure.Persistence.Migrations;
 
 /// <summary>
-/// A category's name per locale (ADR-376), in a table of its own, which the release running beside this one never
+/// A category's name per locale (ADR-377), in a table of its own, which the release running beside this one never
 /// names (§7.4).
 /// </summary>
 public partial class AddCategoryLocalisations : Migration

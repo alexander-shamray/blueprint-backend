@@ -4,7 +4,7 @@ namespace Catalog.Application.Products.GetProducts;
 
 /// <summary>
 /// The catalogue listing, cursor-paginated (§6.5, ADR-016), narrowed by <c>q</c> (ADR-306) and <c>category</c>
-/// (ADR-298), ordered by <c>sort</c> (ADR-073), and each row named in <c>locale</c> where it can be (ADR-376); its
+/// (ADR-298), ordered by <c>sort</c> (ADR-073), and each row named in <c>locale</c> where it can be (ADR-377); its
 /// page names the query it answered where it corrected <c>q</c> (ADR-312).
 /// </summary>
 public sealed record GetProductsQuery(

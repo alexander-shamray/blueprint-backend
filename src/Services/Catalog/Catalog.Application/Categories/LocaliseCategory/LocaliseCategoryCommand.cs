@@ -2,7 +2,7 @@ using Common.Application;
 
 namespace Catalog.Application.Categories.LocaliseCategory;
 
-/// <summary>Set a category's names per locale, whole (ADR-376).</summary>
+/// <summary>Set a category's names per locale, whole (ADR-377).</summary>
 /// <remarks>Keyed, not convergent: a stale repeat would put older names back (ADR-058).</remarks>
 public sealed record LocaliseCategoryCommand(
     Guid CommandId,
