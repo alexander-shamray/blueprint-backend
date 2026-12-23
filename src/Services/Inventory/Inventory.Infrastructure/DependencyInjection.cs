@@ -32,11 +32,11 @@ public static class DependencyInjection
         // ADR-079, before any connection below is opened.
         services.AddTransportSecurity();
 
-        // §7.1's runtime identity, no DDL; EnableRetryOnFailure makes §6.3's CreateExecutionStrategy a real retry.
+        // §7.1's runtime identity, no DDL; EnableTransientRetry makes §6.3's CreateExecutionStrategy a real retry.
         services.AddDbContext<InventoryDbContext>(o =>
             o.UseSqlServer(
                 configuration.GetConnectionString("Inventory"),
-                sql => sql.EnableRetryOnFailure()));
+                sql => sql.EnableTransientRetry()));
 
         // §9.5's inbox filter names DbContext. One instance, not AddScoped<DbContext, InventoryDbContext>(), which
         // would commit the inbox row in a second context's own transaction.
