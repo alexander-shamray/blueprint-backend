@@ -23,7 +23,7 @@ internal static class LocalisationRules
             .Must(BeText)
             .WithMessage(NotText);
 
-    /// <summary>Bounded and no more, since a tag nothing is stored under reads the fallback (ADR-376).</summary>
+    /// <summary>Bounded and no more, since a tag nothing is stored under reads the fallback (ADR-377).</summary>
     public static void AskedLocale<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> locale) =>
         validator.RuleFor(locale).MaximumLength(ProductLocalisation.MaxLocaleLength);
 

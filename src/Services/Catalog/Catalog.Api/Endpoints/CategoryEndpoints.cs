@@ -41,7 +41,7 @@ public static class CategoryEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("CreateCategory");
 
-        // ADR-376's names per locale, whole, under the permission that creates a category.
+        // ADR-377's names per locale, whole, under the permission that creates a category.
         group
             .MapPut(
                 "/{id:guid}/localisations",

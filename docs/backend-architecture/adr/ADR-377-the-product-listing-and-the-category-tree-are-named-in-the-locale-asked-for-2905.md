@@ -1,4 +1,4 @@
-# ADR-376 — The product listing and the category tree are named in the locale asked for, and a category has a name per locale (#2905), amending ADR-284 and ADR-298
+# ADR-377 — The product listing and the category tree are named in the locale asked for, and a category has a name per locale (#2905), amending ADR-284 and ADR-298
 
 **Decision.** `GET /v1/catalog/products` and `GET /v1/catalog/categories` take
 an optional `locale`. Each row's `Name` is the name stored under that tag, else

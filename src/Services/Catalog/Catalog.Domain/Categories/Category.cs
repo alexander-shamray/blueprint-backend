@@ -26,7 +26,7 @@ public sealed class Category : AggregateRoot<CategoryId>
     /// <summary>The name a caller whose locale has no localisation reads.</summary>
     public string Name { get; private set; }
 
-    /// <summary>The category's name per locale, one each (ADR-376).</summary>
+    /// <summary>The category's name per locale, one each (ADR-377).</summary>
     public IReadOnlyCollection<CategoryLocalisation> Localisations => _localisations;
 
     /// <summary>Null for a root.</summary>
@@ -62,7 +62,7 @@ public sealed class Category : AggregateRoot<CategoryId>
         return new Category(CategoryId.New(), name, parent?.Id, depth);
     }
 
-    /// <summary>Replaces the names per locale, whole; a locale that stays keeps its row (ADR-376).</summary>
+    /// <summary>Replaces the names per locale, whole; a locale that stays keeps its row (ADR-377).</summary>
     public void Localise(IReadOnlyCollection<CategoryLocalisation> localisations)
     {
         // Bug guards: the validator refuses each first (§5.7).
