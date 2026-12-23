@@ -112,6 +112,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   ([ADR-351](backend-architecture/adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
   Asked, it also says what the customer buys regularly and is running out of
   ([ADR-365](backend-architecture/adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
+  A deployment may let the customer scan their fridge with a camera: each frame
+  is answered with the products found so far, the regular ones not seen and
+  where to point next. No photo is stored, and it is off by default
+  ([ADR-369](backend-architecture/adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
   A client may add tools it runs itself and declares read-only. Email
   addresses, international phone numbers and card numbers are redacted before
   the provider sees the text. It is off until a provider is configured
