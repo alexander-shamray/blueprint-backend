@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Common.Web.Tests;
 
-/// <summary>When <see cref="StartRefusal"/> asks a host again, and when it lets the answer through.</summary>
+/// <summary>What <see cref="StartRefusal"/> returns as a refusal, and what it fails on.</summary>
 public class StartRefusalTests
 {
     private sealed class Host : IDisposable
@@ -17,39 +17,48 @@ public class StartRefusalTests
     private static ObjectDisposedException Race() => new(nameof(IServiceProvider));
 
     [Fact]
-    public void A_refusal_that_is_the_disposal_race_is_asked_again_until_the_host_says_why()
+    public void A_refusal_is_returned_from_the_one_host_asked_which_is_disposed()
     {
-        int starts = 0;
+        List<Host> hosts = [];
         InvalidOperationException reason = new("the pair is outside the vocabulary");
 
-        Exception refusal = StartRefusal.Ask(() => new Host(), _ => throw (++starts < 3 ? Race() : reason));
+        Exception refusal = StartRefusal.Ask(
+            () =>
+            {
+                Host host = new();
+                hosts.Add(host);
+                return host;
+            },
+            _ => throw reason);
 
         refusal.ShouldBeSameAs(reason);
-        starts.ShouldBe(3);
+        hosts.ShouldHaveSingleItem().Disposed.ShouldBeTrue();
     }
 
     [Fact]
-    public void A_refusal_naming_another_disposed_object_is_returned_at_once()
+    public void A_refusal_naming_another_disposed_object_is_returned()
     {
-        int starts = 0;
         ObjectDisposedException other = new("HttpClient");
 
-        Exception refusal = StartRefusal.Ask(() => new Host(), _ =>
-        {
-            starts++;
-            throw other;
-        });
+        Exception refusal = StartRefusal.Ask(() => new Host(), _ => throw other);
 
         refusal.ShouldBeSameAs(other);
-        starts.ShouldBe(1);
     }
 
     [Fact]
-    public void A_host_that_loses_the_race_on_every_ask_fails_with_the_last_one_as_the_cause()
+    public void A_disposed_provider_is_not_asked_again_and_fails_naming_the_held_start()
     {
-        InvalidOperationException thrown = Should.Throw<InvalidOperationException>(
-            () => StartRefusal.Ask(() => new Host(), _ => throw Race()));
+        int starts = 0;
 
+        InvalidOperationException thrown = Should.Throw<InvalidOperationException>(
+            () => StartRefusal.Ask(() => new Host(), _ =>
+            {
+                starts++;
+                throw Race();
+            }));
+
+        starts.ShouldBe(1);
+        thrown.Message.ShouldContain("HeldStart.Create");
         thrown.InnerException.ShouldBeOfType<ObjectDisposedException>();
     }
 
@@ -61,44 +70,39 @@ public class StartRefusalTests
     }
 
     [Fact]
-    public async Task An_awaited_start_is_asked_again_past_the_race_and_returns_the_reason()
+    public async Task An_awaited_refusal_is_returned_from_the_one_host_asked_which_is_disposed()
     {
-        int starts = 0;
+        List<Host> hosts = [];
         InvalidOperationException reason = new("a duplicate persisted name");
 
         Exception refusal = await StartRefusal.AskAsync(
-            () => new Host(),
-            _ => ++starts < 3 ? Task.FromException(Race()) : Task.FromException(reason));
-
-        refusal.ShouldBeSameAs(reason);
-        starts.ShouldBe(3);
-    }
-
-    [Fact]
-    public async Task An_awaited_host_that_loses_the_race_on_every_ask_fails_with_the_last_one_as_the_cause()
-    {
-        InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
-            () => StartRefusal.AskAsync(() => new Host(), _ => Task.FromException(Race())));
-
-        thrown.InnerException.ShouldBeOfType<ObjectDisposedException>();
-    }
-
-    [Fact]
-    public async Task Every_awaited_host_asked_is_disposed()
-    {
-        List<Host> hosts = [];
-
-        await StartRefusal.AskAsync(
             () =>
             {
                 Host host = new();
                 hosts.Add(host);
                 return host;
             },
-            _ => Task.FromException(hosts.Count < 2 ? Race() : new InvalidOperationException("why")));
+            _ => Task.FromException(reason));
 
-        hosts.Count.ShouldBe(2);
-        hosts.ShouldAllBe(h => h.Disposed);
+        refusal.ShouldBeSameAs(reason);
+        hosts.ShouldHaveSingleItem().Disposed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task An_awaited_disposed_provider_is_not_asked_again_and_fails_naming_the_held_start()
+    {
+        int starts = 0;
+
+        InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
+            () => StartRefusal.AskAsync(() => new Host(), _ =>
+            {
+                starts++;
+                return Task.FromException(Race());
+            }));
+
+        starts.ShouldBe(1);
+        thrown.Message.ShouldContain("HeldStart.Create");
+        thrown.InnerException.ShouldBeOfType<ObjectDisposedException>();
     }
 
     [Fact]
@@ -108,23 +112,5 @@ public class StartRefusalTests
             () => StartRefusal.AskAsync(() => new Host(), _ => Task.CompletedTask));
 
         thrown.Message.ShouldContain("refused nothing");
-    }
-
-    [Fact]
-    public void Every_host_asked_is_disposed()
-    {
-        List<Host> hosts = [];
-
-        StartRefusal.Ask(
-            () =>
-            {
-                Host host = new();
-                hosts.Add(host);
-                return host;
-            },
-            _ => throw (hosts.Count < 2 ? Race() : new InvalidOperationException("why")));
-
-        hosts.Count.ShouldBe(2);
-        hosts.ShouldAllBe(h => h.Disposed);
     }
 }
