@@ -101,7 +101,7 @@ public sealed record ProposalFacts(
     ProposalPayment? Payment);
 
 /// <summary>One order as the detail route carries it: the summary's members and what it adds (E.6.10).</summary>
-/// <param name="AuthorisationAmount">The most the buyer may be charged, fixed when they placed it (ADR-315).</param>
+/// <param name="AuthorisationAmount">The most they may be charged, but for a supplement (ADR-315, ADR-379).</param>
 /// <param name="PackedAt">Null until the content is final; no status, since the status vocabulary is closed.</param>
 /// <param name="Breakdown">Null where the row cannot say what makes up the total it shows (ADR-341).</param>
 /// <param name="ReceiptIssuedAt">When its newest receipt was issued; Receipts answers what they say (ADR-366).</param>
