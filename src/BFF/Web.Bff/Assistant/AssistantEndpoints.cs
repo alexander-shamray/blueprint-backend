@@ -42,7 +42,7 @@ public static class AssistantEndpoints
     /// <summary>The longest serialised turn context and host options, in characters.</summary>
     public const int MaxObjectLength = 4_096;
 
-    /// <summary>The largest body a route takes, so no field a client sends reaches a prompt unbounded.</summary>
+    /// <summary>The largest body a route takes, a scan's frame aside, so no field reaches a prompt unbounded.</summary>
     public const long MaxBodyBytes = 128 * 1024;
 
     /// <summary>The 409's <c>code</c> for a turn sent while the last one runs (§10.5).</summary>
@@ -57,7 +57,8 @@ public static class AssistantEndpoints
     /// <summary>The 429's <c>code</c> once the customer's or the host's daily token budget is spent.</summary>
     public const string DailyLimitCode = "assistant.daily_limit";
 
-    /// <summary>The rate limiter policy on the two routes that start work: opening a conversation and a turn.</summary>
+    /// <summary>The rate limiter policy on the routes that start work: opening a conversation or a scan, and a turn.
+    /// </summary>
     public const string StartPolicy = "assistant-start";
 
     /// <summary>The limiter policy bounding the event streams one customer holds open (ADR-204).</summary>
@@ -92,6 +93,9 @@ public static class AssistantEndpoints
             return;
 
         TurnCredential credential = app.Services.GetRequiredService<TurnCredential>();
+
+        if (runtime.PhotoNotice is { } notice)
+            group.MapPhotoScan(runtime.Spend, notice);
 
         group
             .MapPost(
@@ -259,7 +263,7 @@ public static class AssistantEndpoints
     }
 
     // Read before work starts, so a turn already running finishes and is counted when it ends (ADR-204).
-    private static ProblemHttpResult? Spent(AssistantSpend spend, ICurrentUser user) =>
+    internal static ProblemHttpResult? Spent(AssistantSpend spend, ICurrentUser user) =>
         spend.Check(CallerOf(user).Id) switch
         {
             BudgetSpent.Customer => BudgetProblem("This customer has spent the assistant's daily allowance."),
@@ -370,12 +374,12 @@ public static class AssistantEndpoints
             : null;
     }
 
-    private static readonly string LocaleWhy =
+    internal static readonly string LocaleWhy =
         $"A locale is a tag of at most {MaxLocaleLength} characters on one line.";
 
     // The open route and a turn both carry a locale, and a turn's replaces the conversation's for the turns after it,
     // so a blank one is refused on both rather than kept.
-    private static bool BadLocale(string locale) =>
+    internal static bool BadLocale(string locale) =>
         string.IsNullOrWhiteSpace(locale) || locale.Length > MaxLocaleLength || HasControl(locale);
 
     // An optional object a client sends: short once serialised, and holding no control character in a name or value.
@@ -401,17 +405,18 @@ public static class AssistantEndpoints
     private static bool Blank(string? text) => string.IsNullOrWhiteSpace(text);
 
     // IsControl misses the Unicode line and paragraph separators, which a model reads as a line break all the same.
-    private static bool HasControl(string text) =>
-        text.Any(c => char.IsControl(c) ||
-            CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator
-                or UnicodeCategory.ParagraphSeparator);
+    internal static bool IsControl(char c) =>
+        char.IsControl(c) ||
+        CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+    private static bool HasControl(string text) => text.Any(IsControl);
 
     // §10.5's validation row: a field-keyed errors member, the shape Common.Web writes for a ValidationException.
-    private static ValidationProblem NotValid(string field, string why) =>
+    internal static ValidationProblem NotValid(string field, string why) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [why] }, detail: why);
 
     // Routing applies it to the server's body limit, below Kestrel's default, which no prompt needs (ADR-151).
-    private sealed record BodyLimit(long? MaxRequestBodySize) : IRequestSizeLimitMetadata;
+    internal sealed record BodyLimit(long? MaxRequestBodySize) : IRequestSizeLimitMetadata;
 
     // Another customer's id answers as an unknown one does, so an id reveals nothing (§10.7).
     private static ProblemHttpResult Unknown(string id) =>

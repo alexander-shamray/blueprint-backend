@@ -66,6 +66,9 @@ public sealed partial class AssistantRuntime : IDisposable
         if (ProviderId == AssistantOptions.Off)
             return;
 
+        if (configured.PhotoScan)
+            PhotoNotice = configured.PhotoNotice(ProviderId);
+
         _model = ProviderId == AssistantOptions.Scripted ? ScriptedReplyProvider.Model : configured.Model.Trim();
         Core = new AssistantCore(
             services.GetRequiredService<IAssistantProvider>(),
@@ -83,6 +86,9 @@ public sealed partial class AssistantRuntime : IDisposable
 
     /// <summary>Null while the assistant is off.</summary>
     public AssistantCore? Core { get; }
+
+    /// <summary>What a customer is told before a photo scan, or null while the scan is off (ADR-369).</summary>
+    public string? PhotoNotice { get; }
 
     /// <summary>Today's tokens, which the routes that start work read before they start it.</summary>
     public AssistantSpend Spend { get; }

@@ -105,18 +105,18 @@ public partial class Program
         IHttpClientBuilder stock = builder.Services
             .AddGrpcClient<Stock.StockClient>(StockHop.ClientName, o => o.Address = StockHop.Address);
 
-        stock.AddStandardResilienceHandler(InsideATurn);
+        stock.AddStandardResilienceHandler(ForTheAssistant);
 
         stock.AddHttpMessageHandler<ClientCredentialsHandler>();
         stock.AddHttpMessageHandler<CorrelationIdHandler>();
 
-        // ADR-365's hop to Ordering, on the same terms but for the credential: the customer's own, of their turn.
+        // ADR-365's hop to Ordering, on the same terms but for the credential: the customer's own.
         IHttpClientBuilder regular = builder.Services
             .AddGrpcClient<RegularPurchases.RegularPurchasesClient>(
                 RegularPurchasesHop.ClientName,
                 o => o.Address = RegularPurchasesHop.Address);
 
-        regular.AddStandardResilienceHandler(InsideATurn);
+        regular.AddStandardResilienceHandler(ForTheAssistant);
 
         builder.Services.AddTransient<TurnCredentialHandler>();
         regular.AddHttpMessageHandler<TurnCredentialHandler>();
@@ -154,8 +154,8 @@ public partial class Program
             .AddAuthorizationBuilder()
             .AddPolicy(BffPermissions.CatalogWrite, p => p.RequirePermission(BffPermissions.CatalogWrite));
 
-        // ADR-151's assistant: off unless Assistant:Provider names one, then a per-customer limit on opening and on
-        // turns.
+        // ADR-151's assistant: off unless Assistant:Provider names one, then a per-customer limit on what
+        // starts work.
         builder.Services.AddCustomerAssistant();
 
         WebApplication app = HostPlacement.Build(builder, placement);
@@ -193,8 +193,8 @@ public partial class Program
         return app;
     }
 
-    // The budget of the two hops the assistant's turn makes for itself, stock and regular purchases (§9.7).
-    private static void InsideATurn(HttpStandardResilienceOptions options)
+    // The budget of the assistant's own two hops, stock and regular purchases (§9.7).
+    private static void ForTheAssistant(HttpStandardResilienceOptions options)
     {
         options.TotalRequestTimeout.Timeout = StockHop.TotalRequestTimeout;
 

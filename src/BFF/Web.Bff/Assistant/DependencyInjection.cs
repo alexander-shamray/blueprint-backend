@@ -30,6 +30,8 @@ public static class DependencyInjection
                 : AnthropicProviderFactory.Create(options, sp.GetRequiredService<TimeProvider>());
         });
         services.AddSingleton<AssistantRuntime>();
+        services.AddSingleton<PhotoScans>();
+        services.AddSingleton<FrameReader>();
 
         services.AddRateLimiter(limiter =>
         {
@@ -45,6 +47,23 @@ public static class DependencyInjection
                                 .GetRequiredService<IOptions<AssistantOptions>>()
                                 .Value
                                 .TurnsPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        })
+                    : RateLimitPartition.GetNoLimiter(Guid.Empty));
+
+            // A window of its own, so a scan's frames leave the customer's conversations their starts (ADR-369).
+            limiter.AddPolicy(
+                PhotoScanEndpoints.FramePolicy,
+                context => context.RequestServices.GetRequiredService<ICurrentUser>().TryGetId(out Guid customer)
+                    ? RateLimitPartition.GetFixedWindowLimiter(
+                        customer,
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = context.RequestServices
+                                .GetRequiredService<IOptions<AssistantOptions>>()
+                                .Value
+                                .FramesPerMinute,
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         })
