@@ -314,6 +314,7 @@ OMITTED = frozenset(
         # §14.3's rows are the slice's products. The hook is not: MigratorHost
         # and MigratorCommand travel, and STAND_INS renders this file empty.
         "src/Services/Catalog/Catalog.Migrator/CatalogSeeder.cs",
+        "src/Services/Catalog/Catalog.Infrastructure/Persistence/SeedPricing.cs",
         "tests/Catalog.Api.Tests/CatalogSeederTests.cs",
         # ADR-090's republish is SQL over the template's products; the host that registers it travels.
         "src/Services/Catalog/Catalog.Migrator/CatalogRepublisher.cs",
