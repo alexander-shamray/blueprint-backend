@@ -85,6 +85,7 @@ internal sealed class OrderingContracts : ContractContext
             DiscountAmount = 12.50m,
             ChargesAmount = 12.50m,
             Charges = [SampleAmendedCharge()],
+            SupplementSequence = 1,
             Currency = "EUR",
             Lines = [SampleAmended()]
         },
@@ -123,7 +124,9 @@ internal sealed class OrderingContracts : ContractContext
             OrderId = Order,
             ProposalId = Proposal,
             TotalAmount = 599.99m,
-            Currency = "EUR"
+            Currency = "EUR",
+            SupplementAmount = 12.40m,
+            SupplementSequence = 2
         },
         [typeof(OrderAmendmentClosed)] = () => new OrderAmendmentClosed
         {
@@ -132,7 +135,8 @@ internal sealed class OrderingContracts : ContractContext
             OccurredAt = Occurred,
             OrderId = Order,
             ProposalId = Proposal,
-            Outcome = "expired"
+            Outcome = "expired",
+            SupplementSequence = 2
         },
         [typeof(RegularPurchasesRunningOut)] = () => new RegularPurchasesRunningOut
         {
@@ -230,6 +234,12 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.ProposedLine.TaxCategory",
         "Common.Contracts.Ordering.V2.ProposedLine.TaxRate",
         "Common.Contracts.Ordering.V2.ProposedLine.TaxAmount",
+
+        // Absent means an amendment the first payment covers, or one published before supplements (ADR-372).
+        "Common.Contracts.Ordering.V2.OrderAmendmentAccepted.SupplementAmount",
+        "Common.Contracts.Ordering.V2.OrderAmendmentAccepted.SupplementSequence",
+        "Common.Contracts.Ordering.V2.OrderAmendmentClosed.SupplementSequence",
+        "Common.Contracts.Ordering.V2.OrderAmended.SupplementSequence",
 
         // Absent means published before a packing named its customer (ADR-366).
         "Common.Contracts.Ordering.V2.OrderPacked.CustomerId",

@@ -1,6 +1,6 @@
 namespace Common.Contracts.Ordering.V2;
 
-/// <summary>An <see cref="OrderAmendmentProposed"/> ended without being accepted, the order as it was (ADR-335).
+/// <summary>An <see cref="OrderAmendmentProposed"/> ended without being applied, the order as it was (ADR-335).
 /// </summary>
 public sealed record OrderAmendmentClosed : IIntegrationEvent
 {
@@ -17,4 +17,8 @@ public sealed record OrderAmendmentClosed : IIntegrationEvent
     /// <summary>Why: <c>declined</c>, <c>expired</c>, <c>withdrawn</c> or <c>cancelled</c>, a set that may grow.
     /// </summary>
     public required string Outcome { get; init; }
+
+    /// <summary>The supplement no longer wanted, as <see cref="OrderAmendmentAccepted.SupplementSequence"/> numbered
+    /// it; absent where none was asked for (ADR-372).</summary>
+    public int? SupplementSequence { get; init; }
 }

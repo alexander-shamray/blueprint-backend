@@ -40,7 +40,8 @@ internal sealed class PaymentsContracts : ContractContext
             Currency = "EUR",
             RefundId = Refund,
             Channel = "wallet",
-            Lines = [new RefundedLine(Line, 1.25m, 120.50m)]
+            Lines = [new RefundedLine(Line, 1.25m, 120.50m)],
+            Sequence = 2
         },
         [typeof(PaymentRefundFailed)] = () => new PaymentRefundFailed
         {
@@ -49,7 +50,8 @@ internal sealed class PaymentsContracts : ContractContext
             OccurredAt = Occurred,
             OrderId = Order,
             RefundId = Refund,
-            Reason = "refund_window_closed"
+            Reason = "refund_window_closed",
+            Sequence = 2
         },
         [typeof(PaymentActionRequired)] = () => new PaymentActionRequired
         {
@@ -58,7 +60,8 @@ internal sealed class PaymentsContracts : ContractContext
             OccurredAt = Occurred,
             OrderId = Order,
             Kind = "redirect",
-            ExpiresAt = Occurred.AddMinutes(15)
+            ExpiresAt = Occurred.AddMinutes(15),
+            Sequence = 2
         },
         [typeof(PaymentReportedAfterCancellation)] = () => new PaymentReportedAfterCancellation
         {
@@ -77,7 +80,8 @@ internal sealed class PaymentsContracts : ContractContext
             Reference = "psp_ref_9f21",
             Amount = 999.98m,
             Currency = "EUR",
-            Channel = "wallet"
+            Channel = "wallet",
+            Sequence = 2
         },
         [typeof(PaymentCaptureFailed)] = () => new PaymentCaptureFailed
         {
@@ -85,13 +89,36 @@ internal sealed class PaymentsContracts : ContractContext
             CorrelationId = Correlation,
             OccurredAt = Occurred,
             OrderId = Order,
-            Reason = "capture_expired"
+            Reason = "capture_expired",
+            Sequence = 2
         },
+        [typeof(SupplementaryPaymentAuthorised)] = () => new SupplementaryPaymentAuthorised
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Sequence = 2,
+            Reference = "psp_ref_9f21",
+            Amount = 12.40m,
+            Currency = "EUR"
+        },
+        [typeof(SupplementaryPaymentDeclined)] = () => new SupplementaryPaymentDeclined
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Sequence = 2,
+            Reason = "insufficient_funds"
+        },
+        [typeof(AuthoriseSupplementaryPayment)] = () => new AuthoriseSupplementaryPayment(Order, 2, 12.40m, "EUR"),
         [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR"),
         [typeof(CapturePayment)] = () => new CapturePayment(Order, 990.00m, "EUR"),
         [typeof(RefundPayment)] = () => new RefundPayment(Order, Refund, 120.50m, "EUR", "goods_returned")
         {
-            Lines = [new RefundedLine(Line, 1.25m, 120.50m)]
+            Lines = [new RefundedLine(Line, 1.25m, 120.50m)],
+            Sequence = 2
         },
         [typeof(RefundedLine)] = () => new RefundedLine(Line, 1.25m, 120.50m)
     };
@@ -110,10 +137,24 @@ internal sealed class PaymentsContracts : ContractContext
 
         // Absent means the sender named no line, whatever its version: the refund is by amount.
         "Common.Contracts.Payments.V1.PaymentRefunded.Lines",
-        "Common.Contracts.Payments.V1.RefundPayment.Lines"
+        "Common.Contracts.Payments.V1.RefundPayment.Lines",
+
+        // Absent means the order's first payment, which was its only one before supplements.
+        "Common.Contracts.Payments.V1.PaymentActionRequired.Sequence",
+        "Common.Contracts.Payments.V1.PaymentCaptured.Sequence",
+        "Common.Contracts.Payments.V1.PaymentCaptureFailed.Sequence",
+        "Common.Contracts.Payments.V1.PaymentRefunded.Sequence",
+        "Common.Contracts.Payments.V1.PaymentRefundFailed.Sequence",
+        "Common.Contracts.Payments.V1.RefundPayment.Sequence"
     ];
 
-    public override Type[] CommandRoots => [typeof(AuthorisePayment), typeof(CapturePayment), typeof(RefundPayment)];
+    public override Type[] CommandRoots =>
+    [
+        typeof(AuthorisePayment),
+        typeof(AuthoriseSupplementaryPayment),
+        typeof(CapturePayment),
+        typeof(RefundPayment)
+    ];
 
     public override Type[] JudgedPayloads => [typeof(RefundedLine)];   // RefundPayment reaches it
 
@@ -122,6 +163,10 @@ internal sealed class PaymentsContracts : ContractContext
         (typeof(AuthorisePayment), "OrderId"),
         (typeof(AuthorisePayment), "Amount"),      // instruction, not authority
         (typeof(AuthorisePayment), "Currency"),    // the same
+        (typeof(AuthoriseSupplementaryPayment), "OrderId"),
+        (typeof(AuthoriseSupplementaryPayment), "Sequence"),   // which payment, never whose
+        (typeof(AuthoriseSupplementaryPayment), "Amount"),     // instruction, not authority
+        (typeof(AuthoriseSupplementaryPayment), "Currency"),   // the same
         (typeof(CapturePayment), "OrderId"),
         (typeof(CapturePayment), "Amount"),        // instruction, not authority
         (typeof(CapturePayment), "Currency"),      // the same
@@ -131,6 +176,7 @@ internal sealed class PaymentsContracts : ContractContext
         (typeof(RefundPayment), "Currency"),       // the same
         (typeof(RefundPayment), "Reason"),         // an open code
         (typeof(RefundPayment), "Lines"),          // what the money is for, passed on and never acted on
+        (typeof(RefundPayment), "Sequence"),       // which payment, never whose
         (typeof(RefundedLine), "LineId"),
         (typeof(RefundedLine), "Quantity"),
         (typeof(RefundedLine), "Amount")
