@@ -36,7 +36,7 @@ public class RetentionMapTests
         new(
             typeof(OrderAmendmentOptions),
             nameof(OrderAmendmentOptions.ConsentTimeout),
-            "how long a customer has to answer a proposal, or to pay for it; it is kept with its order and names nobody"),
+            "how long a customer has to answer a proposal or pay for it; it is kept with its order and names nobody"),
         new(
             typeof(RegularPurchaseOptions),
             nameof(RegularPurchaseOptions.RunningOutAhead),

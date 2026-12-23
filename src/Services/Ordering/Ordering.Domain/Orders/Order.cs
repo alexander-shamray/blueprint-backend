@@ -439,7 +439,8 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Amendments.Contains(amendmentId))
             return;
 
-        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false, mayExceedHeld: false);
+        (IReadOnlyList<ProposedLine> changes, _) =
+            Plan(quantities, added ?? [], consented: false, mayExceedHeld: false);
 
         Amendments = [.. Amendments, amendmentId];
         Apply(changes, now);
@@ -518,7 +519,7 @@ public sealed class Order : AggregateRoot<OrderId>
             Apply(proposal.Lines, now);
     }
 
-    /// <summary>The supplement is paid, so what it was for is applied and it is held beside the rest (ADR-374).</summary>
+    /// <summary>The supplement is paid, so its amendment is applied and it is held beside the rest (ADR-374).</summary>
     /// <remarks>A verdict on one no longer waited for changes nothing: the proposal's end already told Payments to
     /// give the money back (ADR-372).</remarks>
     public void ApplySupplement(int sequence, DateTimeOffset now)
