@@ -72,8 +72,10 @@ the provider kept only the status route waiting, for its cached probe.
 `FrameReader.ReadTimeout` bounds it inside `ServiceOptions.OperationTimeout`,
 with the SDK's own retries within it and no breaker, so while the provider is
 slow each frame waits that long before its 503. The wait holds one of
-`PhotoScans.MaxReading` places and nothing of another route's. The time a real
-model takes for a frame was not measured.
+`PhotoScans.MaxReading` places and nothing of another route's. A frame's upload
+holds the same place, so `PhotoScanEndpoints.UploadTimeout` ends a slow one with
+a 408 and leaves the model its own time. The time a real model takes for a frame
+was not measured.
 
 The provider sees the inside of a customer's home and whoever stands in it.
 The model is told never to report a person, a paper or a medicine, and the

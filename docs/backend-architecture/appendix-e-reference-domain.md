@@ -2969,8 +2969,10 @@ A frame is answered with:
 the camera's latest frame, not the ones it passed over. A frame sent meanwhile
 is a 409, `assistant.frame_running`, and one past the last a 409,
 `assistant.scan_spent`. A 503, `assistant.frame_unread`, is a frame the model
-gave no usable answer to: the scan stands, and the client sends another. A 404
-is a scan that ended, and the client opens a new one.
+gave no usable answer to: the scan stands, and the client sends another. A 408
+is a frame that took longer than `PhotoScanEndpoints.UploadTimeout` to arrive,
+and the client sends a smaller one. A 404 is a scan that ended, and the client
+opens a new one.
 
 **The client sends a frame upright and small.** The server drops a photo's
 metadata, the note that says which way up it is included.
