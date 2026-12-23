@@ -1238,8 +1238,9 @@ price, name and barcode projections, all on `ProductPublished`
 ### E.5.2 The queues and broker identities
 
 Each queue name is held once, as a constant, in the owning service's
-`DependencyInjection.cs` under `*.Infrastructure/Messaging`; the saga's
-addresses for them are `Endpoints` in `Ordering.Infrastructure/Messaging`.
+`DependencyInjection.cs` under `*.Infrastructure/Messaging`, Catalog's being
+`StockLevelConsumer.Queue` in that folder; the saga's addresses for them are
+`Endpoints` in `Ordering.Infrastructure/Messaging`.
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
@@ -1546,7 +1547,7 @@ routes, by cluster and policy:
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
-| `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId}/refunds` |
+| `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId:guid}/refunds` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
 | `receipts` | `receipts` | `authenticated` | `GET /api/v1/receipts/{orderId}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |
@@ -3447,8 +3448,8 @@ whose entry point is `Ordering.Api.dll`, and its migrator's is
 `src/Services/Ordering/Ordering.Migrator/Dockerfile`, whose entry point is
 `Ordering.Migrator.dll`. The `images` job's matrix lists the pair for Ordering
 as `filter: ordering` with the images `ordering-api` and `ordering-migrator`;
-every other service has its own pair there, and Notifications, with two
-hosts, its three (§15.2).
+every other service has its own pair there, and Notifications and Payments,
+each with two hosts, three each (§15.2).
 
 §15.2's conformance images are `payments-conformance`, built from
 `tests/Payments.Conformance.Tests/Dockerfile` under `filter: conformance`,
@@ -3523,22 +3524,22 @@ for the loop that asks about payments the provider has not reported on
 ([ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)).
 It is suspendable, and mounts the switch file its two loops are named in.
 
-Each worker's chart sets `autoscaling.enabled: false` and `replicaCount: 3`,
-three for availability across a node drain. What says three is too few is
-`shipping.shipments.overdue` for Shipping and `notifications.overdue` for
-Notifications. The queue-backlog rule of §13.6 watches each service's receive
-endpoint, and each one's consumers only write a row: a `Pending` shipment or a
-cancellation for Shipping, a `Pending` notification or an order record for
-Notifications. The replica-bound work is the workers': Shipping's fulfilment
-and tracking passes, and Notifications' send, push send and SMS status read
-workers. Shipping's gauge is the wait of the rows a pass is due to claim and
-has not, by pass; Notifications' is that wait over its notices, its push
-deliveries and its accepted texts at once
+Shipping's and Notifications' charts each set `autoscaling.enabled: false` and
+`replicaCount: 3`, three for availability across a node drain. What says three
+is too few is `shipping.shipments.overdue` for Shipping and
+`notifications.overdue` for Notifications. The queue-backlog rule of §13.6
+watches each service's receive endpoint, and each one's consumers only write a
+row: a `Pending` shipment or a cancellation for Shipping, a `Pending`
+notification or an order record for Notifications. The replica-bound work is the
+workers': Shipping's fulfilment and tracking passes, and Notifications' send,
+push send and SMS status read workers. Shipping's gauge is the wait of the rows
+a pass is due to claim and has not, by pass; Notifications' is that wait over
+its notices, its push deliveries and its accepted texts at once
 ([ADR-294](adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)),
 and `notifications.waiting`, by the step a row waits on, is the dependency's
-wait beside it rather than the pass's. For Shipping and Notifications alike,
-the backlog procedure of [`queue-backlog.md`](../runbooks/queue-backlog.md) is
-the cue
+wait beside it rather than the pass's. For Shipping and Notifications alike, the
+backlog procedure of [`queue-backlog.md`](../runbooks/queue-backlog.md) is the
+cue
 ([ADR-063](adr/ADR-063-a-worker-that-waits-on-a-third-party-is-scaled-by-hand.md)),
 and the ceiling is the carrier's, the relay's, the SMS provider's or a push
 provider's rate limit rather than the queue's depth.
