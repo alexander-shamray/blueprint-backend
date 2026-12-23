@@ -42,6 +42,14 @@ public partial class AddProposalPayments : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // The version before ends a proposal as it is accepted, and would show one that was paid for as open for good.
+        migrationBuilder.Sql(
+            """
+            UPDATE bff.OrderProposals
+            SET ClosedAt = COALESCE(ClosedAt, SYSDATETIMEOFFSET())
+            WHERE SupplementSequence IS NOT NULL;
+            """);
+
         migrationBuilder.DropColumn(
             name: "AppliedSupplement",
             schema: "bff",
