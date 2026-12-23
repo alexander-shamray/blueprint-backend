@@ -1766,8 +1766,30 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
             with self.subTest(verb=verb, alternative=alternative):
                 failures = self.widened(verb, alternative)
                 self.assertEqual(1, len(failures), failures)
-                self.assertTrue(failures[0].startswith(f"{self.USER}: {verb} names ["), failures)
-                self.assertIn(f"'{word}'", failures[0])
+                self.assertTrue(failures[0].startswith(f"{self.USER}: {verb} names `"), failures)
+                self.assertIn(word, failures[0])
+
+    def test_a_name_recombined_from_the_grants_own_words(self):
+        # No probe covers these, and every word of them is one the grant already holds.
+        for alternative in ("^Common:Contracts$", "^privacy-Contracts$", r"^Contracts\.Common:", "^MassTransit-"):
+            for verb in ("configure", "write", "read"):
+                with self.subTest(verb=verb, alternative=alternative):
+                    failures = self.widened(verb, alternative)
+                    self.assertEqual(1, len(failures), failures)
+                    self.assertTrue(failures[0].startswith(f"{self.USER}: {verb} names `"), failures)
+
+    def test_a_branch_that_cannot_be_compared_is_refused(self):
+        for alternative in ("^Common.privacy$", "^privacyx?-completions$", "^[p]rivacy$", "privacy-completions$"):
+            with self.subTest(alternative):
+                failures = self.widened("write", alternative)
+                self.assertEqual(1, len(failures), failures)
+                self.assertTrue(failures[0].startswith(f"{self.USER}: write "), failures)
+
+    def test_a_group_is_compared_as_the_names_it_spells(self):
+        definitions = self.example()
+        entry = permission(definitions, self.USER)
+        entry["write"] = "^(loyalty-(privacy$|)|MassTransit:)|^(privacy-(completions)$)|" + entry["write"]
+        self.assertEqual([], self.judge(definitions))
 
     def test_another_outside_services_messages(self):
         other = json.loads(json.dumps(self.example()).replace("loyalty", "rewards").replace("Loyalty", "Rewards"))
@@ -1827,8 +1849,8 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         for tail in (".?", "s?"):
             with self.subTest(tail=tail):
                 failures = self.judge(self.consumer(f"{event}{tail}"), self.publisher())
-                self.assertEqual([f"{self.USER}: {verb} names" for verb in ("configure", "read")],
-                                 [f[: f.index(" names") + len(" names")] for f in failures])
+                self.assertEqual([f"{self.USER}: {verb} cannot be compared" for verb in ("configure", "read")],
+                                 [f[: f.index(" compared") + len(" compared")] for f in failures])
 
     def test_a_pattern_built_of_a_heard_events_words_is_refused(self):
         space = r"Rewards\.Contracts\.V1:"
