@@ -40,6 +40,18 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
             VALUES (@OrderId, @CancelledAt);
         """;
 
+    // COALESCE as CancelledSql has it. A despatch can be handled before the placement, which fills its own columns.
+    private const string DispatchedSql =
+        """
+        UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
+        SET DispatchedAt = COALESCE(DispatchedAt, @DispatchedAt)
+        WHERE OrderId = @OrderId;
+
+        IF @@ROWCOUNT = 0
+            INSERT INTO payments.PaymentOrders (OrderId, DispatchedAt)
+            VALUES (@OrderId, @DispatchedAt);
+        """;
+
     // Unguarded: the caller read the revision under LockSql's lock and holds it to the commit (ADR-322). A row
     // older than the authorisation amount reads the total in its place, so the total it loses is kept there.
     private const string AmendedSql =
@@ -57,7 +69,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
     // HOLDLOCK locks the key range when the row is absent, so a first insert waits behind this read.
     private const string LockSql =
         """
-        SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt, Revision
+        SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt, Revision,
+            DispatchedAt
         FROM payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE OrderId = @OrderId;
 
@@ -134,7 +147,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         string? Currency,
         DateTimeOffset? PlacedAt,
         DateTimeOffset? CancelledAt,
-        int? Revision);
+        int? Revision,
+        DateTimeOffset? DispatchedAt);
 
     public async Task RecordPlacedAsync(
         OrderId id,
@@ -173,6 +187,18 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
             new CommandDefinition(
                 CancelledSql,
                 new { OrderId = id.Value, CancelledAt = cancelledAt },
+                transaction,
+                cancellationToken: ct));
+    }
+
+    public async Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                DispatchedSql,
+                new { OrderId = id.Value, DispatchedAt = dispatchedAt },
                 transaction,
                 cancellationToken: ct));
     }
@@ -257,7 +283,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 row.PlacedAt,
                 row.CancelledAt,
                 row.AuthorisationAmount,
-                row.Revision)
+                row.Revision,
+                row.DispatchedAt)
             {
                 Supplements = supplements
             };

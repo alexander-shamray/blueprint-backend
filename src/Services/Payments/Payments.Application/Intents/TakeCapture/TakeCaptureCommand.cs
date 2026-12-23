@@ -7,7 +7,7 @@ namespace Payments.Application.Intents.TakeCapture;
 /// <remarks>Not keyed: the status it finds under the intent's lock stops a second capture (ADR-257).</remarks>
 /// <param name="Amount">Null for the payment's share of the order's total (ADR-372).</param>
 /// <param name="Currency">Null with a null amount; otherwise held to the intent's.</param>
-/// <param name="AfterDespatch">The first payment only says what a despatch left to take (ADR-372).</param>
+/// <param name="AfterDespatch">Nothing is taken unless the order's despatch is recorded (ADR-373).</param>
 public sealed record TakeCaptureCommand(
     PaymentIntentId Payment,
     decimal? Amount,
@@ -34,6 +34,6 @@ public sealed record CaptureOutcome(
     /// <summary>The order's cancellation had released the authorisation, so nobody was asked.</summary>
     public const string Voided = "voided";
 
-    /// <summary>An earlier trigger ended it, or its money is due on delivery (ADR-271): nothing changed.</summary>
+    /// <summary>Nothing changed: ended earlier, due on delivery (ADR-271), or not despatched yet (ADR-373).</summary>
     public const string Unchanged = "unchanged";
 }

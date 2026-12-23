@@ -21,7 +21,7 @@ public sealed class OrderAmendedHandler(IDispatcher dispatcher) : IIntegrationEv
         while (next is not null)
             next = (await dispatcher.SendAsync(amended with { Next = next }, ct)).Value;
 
-        // Delivered after the despatch, which left the supplement as no part of the order yet (ADR-372).
+        // Takes what a despatch already recorded left, the supplement being no part of the order then (ADR-373).
         if (integrationEvent.SupplementSequence is not null)
         {
             await dispatcher.SendAsync(

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Intents.TakeCapture;
+using Payments.Application.Orders.RecordOrderDispatched;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Shouldly;
@@ -93,7 +94,7 @@ public sealed class CapturePaymentHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ShipmentDispatched_asks_for_the_orders_total()
+    public async Task ShipmentDispatched_is_recorded_and_then_asks_for_the_orders_total()
     {
         RecordingDispatcher dispatcher = new(Result.Success());
 
@@ -108,7 +109,11 @@ public sealed class CapturePaymentHandlerTests : IDisposable
             },
             TestContext.Current.CancellationToken);
 
-        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new CapturePaymentCommand(_order, null, null));
+        dispatcher.Sent.ShouldBe(
+        [
+            new RecordOrderDispatchedCommand(_order, Now),
+            new CapturePaymentCommand(_order, null, null)
+        ]);
     }
 
     private sealed class RecordingDispatcher(Result answer) : IDispatcher
