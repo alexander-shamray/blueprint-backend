@@ -1238,8 +1238,10 @@ goes to the service that keeps the profile under the token that started the
 turn, held for that turn and never renewed
 ([ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
 A turn has left its request but not its customer, who is waiting for the answer,
-and one that outlives the token is refused. Work nobody waits for stays under
-the warning.
+and one that outlives the token is refused. Opening a scan of a fridge makes the
+same call inside the request that opens it
+([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)).
+Work nobody waits for stays under the warning.
 
 That is not a simplification for the sake of the example — it is what ADR-002
 and ADR-017 add up to. The mechanism below is worth understanding precisely
