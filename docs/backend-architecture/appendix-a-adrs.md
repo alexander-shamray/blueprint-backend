@@ -373,6 +373,8 @@ decision looks wrong.
 | **ADR-364** | [A customer who asks is reminded that something they buy regularly is running out, the first notice about no order (#2510), amending ADR-026, ADR-053, ADR-120, ADR-137, ADR-270 and ADR-353](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md) |
 | **ADR-365** | [The assistant reads what its customer buys regularly from Ordering, under the token that started the turn (#2510), amending ADR-023, ADR-065, ADR-151, ADR-154, ADR-351 and ADR-353](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md) |
 | **ADR-366** | [A customer reads their order's receipts, whose customer comes on the packing, and Receipts is a sixth holder (#2495), amending ADR-092, ADR-120, ADR-354 and ADR-357](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md) |
+| **ADR-367** | [An ERP's connector serves a neutral exchange protocol and the platform polls it (#2499)](adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md) |
+| **ADR-368** | [Exchange reads an ERP page by page and hands each record to its owner (#2499), amending ADR-052, ADR-332 and ADR-362](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md) |
 
 ---
 

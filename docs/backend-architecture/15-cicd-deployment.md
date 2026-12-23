@@ -1550,7 +1550,10 @@ the other way.** `Identity__Client__*` is mandatory for a host that makes a
 synchronous call under a grant of its own and meaningless for one that does
 not — which in this blueprint is **every host but the BFF and the workers
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)
-gives a read**. The gateway forwards the caller's token rather than minting
+gives a read, and the one
+[ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)
+gives an ERP's imports, where its deployment names an ERP**.
+The gateway forwards the caller's token rather than minting
 its own; every other service exchanges events over the broker and reads local
 projections ([§6.4](06-cqrs.md), ADR-002). One set of credentials per such
 host, and the number is the point: it is the number of synchronous couplings
@@ -1619,7 +1622,7 @@ namespace read access.
 | `ConnectionStrings__RabbitMq` | Secret | External Secrets — carries the per-service broker account of [ADR-036](adr/ADR-036-the-broker-has-a-per-service-identity.md) | ✓ — the Secret is named per account (`catalog-rabbitmq`, `ordering-rabbitmq`, `web-bff-rabbitmq`) and never shared |
 | `Transport__Plaintext__0…n` | Config | Helm `transport.plaintext` → ConfigMap, empty or absent in every chart — a deployer's deliberate setting; the migration Job takes none | ✗ — names each connection [ADR-079](adr/ADR-079-outside-development-an-infrastructure-connection-is-encrypted-unless-the-deployer-names-it-plaintext.md) lets run in plaintext outside Development; for a connection not named, the host refuses to start on a broker string that is not `amqps://`, a Redis string without `ssl=true` or a SQL string that downgrades `Encrypt` or trusts any certificate |
 | `Identity__Authority` | Config | Helm `identity.authority` → ConfigMap | ✓ — **every host**, including the gateway |
-| `Identity__Client__ClientId` | Config | Helm `identity.clientId` | ✓ **for a host that calls out under a grant of its own** — the BFF ([§9.7](09-messaging.md), [§11.5](11-identity-authorization.md)), and each worker [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md) gives a read |
+| `Identity__Client__ClientId` | Config | Helm `identity.clientId` | ✓ **for a host that calls out under a grant of its own** — the BFF ([§9.7](09-messaging.md), [§11.5](11-identity-authorization.md)), each worker [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md) gives a read, and the host [ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md) gives an ERP's imports, where its deployment names an ERP |
 | `Identity__Client__Scope` | Config | Helm `identity.scope` | ✓ **for a host that calls out under a grant of its own**, as above |
 | `Identity__Client__ClientSecret` | Secret | `web-bff-identity`, `shipping-identity` and `notifications-identity`; one per host, never shared — two hosts on one grant is one host able to act as the other (§11.5). The BFF's two releases are one host and read `web-bff-identity` both ([ADR-153](adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)) | ✓ **for a host that calls out under a grant of its own**, as above |
 | `Assistant__Provider` | Config | Helm `assistant.provider` → ConfigMap — **`web-bff-assistant` only**; the capability is refused on every other chart, so the main `web-bff` release leaves it unset ([ADR-153](adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)) | ✓ **when `assistant.enabled`** — the chart refuses to render it unset and accepts `anthropic` alone; on any other release the host reads it unset as `off`, which builds no provider (`AssistantOptions.ProviderInEffect`) |
