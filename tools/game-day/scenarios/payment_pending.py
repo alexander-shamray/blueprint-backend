@@ -35,6 +35,7 @@ VALUES
 _OVERDUE = """
 SELECT
     i.OrderId,
+    i.Sequence,
     i.Channel,
     i.Reference,
     i.Amount,
@@ -43,10 +44,14 @@ SELECT
     i.NextCheckAt,
     i.CheckAttempts,
     i.LockedUntil,
+    s.ClosedAt,
     o.CancelledAt
 FROM payments.PaymentIntents i
 LEFT JOIN payments.PaymentOrders o
     ON o.OrderId = i.OrderId
+LEFT JOIN payments.PaymentSupplements s
+    ON s.OrderId = i.OrderId
+    AND s.Sequence = i.Sequence
 WHERE i.Status = 'Pending'
     AND i.CreatedAt < DATEADD(hour, -1, SYSDATETIMEOFFSET())
 ORDER BY i.CreatedAt;
