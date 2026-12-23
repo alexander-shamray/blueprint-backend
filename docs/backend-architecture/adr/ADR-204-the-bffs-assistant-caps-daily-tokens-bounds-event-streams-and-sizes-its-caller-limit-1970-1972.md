@@ -79,6 +79,12 @@ a turn whose client tool calls time out in two rounds running ends with
 that never answers no longer holds its caller's place for `MaxSteps`
 timeouts. This record is otherwise unchanged.
 
+**Amended by
+[ADR-369](ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md)**:
+a scan's frames count to the same daily budgets, at an estimate where a round
+was cut short, and have a limit a minute of their own. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
