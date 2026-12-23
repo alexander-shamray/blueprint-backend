@@ -28,7 +28,7 @@ sent. A person holding `exchange:admin` reads the refused ones at `GET
 /v1/exchange/documents`, and for each either:
 
 - resends it, `POST /v1/exchange/documents/{id}/resend`, which writes the same
-  sale under the location's next number, with the products named as they are now;
+  sale under the location's next number, its products named as they are now;
 - closes it, `POST /v1/exchange/documents/{id}/close`, having posted it at the
   ERP by hand.
 
