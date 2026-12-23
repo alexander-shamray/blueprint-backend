@@ -161,6 +161,20 @@ public class AmendOrderHandlerTests
     }
 
     [Fact]
+    public async Task A_product_added_twice_is_named_once_by_the_refusal()
+    {
+        Order order = Confirmed();
+        Guid pears = Priced(3.90m, "KGM", step: 0.1m);
+        Guid saffron = Priced(0.01m, "KGM", step: 0.1m);
+
+        Error offStep = (await Add(order, new AddedProduct(pears, 0.05m), new AddedProduct(pears, 0.05m))).Error;
+        Error costless = (await Add(order, new AddedProduct(saffron, 0.1m), new AddedProduct(saffron, 0.1m))).Error;
+
+        offStep.Description.ShouldEndWith($"step: {pears}.");
+        costless.Description.ShouldBe($"1 product(s) ordered in a quantity too small to cost anything: {saffron}.");
+    }
+
+    [Fact]
     public async Task An_order_is_amended_within_the_bounds_it_could_be_placed_in()
     {
         Order order = Confirmed();
