@@ -2958,7 +2958,7 @@ A frame is answered with:
 | Field | Holds |
 |---|---|
 | `found` | The products found since the scan opened, past `PhotoScan.MaxFound` only the regular ones: `name`, and `productId` for one the customer buys regularly, otherwise `null` |
-| `regularNotSeen` | The products they buy regularly that no frame has shown, each `productId` and `name`: the first `PhotoScan.MaxRegular` of the profile, less those that `lapsed` or have no name |
+| `regularNotSeen` | The products they buy regularly that no frame has shown, each `productId` and `name`: the first `PhotoScan.MaxRegular` of those in the profile that have a name and have not `lapsed` |
 | `regularPurchases` | `read`, `switched_off` where the customer switched the [profile](#e620-what-a-customer-buys-regularly) off, or `unavailable`; under the last two `regularNotSeen` is empty and says nothing |
 | `partsSeen` | The parts of the fridge seen so far, of `FrameReader.Parts` |
 | `hint` | What to ask of the customer next, of `FrameReader.Hints`, which the client words itself |
