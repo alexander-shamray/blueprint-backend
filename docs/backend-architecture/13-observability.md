@@ -341,7 +341,7 @@ public sealed class OrderMetrics
     private readonly Histogram<double> _value;
     private readonly Histogram<double> _fulfilmentSeconds;
     private readonly Counter<long> _linesTaxedByDefault;
-    // ... and six for what packing changes, below (ADR-374).
+    // ... and six for what packing changes, below (ADR-379).
 
     public OrderMetrics(IMeterFactory factory)
     {
@@ -512,7 +512,7 @@ placed once and amended as often as packing needs, so
 `AmendmentMetricsProjection`, beside the other, inserts the fact's name into
 `ordering.OrderCountedFacts` where it is not there, and counts only where that
 inserted a row
-([ADR-374](adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)):
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)):
 
 | Instrument | Counts | Tag |
 |---|---|---|

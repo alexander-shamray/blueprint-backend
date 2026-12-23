@@ -21,7 +21,7 @@ using MessagingRegistration = Ordering.Infrastructure.Messaging.DependencyInject
 
 namespace Ordering.Api.Tests;
 
-/// <summary>ADR-374's supplement over a real broker: what an acceptance asks of Payments, and what each verdict and
+/// <summary>ADR-379's supplement over a real broker: what an acceptance asks of Payments, and what each verdict and
 /// the timer make of it.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetime

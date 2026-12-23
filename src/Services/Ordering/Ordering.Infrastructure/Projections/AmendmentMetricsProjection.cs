@@ -10,7 +10,7 @@ namespace Ordering.Infrastructure.Projections;
 
 /// <summary>§13.3's counters of what packing changes: each event claims its row, and only the claim that inserts it
 /// counts.</summary>
-/// <remarks>Rows of its own and not flags on the summary, since an order has any number of each (ADR-374).</remarks>
+/// <remarks>Rows of its own and not flags on the summary, since an order has any number of each (ADR-379).</remarks>
 public sealed class AmendmentMetricsProjection(IDbConnectionFactory connections, OrderMetrics metrics)
     : IProjectionHandler<OrderAmendedDomainEvent>,
       IProjectionHandler<OrderAmendmentProposedDomainEvent>,

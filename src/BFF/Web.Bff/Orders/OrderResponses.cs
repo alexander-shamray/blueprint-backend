@@ -83,7 +83,7 @@ public sealed record ProposalLine(
     Money LineTotal,
     Guid? ReplacesProductId);
 
-/// <summary>What the buyer accepted and has yet to pay for; how is Payments' to say, at its action read (ADR-374).
+/// <summary>What the buyer accepted and has yet to pay for; how is Payments' to say, at its action read (ADR-379).
 /// </summary>
 /// <param name="Sequence">Which of the order's payments that read is asked about (ADR-372).</param>
 /// <param name="ExpiresAt">When the proposal closes unless it is paid.</param>

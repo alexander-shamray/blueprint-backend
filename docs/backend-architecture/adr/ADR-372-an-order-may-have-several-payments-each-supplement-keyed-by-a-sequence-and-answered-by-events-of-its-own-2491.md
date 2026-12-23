@@ -101,7 +101,7 @@ above that left one held, a first payment due on delivery and a despatch refused
 as above the first hold, are captured when the amendment arrives.
 
 **Amended by
-[ADR-374](ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)**:
+[ADR-379](ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)**:
 Ordering sends the command where its setting is on, and
 `OrderAmendmentAccepted` says how long it waits for the verdict.
 

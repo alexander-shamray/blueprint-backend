@@ -72,7 +72,7 @@ public sealed class AmendOrderHandler(
                     added.Value,
                     amendment.SupplementaryPayments);
 
-                // The amount held no longer bounds the total, so the column does, as at placement (ADR-374).
+                // The amount held no longer bounds the total, so the column does, as at placement (ADR-379).
                 if (order.PendingProposal!.Total >= OrderAmounts.Ceiling)
                     return Result.Failure(OrderErrors.TotalBeyondCeiling);
             }
