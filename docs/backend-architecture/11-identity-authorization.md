@@ -1245,10 +1245,11 @@ Work nobody waits for stays under the warning.
 
 That is not a simplification for the sake of the example — it is what ADR-002
 and ADR-017 add up to. The mechanism below is worth understanding precisely
-because the number of hosts using it is the number of synchronous couplings
-made under a grant, and the callout below says what moving that number costs.
-It is not every coupling: the two hops above hold no secret and are in no
-count of the realm's clients, so an audit of couplings reads
+because the number of hosts using it is the number that couple synchronously
+under a grant, and the callout below says what moving that number costs. It is
+not the number of couplings: one client may call two peers, and the two hops
+above hold no secret and are in no count of the realm's clients, so an audit of
+couplings reads
 [Appendix E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops)'s
 hops as well. "Every
 host gets the full identity block" is the natural-looking generalisation and
@@ -1264,8 +1265,8 @@ each other.
 > [ADR-035](adr/ADR-035-an-integration-event-carries-identifiers-not-personal-data.md)
 > left neither value a way to arrive by event. The argument above is why each
 > took a record rather than a registration: the count of hosts holding a
-> client secret is the count of synchronous couplings made under a grant, and
-> it moves only by a decision that says what each new secret reads when it is
+> client secret is the count of hosts that couple synchronously under a grant,
+> and it moves only by a decision that says what each new secret reads when it is
 > stolen.
 
 Mechanically this is a `DelegatingHandler` attached to every outbound client
