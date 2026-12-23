@@ -2410,6 +2410,105 @@ def _uncommented_lines(text: str) -> str:
 
 
 # --------------------------------------------------------------------------
+# caches
+# --------------------------------------------------------------------------
+
+# Its build stage fetches Maven's whole tree, so one with no layer cache is red whenever Maven Central is slow.
+KEYCLOAK_CONTEXT = "deploy/keycloak/phone-sign-in"
+KEYCLOAK_SERVICE = "keycloak"
+COMPOSE_BUILD_HELPER = ".github/pipeline-gate/compose_build.sh"
+CONTEXT_BUILD = re.compile(r"\bdocker\s+(?:(?:buildx|image|builder)\s+)?build(?=\s)")
+CACHE_FLAG = re.compile(r"--cache-from(?:=|\s+)[\"']?[^\s\"'-]")
+BAKE_CACHE = re.compile(r"\bcache-from\b\s*\+?=\s*[^\s\"']")
+# `docker compose`, or a variable that holds it, up to what ends the command.
+COMPOSE_COMMAND = re.compile(r"(?:\bdocker(?:\s+|-)compose|\$\{?compose\}?)(?=\s)([^;|&)`]*)", re.IGNORECASE)
+COMPOSE_VALUE_FLAGS = {"-f", "--file", "-p", "--project-name", "--project-directory", "--profile", "--env-file",
+                       "--ansi", "--progress", "--parallel"}
+# The subcommands that build a service whose image is missing; `build` builds it whether or not it is.
+COMPOSE_STARTS = {"up", "create", "run", "watch"}
+
+
+def _shell_lines(workflow_text: str) -> list[str]:
+    """The workflow's lines as a shell receives them: comments out, folded blocks and continuations joined.
+
+    An expression becomes one word, since the spaces in it are not the shell's.
+    """
+    text = re.sub(r"\$\{\{.*?\}\}", "$EXPRESSION", _uncommented_lines(workflow_text))
+    return re.sub(r"\\\n\s*", " ", unfold_runs(text)).splitlines()
+
+
+def _compose_subcommand(arguments: str) -> tuple[str, list[str]]:
+    words = arguments.split()
+    while words and words[0].startswith("-"):
+        words = words[2 if words[0] in COMPOSE_VALUE_FLAGS else 1:]
+    return (words[0].strip("\"'"), words[1:]) if words else ("", [])
+
+
+def _builds_keycloak(arguments: str) -> bool:
+    """Whether a Compose command can build the Keycloak service, as far as its own words say."""
+    subcommand, words = _compose_subcommand(arguments)
+    if subcommand == "build":
+        return True
+    if subcommand not in COMPOSE_STARTS or "--no-build" in words:
+        return False
+    # A number is a flag's value, such as --wait-timeout's.
+    services = [word for word in words if not word.startswith("-") and not word.isdigit()]
+    named = services and all(re.fullmatch(r"[a-z][a-z0-9-]*", word) for word in services)
+    return not (named and "--no-deps" in words and KEYCLOAK_SERVICE not in services)
+
+
+def check_caches(root: Path = ROOT) -> list[str]:
+    """No workflow builds the Keycloak image with no layer cache named.
+
+    It reads each workflow's own commands and Docker build actions, not what a script they run builds.
+    """
+    problems: list[str] = []
+    cached = 0
+    for path in sorted((root / ".github" / "workflows").glob("*")):
+        if path.suffix not in (".yml", ".yaml"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        for line in _shell_lines(text):
+            cached += COMPOSE_BUILD_HELPER in line and " bash " in f" {line}"
+            for command in COMPOSE_COMMAND.finditer(line):
+                if _builds_keycloak(command.group(1)):
+                    problems.append(
+                        f"{path.name} runs `{command.group(0).strip()}`, which can build the {KEYCLOAK_SERVICE} service "
+                        f"with no layer cache; build with {COMPOSE_BUILD_HELPER} and start with --no-build, or name "
+                        "other services with --no-deps"
+                    )
+        for job in read_jobs(text):
+            steps = read_job_steps(text, job)
+            for index, step in enumerate(steps):
+                subject = f"{path.name}'s {job} job, step {index + 1},"
+                uses, said = step.get("uses", "").strip(), " ".join(step.values())
+                if KEYCLOAK_CONTEXT in said:
+                    builds = CONTEXT_BUILD.split(said)[1:]
+                    if uses.startswith("docker/build-push-action@"):
+                        builds.append(f"--cache-from {step.get('cache-from', '')}")
+                    named = [bool(CACHE_FLAG.search(build)) for build in builds]
+                    cached += sum(named)
+                    if not all(named):
+                        problems.append(f"{subject} builds {KEYCLOAK_CONTEXT} and names no --cache-from")
+                baked = [step.get("set", "")] if uses.startswith("docker/bake-action@") else []
+                baked += re.split(r"\bdocker\s+buildx\s+bake\b", step.get("run", ""))[1:]
+                for settings in baked:
+                    for identifier in re.findall(r"steps\.([\w-]+)\.outputs\.", settings):
+                        settings += " ".join(other.get("run", "") for other in steps
+                                            if other.get("id", "").strip() == identifier)
+                    if BAKE_CACHE.search(settings):
+                        cached += 1
+                    else:
+                        problems.append(f"{subject} bakes a model and sets no `cache-from`")
+    if not cached and not problems:
+        return [
+            "found no workflow that builds the Keycloak image from a cache: the check would pass vacuously, so the "
+            "reader, or the path it looks for, is what is broken"
+        ]
+    return problems
+
+
+# --------------------------------------------------------------------------
 # stages
 # --------------------------------------------------------------------------
 
@@ -2588,6 +2687,8 @@ def main(argv: list[str]) -> int:
     sub.add_parser("lint", help="a change to a workflow runs the workflow lint, and its skip skips nothing else")
     sub.add_parser("runs", help="a test run that ignores the no-tests exit is one `stages` counts")
 
+    sub.add_parser("caches", help="no workflow builds the Keycloak image with no layer cache named")
+
     stages = sub.add_parser("stages", help="every stage ran, ran enough, and ran once")
     stages.add_argument("results", nargs="+", type=Path)
 
@@ -2657,6 +2758,13 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "the dotnet test runs in ci.yml"):
             return code
         print("pipeline-gate: every test run that ignores the no-tests exit is one `stages` counts.")
+        return 0
+
+    if args.command == "caches":
+        problems = check_caches()
+        if code := fail(problems, "the Keycloak image's builds in .github/workflows"):
+            return code
+        print("pipeline-gate: every workflow that builds the Keycloak image names a layer cache.")
         return 0
 
     problems = check_stages(args.results)
