@@ -14,7 +14,7 @@ namespace Exchange.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics), typeof(ImportMetrics), typeof(ExportMetrics)];
+        [typeof(OutboxMetrics), typeof(ImportMetrics), typeof(ExportMetrics), typeof(ExchangeMetrics)];
 
     /// <summary>Both registration helpers, over configuration that reaches nothing (§12.4).</summary>
     protected override ServiceCollection BuildServices()

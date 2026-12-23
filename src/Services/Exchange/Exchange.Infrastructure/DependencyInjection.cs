@@ -20,6 +20,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Exchange.Infrastructure;
 
@@ -110,6 +111,13 @@ public static class DependencyInjection
         services.AddSingleton<OutboxMetrics>();
         services.AddSingleton<ImportMetrics>();
         services.AddSingleton<ExportMetrics>();
+
+        // §13.6's state of the exchange, on the same bounded connection for OutboxStats' reason.
+        services.AddSingleton<IExchangeStats>(sp => new ExchangeStats(
+            new SqlConnectionFactory(metricsConnectionString),
+            sp.GetRequiredService<IOptions<ImportOptions>>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ExchangeMetrics>();
 
         // Resolves the metrics classes at start, before the bus and the dispatcher, so every instrument
         // exists before the first message (§13.6).

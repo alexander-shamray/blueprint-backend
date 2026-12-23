@@ -16,13 +16,15 @@ public sealed class MetricsInitialiser : IHostedService
         MessagingMetrics messaging,
         RequestMetrics requests,
         ImportMetrics imports,
-        ExportMetrics exports)
+        ExportMetrics exports,
+        ExchangeMetrics exchange)
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(imports);
         ArgumentNullException.ThrowIfNull(exports);
+        ArgumentNullException.ThrowIfNull(exchange);
     }
 
     // `cancellationToken`, not `ct`: CA1725 matches the interface's parameter name, and ADR-019 makes it an error.
