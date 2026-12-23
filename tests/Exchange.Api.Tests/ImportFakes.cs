@@ -37,7 +37,15 @@ internal sealed class FakeErp : IErpConnector
     /// <summary>What happens while a document is with the ERP, another host's act among them.</summary>
     public Func<Task> Answering { get; set; } = () => Task.CompletedTask;
 
-    public Task<ErpCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(Offered);
+    /// <summary>What happens as the ERP says what it offers, which a sale's turn asks once it is taken.</summary>
+    public Func<Task> Offering { get; set; } = () => Task.CompletedTask;
+
+    public async Task<ErpCapabilities> GetCapabilitiesAsync(CancellationToken ct)
+    {
+        await Offering();
+
+        return Offered;
+    }
 
     public Task<ErpPage<ErpProduct>?> ReadProductsAsync(string? after, CancellationToken ct)
     {
