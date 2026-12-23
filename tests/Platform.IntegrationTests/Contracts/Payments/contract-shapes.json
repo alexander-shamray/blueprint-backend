@@ -4,6 +4,12 @@
     "Currency": "required System.String",
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Payments.V1.AuthoriseSupplementaryPayment": {
+    "Amount": "required System.Decimal",
+    "Currency": "required System.String",
+    "OrderId": "required System.Guid",
+    "Sequence": "required System.Int32"
+  },
   "Common.Contracts.Payments.V1.CapturePayment": {
     "Amount": "required System.Decimal",
     "Currency": "required System.String",
@@ -15,7 +21,8 @@
     "Kind": "required System.String",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
-    "OrderId": "required System.Guid"
+    "OrderId": "required System.Guid",
+    "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.PaymentAuthorised": {
     "Amount": "required System.Decimal",
@@ -32,7 +39,8 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
-    "Reason": "required System.String"
+    "Reason": "required System.String",
+    "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.PaymentCaptured": {
     "Amount": "required System.Decimal",
@@ -42,7 +50,8 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
-    "Reference": "required System.String"
+    "Reference": "required System.String",
+    "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.PaymentDeclined": {
     "CorrelationId": "required System.Guid",
@@ -57,7 +66,8 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "Reason": "required System.String",
-    "RefundId": "required System.Guid"
+    "RefundId": "required System.Guid",
+    "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.PaymentRefunded": {
     "Amount": "required System.Decimal",
@@ -69,7 +79,8 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "Reference": "required System.String",
-    "RefundId": "System.Guid?"
+    "RefundId": "System.Guid?",
+    "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.PaymentReportedAfterCancellation": {
     "CorrelationId": "required System.Guid",
@@ -84,11 +95,30 @@
     "Lines": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Payments.V1.RefundedLine>?",
     "OrderId": "required System.Guid",
     "Reason": "required System.String",
-    "RefundId": "required System.Guid"
+    "RefundId": "required System.Guid",
+    "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.RefundedLine": {
     "Amount": "required System.Decimal",
     "LineId": "required System.Guid",
     "Quantity": "required System.Decimal"
+  },
+  "Common.Contracts.Payments.V1.SupplementaryPaymentAuthorised": {
+    "Amount": "required System.Decimal",
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Reference": "required System.String",
+    "Sequence": "required System.Int32"
+  },
+  "Common.Contracts.Payments.V1.SupplementaryPaymentDeclined": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Reason": "required System.String",
+    "Sequence": "required System.Int32"
   }
 }

@@ -37,6 +37,10 @@ public sealed record OrderAmended : IIntegrationEvent
     /// <summary>What the order costs beside its lines, one of a kind at most.</summary>
     public IReadOnlyList<AmendedCharge>? Charges { get; init; }
 
+    /// <summary>The supplement paid for this amendment, as <see cref="OrderAmendmentAccepted.SupplementSequence"/>
+    /// numbered it, part of the total from here on; absent where there is none (ADR-372).</summary>
+    public int? SupplementSequence { get; init; }
+
     public required IReadOnlyList<AmendedLine> Lines { get; init; }
 }
 
