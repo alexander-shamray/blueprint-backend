@@ -303,9 +303,9 @@ The same call as `browser` is a 403 and the same call with no header is a 401.
 Both are worth running once: they are the difference between a token being
 *checked* and a token being *carried*.
 
-Raising an erasure request takes `privacy`, because the gateway's
-`/api/v1/privacy/` route guards it with `privacy:erase` and `demo` does not hold
-that ([ADR-092](../../docs/backend-architecture/adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)).
+Raising an erasure request about any subject takes `privacy`, because the
+gateway's `/api/v1/privacy/` route guards it with `privacy:erase` and `demo`
+does not hold that ([ADR-092](../../docs/backend-architecture/adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)).
 Sign in as `privacy` with the same password grant, then raise one request
 through the gateway for any subject id:
 
@@ -322,6 +322,16 @@ curl -X POST http://localhost:5000/api/v1/privacy/erasure-requests \
 
 The answer carries the request id; `GET` the same path with `/<id>` appended
 shows every holder answering. The same call with the `demo` token is a 403.
+
+A customer asks for their own erasure with any signed-in token and no body, and
+the subject is the token's
+([ADR-374](../../docs/backend-architecture/adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)).
+It erases what the stack holds for that login:
+
+```bash
+curl -X POST http://localhost:5000/api/v1/privacy/erasure-requests/mine \
+    -H "Authorization: Bearer $TOKEN"
+```
 
 Ordering takes the same token, and **every** one of its routes needs one —
 there is no anonymous half, because an order belongs to somebody where a

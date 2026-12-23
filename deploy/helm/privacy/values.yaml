@@ -7,8 +7,8 @@ workload:
   # this value is that string — _helpers.tpl argues why it is not release-derived.
   name: privacy-api
 
-# Two, and a decision rather than a copy. A staff principal raises a request now
-# and then and the sweep is one indexed read a minute, so load does not size
+# Two, and a decision rather than a copy. Staff or a customer raises a request
+# now and then and the sweep is one indexed read a minute, so load does not size
 # this; availability across a node drain does. Every replica sweeps, and a
 # request marked twice is marked once (the command re-reads it under a lock).
 replicaCount: 2
