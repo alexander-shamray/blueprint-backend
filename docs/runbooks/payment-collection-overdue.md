@@ -28,13 +28,15 @@ to ask.
 - **Every payment on a channel with a provider.** None is ever `OnDelivery`.
 - **A refusal that was reported.** It is not counted here, and has raised a
   `capture_failed` review ([`order-review.md`](order-review.md)).
-- **A cancelled order.** Its payment stays `OnDelivery` and is not counted.
+- **A cancelled order, or a supplement whose proposal closed.** Its payment
+  stays `OnDelivery` and is not counted.
 
 ## Find the payments
 
 ```sql
 SELECT
     i.OrderId,
+    i.Sequence,
     i.Channel,
     i.Amount,
     i.Currency,
@@ -45,6 +47,12 @@ LEFT JOIN payments.PaymentOrders o
 WHERE i.Status = 'OnDelivery'
     AND i.CaptureFailedAt IS NULL
     AND o.CancelledAt IS NULL
+    AND NOT EXISTS (
+        SELECT 1
+        FROM payments.PaymentSupplements s
+        WHERE s.OrderId = i.OrderId
+            AND s.Sequence = i.Sequence
+            AND s.ClosedAt IS NOT NULL)
     AND i.CreatedAt < DATEADD(day, -14, SYSDATETIMEOFFSET())
 ORDER BY i.CreatedAt;
 ```

@@ -32,6 +32,7 @@ VALUES
 _OVERDUE = """
 SELECT
     i.OrderId,
+    i.Sequence,
     i.Channel,
     i.Amount,
     i.Currency,
@@ -42,6 +43,12 @@ LEFT JOIN payments.PaymentOrders o
 WHERE i.Status = 'OnDelivery'
     AND i.CaptureFailedAt IS NULL
     AND o.CancelledAt IS NULL
+    AND NOT EXISTS (
+        SELECT 1
+        FROM payments.PaymentSupplements s
+        WHERE s.OrderId = i.OrderId
+            AND s.Sequence = i.Sequence
+            AND s.ClosedAt IS NOT NULL)
     AND i.CreatedAt < DATEADD(day, -14, SYSDATETIMEOFFSET())
 ORDER BY i.CreatedAt;
 """
