@@ -152,6 +152,9 @@ public static class OrderErrors
     public static readonly Error CartNotACopy =
         Error.Rule("cart.not_a_copy", "The cart is no copy of a shared one, so nobody is waiting for it.");
 
+    public static readonly Error CartOtherCopy =
+        Error.Rule("cart.other_copy", "The cart is a copy of another shared cart than the one the link names.");
+
     /// <summary>For a token that never named one and for one whose cart is gone alike (ADR-355).</summary>
     public static readonly Error SharedCartNotFound =
         Error.NotFound("shared_cart.not_found", "No shared cart has that link.");

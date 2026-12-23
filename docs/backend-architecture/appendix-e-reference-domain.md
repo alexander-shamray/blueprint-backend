@@ -2918,10 +2918,11 @@ copy that comes back. What follows is the wire contract. Where it says nothing,
 | `GET /cart/returned` | The sender | Answers the copies that came back, the latest first and at most `GetReturnedCartsHandler.MaxReturned` |
 | `PUT /cart/returned/{returnedCartId}/differences/{productId}` | The sender | Takes `apply`: `true` sets the product in the cart as it came back, `false` leaves the cart alone. Either way the difference is settled, and the answer is the cart |
 
-**The token goes in the header `X-Shared-Cart`**, on the read and on the copy.
-A client puts it in its own link after the `#`, which a browser sends to no
-server. Sharing a cart that has not changed answers the same token and starts
-its time again. An empty cart is a 422 with the code `cart.empty`.
+**The token goes in the header `X-Shared-Cart`**, on the read, on the copy and,
+where the client means one link, on the return. A client puts it in its own
+link after the `#`, which a browser sends to no server. Sharing a cart that has
+not changed answers the same token and starts its time again. An empty cart is
+a 422 with the code `cart.empty`.
 
 The read answers 200 with:
 
@@ -2933,9 +2934,10 @@ The read answers 200 with:
 
 A token that names nothing is a 404 with the code `shared_cart.not_found`, and
 one whose time is up a 404 with `shared_cart.expired` until it has been expired
-for `Ordering:SharedCart:Window`. The copy and the return answer the same two.
-A customer keeps at most `ShareCartHandler.MaxLinks` links, and one that a later
-share displaces names nothing from then on, whatever its `expiresAt` said.
+for `Ordering:SharedCart:Window`. The copy answers the same two, and so does the
+return, for the link the cart is a copy of. A customer keeps at most
+`ShareCartHandler.MaxLinks` links, and one that a later share displaces names
+nothing from then on, whatever its `expiresAt` said.
 
 **The copy replaces the lines of the caller's cart** and keeps its currency,
 codes and destination, so its prices are the caller's own. A cart that holds
@@ -2947,7 +2949,10 @@ a copy that still holds something is left as it was edited.
 **Returning leaves the copy with the recipient**, who may edit it and return it
 again, which replaces what they returned before. A copy unchanged since brings
 back nothing its sender has settled, for as long as the return is kept. A cart
-that is no copy is a 422 with the code `cart.not_a_copy`.
+that is no copy is a 422 with the code `cart.not_a_copy`. Where the cart is a
+copy, a return whose `X-Shared-Cart` is anything but its link's token, one that
+names nothing included, is a 422 with the code `cart.other_copy` and returns
+nothing; one that leaves the header out returns whatever copy the cart is.
 
 Each returned copy is `id`, `returnedAt` and `differences`, and each of those:
 
