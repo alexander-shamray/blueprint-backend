@@ -11,5 +11,8 @@ internal sealed class KnownProductRowConfiguration : IEntityTypeConfiguration<Kn
         builder.ToTable("KnownProducts", "exchange");
         builder.HasKey(p => p.ExternalId);
         builder.Property(p => p.ExternalId).HasMaxLength(JournalKey.MaxLength).UseCollation(Collations.Ordinal);
+
+        // A sale names its products by the platform's own ids (ADR-370).
+        builder.HasIndex(p => p.ProductId);
     }
 }

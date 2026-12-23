@@ -14,7 +14,7 @@ public sealed record ShipmentDispatched : IIntegrationEvent
     public required string TrackingNumber { get; init; }
 }
 
-/// <summary>Notifications' alone: the saga finalised on despatch (§9.6).</summary>
+/// <summary>For who tells or records a delivery; the saga finalised on despatch (§9.6).</summary>
 public sealed record ShipmentDelivered : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }

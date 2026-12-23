@@ -24,13 +24,15 @@ public sealed record ErpStock(string ExternalId, string Batch, decimal Quantity,
 public sealed record ErpPage<T>(IReadOnlyList<ErpRecord<T>> Items, string Next, bool More)
     where T : class;
 
-/// <param name="ReadId">The same on every page of one read, as is <paramref name="AsOf"/>.</param>
+/// <param name="ReadId">The same on every page of one read, as the two below are.</param>
+/// <param name="DocumentsThrough">The number of the last accepted document of the location the figures count.</param>
 public sealed record ErpStockPage(
     IReadOnlyList<ErpRecord<ErpStock>> Items,
     string Next,
     bool More,
     Guid ReadId,
+    long DocumentsThrough,
     DateTimeOffset AsOf);
 
-/// <summary>The import flows a connector offers; one it does not is never asked for.</summary>
-public sealed record ErpCapabilities(bool Products, bool Prices, bool Stock);
+/// <summary>The flows a connector offers; one it does not is never asked for.</summary>
+public sealed record ErpCapabilities(bool Products, bool Prices, bool Stock, bool Documents);

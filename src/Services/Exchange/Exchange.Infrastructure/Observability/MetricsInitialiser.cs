@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Exchange.Infrastructure.Export;
 using Exchange.Infrastructure.Import;
 using Microsoft.Extensions.Hosting;
 
@@ -14,12 +15,14 @@ public sealed class MetricsInitialiser : IHostedService
         OutboxMetrics outbox,
         MessagingMetrics messaging,
         RequestMetrics requests,
-        ImportMetrics imports)
+        ImportMetrics imports,
+        ExportMetrics exports)
     {
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(messaging);
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(imports);
+        ArgumentNullException.ThrowIfNull(exports);
     }
 
     // `cancellationToken`, not `ct`: CA1725 matches the interface's parameter name, and ADR-019 makes it an error.

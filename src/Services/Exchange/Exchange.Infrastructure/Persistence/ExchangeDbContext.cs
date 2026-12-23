@@ -2,6 +2,7 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
 using Exchange.Domain.Flows;
+using Exchange.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace Exchange.Infrastructure.Persistence;
@@ -14,6 +15,9 @@ public sealed class ExchangeDbContext(DbContextOptions<ExchangeDbContext> option
 {
     /// <summary>How far each flow has been read (ADR-368).</summary>
     public DbSet<ImportFlow> ImportFlows => Set<ImportFlow>();
+
+    /// <summary>The orders whose sale the source is told of (ADR-370).</summary>
+    public DbSet<SaleOrder> SaleOrders => Set<SaleOrder>();
 
     /// <summary>§9.4's outbox, on this context so a row enlists in the aggregate's transaction.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();

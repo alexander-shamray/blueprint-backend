@@ -1,6 +1,9 @@
 using Exchange.Application.Flows;
 using Exchange.Application.Journal;
+using Exchange.Application.Sales;
 using Exchange.Domain.Flows;
+using Exchange.Domain.Sales;
+using Exchange.Infrastructure.Export;
 using Exchange.Infrastructure.Import;
 using Exchange.Infrastructure.Messaging;
 using Exchange.Infrastructure.Observability;
@@ -46,8 +49,11 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
 
-        // §5.6's one repository, and the statements a page's unit of work runs beside it (ADR-368).
+        // §5.6's two repositories, and the statements a unit of work runs beside them (ADR-368, ADR-370).
         services.AddScoped<IImportFlowRepository, ImportFlowRepository>();
+        services.AddScoped<ISaleOrderRepository, SaleOrderRepository>();
+        services.AddScoped<ISaleLanes, SqlSaleLanes>();
+        services.AddScoped<ISoldProducts, SqlSoldProducts>();
         services.AddScoped<IImportJournal, SqlImportJournal>();
         services.AddScoped<ImportLease>();
         services.AddScoped<IImportLease>(sp => sp.GetRequiredService<ImportLease>());
@@ -74,7 +80,7 @@ public static class DependencyInjection
 
         // The persisted type names (§9.4). The map is built lazily, so MessageTypeMapValidator is what fails
         // the host on a duplicate FullName rather than the first message.
-        // IIntegrationEvent stands in for §9.4's Broker anchor, as this service publishes no contract (ADR-368).
+        // IIntegrationEvent stands in for §9.4's Broker anchor, as this service publishes no contract (ADR-370).
         services.AddSingleton(
             new MessageTypeSource(typeof(IIntegrationEvent).Assembly, typeof(ImportFlow).Assembly));
         services.AddSingleton(sp =>
@@ -103,6 +109,7 @@ public static class DependencyInjection
         services.AddSingleton(new OutboxMeter("Exchange.Outbox"));
         services.AddSingleton<OutboxMetrics>();
         services.AddSingleton<ImportMetrics>();
+        services.AddSingleton<ExportMetrics>();
 
         // Resolves the metrics classes at start, before the bus and the dispatcher, so every instrument
         // exists before the first message (§13.6).

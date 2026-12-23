@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
+using Registration = Exchange.Infrastructure.Erp.DependencyInjection;
 
 namespace Exchange.Api.Tests;
 
@@ -28,6 +29,17 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            // On, since a host that exchanges with nobody registers no client for a consumer to reach.
+            builder
+                .UseSetting(Registration.ModeKey, Registration.Http)
+                .UseSetting(Registration.BaseUrlKey, "https://erp.invalid")
+                .UseSetting(Registration.ApiKeyKey, "not-a-real-key")
+                .UseSetting(Registration.SellerKey, "0199e0a0-0000-7000-8000-000000000001")
+                .UseSetting(Registration.CatalogBaseUrlKey, "http://catalog.invalid")
+                .UseSetting(Registration.InventoryBaseUrlKey, "http://inventory.invalid")
+                .UseSetting("Identity:Client:ClientId", "exchange-api")
+                .UseSetting("Identity:Client:ClientSecret", "not-a-real-secret")
+                .UseSetting("Identity:Client:Scope", "commerce-api");
             builder.ConfigureServices(services => _composition = [.. services]);
             base.ConfigureWebHost(builder);
         }
@@ -42,16 +54,14 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
     }
 
     [Fact]
-    public void This_host_registers_no_consumer_for_the_rule_above_to_look_at_yet()
+    public void The_rule_above_is_looking_at_this_hosts_consumers_and_clients()
     {
         // The floor: an offender list is as green over an empty composition.
-        ConsumerCallRule.Consumers(factory.Composition, Host).ShouldBeEmpty(
-            "This host registers no consumer yet, so the rule above is vacuous. The day it does, " +
-            "this test fails — replace it with the ShouldNotBeEmpty form, which is what keeps a " +
-            "vacuous gate from quietly becoming a permanent one (ADR-017).");
+        ConsumerCallRule.Consumers(factory.Composition, Host).ShouldNotBeEmpty();
 
         // Named, so a client this host gains is seen here before a consumer can reach it.
-        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe([]);
+        Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(
+            ["CachingTokenClient", "HttpClient", "ICatalogImports", "IErpConnector", "IStockImports"]);
     }
 
     private static string[] Names(IEnumerable<Type> types) => [.. types.Select(type => type.Name)];

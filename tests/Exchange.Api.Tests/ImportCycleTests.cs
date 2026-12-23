@@ -1,6 +1,5 @@
 using Common.Application;
 using Common.Domain;
-using Exchange.Application;
 using Exchange.Application.Connector;
 using Exchange.Application.Flows.GetStatus;
 using Exchange.Application.Flows.RequestFull;
@@ -8,18 +7,14 @@ using Exchange.Application.Journal;
 using Exchange.Application.Journal.GetRefusals;
 using Exchange.Application.Neighbours;
 using Exchange.Domain.Flows;
-using Exchange.Infrastructure;
 using Exchange.Infrastructure.Erp;
 using Exchange.Infrastructure.Import;
 using Exchange.TestSupport;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
-using Registration = Exchange.Infrastructure.Erp.DependencyInjection;
 
 namespace Exchange.Api.Tests;
 
@@ -378,7 +373,7 @@ public sealed class ImportCycleTests(ServiceFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task A_flow_the_connector_does_not_offer_is_never_asked_for()
     {
-        _erp.Offered = new ErpCapabilities(Products: false, Prices: false, Stock: true);
+        _erp.Offered = new ErpCapabilities(Products: false, Prices: false, Stock: true, Documents: true);
 
         await RunAsync();
 
@@ -429,37 +424,8 @@ public sealed class ImportCycleTests(ServiceFixture fixture) : IAsyncLifetime
         ImportCycle.PageBudget.ShouldBeLessThan(
             TimeSpan.FromSeconds(Infrastructure.Persistence.ImportLease.LeaseSeconds));
 
-    private ServiceProvider Compose(IErpConnector connector)
-    {
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:Exchange"] = fixture.ConnectionString,
-                ["ConnectionStrings:RabbitMq"] = HostSmokeTests.UnreachableRabbit,
-                [Registration.ModeKey] = Registration.Http,
-                [Registration.BaseUrlKey] = "http://erp.invalid",
-                [Registration.ApiKeyKey] = "not-a-real-key",
-                [Registration.SellerKey] = Guid.CreateVersion7().ToString(),
-                [Registration.CatalogBaseUrlKey] = "http://catalog.invalid",
-                [Registration.InventoryBaseUrlKey] = "http://inventory.invalid"
-            })
-            .Build();
-
-        ServiceCollection services = new();
-        services.AddLogging();
-        services.AddSingleton(configuration);
-        services.AddExchangeApplication();
-        services.AddExchangeInfrastructure(configuration);
-        services.AddErpExchange(configuration, new HostingEnvironment { EnvironmentName = Environments.Development });
-
-        // The last registration is the one resolved.
-        services.AddSingleton<TimeProvider>(_clock);
-        services.AddSingleton(connector);
-        services.AddSingleton<ICatalogImports>(_catalog);
-        services.AddSingleton<IStockImports>(_stock);
-
-        return services.BuildServiceProvider();
-    }
+    private ServiceProvider Compose(IErpConnector connector) =>
+        ExchangingHost.Compose(fixture.ConnectionString, _clock, connector, _catalog, _stock);
 
     private Task RunAsync(TimeSpan later = default) => RunAsync(_host, later);
 
