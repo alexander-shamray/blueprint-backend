@@ -44,6 +44,11 @@ are.
    | Amends and packs orders | `ordering-picking-commands$` in `configure` and `write`, never in `read`, as in [`outside-picking.json`](outside-picking.json), which is this part alone |
    | Consumes another outside service's event | What a platform event takes, on the event's full name, as `Rewards\\.Contracts\\.V1:PointsEarned$`, never a group or a whole namespace. Each verb of such a grant is one `^(...)` with no wildcard, class or lookaround. The check needs that service's file beside yours ([ADR-376](../../../docs/backend-architecture/adr/ADR-376-an-outside-account-may-read-another-outside-services-events-2890.md)) |
 
+   Spell each verb in names, `^`, `$`, `|`, groups and `\\.`, every branch
+   starting at `^`, as the examples do: the check compares each branch with the
+   names the grant is owed, and refuses any other spelling
+   ([ADR-378](../../../docs/backend-architecture/adr/ADR-378-an-outside-accounts-grant-is-spelled-in-names-and-compared-branch-by-branch-2907-amending-adr-278.md)).
+
    A service publishes when its `write` covers its own namespace or the
    interface exchange. One that does neither is asked for no publishing grant.
 
