@@ -312,7 +312,9 @@ public sealed class ExportCycleTests(ServiceFixture fixture) : IAsyncLifetime
         (await StatusAsync()).Sales.ShouldHaveSingleItem().Unsent.ShouldBe(1);
 
         _erp.Answering = () => Task.CompletedTask;
-        await fixture.ExecuteAsync("UPDATE exchange.SaleLanes SET LockedUntil = SYSDATETIMEOFFSET()");
+        // In the past, since a lease that ends on the claim's own clock tick has not lapsed yet.
+        await fixture.ExecuteAsync(
+            "UPDATE exchange.SaleLanes SET LockedUntil = DATEADD(second, -1, SYSDATETIMEOFFSET())");
         await DrainAsync();
 
         _erp.Posted.Select(sent => sent.Number).ShouldBe([1L, 1]);

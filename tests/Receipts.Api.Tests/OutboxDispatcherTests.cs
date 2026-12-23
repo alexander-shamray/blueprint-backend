@@ -151,8 +151,9 @@ public sealed class OutboxDispatcherTests(ServiceFixture fixture) : IAsyncLifeti
                 TimeSpan.FromSeconds(30),
                 TestContext.Current.CancellationToken);
 
+            // A second past a claim's lease, or one tick of the server's clock could make it the first pass's own.
             DateTimeOffset reclaimed =
-                (await fixture.DatabaseNowAsync()).AddSeconds(OutboxDispatcher.LeaseSeconds);
+                (await fixture.DatabaseNowAsync()).AddSeconds(OutboxDispatcher.LeaseSeconds + 1);
             await fixture.SetOutboxLeaseAsync(row.MessageId, reclaimed);
 
             DeliveryGate.Open();
