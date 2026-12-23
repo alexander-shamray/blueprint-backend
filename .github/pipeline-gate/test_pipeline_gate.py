@@ -3221,7 +3221,8 @@ class CacheTests(unittest.TestCase):
         for command in ("docker compose build", "docker-compose build keycloak", "$compose build",
                         "docker compose -f ${{ env.MODEL }} build", "docker compose --profile x up",
                         "docker compose up --no-deps keycloak", "docker compose up --build sql",
-                        "docker compose up --no-deps --wait-timeout 60", 'docker compose up --no-deps "${s[@]}"',
+                        "docker compose up --no-deps --wait-timeout 60", "docker compose up --no-deps --pull always",
+                        'docker compose up --no-deps "${s[@]}"',
                         "docker compose create", "docker compose run keycloak true",
                         "true && docker compose up -d", "docker compose down; docker compose up"):
             with self.subTest(command=command):
@@ -3235,7 +3236,8 @@ class CacheTests(unittest.TestCase):
 
     def test_a_compose_command_that_cannot_build_it_passes(self) -> None:
         for command in ("docker compose up -d --no-build", "docker compose -f m up --no-build sql",
-                        "docker compose up --build --no-deps erp-simulator", "docker compose down -v",
+                        "docker compose up --build --no-deps erp-simulator",
+                        "docker compose up --no-deps --wait-timeout=60 sql", "docker compose down -v",
                         "docker compose config --format json", 'compose="docker compose -f $MODEL"',
                         "$compose exec -T rabbitmq true", "docker compose logs --tail 50",
                         "bash .github/pipeline-gate/compose_build.sh m keycloak"):

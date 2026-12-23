@@ -2426,6 +2426,8 @@ COMPOSE_VALUE_FLAGS = {"-f", "--file", "-p", "--project-name", "--project-direct
                        "--ansi", "--progress", "--parallel"}
 # The subcommands that build a service whose image is missing; `build` builds it whether or not it is.
 COMPOSE_STARTS = {"up", "create", "run", "watch"}
+# Their flags that take no value. After any other the next word may be its value and no service, so it is refused.
+COMPOSE_SWITCHES = {"-d", "--detach", "--build", "--force-recreate", "--no-deps", "--quiet-pull", "--rm", "--wait"}
 
 
 def _shell_lines(workflow_text: str) -> list[str]:
@@ -2451,10 +2453,10 @@ def _builds_keycloak(arguments: str) -> bool:
         return True
     if subcommand not in COMPOSE_STARTS or "--no-build" in words:
         return False
-    # A number is a flag's value, such as --wait-timeout's.
-    services = [word for word in words if not word.startswith("-") and not word.isdigit()]
+    flags = {word for word in words if word.startswith("-") and "=" not in word}
+    services = [word for word in words if not word.startswith("-")]
     named = services and all(re.fullmatch(r"[a-z][a-z0-9-]*", word) for word in services)
-    return not (named and "--no-deps" in words and KEYCLOAK_SERVICE not in services)
+    return not (named and "--no-deps" in flags <= COMPOSE_SWITCHES and KEYCLOAK_SERVICE not in services)
 
 
 def check_caches(root: Path = ROOT) -> list[str]:
