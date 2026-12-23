@@ -379,6 +379,7 @@ decision looks wrong.
 | **ADR-370** | [Exchange sends each packed sale to the ERP in its location's lane and settles what the figures count (#2499), amending ADR-332, ADR-367 and ADR-368](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md) |
 | **ADR-371** | [A conformance image outlasts the prune's window, so a digest a consumer pins stays (#2883), amending ADR-199 and ADR-259](adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md) |
 | **ADR-372** | [An order may have several payments, each supplement keyed by a sequence and answered by events of its own (#2491), amending ADR-235, ADR-257, ADR-258, ADR-271, ADR-322 and ADR-335](adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md) |
+| **ADR-373** | [Payments records the despatch, and an amendment after it has its supplement captured whatever became of the first payment (#2873), amending ADR-372](adr/ADR-373-payments-records-the-despatch-and-an-amendment-after-it-has-its-supplement-captured-2873.md) |
 
 ---
 

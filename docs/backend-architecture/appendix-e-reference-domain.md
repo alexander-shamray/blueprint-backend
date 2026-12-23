@@ -1378,9 +1378,12 @@ agreed to in accepting a proposal, and numbered from one. Payments reads
 `payments-commands`, and answers it with `SupplementaryPaymentAuthorised` or
 `SupplementaryPaymentDeclined`, which are Ordering's to read and never the
 saga's. A supplement counts once `OrderAmended` names it as applied: the
-despatch then captures it beside the first payment. A cancellation ends each. A
-capture and a refund are published as the first payment's are, with a `Sequence`
-where they are another's, and a supplement ended while it waits is a
+despatch then captures it beside the first payment, or the amendment does where
+Payments has recorded the despatch already
+([ADR-373](adr/ADR-373-payments-records-the-despatch-and-an-amendment-after-it-has-its-supplement-captured-2873.md)).
+A cancellation ends each. A capture and a refund are published as the first
+payment's are, with a `Sequence` where they are another's, and a supplement
+ended while it waits is a
 `SupplementaryPaymentDeclined`. One due on delivery has its sequence after the
 order's id in its reference. The BFF's projection keeps an order's first capture
 alone. Nothing sends the command yet: Ordering refuses a proposal above the
