@@ -1,11 +1,14 @@
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Assistant.Protocol;
 using Common.Assistant.Providers;
+using Common.Web;
 using Grpc.Core;
 using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -320,6 +323,32 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_frame_that_does_not_arrive_in_time_is_a_408_and_gives_its_place_back()
+    {
+        using HttpClient client = As(_factory, _customer);
+        string id = await OpenAsync(client);
+        Pipe slow = new();
+        await slow.Writer.WriteAsync(Photo.AsMemory(0, 2), Ct);
+        using StreamContent body = new(slow.Reader.AsStream());
+
+        Task<HttpResponseMessage> late = client.PostAsync($"{Scans}/{id}/frames", body, Ct);
+
+        // It ends, and too late, so a host with no deadline answers 400 and does not hang the suite.
+        await Task.Delay(PhotoScanEndpoints.UploadTimeout + TimeSpan.FromSeconds(2), Ct);
+        await slow.Writer.CompleteAsync();
+
+        (await late).StatusCode.ShouldBe(HttpStatusCode.RequestTimeout);
+        _factory.Provider.Requests.ShouldBeEmpty();
+
+        Reports("done", [], ("Butter", 0));
+        Names(await ReadAsync(client, id), "found").ShouldBe(["Butter"]);
+    }
+
+    [Fact]
+    public void A_frame_s_upload_and_its_reading_fit_the_request_s_deadline() =>
+        (PhotoScanEndpoints.UploadTimeout + FrameReader.ReadTimeout).ShouldBeLessThan(ServiceOptions.OperationTimeout);
+
+    [Fact]
     public async Task What_frames_cost_counts_to_the_customer_s_day_and_a_spent_day_refuses_the_next()
     {
         await using AssistantFactory factory = Factory(Setting(nameof(AssistantOptions.DailyTokensPerCustomer), "100"));
@@ -422,7 +451,8 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
 
     private static HttpClient As(AssistantFactory factory, Guid customer)
     {
-        HttpClient client = factory.CreateClient();
+        // Following redirects buffers a whole body before it is sent, and no upload is slow then.
+        HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, customer.ToString());
 
         // Any token: the stub scheme reads its own header, and the hop carries this one to Ordering.

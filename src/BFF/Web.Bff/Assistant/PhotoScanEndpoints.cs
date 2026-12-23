@@ -16,6 +16,12 @@ public static class PhotoScanEndpoints
     /// <summary>The largest frame, under the gateway's own ceiling (§10.1).</summary>
     public const int MaxFrameBytes = 768 * 1024;
 
+    /// <summary>A frame's time to arrive, so a slow sender neither holds a reading place nor eats the model's time.
+    /// </summary>
+    /// <remarks>With <see cref="FrameReader.ReadTimeout"/> it is inside <c>ServiceOptions.OperationTimeout</c>
+    /// (§9.7).</remarks>
+    public static readonly TimeSpan UploadTimeout = TimeSpan.FromSeconds(4);
+
     /// <summary>The one format a frame may have, which <see cref="CleanJpeg"/> can rid of its metadata.</summary>
     public const string FrameType = "image/jpeg";
 
@@ -82,6 +88,7 @@ public static class PhotoScanEndpoints
                     ICurrentUser user,
                     PhotoScans scans,
                     FrameReader reader,
+                    TimeProvider time,
                     CancellationToken ct) =>
                 {
                     if (!user.TryGetId(out Guid customer))
@@ -95,10 +102,14 @@ public static class PhotoScanEndpoints
                     if (start != FrameStart.Started)
                         return Refused(start, id);
 
+                    using CancellationTokenSource late = new(UploadTimeout, time);
+                    using CancellationTokenSource either =
+                        CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
+
                     try
                     {
                         // A raw body, not a form, whose files the framework spools to disk.
-                        if (await BodyAsync(context.Request, ct) is not { } body)
+                        if (await BodyAsync(context.Request, either.Token) is not { } body)
                         {
                             return TypedResults.Problem(
                                 statusCode: StatusCodes.Status413PayloadTooLarge,
@@ -116,6 +127,14 @@ public static class PhotoScanEndpoints
                                 title: "Frame not read",
                                 detail: "The assistant could not read this frame; send another.",
                                 extensions: Code(FrameUnreadCode));
+                    }
+                    catch (OperationCanceledException e) when (e.CancellationToken == either.Token &&
+                        !ct.IsCancellationRequested)
+                    {
+                        return TypedResults.Problem(
+                            statusCode: StatusCodes.Status408RequestTimeout,
+                            title: "Frame too slow",
+                            detail: "The frame did not arrive in time; send a smaller one.");
                     }
                     finally
                     {
