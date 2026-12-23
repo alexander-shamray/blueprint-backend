@@ -42,6 +42,10 @@ are.
    | Publishes events of its own | `Loyalty\\.` in all three, `Common\\.Contracts:IIntegrationEvent$` in `configure` and `write`, and `Fault--Loyalty\\.` in `read` |
    | Answers erasure requests | `privacy-completions$` and the two `PersonalDataDelete…` events, as in [`outside-responder.json`](outside-responder.json), which is this part alone |
    | Amends and packs orders | `ordering-picking-commands$` in `configure` and `write`, never in `read`, as in [`outside-picking.json`](outside-picking.json), which is this part alone |
+   | Consumes another outside service's event | What a platform event takes, on the event's full name, as `Rewards\\.Contracts\\.V1:PointsEarned$`, never a group or a whole namespace. Each verb of such a grant is one `^(...)` with no wildcard, class or lookaround. The check needs that service's file beside yours ([ADR-375](../../../docs/backend-architecture/adr/ADR-375-an-outside-account-may-read-another-outside-services-events-2890.md)) |
+
+   A service publishes when its `write` covers its own namespace or the
+   interface exchange. One that does neither is asked for no publishing grant.
 
    An event with a second version is published in one or the other, so a
    consumer takes both before the platform changes over
@@ -67,10 +71,12 @@ are.
    py -3.12 deploy/compose/rabbitmq/check_permissions.py <your-file>.json
    ```
 
-   It refuses a part granted by halves, an event the platform does not publish,
-   and anything of the platform's or of another file's that no part takes. It
-   reads the grant and not your code, so an event your service consumes and the
-   grant leaves out is yours to find: the service's bus never becomes ready.
+   It refuses a part granted by halves, a platform event the platform does not
+   publish, and anything of the platform's or of another file's that no part
+   takes. It reads the grant and not your code, so an event your service
+   consumes and the grant leaves out is yours to find: the service's bus never
+   becomes ready. A misspelt event of another outside service passes the check,
+   which knows none of its types.
 
 3. **Import it.** The import adds to what the broker holds and is applied after
    the command returns. Locally, the account stays in the broker's database,
@@ -124,8 +130,8 @@ are.
 The account publishes no platform event, and sends no platform command but
 `PersonalDataDeleteCompleted`, its answer to an erasure request, and the two
 commands [a picking service](#amend-and-pack-an-order) sends. It reads no queue
-of the platform's. The check also refuses it the events of another service
-outside the platform.
+of the platform's. The check also refuses it a write on another outside
+service's events, and a read of one the part above does not name.
 
 ## Amend and pack an order
 
