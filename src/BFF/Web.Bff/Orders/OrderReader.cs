@@ -68,7 +68,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         OUTER APPLY ({LocalisedName}) n;
         """;
 
-    /// <summary>The row, its lines and its open proposal, each filtered on id and customer, so another's order reads
+    /// <summary>The row, its lines and its pending proposal, each filtered on id and customer, so another's order reads
     /// as none.</summary>
     /// <remarks>What <c>Columns</c> leaves out is the detail's alone, so <c>IX_Orders_Owned</c> needs none of it
     /// (ADR-248, ADR-329).</remarks>
@@ -91,9 +91,11 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         OUTER APPLY ({LocalisedName}) n
         WHERE l.OrderId = @OrderId;
 
-        -- Ordering holds one open at a time (ADR-335); TOP answers the moment a second arrived before the first's end.
+        -- Ordering holds one pending at a time (ADR-335); TOP answers the moment a second arrived before the first's
+        -- end. One that was paid for has none of its own: the amendment applied on its supplement is it (ADR-374).
         WITH Latest AS (
-            SELECT TOP (1) op.ProposalId, op.Currency, op.TotalAmount, op.Lines, op.ProposedAt, op.ExpiresAt
+            SELECT TOP (1) op.ProposalId, op.Currency, op.TotalAmount, op.Lines, op.ProposedAt, op.ExpiresAt,
+                op.SupplementAmount, op.SupplementSequence, op.PaymentExpiresAt
             FROM bff.OrderProposals op
             INNER JOIN bff.Orders o
                 ON o.OrderId = op.OrderId
@@ -101,9 +103,11 @@ public sealed class OrderReader(IDbConnectionFactory connections)
             WHERE op.OrderId = @OrderId
                 AND op.ProposedAt IS NOT NULL
                 AND op.ClosedAt IS NULL
+                AND (op.SupplementSequence IS NULL OR op.SupplementSequence > COALESCE(o.AppliedSupplement, 0))
             ORDER BY op.ProposedAt DESC, op.ProposalId
         )
         SELECT latest.ProposalId, latest.Currency, latest.TotalAmount, latest.ProposedAt, latest.ExpiresAt,
+            latest.SupplementAmount, latest.SupplementSequence, latest.PaymentExpiresAt,
             l.LineNumber, l.ProductId, l.Unit, l.CurrentQuantity, l.Quantity, l.UnitPrice, l.ReplacesProductId,
             ProductName = COALESCE(n.Name, p.Name)
         FROM Latest latest

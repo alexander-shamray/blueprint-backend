@@ -156,7 +156,10 @@ public static class OrderView
                             new Money(l.UnitPrice, l.Currency),
                             new Money(LineAmount.Of(l.UnitPrice, l.Quantity, l.Currency), l.Currency),
                             l.ReplacesProductId))
-                ]);
+                ],
+                lines[0] is { SupplementAmount: { } amount, SupplementSequence: { } sequence } awaited
+                    ? new ProposalPayment(new Money(amount, awaited.Currency), sequence, awaited.PaymentExpiresAt)
+                    : null);
 
     private static ShipmentFacts? ShipmentOf(OrderReadRow row) =>
         (row.DispatchedAt ?? row.DeliveredAt) is null

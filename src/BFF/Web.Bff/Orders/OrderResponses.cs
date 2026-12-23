@@ -83,14 +83,22 @@ public sealed record ProposalLine(
     Money LineTotal,
     Guid? ReplacesProductId);
 
+/// <summary>What the buyer accepted and has yet to pay for; how is Payments' to say, at its action read (ADR-374).
+/// </summary>
+/// <param name="Sequence">Which of the order's payments that read is asked about (ADR-372).</param>
+/// <param name="ExpiresAt">When the proposal closes unless it is paid.</param>
+public sealed record ProposalPayment(Money Amount, int Sequence, DateTimeOffset? ExpiresAt);
+
 /// <summary>An amendment waiting on the buyer, which Ordering's accept and decline routes answer (ADR-335).</summary>
 /// <param name="Total">What the order would come to, its unchanged lines included.</param>
+/// <param name="Payment">Null while it waits for their answer; there, the answer was yes.</param>
 public sealed record ProposalFacts(
     Guid ProposalId,
     Money Total,
     DateTimeOffset ProposedAt,
     DateTimeOffset ExpiresAt,
-    IReadOnlyList<ProposalLine> Lines);
+    IReadOnlyList<ProposalLine> Lines,
+    ProposalPayment? Payment);
 
 /// <summary>One order as the detail route carries it: the summary's members and what it adds (E.6.10).</summary>
 /// <param name="AuthorisationAmount">The most the buyer may be charged, fixed when they placed it (ADR-315).</param>
