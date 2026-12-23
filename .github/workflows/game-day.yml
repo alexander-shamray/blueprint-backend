@@ -40,6 +40,10 @@ concurrency:
   group: game-day-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# compose.yml's layer cache, which its `layer-cache` job writes from main.
+env:
+  LAYER_CACHE: ghcr.io/${{ github.repository }}/compose-cache
+
 jobs:
   coverage:
     if: github.event_name != 'workflow_dispatch'
@@ -93,12 +97,16 @@ jobs:
         with:
           python-version: '3.12'
 
+      # Before `up`, which would build with no cache named.
+      - name: Build the images from the layer cache
+        run: bash .github/pipeline-gate/compose_build.sh deploy/compose/docker-compose.yml
+
       # SQL Server can crash in its first seconds while the other containers' start-up holds every core.
       - name: Start SQL Server before the rest
-        run: docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull sql
+        run: docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull --no-build sql
 
       - name: Start the stack
-        run: docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull
+        run: docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull --no-build
 
       - name: Cause the alert and check the runbook's first step
         env:

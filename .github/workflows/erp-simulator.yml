@@ -47,8 +47,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # --no-deps, so a dependency it gains is not built here too, with no layer cache named.
       - name: Build and start it
-        run: docker compose up -d --build --wait erp-simulator
+        run: docker compose up -d --build --wait --no-deps erp-simulator
 
       # The image has no shell for a healthcheck, so it is asked from here.
       - name: Ask what it offers

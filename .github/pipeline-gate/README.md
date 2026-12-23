@@ -2,7 +2,7 @@
 
 **The claim: [§15.1](../../docs/backend-architecture/15-cicd-deployment.md)'s
 staged pipeline is not quietly doing other than it appears to.** Each of its
-ten subcommands is an inventory, and each fails on the ways the pipeline
+eleven subcommands is an inventory, and each fails on the ways the pipeline
 can go green while running something other than what it shows.
 
 | Subcommand | Refuses | Reads |
@@ -16,6 +16,7 @@ can go green while running something other than what it shows.
 | `code` | a `code` filter that is not `**` and exclusions, which would list what is code so that a path nobody listed skips every stage; a `stage-inputs` filter holding an exclusion; a pattern holding glob syntax the gate's own reader does not read; a `code` output that can say false for a push or a dispatch or ignores `stage-inputs`, each of its three terms read as a top-level `||` operand, so a term joined by `&&` or negated is missing; a job-level `if:` on `build`, `integration` or `stage-gate`, which would lose a shard's name or skip what needs the job; a step of those three whose `if:` is not the test of the output alone, so `|| always()` beside it, a `!` before it or an `&&` term narrowing it does not pass, unless it runs on `failure()`, or on `always()` beside a non-empty `hashFiles` or a step output equal to a non-empty value, as `&&` terms with no other beside them, or a step line of those three it cannot read; a line of the paths-filter block that is no filter key, quoted or bare item, alias or comment, whose pattern would go unjudged; an exclusion that is neither a whole tree nor a name at the root; and a path under an exclusion that a C# or MSBuild file names and neither filter counts, which is a stage a pull request changing that file would skip, the search coming from the filter so a new exclusion is scanned; and a tracked path holding a line break, which the pinned action's `**` does not match, so a pull request adding only that file would skip every stage. No such file named, no steps or no filter fails rather than passing | in `ci.yml`, those two filters, the `changes` job's output and those three jobs; the `.cs`, `.csproj`, `.props` and `.targets` files under `src/`, `tests/` and `tools/` and at the root; `git ls-files` |
 | `lint` | a `workflows` filter that does not select a new workflow, `.yml` or `.yaml`, a new local action's `action.yml` or `action.yaml`, actionlint's configuration as `.github/actionlint.yaml` or `.yml`, or the lint's own fixture; a `workflows` output of the `changes` job that is anything but that filter's answer; a `workflow-lint` job that does not need `changes`, or whose `if:` is not the test of that output against `false` alone, so a lost answer or a term beside it could skip the lint; and any job that needs `workflow-lint`, whose skip would skip it and every job after it ([ADR-302](../../docs/backend-architecture/adr/ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md)). No such filter or job fails rather than passing | in `ci.yml`, that filter, the `changes` job's output and every job's `needs:` |
 | `runs` | a `dotnet test` that passes `--ignore-exit-code 8`, the runner's refusal of a filter that selected nothing, without `--report-trx` and a `--results-directory` of `./TestResults/` and a stage `stages` floors, so an empty run would be green and uncounted ([ADR-254](../../docs/backend-architecture/adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)); `TESTINGPLATFORM_EXITCODE_IGNORE` anywhere in the workflow, which ignores an exit no command shows; a command it cannot split, and no `dotnet test` at all, fail rather than passing | in `ci.yml`, every `dotnet test` command, a folded `run: >` block read as the one line the shell receives |
+| `caches` | a workflow that can build the Keycloak image, whose build stage fetches Maven's whole tree, with no layer cache named: a `docker build` in a step naming `deploy/keycloak/phone-sign-in`, or a Docker build action, with no `cache-from`; a bake whose `set` names none, its own text or the step output it reads; `docker compose build` in any form, for which `compose_build.sh` below stands; and a Compose `up`, `create`, `run` or `watch` without `--no-build`, unless it names other services with `--no-deps`. It reads a workflow's own commands and not what a script they run builds, and finding no cached build at all fails rather than passing | every `.yml` and `.yaml` under `.github/workflows/` |
 | `stages` | a test project in `Platform.slnx` that ran in no stage, a test that ran in two, an empty stage (a skipped test counts toward neither a stage's total nor its project), a stage under its floor, a stage whose results directory was never passed, and a directory naming no stage it knows | `Platform.slnx` and the TRX files in the three stage result directories |
 
 `stages` counts tests rather than trusting an exit code, because each stage
@@ -33,7 +34,7 @@ an order-of-magnitude miss, not a count.
 ## How it runs
 
 Its suite and `filters`, `images`, `shards`, `actions`, `grants`, `alerts`,
-`code`, `lint` and `runs` run in the fast job of [`ci.yml`](../workflows/ci.yml);
+`code`, `lint`, `runs` and `caches` run in the fast job of [`ci.yml`](../workflows/ci.yml);
 `stages` runs after the three test stages.
 The suite is negative cases with their positive controls, because a gate
 only ever observed green is one nobody has established is looking at
@@ -75,6 +76,11 @@ keeps the move forward
 and `check` fails the job on one a suite pulled for itself. The integration
 shards and `scaffold-build` call both, for the reason
 [`docs/testing.md`](../../docs/testing.md) gives in *A hung run ends by itself*.
+
+`compose_build.sh` lives beside it as well: it builds a Compose model's services
+from the layer cache `compose.yml`'s `layer-cache` job writes, reading it with
+no sign-in, for a job that is not given one. `caches` sends a workflow's
+`docker compose build` to it, and `test_compose_build.py` holds what it names.
 
 ## What a pull request may skip
 
