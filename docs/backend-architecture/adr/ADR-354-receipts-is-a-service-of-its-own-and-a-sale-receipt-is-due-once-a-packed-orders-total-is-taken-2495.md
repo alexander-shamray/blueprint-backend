@@ -93,6 +93,10 @@ the protocol, the worker that speaks it and its two events exist, so a receipt
 leaves `Pending` as `Issued`, `Refused` or `Abandoned`, and an order whose
 receipt failed is flagged for review.
 
+**Amended by [ADR-366](ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)**:
+`receipts.Orders` holds the order's customer, so this service holds a customer
+id after all, erases it when asked, and has an endpoint, the customer's read.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

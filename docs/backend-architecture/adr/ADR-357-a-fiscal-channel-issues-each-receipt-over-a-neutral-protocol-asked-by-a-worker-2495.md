@@ -96,6 +96,11 @@ Receipts keeps both. A deployment may have several fiscal channels, a refund of
 less states the lines it names, and Receipts refuses two kinds of receipt
 itself.
 
+**Amended by [ADR-366](ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)**:
+the customer's read exists, `OrderPacked` gives this service the customer's id,
+which no fiscal channel is sent, and Notifications and the BFF consume
+`ReceiptIssued`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

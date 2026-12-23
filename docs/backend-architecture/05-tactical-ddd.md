@@ -476,7 +476,7 @@ public sealed class Order : AggregateRoot<OrderId>
         ReleasePacking();   // Nobody holds an order whose content is final (ADR-330).
         Raise(
             new OrderPackedDomainEvent(
-                Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown(), SnapshotCharges()));
+                Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown(), SnapshotCharges(), CustomerId));
     }
 
     // Moves the named lines to what was packed, while the order is confirmed
@@ -744,7 +744,8 @@ public sealed record OrderConfirmedDomainEvent(
     OrderBreakdown? Breakdown = null,
     IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
 
-// The revision defaulted: a row older than it was packed unamended.
+// The revision defaulted: a row older than it was packed unamended. A row older
+// than the customer names none (ADR-366).
 public sealed record OrderPackedDomainEvent(
     OrderId OrderId,
     Money Total,
@@ -753,7 +754,8 @@ public sealed record OrderPackedDomainEvent(
     DateTimeOffset OccurredAt,
     int Revision = 0,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    CustomerId? CustomerId = null) : IDomainEvent;
 
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
