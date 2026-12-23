@@ -6,7 +6,10 @@ WORKDIR /build
 # PinTest reads this file beside the POM, to hold the provided modules to the last stage's tag.
 COPY pom.xml Dockerfile ./
 # Not quiet: each download's line and rate is what shows a slow repository.
-RUN mvn -B dependency:go-offline
+# Twice, a minute apart: Central answers a busy address with 429, and a pause is what it asks for. The second pass keeps
+# what the first fetched, and -U asks again for what Maven recorded as failed.
+RUN mvn -B dependency:go-offline \
+    || { echo "The fetch failed; once more in 60 s."; sleep 60; mvn -B -U dependency:go-offline; }
 COPY src ./src
 # Testcontainers sends its build context with every file dated 1970, and Maven's resource copy then skips the
 # templates, the bundles and the service registration, so the JAR loads no factory: the touch dates them now.
