@@ -23,3 +23,4 @@ include:
   - services/notifications.yml
   - services/privacy.yml
   - services/receipts.yml
+  - services/exchange.yml

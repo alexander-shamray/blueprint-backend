@@ -263,3 +263,25 @@ deploy/compose/docker-compose.composite.yml | credential-assignment | 99983b8f13
 deploy/compose/README.md | credential-assignment | f6586d9b9317 | Receipts' local connection recipe against a published port.
 deploy/compose/README.md | credential-assignment | dd1540042611 | The host-run broker recipe for Receipts, its own service account.
 deploy/compose/README.md | credential-assignment | 99983b8f13d3 | Section 14.1's local fiscal channel key in the host-run recipe; the simulator ignores it.
+
+
+# --- Exchange, rendered by tools/new-service ------------------------------
+#
+# One entry per finding the gate reported over this render, carrying the
+# fingerprints it computed rather than any this script worked out. The
+# equivalent literals for a hand-built service are entries above, written
+# the day that service landed; these are the same decision, taken by the
+# tool that rendered them (#161).
+
+deploy/compose/services/exchange.yml | connection-string-password | 8a11e54d9d5b | Section 14.1's local database default, nested inside this service's two connection defaults.
+deploy/compose/services/exchange.yml | credential-assignment | 14e36b504775 | Exchange's local connection default, in-cluster hostname.
+deploy/compose/services/exchange.yml | credential-assignment | e90ab5db198f | Section 14.1's broker default for Exchange, the per-service account that replaced guest.
+deploy/compose/services/exchange.yml | connection-string-password | 7085239a5e5f | Section 14.1's local Redis default for Exchange's own ACL user, on both instances.
+deploy/compose/services/exchange.yml | credential-assignment | 762abb16c993 | Exchange's local Redis cache default, under its own ACL user.
+deploy/compose/services/exchange.yml | credential-assignment | 234662a08af1 | Exchange's local Redis coordination default, the same ACL user.
+deploy/compose/rabbitmq/definitions.json | credential-assignment | 9ab24dad5cc8 | The Exchange service account's password hash, Section 14.1's local default.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 14e36b504775 | Exchange's local connection default, in-cluster hostname. Restated from exchange.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | e90ab5db198f | Section 14.1's broker default for Exchange, the per-service account that replaced guest. Restated from exchange.yml.
+deploy/compose/docker-compose.composite.yml | connection-string-password | 7085239a5e5f | Section 14.1's local Redis default for Exchange's own ACL user, on both instances. Restated from exchange.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 762abb16c993 | Exchange's local Redis cache default, under its own ACL user. Restated from exchange.yml.
+deploy/compose/docker-compose.composite.yml | credential-assignment | 234662a08af1 | Exchange's local Redis coordination default, the same ACL user. Restated from exchange.yml.
