@@ -9,7 +9,6 @@ using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Persistence;
-using Common.Infrastructure.Redis;
 using Common.Infrastructure.Transport;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +48,9 @@ public static class DependencyInjection
         // §8.5's durable half, on the DbContext alias above and so in EfUnitOfWork's transaction. Its loss
         // fails the first command, not startup: ValidateOnBuild never builds TransactionBehavior's open generic.
         services.AddScoped<IIdempotencyMarkerStore, EfIdempotencyMarkerStore>();
+
+        // No Redis: no command here claims a §8.5 key, yet RetentionPurgeService asks the store (ADR-039).
+        services.AddSingleton<IIdempotencyStore, NoClaimsIdempotencyStore>();
 
         // §7.5's two halves, scoped because the context they share is.
         services.AddScoped<IDomainEventCollector, EfDomainEventCollector>();
@@ -98,10 +100,6 @@ public static class DependencyInjection
         // exists before the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();
 
-        // §8's two connections, one call by design (§8.2). Both strings are read eagerly, so a missing key
-        // stops the host.
-        services.AddRedisConnections(configuration);
-
         // The bus (§9). AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 
@@ -119,19 +117,10 @@ public static class DependencyInjection
         services.AddSingleton<IDbConnectionFactory>(
             new SqlConnectionFactory(configuration.GetConnectionString("Exchange")!));
 
-        // Readiness (§13.5). Both Redis rows: AbortOnConnectFail is false, and §8.1 puts the two instances on
-        // different servers.
+        // Readiness (§13.5).
         services
             .AddHealthChecks()
-            .AddSqlServer(configuration.GetConnectionString("Exchange")!, name: "sql", tags: ["ready"])
-            .AddRedis(
-                configuration.GetConnectionString(RedisConnections.Cache)!,
-                name: "redis-cache",
-                tags: ["ready"])
-            .AddRedis(
-                configuration.GetConnectionString(RedisConnections.Coordination)!,
-                name: "redis-coordination",
-                tags: ["ready"]);
+            .AddSqlServer(configuration.GetConnectionString("Exchange")!, name: "sql", tags: ["ready"]);
 
         return services;
     }

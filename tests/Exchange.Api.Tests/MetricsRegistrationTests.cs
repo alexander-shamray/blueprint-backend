@@ -23,10 +23,7 @@ public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsI
                 {
                     ["ConnectionStrings:Exchange"] =
                         "Server=exchange-sql.invalid;Database=Exchange;User Id=sa;Password=not-a-real-password",
-                    ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@exchange-rabbit.invalid:5672",
-                    // AddRedisConnections throws without both, unreachable on the same convention.
-                    ["ConnectionStrings:RedisCache"] = "exchange-redis.invalid:6379",
-                    ["ConnectionStrings:RedisCoordination"] = "exchange-redis.invalid:6380"
+                    ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@exchange-rabbit.invalid:5672"
                 })
             .Build();
 
