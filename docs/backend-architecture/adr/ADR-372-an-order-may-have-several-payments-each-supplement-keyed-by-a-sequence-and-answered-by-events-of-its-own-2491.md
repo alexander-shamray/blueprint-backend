@@ -92,6 +92,14 @@ provider fees. The migration down deletes the supplements, their refunds and the
 lines of those, since the key before has no room for them, so money held by one
 is then known at the provider alone.
 
+**Amended by
+[ADR-373](ADR-373-payments-records-the-despatch-and-an-amendment-after-it-has-its-supplement-captured-2873.md)**:
+Payments records the despatch, and a supplement applied after it is captured by
+that record and not by what became of the first payment. A `CapturePayment`
+before the despatch no longer has a supplement taken early, and the two cases
+above that left one held, a first payment due on delivery and a despatch refused
+as above the first hold, are captured when the amendment arrives.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
