@@ -58,9 +58,9 @@ public abstract class FulfilmentJourney(JourneyWorld world)
 
         await Convergence.UntilAsync(
             async () => (await world.NoticesAsync(order)).Count(n => n.EndsWith(":Sent", StringComparison.Ordinal)) ==
-                4,
+                5,
             Deadlines.Notified,
-            "the four notices the order owes sent");
+            "the five notices the order owes sent");
         DateTimeOffset deliveredBefore = DateTimeOffset.UtcNow;
 
         (await world.NoticesAsync(order)).ShouldBe(
@@ -68,7 +68,8 @@ public abstract class FulfilmentJourney(JourneyWorld world)
                 $"{TemplateKeys.OrderPlaced}:Sent",
                 $"{TemplateKeys.OrderConfirmed}:Sent",
                 $"{TemplateKeys.ShipmentDispatched}:Sent",
-                $"{TemplateKeys.ShipmentDelivered}:Sent"
+                $"{TemplateKeys.ShipmentDelivered}:Sent",
+                $"{TemplateKeys.ReceiptIssued}:Sent"
             ],
             ignoreOrder: true);
 
@@ -168,6 +169,28 @@ public abstract class FulfilmentJourney(JourneyWorld world)
                 "SELECT 1 FROM receipts.OutboxMessages HAVING COUNT(ProcessedAt) = COUNT(*)"),
             Deadlines.Notified,
             "Receipts' own account publishing each of them (ADR-036)");
+        await Convergence.UntilAsync(
+            async () => await world.AnyAsync(
+                JourneyWorld.Bff,
+                "SELECT 1 FROM bff.Orders WHERE OrderId = @p0 AND ReceiptIssuedAt IS NOT NULL",
+                order.Id),
+            Deadlines.Notified,
+            "the buyer's order saying a receipt was issued (ADR-366)");
+        await AssertTheCustomerReadsThemAsync(order, expected.Length);
+    }
+
+    /// <summary>The customer's own read answers every receipt; another customer's finds no order (ADR-366).</summary>
+    private async Task AssertTheCustomerReadsThemAsync(JourneyOrder order, int receipts)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using HttpClient own = JourneyWorld.ClientFor(world.ReceiptsHost, order.Customer, "");
+        using HttpClient other = JourneyWorld.ClientFor(world.ReceiptsHost, Guid.CreateVersion7(), "");
+
+        JsonElement answer = await own.GetFromJsonAsync<JsonElement>($"/v1/receipts/{order.Id}", ct);
+        answer.GetProperty("receipts").GetArrayLength().ShouldBe(receipts);
+
+        using HttpResponseMessage refused = await other.GetAsync($"/v1/receipts/{order.Id}", ct);
+        refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     /// <summary>One authorisation, for the order's total in its currency's minor units, naming the customer.</summary>
@@ -249,7 +272,7 @@ public abstract class FulfilmentJourney(JourneyWorld world)
     }
 
     /// <summary>
-    /// Four messages to the customer's mailbox, in the deployment's language, with the total as its currency's
+    /// Five messages to the customer's mailbox, in the deployment's language, with the total as its currency's
     /// minor units write it and the date in the deployment's zone.
     /// </summary>
     private async Task AssertTheCustomerWasToldAsync(
@@ -259,7 +282,7 @@ public abstract class FulfilmentJourney(JourneyWorld world)
         DateTimeOffset before)
     {
         IReadOnlyList<MailpitMessage> mail = await world.MailAsync(order);
-        mail.Count.ShouldBe(4, "one message per notice, to the mailbox the contact source answered with");
+        mail.Count.ShouldBe(5, "one message per notice, to the mailbox the contact source answered with");
 
         TemplateSet templates = TemplateSet.Embedded;
         foreach (string key in new[]
@@ -267,7 +290,8 @@ public abstract class FulfilmentJourney(JourneyWorld world)
             TemplateKeys.OrderPlaced,
             TemplateKeys.OrderConfirmed,
             TemplateKeys.ShipmentDispatched,
-            TemplateKeys.ShipmentDelivered
+            TemplateKeys.ShipmentDelivered,
+            TemplateKeys.ReceiptIssued
         })
         {
             Template template = templates.Find(key, templates.CurrentVersion(key), here.Locale)!;

@@ -44,7 +44,8 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
         "Notifications.notifications.NotificationLog",
         "Notifications.notifications.OrderRecords",
         "Ordering.ordering.OrderSummaries",
-        "Bff.bff.Orders"
+        "Bff.bff.Orders",
+        "Receipts.receipts.Orders"
     ];
 
     [Fact]
@@ -56,7 +57,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
         JourneyOrder order = await world.PlaceAsync(product, 1, UnitPrice);
         await Convergence.UntilAsync(
             async () =>
-                (await world.NoticesAsync(order)).Count(n => n.EndsWith(":Sent", StringComparison.Ordinal)) == 4 &&
+                (await world.NoticesAsync(order)).Count(n => n.EndsWith(":Sent", StringComparison.Ordinal)) == 5 &&
                 await world.AnyAsync(
                     JourneyWorld.Bff,
                     """
@@ -67,7 +68,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
                     """,
                     order.Customer),
             Deadlines.Journey,
-            "the order delivered, its four notices sent and the buyer's list showing it delivered");
+            "the order delivered, its five notices sent and the buyer's list showing it delivered");
 
         await FillCartAsync(order.Customer, product);
         await ShareCartAsync(order.Customer, product);
@@ -75,8 +76,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
 
         string[] needles = [order.Customer.ToString("D"), order.Customer.ToString("N")];
 
-        // A new database fails here until someone has decided what the choreography owes it. Receipts' is owed
-        // nothing: it keeps no customer id (ADR-354), and the scan below is what holds it to that.
+        // A new database fails here until someone has decided what the choreography owes it.
         (await world.DatabasesAsync()).ShouldBe(
             [
                 "Bff", "Catalog", "Inventory", "Notifications", "Ordering", "Payments", "Privacy", "Receipts",
@@ -93,7 +93,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
                 "SELECT Status FROM privacy.ErasureRequests WHERE RequestId = @p0",
                 request) == "Closed",
             Deadlines.Legs(4),
-            "the five holders answering and Privacy closing the request");
+            "the six holders answering and Privacy closing the request");
 
         IReadOnlySet<string> after = await world.HoldingAsync(needles);
         string[] unexpected =
@@ -108,7 +108,7 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
     }
 
     /// <summary>One audit row per holder, each carrying the hash and never the id, and the request closed on all
-    /// five.</summary>
+    /// six.</summary>
     private async Task AssertEveryHolderLeftItsAuditRowAsync(Guid request, Guid customer)
     {
         string hash = PersonalDataErasure.HashSubject(request, customer);
@@ -119,7 +119,8 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
             (JourneyWorld.Payments, "payments"),
             (JourneyWorld.Shipping, "shipping"),
             (JourneyWorld.Notifications, "notifications"),
-            (JourneyWorld.Bff, "bff")
+            (JourneyWorld.Bff, "bff"),
+            (JourneyWorld.Receipts, "receipts")
         })
         {
             (await world.ScalarAsync<string?>(
@@ -149,7 +150,9 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
             WHERE RequestId = @p0
                 AND Counted = 1
             """,
-            request)).ShouldBe(["bff", "notifications", "ordering", "payments", "shipping"], ignoreOrder: true);
+            request)).ShouldBe(
+                ["bff", "notifications", "ordering", "payments", "receipts", "shipping"],
+                ignoreOrder: true);
     }
 
     /// <summary>The customer starting on a next order they never place.</summary>
