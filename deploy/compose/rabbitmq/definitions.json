@@ -150,9 +150,9 @@
     {
       "user": "exchange-svc",
       "vhost": "/",
-      "configure": "^(exchange-|Common\\.Contracts(\\.Exchange\\.V1:|:)|MassTransit:)",
-      "write": "^(exchange-|Common\\.Contracts(\\.Exchange\\.V1:|:)|MassTransit:)",
-      "read": "^(exchange-|Common\\.Contracts\\.Exchange\\.V1:|MassTransit:(ReceiveFault$|Fault--(Exchange\\.Infrastructure\\.Messaging:)))"
+      "configure": "^(exchange-|Common\\.Contracts(\\.(Ordering|Shipping)\\.V1:|\\.Ordering\\.V2:|:)|MassTransit:)",
+      "write": "^(exchange-|Common\\.Contracts:|MassTransit:)",
+      "read": "^(exchange-|Common\\.Contracts\\.(Ordering|Shipping)\\.V1:|Common\\.Contracts\\.Ordering\\.V2:|MassTransit:(ReceiveFault$|Fault--(Common\\.Contracts\\.(Ordering\\.V1:OrderCancelled|Ordering\\.V2:OrderPacked|Shipping\\.V1:ShipmentDelivered)--$|Exchange\\.Infrastructure\\.Messaging:)))"
     }
   ],
   "topic_permissions": [],

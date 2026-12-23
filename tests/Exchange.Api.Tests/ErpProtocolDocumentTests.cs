@@ -4,6 +4,7 @@ using System.Xml;
 using Exchange.Application.Neighbours;
 using Exchange.Domain.Flows;
 using Exchange.Infrastructure.Erp;
+using Exchange.Infrastructure.Export;
 using Exchange.Infrastructure.Import;
 using Microsoft.OpenApi;
 using Microsoft.OpenApi.Reader;
@@ -34,7 +35,10 @@ public sealed class ErpProtocolDocumentTests
             ["stockEvery"] = XmlConvert.ToString(defaults.StockInterval),
             ["everythingAt"] = defaults.FullAt.ToString("HH:mm'Z'", CultureInfo.InvariantCulture),
             ["everythingAfterOutage"] = XmlConvert.ToString(defaults.FullAfterOutage),
-            ["retryAfterFailure"] = XmlConvert.ToString(FlowPace.RetryDelay)
+            ["retryAfterFailure"] = XmlConvert.ToString(FlowPace.RetryDelay),
+            ["documentRetryFirst"] = XmlConvert.ToString(TimeSpan.FromSeconds(SaleTurns.BackoffBaseSeconds)),
+            ["documentRetryLast"] = XmlConvert.ToString(
+                TimeSpan.FromSeconds(SaleTurns.BackoffBaseSeconds << SaleTurns.BackoffAttemptCap))
         };
 
         JsonObject caller = ((await DocumentAsync()).Extensions!["x-caller"] as JsonNodeExtension)!.Node.AsObject();

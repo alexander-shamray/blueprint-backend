@@ -117,7 +117,8 @@ public sealed class NeighbourClientTests
                 snapshot,
                 read,
                 [new StockImport(Product, "B1", 1.5m, asOf, null)],
-                last ? asOf : null),
+                last ? asOf : null,
+                last ? [Seller] : []),
             Ct);
 
         refused.ShouldBe([new RefusedStock(Product, "B1", "batch.expiry_changed")]);
@@ -128,6 +129,8 @@ public sealed class NeighbourClientTests
         sent.RootElement.GetProperty("last").GetBoolean().ShouldBe(last);
         sent.RootElement.GetProperty("readId").GetGuid().ShouldBe(read);
         sent.RootElement.GetProperty("asOf").ValueKind.ShouldBe(last ? JsonValueKind.String : JsonValueKind.Null);
+        sent.RootElement.GetProperty("settledOrderIds").EnumerateArray().Select(id => id.GetGuid())
+            .ShouldBe(last ? [Seller] : []);
         sent.RootElement.GetProperty("records")[0].GetProperty("onHand").GetDecimal().ShouldBe(1.5m);
     }
 

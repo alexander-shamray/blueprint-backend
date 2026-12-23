@@ -1,14 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Common.Application;
-using Exchange.Application.Flows;
 using Exchange.Application.Flows.GetStatus;
 using Exchange.Application.Flows.RequestFull;
 using Exchange.Application.Journal.GetRefusals;
+using Exchange.Application.Sales.GetDocuments;
+using Exchange.Application.Sales.ResendDocument;
 using Exchange.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -30,6 +29,9 @@ public sealed class ExchangeEndpointTests(ServiceFixture fixture) : IAsyncLifeti
     [InlineData("GET", "/v1/exchange/status")]
     [InlineData("GET", "/v1/exchange/refusals")]
     [InlineData("POST", "/v1/exchange/full")]
+    [InlineData("GET", "/v1/exchange/documents")]
+    [InlineData("POST", "/v1/exchange/documents/0199e0a0-0000-7000-8000-000000000001/resend")]
+    [InlineData("POST", "/v1/exchange/documents/0199e0a0-0000-7000-8000-000000000001/close")]
     public async Task Each_route_is_the_permissions_holders_alone(string method, string route)
     {
         using HttpClient anonymous = fixture.Factory.CreateClient();
@@ -46,7 +48,8 @@ public sealed class ExchangeEndpointTests(ServiceFixture fixture) : IAsyncLifeti
         await SeedFlowAsync($"stock:{Shop}", "Stock", Shop, failing: false);
         await SeedRefusalAsync($"stock:{Shop}", "MILK", minutesAgo: 5);
 
-        using HttpClient client = As(fixture.Factory);
+        await using ExchangeApiFactory off = Off();
+        using HttpClient client = As(off);
         ExchangeStatus status =
             (await client.GetFromJsonAsync<ExchangeStatus>("/v1/exchange/status", Ct)).ShouldNotBeNull();
 
@@ -86,9 +89,7 @@ public sealed class ExchangeEndpointTests(ServiceFixture fixture) : IAsyncLifeti
     {
         await SeedFlowAsync("products", "Products", null, failing: false);
         await SeedFlowAsync("prices", "Prices", null, failing: false);
-        await using WebApplicationFactory<Program> on = fixture.Factory.WithWebHostBuilder(web =>
-            web.ConfigureTestServices(services => services.AddSingleton(new ExchangeSwitch(true))));
-        using HttpClient client = As(on);
+        using HttpClient client = As(fixture.Factory);
 
         (await AskAsync(client, "prices")).ShouldBe(HttpStatusCode.NoContent);
         (await RequestedAsync()).ShouldBe(1);
@@ -102,10 +103,66 @@ public sealed class ExchangeEndpointTests(ServiceFixture fixture) : IAsyncLifeti
     [Fact]
     public async Task A_deployment_that_exchanges_with_nobody_says_so_to_who_asks()
     {
-        using HttpClient client = As(fixture.Factory);
+        await using ExchangeApiFactory off = Off();
+        using HttpClient client = As(off);
 
         (await AskAsync(client, null)).ShouldBe(HttpStatusCode.UnprocessableEntity);
     }
+
+    [Fact]
+    public async Task The_status_says_how_far_each_locations_sales_were_sent()
+    {
+        await SeedLaneAsync(lastNumber: 4);
+        await SeedDocumentAsync(1, "Accepted", null, minutesAgo: 40);
+        await SeedDocumentAsync(2, "Refused", "unknown-batch", minutesAgo: 30);
+        await SeedDocumentAsync(3, "Queued", null, minutesAgo: 20);
+        await SeedDocumentAsync(4, "Queued", null, minutesAgo: 10);
+
+        using HttpClient client = As(fixture.Factory);
+        ExchangeStatus status =
+            (await client.GetFromJsonAsync<ExchangeStatus>("/v1/exchange/status", Ct)).ShouldNotBeNull();
+
+        status.OrdersWaiting.ShouldBe(0);
+        SalesStatus sales = status.Sales.ShouldHaveSingleItem();
+        (sales.Code, sales.LastNumber, sales.LastAnswered, sales.Unsent, sales.OpenRefusals)
+            .ShouldBe(("SHOP-1", 4, 2, 2, 1));
+        sales.OldestUnsentAt.ShouldNotBeNull().ShouldBeLessThan(DateTimeOffset.UtcNow.AddMinutes(-15));
+    }
+
+    [Fact]
+    public async Task Refused_documents_are_paged_oldest_first_and_leave_when_dealt_with()
+    {
+        await SeedLaneAsync(lastNumber: 5);
+        Guid second = await SeedDocumentAsync(1, "Refused", "other", minutesAgo: 20);
+        Guid first = await SeedDocumentAsync(2, "Accepted", "unknown-document", minutesAgo: 30);
+        Guid third = await SeedDocumentAsync(3, "Refused", "unknown-batch", minutesAgo: 10);
+        await SeedDocumentAsync(4, "Closed", "other", minutesAgo: 50);
+        await SeedDocumentAsync(5, "Accepted", null, minutesAgo: 50);
+
+        using HttpClient client = As(fixture.Factory);
+        CursorPage<RefusedDocumentDto> page = await DocumentsAsync(client, "?limit=2");
+        page.Items.Select(document => (document.DocumentId, document.Accepted))
+            .ShouldBe([(first, true), (second, false)]);
+        (await DocumentsAsync(client, $"?limit=2&cursor={Uri.EscapeDataString(page.NextCursor!)}"))
+            .Items.ShouldHaveSingleItem().DocumentId.ShouldBe(third);
+
+        (await PostAsync(client, second, "close")).ShouldBe(HttpStatusCode.NoContent);
+        (await PostAsync(client, second, "close")).ShouldBe(HttpStatusCode.NoContent);
+        (await PostAsync(client, second, "resend")).ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await PostAsync(client, first, "resend")).ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await PostAsync(client, Guid.CreateVersion7(), "resend")).ShouldBe(HttpStatusCode.NotFound);
+        (await PostAsync(client, Guid.CreateVersion7(), "close")).ShouldBe(HttpStatusCode.NotFound);
+
+        using HttpResponseMessage resent =
+            await client.PostAsync($"/v1/exchange/documents/{third}/resend", null, Ct);
+        resent.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await resent.Content.ReadFromJsonAsync<ResentDocument>(Ct)).ShouldNotBeNull().Number.ShouldBe(6);
+        (await DocumentsAsync(client, "")).Items.ShouldHaveSingleItem().DocumentId.ShouldBe(first);
+    }
+
+    /// <summary>A host as one is configured by default, and off the broker, where it would share the fixture's queue.
+    /// </summary>
+    private ExchangeApiFactory Off() => new(fixture.ConnectionString, HostSmokeTests.UnreachableRabbit);
 
     private static HttpClient As(WebApplicationFactory<Program> host, string permission = ExchangePermissions.Admin)
     {
@@ -137,6 +194,49 @@ public sealed class ExchangeEndpointTests(ServiceFixture fixture) : IAsyncLifeti
     private static async Task<CursorPage<RefusalDto>> RefusalsAsync(HttpClient client, string query) =>
         (await client.GetFromJsonAsync<CursorPage<RefusalDto>>($"/v1/exchange/refusals{query}", Ct))
             .ShouldNotBeNull();
+
+    private static async Task<CursorPage<RefusedDocumentDto>> DocumentsAsync(HttpClient client, string query) =>
+        (await client.GetFromJsonAsync<CursorPage<RefusedDocumentDto>>($"/v1/exchange/documents{query}", Ct))
+            .ShouldNotBeNull();
+
+    private static async Task<HttpStatusCode> PostAsync(HttpClient client, Guid document, string act)
+    {
+        using HttpResponseMessage response =
+            await client.PostAsync($"/v1/exchange/documents/{document}/{act}", null, Ct);
+
+        return response.StatusCode;
+    }
+
+    private Task SeedLaneAsync(int lastNumber) =>
+        fixture.ExecuteAsync(
+            "INSERT INTO exchange.SaleLanes (LocationId, Code, LastNumber, CountedThrough, Attempts, NextAttemptAt) " +
+            "VALUES ({0}, 'SHOP-1', {1}, 0, 0, SYSDATETIMEOFFSET())",
+            Shop,
+            lastNumber);
+
+    /// <summary>A document of an order of its own, with no line, so no product is wanting.</summary>
+    private async Task<Guid> SeedDocumentAsync(int number, string state, string? reason, int minutesAgo)
+    {
+        Guid document = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO exchange.SaleOrders (OrderId, AwaitsDocuments)
+            VALUES ({0}, 0);
+
+            INSERT INTO exchange.SaleDocuments
+                (DocumentId, OrderId, LocationId, Number, Content, State, WrittenAt, RefusalReason)
+            VALUES ({0}, {0}, {1}, {2}, {3}, {4}, DATEADD(minute, -{5}, SYSDATETIMEOFFSET()), NULLIF({6}, ''));
+            """,
+            document,
+            Shop,
+            number,
+            """{"PackedAt":"2026-12-23T12:00:00+00:00","Currency":"EUR","Total":0,"Lines":[],"Charges":[]}""",
+            state,
+            minutesAgo,
+            reason ?? "");
+
+        return document;
+    }
 
     private Task<int> RequestedAsync() =>
         fixture.ScalarAsync<int>(

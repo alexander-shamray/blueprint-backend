@@ -1,5 +1,6 @@
 using Exchange.Application.Connector;
 using Exchange.Application.Neighbours;
+using Exchange.Domain.Sales;
 
 namespace Exchange.Api.Tests;
 
@@ -13,13 +14,28 @@ internal sealed class FakeErp : IErpConnector
     /// <summary>Each page asked for, as flow, form and cursor.</summary>
     public List<string> Asked { get; } = [];
 
-    public ErpCapabilities Offered { get; set; } = new(Products: true, Prices: true, Stock: true);
+    public ErpCapabilities Offered { get; set; } = new(Products: true, Prices: true, Stock: true, Documents: true);
 
     public Func<string?, ErpPage<ErpProduct>?> Products { get; set; } = _ => Page<ErpProduct>("products-1");
 
     public Func<string?, ErpPage<ErpPrice>?> Prices { get; set; } = _ => Page<ErpPrice>("prices-1");
 
     public Func<string?, bool, ErpStockPage?> Stock { get; set; } = (_, _) => StockPage("stock-1");
+
+    public sealed record Sale(string Code, long Number, OrderId Order, DocumentContent Content);
+
+    /// <summary>Each document sent, whatever it was answered with.</summary>
+    public List<Sale> Posted { get; } = [];
+
+    public List<(string Code, long Number, SaleStatus Status, DateTimeOffset At)> Statuses { get; } = [];
+
+    /// <summary>What a document is answered with; a fault is thrown.</summary>
+    public Func<Sale, SaleRefusal?> Answer { get; set; } = _ => null;
+
+    public Func<long, SaleRefusal?> AnswerStatus { get; set; } = _ => null;
+
+    /// <summary>What happens while a document is with the ERP, another host's act among them.</summary>
+    public Func<Task> Answering { get; set; } = () => Task.CompletedTask;
 
     public Task<ErpCapabilities> GetCapabilitiesAsync(CancellationToken ct) => Task.FromResult(Offered);
 
@@ -41,12 +57,42 @@ internal sealed class FakeErp : IErpConnector
         return Task.FromResult(Stock(after, snapshot));
     }
 
+    public async Task<SaleRefusal?> PutDocumentAsync(
+        string code,
+        long number,
+        OrderId order,
+        DocumentContent content,
+        CancellationToken ct)
+    {
+        Sale sale = new(code, number, order, content);
+
+        // Locations send at once.
+        lock (Posted)
+            Posted.Add(sale);
+        await Answering();
+
+        return Answer(sale);
+    }
+
+    public Task<SaleRefusal?> PutStatusAsync(
+        string code,
+        long number,
+        SaleStatus status,
+        DateTimeOffset occurredAt,
+        CancellationToken ct)
+    {
+        lock (Statuses)
+            Statuses.Add((code, number, status, occurredAt));
+
+        return Task.FromResult(AnswerStatus(number));
+    }
+
     public static ErpPage<T> Page<T>(string next, params ErpRecord<T>[] items)
         where T : class =>
         new(items, next, More: false);
 
     public static ErpStockPage StockPage(string next, params ErpRecord<ErpStock>[] items) =>
-        new(items, next, More: false, ReadId, AsOf);
+        new(items, next, More: false, ReadId, DocumentsThrough: 0, AsOf);
 
     public static ErpRecord<ErpProduct> Product(string externalId) =>
         new(externalId, new ErpProduct(externalId, externalId, "C62", [], ForSale: true, Deleted: false));
@@ -131,6 +177,9 @@ internal sealed class FakeStock : IStockImports
 
     public bool Down { get; set; }
 
+    /// <summary>What happens as a page arrives, a fault among them.</summary>
+    public Action Arriving { get; set; } = () => { };
+
     public Task<IReadOnlyList<ExternalLocation>> GetExternalLocationsAsync(CancellationToken ct) =>
         Down
             ? throw new HttpRequestException("Inventory is down.")
@@ -138,6 +187,7 @@ internal sealed class FakeStock : IStockImports
 
     public Task<IReadOnlyList<RefusedStock>> ImportAsync(StockImportPage page, CancellationToken ct)
     {
+        Arriving();
         Pages.Add(page);
         if (page.AsOf is not null)
         {

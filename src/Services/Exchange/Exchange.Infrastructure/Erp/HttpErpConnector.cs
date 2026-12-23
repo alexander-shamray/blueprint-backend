@@ -5,9 +5,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Common.Application;
+using Common.Domain;
 using Exchange.Application.Connector;
 using Exchange.Application.Neighbours;
 using Exchange.Domain.Flows;
+using Exchange.Domain.Sales;
 using Polly;
 
 namespace Exchange.Infrastructure.Erp;
@@ -23,7 +25,11 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
         RespectRequiredConstructorParameters = true
     };
 
-    private sealed record CapabilitiesBody(bool Products, bool Prices, bool Stock);
+    /// <summary>The protocol's reasons for a refusal; one it does not have is read as the last (ADR-367).</summary>
+    private static readonly string[] Reasons =
+        ["unknown-product", "unknown-location", "unknown-batch", "unknown-document", "out-of-order", "other"];
+
+    private sealed record CapabilitiesBody(bool Products, bool Prices, bool Stock, bool Documents);
 
     private interface IPageBody
     {
@@ -40,6 +46,7 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
         string Next,
         bool More,
         Guid ReadId,
+        long DocumentsThrough,
         DateTime AsOf) : IPageBody;
 
     private sealed record ProductBody(
@@ -55,12 +62,47 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
     // A string, so that what has an offset is told from what this host would read as its own time.
     private sealed record StockBody(string ExternalId, string Batch, string Quantity, string? Expiry);
 
+    private sealed record DocumentBody(
+        Guid OrderId,
+        DateTimeOffset PackedAt,
+        string Currency,
+        bool? PricesIncludeTax,
+        long TotalMinor,
+        IReadOnlyList<LineBody> Lines,
+        IReadOnlyList<ChargeBody> Charges);
+
+    private sealed record LineBody(
+        string ExternalId,
+        string Quantity,
+        string Unit,
+        long UnitPriceMinor,
+        long AmountMinor,
+        long DiscountMinor,
+        string? TaxCategory,
+        decimal? TaxRate,
+        long? TaxMinor,
+        IReadOnlyList<BatchBody> Batches);
+
+    private sealed record BatchBody(string Batch, string Quantity);
+
+    private sealed record ChargeBody(
+        string Kind,
+        long AmountMinor,
+        long DiscountMinor,
+        string? TaxCategory,
+        decimal? TaxRate,
+        long? TaxMinor);
+
+    private sealed record StatusBody(string Status, DateTimeOffset OccurredAt);
+
+    private sealed record RefusalBody(string? Reason, string? Message);
+
     public async Task<ErpCapabilities> GetCapabilitiesAsync(CancellationToken ct)
     {
         CapabilitiesBody offered = await ReadAsync<CapabilitiesBody>("v1/capabilities", ct) ??
             throw new ConnectorFaultException("The connector answered 410 for its capabilities.");
 
-        return new ErpCapabilities(offered.Products, offered.Prices, offered.Stock);
+        return new ErpCapabilities(offered.Products, offered.Prices, offered.Stock, offered.Documents);
     }
 
     public async Task<ErpPage<ErpProduct>?> ReadProductsAsync(string? after, CancellationToken ct) =>
@@ -82,22 +124,129 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
         bool snapshot,
         CancellationToken ct)
     {
-        if (!PathSegment.Holds(code))
-            throw new ConnectorFaultException("The location's code cannot name it in the connector's path.");
-
-        string route = $"v1/locations/{Uri.EscapeDataString(code)}/stock{(snapshot ? "/snapshot" : "")}";
+        string route = $"{Location(code)}/stock{(snapshot ? "/snapshot" : "")}";
 
         if (await PageAsync<StockPageBody>(route, after, IStockImports.PageSize, ct) is not { } page)
             return null;
 
-        return page.AsOf.Kind is DateTimeKind.Unspecified
-            ? throw new ConnectorFaultException("The connector answered a page of stock whose asOf has no offset.")
+        // A number below zero counts no document, and would be kept as the last one that was.
+        return page.AsOf.Kind is DateTimeKind.Unspecified || page.DocumentsThrough < 0
+            ? throw new ConnectorFaultException("The connector answered a page of stock with no moment or no number.")
             : new ErpStockPage(
                 [.. page.Items.Select(item => Record(item, (StockBody s) => Read(s)))],
                 page.Next,
                 page.More,
                 page.ReadId,
+                page.DocumentsThrough,
                 new DateTimeOffset(page.AsOf).ToUniversalTime());
+    }
+
+    public Task<SaleRefusal?> PutDocumentAsync(
+        string code,
+        long number,
+        OrderId order,
+        DocumentContent content,
+        CancellationToken ct) =>
+        PutAsync($"{Location(code)}/documents/{Text(number)}", Body(order, content), ct);
+
+    public Task<SaleRefusal?> PutStatusAsync(
+        string code,
+        long number,
+        SaleStatus status,
+        DateTimeOffset occurredAt,
+        CancellationToken ct) =>
+        PutAsync(
+            $"{Location(code)}/documents/{Text(number)}/status",
+            new StatusBody(status is SaleStatus.Delivered ? "delivered" : "cancelled", occurredAt),
+            ct);
+
+    private static string Location(string code) =>
+        PathSegment.Holds(code)
+            ? $"v1/locations/{Uri.EscapeDataString(code)}"
+            : throw new ConnectorFaultException("The location's code cannot name it in the connector's path.");
+
+    private static string Text(long number) => number.ToString(CultureInfo.InvariantCulture);
+
+    private static string Text(decimal quantity) => quantity.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static DocumentBody Body(OrderId order, DocumentContent content)
+    {
+        string currency = content.Currency;
+
+        return new DocumentBody(
+            order.Value,
+            content.PackedAt,
+            currency,
+            content.PricesIncludeTax,
+            Minor(content.Total, currency),
+            [
+                .. content.Lines.Select(l => new LineBody(
+                    l.ExternalId ?? throw new InvalidOperationException("A document names a product by nothing."),
+                    Text(l.Quantity),
+                    l.Unit,
+                    Minor(l.UnitPrice, currency),
+                    Minor(l.Amount, currency),
+                    Minor(l.Discount, currency),
+                    l.Tax?.Category,
+                    l.Tax?.Rate,
+                    Minor(l.Tax, currency),
+                    [.. l.Batches.Select(b => new BatchBody(b.Code, Text(b.Quantity)))]))
+            ],
+            [
+                .. content.Charges.Select(c => new ChargeBody(
+                    c.Kind,
+                    Minor(c.Amount, currency),
+                    Minor(c.Discount, currency),
+                    c.Tax?.Category,
+                    c.Tax?.Rate,
+                    Minor(c.Tax, currency)))
+            ]);
+    }
+
+    private static long? Minor(SaleTax? tax, string currency) => tax is null ? null : Minor(tax.Amount, currency);
+
+    private static long Minor(decimal amount, string currency)
+    {
+        decimal minor = amount;
+        for (int place = 0; place < CurrencyMinorUnits.Of(currency); place++)
+            minor *= 10m;
+
+        // Cut short, the sale would be posted for less than it was.
+        return decimal.IsInteger(minor)
+            ? decimal.ToInt64(minor)
+            : throw new InvalidOperationException($"An amount in {currency} is not a whole number of minor units.");
+    }
+
+    private async Task<SaleRefusal?> PutAsync<T>(string route, T body, CancellationToken ct)
+    {
+        using HttpResponseMessage response =
+            await SendAsync(token => http.PutAsJsonAsync(route, body, Strict, token), ct);
+
+        return response.StatusCode switch
+        {
+            HttpStatusCode.NoContent => null,
+            HttpStatusCode.Conflict => new SaleRefusal(SaleRefusal.NumberTaken, null),
+            HttpStatusCode.UnprocessableEntity => await RefusalAsync(response, ct),
+            _ => throw new ConnectorFaultException($"The connector answered {(int)response.StatusCode}.")
+        };
+    }
+
+    // A 422 ends a document whatever it says, so one that says nothing this reads is a refusal still (ADR-367).
+    private static async Task<SaleRefusal> RefusalAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        RefusalBody? body;
+        try
+        {
+            body = await response.Content.ReadFromJsonAsync<RefusalBody>(Strict, ct);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            body = null;
+        }
+
+        return new SaleRefusal(
+            body?.Reason is { } reason && Reasons.Contains(reason) ? reason : "other",
+            ThirdPartyText.Recordable(body?.Message, SaleRefusal.MaxMessageLength) ? body.Message : null);
     }
 
     private static ErpPage<TRecord>? Page<TBody, TRecord>(PageBody? page, Func<TBody, TRecord?> read)
@@ -187,7 +336,7 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
     private async Task<T?> ReadAsync<T>(string route, CancellationToken ct)
         where T : class
     {
-        using HttpResponseMessage response = await SendAsync(route, ct);
+        using HttpResponseMessage response = await SendAsync(token => http.GetAsync(route, token), ct);
 
         return response.StatusCode switch
         {
@@ -212,11 +361,13 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string route, CancellationToken ct)
+    private static async Task<HttpResponseMessage> SendAsync(
+        Func<CancellationToken, Task<HttpResponseMessage>> sendAsync,
+        CancellationToken ct)
     {
         try
         {
-            return await http.GetAsync(route, ct);
+            return await sendAsync(ct);
         }
         // ExecutionRejectedException is the pipeline's own refusal: a timeout, an open circuit, the limiter.
         catch (Exception e) when (e is HttpRequestException or ExecutionRejectedException ||

@@ -35,7 +35,8 @@ public class WriteEndpointRuleTests(HostSmokeTests.UnreachableInfrastructureFact
     public void The_rule_above_is_looking_at_this_hosts_writes()
     {
         // The floor: an offender list is as green over an empty selection.
-        Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(["RequestFullExchange"]);
+        Names(WriteEndpointRule.Writes(Endpoints)).ShouldBe(
+            ["CloseDocument", "RequestFullExchange", "ResendDocument"]);
 
         // What the selection leaves out by shape, named, so a route this host maps that way is not left out too.
         Names(WriteEndpointRule.Unrestricted(Endpoints)).ShouldBe(["Health checks", "Health checks", "Health checks"]);

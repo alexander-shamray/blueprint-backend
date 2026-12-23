@@ -202,6 +202,121 @@ namespace Exchange.Infrastructure.Persistence.Migrations
                     b.ToTable("ImportFlows", "exchange");
                 });
 
+            modelBuilder.Entity("Exchange.Domain.Sales.SaleDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("DocumentId");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NextStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("NextStatusAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Order")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("OrderId");
+
+                    b.Property<string>("RefusalMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("RefusalReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("ReplacedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("StatusThrough")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("WrittenAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Order");
+
+                    b.HasIndex("LocationId", "Number")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "LocationId", "Number" }, "IX_SaleDocuments_Queued")
+                        .HasFilter("[State] = N'Queued'");
+
+                    b.HasIndex(new[] { "WrittenAt", "Id" }, "IX_SaleDocuments_Refusal")
+                        .HasFilter("[RefusalReason] IS NOT NULL");
+
+                    b.HasIndex(new[] { "LocationId", "NextStatusAt" }, "IX_SaleDocuments_StatusOwed")
+                        .HasFilter("[NextStatus] IS NOT NULL");
+
+                    b.HasIndex(new[] { "LocationId", "Number" }, "IX_SaleDocuments_Unsettled")
+                        .HasFilter("[SettledAt] IS NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "LocationId", "Number" }, "IX_SaleDocuments_Unsettled"), new[] { "State", "ClosedAt", "Order" });
+
+                    b.ToTable("SaleDocuments", "exchange");
+                });
+
+            modelBuilder.Entity("Exchange.Domain.Sales.SaleOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("OrderId");
+
+                    b.Property<bool>("AwaitsDocuments")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Packed")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("PackedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("RowVersion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackedAt")
+                        .HasFilter("[AwaitsDocuments] = 1");
+
+                    b.ToTable("SaleOrders", "exchange");
+                });
+
             modelBuilder.Entity("Exchange.Infrastructure.Persistence.ImportLeaseRow", b =>
                 {
                     b.Property<int>("Id")
@@ -235,6 +350,8 @@ namespace Exchange.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("ExternalId");
+
+                    b.HasIndex("ProductId");
 
                     b.ToTable("KnownProducts", "exchange");
                 });
@@ -288,6 +405,53 @@ namespace Exchange.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Refusals", "exchange");
+                });
+
+            modelBuilder.Entity("Exchange.Infrastructure.Persistence.SaleLaneRow", b =>
+                {
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("CountedThrough")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("FailingSince")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long>("LastNumber")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("LocationId");
+
+                    b.ToTable("SaleLanes", "exchange");
+                });
+
+            modelBuilder.Entity("Exchange.Domain.Sales.SaleDocument", b =>
+                {
+                    b.HasOne("Exchange.Domain.Sales.SaleOrder", null)
+                        .WithMany("Documents")
+                        .HasForeignKey("Order")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Exchange.Domain.Sales.SaleOrder", b =>
+                {
+                    b.Navigation("Documents");
                 });
 #pragma warning restore 612, 618
         }

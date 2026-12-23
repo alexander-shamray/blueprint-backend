@@ -1,3 +1,4 @@
+using Exchange.Application.Flows;
 using Exchange.TestSupport.Outbox;
 using Common.Application;
 using Common.Infrastructure.Messaging;
@@ -19,6 +20,10 @@ public class ExchangeApiFactory(
 {
     /// <summary>The authority every host must name (§11.3); <c>.invalid</c> never resolves.</summary>
     public const string UnreachableAuthority = "https://identity.invalid/realms/test";
+
+    /// <summary>Whether what is sold is kept to be told, with no worker added; null leaves the host's own setting.
+    /// </summary>
+    public ExchangeSwitch? Exchange { get; init; }
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>ExchangeMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
@@ -53,6 +58,9 @@ public class ExchangeApiFactory(
                     .ImplementationInstance
                     .ShouldBeSource()
                     .Add(typeof(AlwaysThrows).Assembly);
+
+                if (Exchange is { } exchange)
+                    services.AddSingleton(exchange);
 
                 // The projection handlers those events need; each layer scans itself (§6.2).
                 services.AddPluggableFrom(typeof(AlwaysThrows).Assembly);
