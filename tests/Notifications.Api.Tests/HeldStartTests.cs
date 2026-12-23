@@ -16,7 +16,6 @@ public sealed class HeldStartTests
     {
         using LateFactory factory = new();
 
-        // Asked once and not through StartRefusal, whose second ask would hide a lost refusal.
         Exception refusal = Should.Throw<Exception>(() => factory.CreateClient());
 
         refusal.ShouldBeOfType<OptionsValidationException>().Message.ShouldContain("order-placed/fax");
