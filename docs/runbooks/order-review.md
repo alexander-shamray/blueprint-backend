@@ -849,9 +849,9 @@ intent it named had already been ended by a cancellation
 ([ADR-241](../backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 Payments cancelled that payment at the provider when the order was cancelled,
 so the provider has contradicted its own answer, or the customer paid in the
-moment between the two. **The order is cancelled and stays cancelled**, unless the
-payment is a supplement whose proposal closed: that order goes on, and nothing
-but the supplement is to be returned
+moment between the two. **The order is cancelled and stays cancelled**, unless
+the payment is a supplement whose proposal closed: that order goes on, and
+nothing but the supplement is to be returned
 ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
 For an intent that reads `Cancelled`, Payments' worker voids the
 authorisation or refunds the capture at the provider on its next
@@ -869,10 +869,11 @@ the cancellation, whenever the provider sent the event.
    `paidAfterCancellationAt` is set, in `intent` or in `supplements`; with none
    set, the one that carries the reference the provider reported. **On an order
    that goes on, leave `intent` alone**: it is the order's own hold. The payment
-   is `Cancelled` and carries the provider's reference. `paidAfterCancellationAt` is when the money was reported, and
-   `returnedAt` is when Payments recorded it as back. **With `returnedAt`
-   set, go to step 4.** An intent that reads `Authorised` instead is a
-   capture of an authorisation the cancellation voided
+   is `Cancelled` and carries the provider's reference.
+   `paidAfterCancellationAt` is when the money was reported, and `returnedAt` is
+   when Payments recorded it as back. **With `returnedAt` set, go to step 4.**
+   An intent that reads `Authorised` instead is a capture of an authorisation
+   the cancellation voided
    ([ADR-245](../backend-architecture/adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)):
    nothing returns that money, so refund it at the provider by hand and go
    to step 4. The refund endpoint does not apply: Payments holds no capture
@@ -1034,7 +1035,8 @@ Then resolve the row with whichever was done.
 {Collected} on delivery, above the {Total} due.* `{Total}` is that payment's
 share of the amended total
 ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
-The difference is a refund a person makes, asked for as step 2 of `refund_failed` does
+The difference is a refund a person makes, asked for as step 2 of
+`refund_failed` does
 ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)),
 and no sale receipt is due until the refund settles.
 
