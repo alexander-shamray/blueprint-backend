@@ -1,8 +1,9 @@
-using Exchange.Application;
-using Exchange.Infrastructure;
-using Exchange.Infrastructure.Observability;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
+using Exchange.Application;
+using Exchange.Infrastructure;
+using Exchange.Infrastructure.Import;
+using Exchange.Infrastructure.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,7 +13,7 @@ namespace Exchange.Api.Tests;
 public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsInitialiser>
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
-        [typeof(OutboxMetrics)];
+        [typeof(OutboxMetrics), typeof(ImportMetrics)];
 
     /// <summary>Both registration helpers, over configuration that reaches nothing (§12.4).</summary>
     protected override ServiceCollection BuildServices()

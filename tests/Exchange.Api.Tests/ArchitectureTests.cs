@@ -1,5 +1,5 @@
 using System.Reflection;
-using Exchange.Domain;
+using Exchange.Domain.Flows;
 using Exchange.Infrastructure.Persistence;
 using Exchange.Migrator;
 using NetArchTest.Rules;
@@ -60,7 +60,7 @@ public class ArchitectureTests
     /// <remarks>Emitted references, narrower than §4.2's table: an unused ProjectReference emits nothing.</remarks>
     private static readonly Assembly[] ServiceAssemblies =
     [
-        typeof(AssemblyMarker).Assembly,
+        typeof(ImportFlow).Assembly,
         typeof(Exchange.Application.DependencyInjection).Assembly,
         typeof(ExchangeDbContext).Assembly,
         typeof(MigratorHost).Assembly,

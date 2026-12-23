@@ -22,12 +22,18 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <!-- The in-memory harness; core, not MassTransit.RabbitMQ, since the harness swaps the transport out. -->
     <PackageReference Include="MassTransit" />
+    <!-- A cycle's clock, which a test moves by hours. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <!-- Reads the ERP protocol's document, to hold the figures it states to the ones this host runs on. -->
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Services\Exchange\Exchange.Api\Exchange.Api.csproj" />
     <!-- The fixtures, in their own project since test projects cannot reference each other (§4.1). -->
     <ProjectReference Include="..\..\tests\Exchange.TestSupport\Exchange.TestSupport.csproj" />
+    <!-- The protocol's simulator, started here on loopback. -->
+    <ProjectReference Include="..\..\tools\erp-simulator\ErpSimulator.csproj" />
   </ItemGroup>
 
 </Project>

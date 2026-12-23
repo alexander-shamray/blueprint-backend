@@ -1,6 +1,7 @@
 using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
+using Exchange.Domain.Flows;
 using Microsoft.EntityFrameworkCore;
 
 namespace Exchange.Infrastructure.Persistence;
@@ -11,6 +12,9 @@ namespace Exchange.Infrastructure.Persistence;
 /// </summary>
 public sealed class ExchangeDbContext(DbContextOptions<ExchangeDbContext> options) : DbContext(options)
 {
+    /// <summary>How far each flow has been read (ADR-368).</summary>
+    public DbSet<ImportFlow> ImportFlows => Set<ImportFlow>();
+
     /// <summary>§9.4's outbox, on this context so a row enlists in the aggregate's transaction.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 

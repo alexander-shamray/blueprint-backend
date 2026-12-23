@@ -1,5 +1,5 @@
 using System.Reflection;
-using Exchange.Domain;
+using Exchange.Domain.Flows;
 using NetArchTest.Rules;
 using Shouldly;
 using Xunit;
@@ -60,7 +60,7 @@ public class ArchitectureTests
     public void Application_and_domain_do_not_reference_masstransit()
     {
         // §9.3's must-not list, whose one exemption is a saga's receive endpoint and its outbox (ADR-032).
-        Assembly[] assemblies = [typeof(DependencyInjection).Assembly, typeof(AssemblyMarker).Assembly];
+        Assembly[] assemblies = [typeof(DependencyInjection).Assembly, typeof(ImportFlow).Assembly];
         foreach (Assembly assembly in assemblies)
         {
             Types

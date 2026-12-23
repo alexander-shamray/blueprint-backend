@@ -1,4 +1,7 @@
-using Exchange.Domain;
+using Exchange.Application.Flows;
+using Exchange.Application.Journal;
+using Exchange.Domain.Flows;
+using Exchange.Infrastructure.Import;
 using Exchange.Infrastructure.Messaging;
 using Exchange.Infrastructure.Observability;
 using Exchange.Infrastructure.Persistence;
@@ -27,12 +30,12 @@ public static class DependencyInjection
         // ADR-079, before any connection below is opened.
         services.AddTransportSecurity();
 
-        // §7.1's runtime key, data plane only. EnableRetryOnFailure is what makes §6.3's
+        // §7.1's runtime key, data plane only. EnableTransientRetry is what makes §6.3's
         // CreateExecutionStrategy a real retry rather than a no-op.
         services.AddDbContext<ExchangeDbContext>(o =>
             o.UseSqlServer(
                 configuration.GetConnectionString("Exchange"),
-                sql => sql.EnableRetryOnFailure()));
+                sql => sql.EnableTransientRetry()));
 
         // §9.5's inbox filter names DbContext. An alias, not AddScoped<DbContext, ExchangeDbContext>(): a second
         // context would commit the inbox row outside the handler's transaction.
@@ -43,7 +46,11 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();                     // §6.3
 
-        // §5.6's repository registrations join with the first aggregate.
+        // §5.6's one repository, and the statements a page's unit of work runs beside it (ADR-368).
+        services.AddScoped<IImportFlowRepository, ImportFlowRepository>();
+        services.AddScoped<IImportJournal, SqlImportJournal>();
+        services.AddScoped<ImportLease>();
+        services.AddScoped<IImportLease>(sp => sp.GetRequiredService<ImportLease>());
 
         // §8.5's durable half, on the DbContext alias above and so in EfUnitOfWork's transaction. Its loss
         // fails the first command, not startup: ValidateOnBuild never builds TransactionBehavior's open generic.
@@ -67,9 +74,9 @@ public static class DependencyInjection
 
         // The persisted type names (§9.4). The map is built lazily, so MessageTypeMapValidator is what fails
         // the host on a duplicate FullName rather than the first message.
-        // IIntegrationEvent and AssemblyMarker stand in for §9.4's two anchors until the service has its own.
+        // IIntegrationEvent stands in for §9.4's Broker anchor, as this service publishes no contract (ADR-368).
         services.AddSingleton(
-            new MessageTypeSource(typeof(IIntegrationEvent).Assembly, typeof(AssemblyMarker).Assembly));
+            new MessageTypeSource(typeof(IIntegrationEvent).Assembly, typeof(ImportFlow).Assembly));
         services.AddSingleton(sp =>
         {
             MessageTypeSource source = sp.GetRequiredService<MessageTypeSource>();
@@ -95,6 +102,7 @@ public static class DependencyInjection
             new OutboxStats(new SqlConnectionFactory(metricsConnectionString), sp.GetRequiredService<OutboxTable>()));
         services.AddSingleton(new OutboxMeter("Exchange.Outbox"));
         services.AddSingleton<OutboxMetrics>();
+        services.AddSingleton<ImportMetrics>();
 
         // Resolves the metrics classes at start, before the bus and the dispatcher, so every instrument
         // exists before the first message (§13.6).
