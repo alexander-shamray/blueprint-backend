@@ -632,6 +632,7 @@ jobs:
       notifications: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.notifications }}
       privacy: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.privacy }}
       receipts: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.receipts }}
+      exchange: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.exchange }}
       gateway: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.gateway }}
       bff: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.bff }}
       composite: ${{ github.event_name == 'workflow_dispatch' || steps.changes.outputs.composite }}
@@ -783,6 +784,12 @@ jobs:
               - 'src/Services/Receipts/**'
               - 'tests/Receipts.*/**'
               - 'deploy/compose/receipt-simulator/**'
+              - 'docs/protocols/**'
+            exchange:
+              - *shared
+              - 'src/Services/Exchange/**'
+              - 'tests/Exchange.*/**'
+              - 'tools/erp-simulator/**'
               - 'docs/protocols/**'
             # The gateway is a deployable like any other — its own image
             # (§15.2), its own chart (§15.3), its own Program.cs and route
@@ -1668,6 +1675,12 @@ jobs:
           - filter: receipts
             image: receipts-migrator
             dockerfile: src/Services/Receipts/Receipts.Migrator/Dockerfile
+          - filter: exchange
+            image: exchange-api
+            dockerfile: src/Services/Exchange/Exchange.Api/Dockerfile
+          - filter: exchange
+            image: exchange-migrator
+            dockerfile: src/Services/Exchange/Exchange.Migrator/Dockerfile
           - filter: gateway
             image: gateway
             dockerfile: src/Gateway/Gateway.Api/Dockerfile
