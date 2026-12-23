@@ -29,10 +29,14 @@ public sealed class Order : AggregateRoot<OrderId>
     /// <summary>What the order costs beside its lines, one of a kind at most (ADR-339).</summary>
     public IReadOnlyList<OrderCharge> Charges => _charges.AsReadOnly();
 
-    /// <summary>Every amendment the customer was asked about, at most one of them open (ADR-335).</summary>
+    /// <summary>Every amendment the customer was asked about, at most one of them pending (ADR-335).</summary>
     public IReadOnlyList<AmendmentProposal> Proposals => _proposals.AsReadOnly();
 
     public AmendmentProposal? OpenProposal => _proposals.SingleOrDefault(p => p.State is ProposalState.Open);
+
+    /// <summary>The one the order stands still for: open, or accepted and waiting for its payment (ADR-374).</summary>
+    public AmendmentProposal? PendingProposal =>
+        _proposals.SingleOrDefault(p => p.State is ProposalState.Open or ProposalState.AwaitingPayment);
 
     /// <summary>Whether a line's tax is part of its price, as the deployment's table said when the order was placed
     /// (ADR-337).</summary>
@@ -54,6 +58,16 @@ public sealed class Order : AggregateRoot<OrderId>
     /// replica older than it would leave stale (ADR-337).</summary>
     public Money Total => Breakdown().Total();
 
+    /// <summary>What it came to as it was placed, which no amendment moves.</summary>
+    private Money OrderedTotal => OrderBreakdown
+        .Of(
+            _currency,
+            PricesIncludeTax,
+            _lines.Select(l =>
+                (l.UnitPrice * l.OrderedQuantity, l.DiscountOn(l.UnitPrice * l.OrderedQuantity), l.Tax)),
+            _charges)
+        .Total();
+
     // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is the
     // sum at each line's bound, which no amendment moves (ADR-319); stored, since lines may follow it (ADR-315).
     private decimal? _authorisationAmount;
@@ -67,7 +81,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
     private decimal? _heldAmount;
 
-    /// <summary>What Payments authorised for the order, which an amendment is judged against (ADR-315).</summary>
+    /// <summary>What Payments authorised for the order, each supplement applied included, which an amendment is judged
+    /// against (ADR-315, ADR-374).</summary>
     /// <remarks>Null until confirmed; a confirmation older than the column was for the authorisation amount (ADR-311).
     /// </remarks>
     public Money? HeldAmount =>
@@ -359,6 +374,9 @@ public sealed class Order : AggregateRoot<OrderId>
         if (PackerAt(now, claimTimeout) is { } holder && holder != packer)
             throw new DomainException("Another packer holds the order.");
 
+        if (_packingClaimedAt is { } lapsed && PackerAt(now, claimTimeout) is null)
+            Raise(new PackingClaimLapsedDomainEvent(Id, lapsed, now));
+
         _packingClaimedBy = packer;
         _packingClaimedAt = now;
     }
@@ -388,7 +406,7 @@ public sealed class Order : AggregateRoot<OrderId>
             return;
 
         EnsureStatus(OrderStatus.Confirmed);
-        EnsureNoOpenProposal();
+        EnsureNoPendingProposal();
         Status = OrderStatus.Packed;
         ReleasePacking();
         Raise(
@@ -397,12 +415,15 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     /// <summary>Whether the customer has to agree to an amendment first: one that puts a product on the order under
-    /// <see cref="SubstitutionPolicy.Ask"/>, or takes a line past what they have agreed to (ADR-335).</summary>
+    /// <see cref="SubstitutionPolicy.Ask"/>, takes a line past what they have agreed to (ADR-335), or comes to more
+    /// than the amount held (ADR-374).</summary>
+    /// <exception cref="DomainException">It breaks a rule their consent does not lift.</exception>
     public bool NeedsConsent(
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         IReadOnlyList<OrderAddition> added) =>
         (added.Count > 0 && Substitution is SubstitutionPolicy.Ask)
-        || quantities.Any(q => _lines.Any(l => l.Id == q.Line && !l.Covers(q.Quantity)));
+        || quantities.Any(q => _lines.Any(l => l.Id == q.Line && !l.Covers(q.Quantity)))
+        || IsAboveHeld(Plan(quantities, added, consented: true, mayExceedHeld: true).Breakdown.Total());
 
     /// <summary>Moves the named lines to what was packed, and gives each product put in their place or beside them a
     /// line of its own, while the order is confirmed (ADR-319, ADR-334).</summary>
@@ -418,7 +439,7 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Amendments.Contains(amendmentId))
             return;
 
-        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false);
+        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false, mayExceedHeld: false);
 
         Amendments = [.. Amendments, amendmentId];
         Apply(changes, now);
@@ -426,18 +447,21 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>Puts an amendment to the customer instead of applying it: the lines and the total stay as they are
     /// until they accept (ADR-335).</summary>
+    /// <param name="mayExceedHeld">Whether it may come to more than the amount held, the customer paying the rest once
+    /// they accept (ADR-374).</param>
     public void Propose(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         DateTimeOffset now,
         TimeSpan consentTimeout,
-        IReadOnlyList<OrderAddition>? added = null)
+        IReadOnlyList<OrderAddition>? added = null,
+        bool mayExceedHeld = false)
     {
         if (Amendments.Contains(amendmentId))
             return;
 
         (IReadOnlyList<ProposedLine> changes, OrderBreakdown breakdown) =
-            Plan(quantities, added ?? [], consented: true);
+            Plan(quantities, added ?? [], consented: true, mayExceedHeld);
         Money total = breakdown.Total();
 
         Amendments = [.. Amendments, amendmentId];
@@ -463,8 +487,10 @@ public sealed class Order : AggregateRoot<OrderId>
                 SnapshotCharges()));
     }
 
-    /// <summary>The customer's yes, which applies what they were shown and nothing else (ADR-335).</summary>
-    public void AcceptProposal(ProposalId id, DateTimeOffset now)
+    /// <summary>The customer's yes, which applies what they were shown and nothing else (ADR-335), or asks for the
+    /// payment it needs first (ADR-374).</summary>
+    /// <param name="paymentTimeout">How long that payment is waited for.</param>
+    public void AcceptProposal(ProposalId id, DateTimeOffset now, TimeSpan paymentTimeout)
     {
         AmendmentProposal proposal = OpenProposalOf(id);
         // Not left to the timer, which the broker may deliver late.
@@ -472,17 +498,64 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("The proposal has expired.");
         EnsureStatus(OrderStatus.Confirmed);
 
-        proposal.Close(ProposalState.Accepted, now);
-        Raise(new OrderAmendmentAcceptedDomainEvent(Id, id, Money.Of(proposal.Total, _currency), now));
-        Apply(proposal.Lines, now);
+        Money total = Money.Of(proposal.Total, _currency);
+        Supplement? supplement = null;
+        if (IsAboveHeld(total))
+        {
+            supplement = new Supplement(
+                1 + _proposals.Max(p => p.SupplementSequence ?? 0),
+                total - HeldAmount!.Value,
+                now + paymentTimeout);
+            proposal.AwaitPayment(supplement.Amount.Amount, supplement.Sequence, now, supplement.ExpiresAt);
+        }
+        else
+        {
+            proposal.Accept(now);
+        }
+
+        Raise(new OrderAmendmentAcceptedDomainEvent(Id, id, total, now, supplement, proposal.ProposedAt));
+        if (supplement is null)
+            Apply(proposal.Lines, now);
     }
+
+    /// <summary>The supplement is paid, so what it was for is applied and it is held beside the rest (ADR-374).</summary>
+    /// <remarks>A verdict on one no longer waited for changes nothing: the proposal's end already told Payments to
+    /// give the money back (ADR-372).</remarks>
+    public void ApplySupplement(int sequence, DateTimeOffset now)
+    {
+        if (AwaitingSupplement(sequence) is not { } proposal)
+            return;
+
+        EnsureStatus(OrderStatus.Confirmed);
+        _heldAmount = (HeldAmount!.Value + Money.Of(proposal.SupplementAmount!.Value, _currency)).Amount;
+        proposal.Close(ProposalState.Accepted, now);
+        Apply(proposal.Lines, now, sequence);
+    }
+
+    /// <summary>The supplement was declined, or its time ran out; the order stays as it was (ADR-374).</summary>
+    public void CloseUnpaid(int sequence, DateTimeOffset now)
+    {
+        if (AwaitingSupplement(sequence) is { } proposal)
+            Close(proposal, ProposalState.Unpaid, now);
+    }
+
+    private AmendmentProposal? AwaitingSupplement(int sequence) =>
+        PendingProposal is { State: ProposalState.AwaitingPayment } proposal && proposal.SupplementSequence == sequence
+            ? proposal
+            : null;
+
+    private bool IsAboveHeld(Money total) => total.Amount > HeldAmount!.Value.Amount;
 
     public void DeclineProposal(ProposalId id, DateTimeOffset now) =>
         Close(OpenProposalOf(id), ProposalState.Declined, now);
 
-    /// <summary>The packer's change of mind, which frees the order for another amendment (ADR-335).</summary>
+    /// <summary>The packer's change of mind, which frees the order for another amendment (ADR-335), while its payment
+    /// is waited for as well (ADR-374).</summary>
     public void WithdrawProposal(ProposalId id, DateTimeOffset now) =>
-        Close(OpenProposalOf(id), ProposalState.Withdrawn, now);
+        Close(
+            PendingProposal is { } proposal && proposal.Id == id ? proposal : throw NotOpen(),
+            ProposalState.Withdrawn,
+            now);
 
     /// <summary>The timer's word that nobody answered; one that finds the proposal closed changes nothing.</summary>
     /// <remarks>The deadline is not read again: a clock behind the broker's would leave it open for good (ADR-335).
@@ -496,30 +569,34 @@ public sealed class Order : AggregateRoot<OrderId>
     private void Close(AmendmentProposal proposal, ProposalState outcome, DateTimeOffset now)
     {
         proposal.Close(outcome, now);
-        Raise(new OrderAmendmentClosedDomainEvent(Id, proposal.Id, outcome, now));
+        Raise(new OrderAmendmentClosedDomainEvent(Id, proposal.Id, outcome, now, proposal.SupplementSequence));
     }
 
     private AmendmentProposal OpenProposalOf(ProposalId id) =>
         OpenProposal is { } proposal && proposal.Id == id
             ? proposal
-            : throw new DomainException("The proposal is not open.");
+            : throw NotOpen();
 
-    private void EnsureNoOpenProposal()
+    private static DomainException NotOpen() => new("The proposal is not open.");
+
+    private void EnsureNoPendingProposal()
     {
-        if (OpenProposal is not null)
-            throw new DomainException("A proposal is waiting for the customer's answer.");
+        if (PendingProposal is not null)
+            throw new DomainException("A proposal is waiting for the customer's answer or payment.");
     }
 
     /// <summary>The lines an amendment would leave changed and what it would come to, or a refusal.</summary>
     /// <param name="consented">Whether the customer is to be asked, so what they would be asked about passes.</param>
+    /// <param name="mayExceedHeld">Whether they may be asked to pay above the amount held (ADR-374).</param>
     private (IReadOnlyList<ProposedLine> Changes, OrderBreakdown Breakdown) Plan(
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         IReadOnlyList<OrderAddition> added,
-        bool consented)
+        bool consented,
+        bool mayExceedHeld)
     {
         EnsureStatus(OrderStatus.Confirmed);
         // What the customer is looking at states the lines and the total as they stand.
-        EnsureNoOpenProposal();
+        EnsureNoPendingProposal();
 
         if (added.Count > 0)
             EnsureSubstitutionAllowed(consented);
@@ -583,8 +660,7 @@ public sealed class Order : AggregateRoot<OrderId>
                 .. added.Select(a => (a.UnitPrice * a.Quantity, Money.Zero(_currency), a.Tax ?? TaxRate.None))
             ],
             _charges);
-        // Asking the customer does not lift it: an order has one payment, and it is for this much (ADR-335).
-        if (breakdown.Total().Amount > HeldAmount!.Value.Amount)
+        if (!mayExceedHeld && IsAboveHeld(breakdown.Total()))
             throw new DomainException("An amended total is at most the amount held.");
 
         return (
@@ -642,7 +718,7 @@ public sealed class Order : AggregateRoot<OrderId>
         };
     }
 
-    private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now)
+    private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now, int? supplement = null)
     {
         if (changes.Count == 0)
             return;
@@ -660,7 +736,16 @@ public sealed class Order : AggregateRoot<OrderId>
 
         Revision++;
         Raise(
-            new OrderAmendedDomainEvent(Id, Revision, Total, SnapshotLines(), now, Breakdown(), SnapshotCharges()));
+            new OrderAmendedDomainEvent(
+                Id,
+                Revision,
+                Total,
+                SnapshotLines(),
+                now,
+                Breakdown(),
+                SnapshotCharges(),
+                supplement,
+                OrderedTotal));
     }
 
     /// <summary>Every line as the order would hold it, beside what it holds now.</summary>
@@ -730,7 +815,7 @@ public sealed class Order : AggregateRoot<OrderId>
         if (Status is OrderStatus.Cancelled)
             return;   // Idempotent — cancelling twice is not an error.
 
-        if (OpenProposal is { } proposal)
+        if (PendingProposal is { } proposal)
             Close(proposal, ProposalState.Cancelled, now);
 
         Status = OrderStatus.Cancelled;

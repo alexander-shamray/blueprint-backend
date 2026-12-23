@@ -96,7 +96,7 @@ public class OrderProposalTests
         AmendmentProposal proposal = Proposed(order);
         OrderLineId added = proposal.Lines.Single(l => l.Replaces is not null).LineId;
 
-        order.AcceptProposal(proposal.Id, Now.AddMinutes(1));
+        order.AcceptProposal(proposal.Id, Now.AddMinutes(1), Timeout);
 
         order.OpenProposal.ShouldBeNull();
         proposal.State.ShouldBe(ProposalState.Accepted);
@@ -154,11 +154,11 @@ public class OrderProposalTests
         Order order = AConfirmedOrder();
         AmendmentProposal proposal = Proposed(order);
 
-        Should.Throw<DomainException>(() => order.AcceptProposal(proposal.Id, Now + Timeout));
+        Should.Throw<DomainException>(() => order.AcceptProposal(proposal.Id, Now + Timeout, Timeout));
 
         order.OpenProposal.ShouldNotBeNull("the timer closes it, and the customer may still say no");
         order.Revision.ShouldBe(0);
-        order.AcceptProposal(proposal.Id, Now + Timeout - TimeSpan.FromTicks(1));
+        order.AcceptProposal(proposal.Id, Now + Timeout - TimeSpan.FromTicks(1), Timeout);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class OrderProposalTests
         order.DeclineProposal(proposal.Id, Now);
         order.ClearDomainEvents();
 
-        Should.Throw<DomainException>(() => order.AcceptProposal(proposal.Id, Now));
+        Should.Throw<DomainException>(() => order.AcceptProposal(proposal.Id, Now, Timeout));
         Should.Throw<DomainException>(() => order.WithdrawProposal(proposal.Id, Now));
         order.ExpireProposal(proposal.Id, Now + Timeout);
 
@@ -233,7 +233,7 @@ public class OrderProposalTests
         order.NeedsConsent([(Apples(order).Id, 2.2m)], []).ShouldBeFalse();
         order.NeedsConsent(more, []).ShouldBeTrue("a bound is the customer's, whatever they said of substitutes");
         order.Propose(Guid.CreateVersion7(), more, Now, Timeout);
-        order.AcceptProposal(order.OpenProposal!.Id, Now);
+        order.AcceptProposal(order.OpenProposal!.Id, Now, Timeout);
 
         Apples(order).Quantity.ShouldBe(3m);
         Apples(order).UpperBound.ShouldBe(2.2m, "what was agreed at checkout does not move");
@@ -244,12 +244,19 @@ public class OrderProposalTests
     [Theory]
     [InlineData(SubstitutionPolicy.Allow, false)]
     [InlineData(SubstitutionPolicy.Ask, true)]
-    [InlineData(SubstitutionPolicy.Refuse, false)]
     public void Only_a_customer_who_said_ask_is_asked_about_a_product(SubstitutionPolicy substitution, bool asked)
     {
         Order order = AConfirmedOrder(substitution);
 
         order.NeedsConsent([], [Wheat(order)]).ShouldBe(asked);
+    }
+
+    [Fact]
+    public void One_who_refused_substitutes_is_not_asked_about_one()
+    {
+        Order order = AConfirmedOrder(SubstitutionPolicy.Refuse);
+
+        Should.Throw<DomainException>(() => order.NeedsConsent([], [Wheat(order)]));
     }
 
     [Fact]

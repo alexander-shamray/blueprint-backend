@@ -3,7 +3,8 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.ExpireProposal;
 
-/// <summary>Closes a proposal nobody answered; <see cref="Order.ExpireProposal"/> owns the rule (ADR-335).</summary>
+/// <summary>Closes a proposal nobody answered, or nobody paid for; <see cref="Order"/> owns both rules (ADR-335,
+/// ADR-374).</summary>
 public sealed class ExpireProposalHandler(IOrderRepository orders, TimeProvider clock)
     : ICommandHandler<ExpireProposalCommand, Result>
 {
@@ -13,7 +14,10 @@ public sealed class ExpireProposalHandler(IOrderRepository orders, TimeProvider 
         if (order is null)
             return Result.Failure(OrderErrors.NotFound);
 
-        order.ExpireProposal(new ProposalId(command.ProposalId), clock.GetUtcNow());
+        if (command.SupplementSequence is { } sequence)
+            order.CloseUnpaid(sequence, clock.GetUtcNow());
+        else
+            order.ExpireProposal(new ProposalId(command.ProposalId), clock.GetUtcNow());
 
         return Result.Success();
     }

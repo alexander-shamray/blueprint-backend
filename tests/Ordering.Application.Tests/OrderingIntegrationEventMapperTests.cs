@@ -429,6 +429,29 @@ public class OrderingIntegrationEventMapperTests
         contract.ProposalId.ShouldBe(proposal.Value);
         contract.TotalAmount.ShouldBe(146.23m);
         contract.Currency.ShouldBe("EUR");
+        (contract.SupplementAmount, contract.SupplementSequence, contract.SupplementExpiresAt)
+            .ShouldBe((null, null, null), "Payments reads one that is there as money to ask for");
+    }
+
+    [Fact]
+    public void A_supplement_travels_on_the_acceptance_the_amendment_and_the_end()
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+        Money total = Money.Of(146.23m, "EUR");
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+        [
+            new OrderAmendmentAcceptedDomainEvent(
+                Order, proposal, total, Raised, new Supplement(2, Money.Of(6.25m, "EUR"), Raised.AddMinutes(5))),
+            new OrderAmendedDomainEvent(Order, 1, total, Lines(), Raised, SupplementSequence: 2),
+            new OrderAmendmentClosedDomainEvent(Order, proposal, ProposalState.Unpaid, Raised, 3)
+        ]);
+
+        OrderAmendmentAccepted accepted = mapped[0].ShouldBeOfType<OrderAmendmentAccepted>();
+        (accepted.SupplementAmount, accepted.SupplementSequence, accepted.SupplementExpiresAt)
+            .ShouldBe((6.25m, 2, Raised.AddMinutes(5)));
+        mapped[1].ShouldBeOfType<OrderAmended>().SupplementSequence.ShouldBe(2);
+        mapped[2].ShouldBeOfType<OrderAmendmentClosed>().SupplementSequence.ShouldBe(3);
     }
 
     [Theory]
@@ -436,6 +459,7 @@ public class OrderingIntegrationEventMapperTests
     [InlineData(ProposalState.Expired, "expired")]
     [InlineData(ProposalState.Withdrawn, "withdrawn")]
     [InlineData(ProposalState.Cancelled, "cancelled")]
+    [InlineData(ProposalState.Unpaid, "unpaid")]
     public void Every_other_ending_becomes_one_contract_with_its_wire_code(ProposalState outcome, string code)
     {
         ProposalId proposal = new(Guid.CreateVersion7());
@@ -532,12 +556,13 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
-    public void The_two_local_events_reach_no_contract()
+    public void The_local_events_reach_no_contract()
     {
         // §3.2's Publishes column; OrderShipped is Shipping's fact, and republishing it would give it two owners.
         IReadOnlyList<object> mapped = Mapper().Map(
             [
                 new OrderStockConfirmedDomainEvent(Order, Money.Of(129.98m, "EUR"), Raised),
+                new PackingClaimLapsedDomainEvent(Order, Raised.AddMinutes(-30), Raised),
                 new OrderShippedDomainEvent(Order, Customer, TrackingNumber.Of("TRACK-1"), Raised)
             ]);
 

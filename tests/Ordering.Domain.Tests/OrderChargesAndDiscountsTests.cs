@@ -237,7 +237,7 @@ public class OrderChargesAndDiscountsTests
         proposed.Breakdown!.Discounts.ShouldBe(Eur(2.53m));
         proposed.Total.ShouldBe(Eur(12.36m), "8.16 of apples, 2.40 of candle and 1.80 of delivery");
 
-        order.AcceptProposal(order.OpenProposal!.Id, Now);
+        order.AcceptProposal(order.OpenProposal!.Id, Now, TimeSpan.FromMinutes(5));
 
         order.Total.ShouldBe(proposed.Total);
     }

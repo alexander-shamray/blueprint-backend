@@ -524,7 +524,7 @@ public class OrderAmendmentTests
         var proposal = Guid.CreateVersion7();
 
         order.Propose(proposal, [], Now, TimeSpan.FromMinutes(5), [Wheat(replaces: Bread(order))]);
-        order.AcceptProposal(new ProposalId(proposal), Now);
+        order.AcceptProposal(new ProposalId(proposal), Now, TimeSpan.FromMinutes(5));
 
         order.Lines[2].Location.ShouldBe(far);
     }

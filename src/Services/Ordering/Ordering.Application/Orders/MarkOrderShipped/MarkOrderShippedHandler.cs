@@ -27,7 +27,7 @@ public sealed class MarkOrderShippedHandler(IOrderRepository orders, TimeProvide
             if (order.Status is OrderStatus.Confirmed)
             {
                 // What left is what the order holds, so there is nothing more to ask its customer (ADR-335).
-                if (order.OpenProposal is { } proposal)
+                if (order.PendingProposal is { } proposal)
                     order.WithdrawProposal(proposal.Id, now);
 
                 order.MarkPacked(now);

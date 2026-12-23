@@ -58,6 +58,7 @@ public class OutboxSerialisationTests
                 typeof(OrderAmendmentProposedDomainEvent),
                 typeof(OrderAmendmentAcceptedDomainEvent),
                 typeof(OrderAmendmentClosedDomainEvent),
+                typeof(PackingClaimLapsedDomainEvent),
                 typeof(OrderShippedDomainEvent),
                 typeof(OrderCancelledDomainEvent),
                 typeof(RegularPurchasesRunningOutDomainEvent)
@@ -226,7 +227,8 @@ public class OutboxSerialisationTests
                 new OrderPackedDomainEvent(
                     Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2, Breakdown, Charges, Customer),
             [typeof(OrderAmendedDomainEvent)] =
-                new OrderAmendedDomainEvent(Order, 2, Total, Amended, Raised, Breakdown, Charges),
+                new OrderAmendedDomainEvent(
+                    Order, 2, Total, Amended, Raised, Breakdown, Charges, 2, Money.Of(17.25m, "EUR")),
             [typeof(OrderAmendmentProposedDomainEvent)] = new OrderAmendmentProposedDomainEvent(
                 Order,
                 new ProposalId(Guid.CreateVersion7()),
@@ -253,12 +255,17 @@ public class OutboxSerialisationTests
                 Order,
                 new ProposalId(Guid.CreateVersion7()),
                 Total,
-                Raised),
+                Raised,
+                new Supplement(2, Money.Of(2.75m, "EUR"), Raised.AddMinutes(5)),
+                Raised.AddMinutes(-2)),
             [typeof(OrderAmendmentClosedDomainEvent)] = new OrderAmendmentClosedDomainEvent(
                 Order,
                 new ProposalId(Guid.CreateVersion7()),
                 ProposalState.Withdrawn,
-                Raised),
+                Raised,
+                2),
+            [typeof(PackingClaimLapsedDomainEvent)] =
+                new PackingClaimLapsedDomainEvent(Order, Raised.AddMinutes(-30), Raised),
             [typeof(OrderShippedDomainEvent)] =
                 new OrderShippedDomainEvent(Order, Customer, TrackingNumber.Of("TRK-1"), Raised),
             [typeof(OrderCancelledDomainEvent)] =

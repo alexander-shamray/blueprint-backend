@@ -19,6 +19,10 @@ public static class ProposalStates
 
     public const string Cancelled = "cancelled";
 
+    public const string AwaitingPayment = "awaiting_payment";
+
+    public const string Unpaid = "unpaid";
+
     private static readonly FrozenDictionary<ProposalState, string> ToCodeMap =
         new Dictionary<ProposalState, string>
         {
@@ -27,7 +31,9 @@ public static class ProposalStates
             [ProposalState.Declined] = Declined,
             [ProposalState.Expired] = Expired,
             [ProposalState.Withdrawn] = Withdrawn,
-            [ProposalState.Cancelled] = Cancelled
+            [ProposalState.Cancelled] = Cancelled,
+            [ProposalState.AwaitingPayment] = AwaitingPayment,
+            [ProposalState.Unpaid] = Unpaid
         }.ToFrozenDictionary();
 
     public static string ToCode(ProposalState state) => ToCodeMap[state];

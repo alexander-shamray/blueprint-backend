@@ -42,7 +42,7 @@ public sealed class AmendOrderHandler(
         if (!fromQueue && PackingClaim.Refuse(order, currentUser, now, fulfilment) is { } refusal)
             return Result.Failure(refusal);
 
-        if (order.OpenProposal is not null)
+        if (order.PendingProposal is not null)
             return Result.Failure(OrderErrors.ProposalOpen);
 
         Result<IReadOnlyList<OrderAddition>> added = await PriceAsync(order, command.Added ?? [], ct);
@@ -63,9 +63,23 @@ public sealed class AmendOrderHandler(
         try
         {
             if (order.NeedsConsent(quantities, added.Value))
-                order.Propose(command.AmendmentId, quantities, now, amendment.ConsentTimeout, added.Value);
+            {
+                order.Propose(
+                    command.AmendmentId,
+                    quantities,
+                    now,
+                    amendment.ConsentTimeout,
+                    added.Value,
+                    amendment.SupplementaryPayments);
+
+                // The amount held no longer bounds the total, so the column does, as at placement (ADR-374).
+                if (order.PendingProposal!.Total >= OrderAmounts.Ceiling)
+                    return Result.Failure(OrderErrors.TotalBeyondCeiling);
+            }
             else
+            {
                 order.Amend(command.AmendmentId, quantities, now, added.Value);
+            }
 
             // The packer is still at work, so the claim runs on from here (ADR-330).
             if (!fromQueue)

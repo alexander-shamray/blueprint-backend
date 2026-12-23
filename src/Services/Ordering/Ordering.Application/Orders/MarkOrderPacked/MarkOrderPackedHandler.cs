@@ -35,7 +35,7 @@ public sealed class MarkOrderPackedHandler(
         }
 
         // The answer may change the content this would make final (ADR-335).
-        if (order.OpenProposal is not null)
+        if (order.PendingProposal is not null)
             return Result.Failure(OrderErrors.ProposalOpen);
 
         try

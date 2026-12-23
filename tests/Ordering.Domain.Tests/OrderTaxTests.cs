@@ -186,7 +186,7 @@ public class OrderTaxTests
         proposed.Lines.Select(l => (l.ProductName, l.Tax!.Amount.Amount))
             .ShouldBe([("Apples", 0.50m), ("Lamp", 0m), ("Candle", 1.20m)]);
 
-        order.AcceptProposal(order.OpenProposal!.Id, Now);
+        order.AcceptProposal(order.OpenProposal!.Id, Now, TimeSpan.FromMinutes(5));
 
         order.Total.ShouldBe(proposed.Total, "the customer pays what they were shown");
         order.Lines[^1].Tax.ShouldBe(Standard);

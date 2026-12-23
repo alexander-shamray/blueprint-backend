@@ -22,6 +22,8 @@ public sealed record PackingOrder(
 /// <param name="State">A <see cref="ProposalStates"/> code.</param>
 /// <param name="Total">What the order would come to, or came to once it was accepted.</param>
 /// <param name="ExpiresAt">When it can no longer be accepted.</param>
+/// <param name="SupplementAmount">What its customer pays before it is applied, or null for nothing (ADR-374).</param>
+/// <param name="PaymentExpiresAt">When it closes unless that is paid.</param>
 /// <param name="Lines">The lines it moves or adds, and no other.</param>
 public sealed record PackingProposal(
     Guid ProposalId,
@@ -30,6 +32,8 @@ public sealed record PackingProposal(
     DateTimeOffset ProposedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? ClosedAt,
+    decimal? SupplementAmount,
+    DateTimeOffset? PaymentExpiresAt,
     IReadOnlyList<PackingProposalLine> Lines);
 
 /// <param name="Quantity">What the line would hold, zero for one taken out.</param>

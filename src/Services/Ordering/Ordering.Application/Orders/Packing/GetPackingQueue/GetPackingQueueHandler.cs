@@ -34,7 +34,7 @@ public sealed class GetPackingQueueHandler(
                         SELECT 1
                         FROM ordering.OrderAmendmentProposals p
                         WHERE p.OrderId = o.Id
-                            AND p.State = N'Open')
+                            AND p.State IN (N'Open', N'AwaitingPayment'))
                     THEN 1
                     ELSE 0
                 END AS bit),
