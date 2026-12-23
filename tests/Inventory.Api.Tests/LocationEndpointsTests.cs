@@ -40,6 +40,22 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task An_importer_reads_the_locations_an_operator_keeps_and_not_by_the_operators_route()
+    {
+        using HttpClient admin = Admin();
+        await CreateAsync(admin, "WH-NORTH", "North", 1);
+        using HttpClient importer = fixture.Factory.CreateClient();
+        importer.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
+        importer.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, InventoryPermissions.Import);
+
+        LocationDto[]? read =
+            await importer.GetFromJsonAsync<LocationDto[]>("/v1/inventory/imports/locations", Ct);
+
+        read.ShouldBe(await ListAllAsync(admin));
+        (await importer.GetAsync(Route, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task A_second_location_with_a_code_already_held_is_refused_with_422()
     {
         using HttpClient client = Admin();
