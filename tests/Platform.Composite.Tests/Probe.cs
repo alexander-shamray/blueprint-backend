@@ -451,7 +451,7 @@ public sealed class ProbePair : IAsyncDisposable
         IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
         InProcessGrpc grpc = new(configuration);
 
-        // No file's settings: this output holds a host's own appsettings.json, with the ports it listens on.
+        // No file's and no variable's settings: the owner listens where the next lines say.
         WebApplicationBuilder owning = WebApplication.CreateBuilder();
         owning.Configuration.Sources.Clear();
         owning.WebHost.ConfigureKestrel(

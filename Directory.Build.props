@@ -94,6 +94,17 @@
     <Compile Include="$(MSBuildThisFileDirectory)tests/ExporterTimeout.cs" Link="ExporterTimeout.cs" />
   </ItemGroup>
 
+  <!-- A referenced host's appsettings.json stays out of the root of a test's output, where a server the test starts
+       would read it and bind the host's ports on every interface. The host's own factory reads it from the host's
+       directory. -->
+  <Target Name="LeaveHostSettingsOut" AfterTargets="GetCopyToOutputDirectoryItems"
+          Condition="$(MSBuildProjectName.EndsWith('Tests'))">
+    <ItemGroup>
+      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)"
+          Condition="'%(TargetPath)' == 'appsettings.json' And '%(RootDir)%(Directory)' != '$([MSBuild]::EnsureTrailingSlash($(MSBuildProjectDirectory)))'" />
+    </ItemGroup>
+  </Target>
+
   <!--
     §12.9's filter, the Domain assemblies, and a report named per project, as
     coverlet's default name by the millisecond can collide in a parallel run.
