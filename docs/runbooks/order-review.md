@@ -891,10 +891,12 @@ the cancellation, whenever the provider sent the event.
    ```
 
 3. With no `returnedAt`, find out why before touching the provider. The
-   intent's `NextCheckAt` says whether Payments is still trying:
+   intent's `NextCheckAt` says whether Payments is still trying. An order
+   with a supplement has a row for each payment, by `Sequence`
+   ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)):
 
    ```sql
-   SELECT Status, Reference, NextCheckAt, CheckAttempts,
+   SELECT Sequence, Status, Reference, NextCheckAt, CheckAttempts,
        PaidAfterCancellationReportedAt, PaidAfterCancellationReturnedAt
    FROM payments.PaymentIntents
    WHERE OrderId = @orderId;
@@ -934,6 +936,7 @@ the cancellation, whenever the provider sent the event.
    UPDATE payments.PaymentIntents
    SET PaidAfterCancellationReturnedAt = SYSDATETIMEOFFSET(), NextCheckAt = NULL
    WHERE OrderId = @orderId
+       AND Sequence = @sequence
        AND Status = 'Cancelled'
        AND PaidAfterCancellationReportedAt IS NOT NULL
        AND PaidAfterCancellationReturnedAt IS NULL;
@@ -977,7 +980,10 @@ money still only held.
    below. **Any other intent that reads `Captured` has since been paid**:
    the provider reported the capture afterwards, or the money was collected
    on a later visit, and `capturedAmount` and `capturedAt` say what was
-   taken. Go to step 4.
+   taken. Go to step 4. Read each of `supplements` the same way: every
+   payment of an order is captured by itself, so one may have failed and the
+   others been taken
+   ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
 2. Read the reason. `authorisation_voided` is Payments' own: it had
    recorded the order's cancellation, and voided the authorisation, before
    the capture was asked for, so no provider was asked. Where a despatch
@@ -1051,7 +1057,11 @@ while this row is open raises none, so read them all.
    where it took the refund and failed it later. `intent.status` decides the
    next step. **A refund that reads `Accepted` is not this row's**: the
    provider holds it, and Payments is asking about it, or it is of money
-   collected on delivery and waits for a person, as step 2 says.
+   collected on delivery and waits for a person, as step 2 says. **A refund
+   whose `sequence` is not zero** is of the payment in `supplements` with that
+   sequence, and what follows is read there: the refund asked for names it, as
+   `"sequence"` beside `"amount"`
+   ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
 2. **The intent reads `Captured`.** The money is refundable here again,
    since a failed refund no longer counts against what was taken. Ask again
    under a new id, for no more than is owed:

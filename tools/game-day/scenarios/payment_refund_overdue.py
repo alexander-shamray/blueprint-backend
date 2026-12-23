@@ -55,6 +55,7 @@ SELECT
 FROM payments.Refunds r
 LEFT JOIN payments.PaymentIntents i
     ON i.OrderId = r.OrderId
+    AND i.Sequence = r.Sequence
 WHERE r.Status = 'Accepted'
     AND r.VoidedAt < DATEADD(day, -5, SYSDATETIMEOFFSET())
 ORDER BY r.VoidedAt;
