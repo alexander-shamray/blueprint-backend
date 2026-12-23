@@ -10,12 +10,20 @@ It is a program and not a set of mappings, as the other simulators are, because
 a stock figure states the last sale it counts and a mapping's answer is made of
 its own request alone.
 
-Nothing in the stack calls it yet. It runs by itself:
+The same file points Exchange at it
+([ADR-368](../../../docs/backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)),
+so it is added to the whole stack:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.external-erp.yml up -d --build --wait
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-erp.yml up -d --build --wait
 curl -H 'Authorization: Bearer any' http://localhost:5196/v1/products
 ```
+
+Products and prices arrive by themselves. Stock is read for a location whose
+code is one below and whose stock source is `External`, which a person sets
+under `inventory:admin`. `GET http://localhost:5114/v1/exchange/status` and
+`/v1/exchange/refusals`, under `exchange:admin`, say what has arrived and what
+was refused; `demo` holds both permissions.
 
 ## What it holds
 
@@ -52,10 +60,10 @@ it. A cancelled one gives its goods back, once.
 
 ## An outage
 
-`docker compose -f deploy/compose/docker-compose.external-erp.yml pause` is an
-ERP that stops answering, and `unpause` is one that comes back knowing what it
-knew. A restart forgets every sale, and a cursor given before it is answered
-`410`.
+The command above with `pause erp-simulator` in place of `up` and its flags is
+an ERP that stops answering, and with `unpause erp-simulator` one that comes
+back knowing what it knew. A restart forgets every sale, and a cursor given
+before it is answered `410`.
 
 ## What it does not do
 

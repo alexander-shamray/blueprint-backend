@@ -40,14 +40,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      MODEL: deploy/compose/docker-compose.external-erp.yml
+      # The override alone is no model: it turns Exchange on beside the simulator.
+      COMPOSE_FILE: deploy/compose/docker-compose.yml:deploy/compose/docker-compose.external-erp.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Build and start it
-        run: docker compose -f "$MODEL" up -d --build --wait erp-simulator
+        run: docker compose up -d --build --wait erp-simulator
 
       # The image has no shell for a healthcheck, so it is asked from here.
       - name: Ask what it offers
@@ -57,8 +58,8 @@ jobs:
 
       - name: Show its log on failure
         if: failure()
-        run: docker compose -f "$MODEL" logs --tail 50
+        run: docker compose logs --tail 50 erp-simulator
 
       - name: Tear down
         if: always()
-        run: docker compose -f "$MODEL" down -v
+        run: docker compose down -v

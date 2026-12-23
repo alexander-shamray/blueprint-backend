@@ -1,7 +1,31 @@
-# §14.1's simulated ERP, on the neutral protocol docs/protocols/erp-exchange-v1.yaml
-# is. Not part of `up`, and whole by itself, since no service calls it yet:
-# erp-simulator/README.md has the command and what it holds.
+# §14.1's by-hand lever for ADR-368's exchange with an ERP: Exchange reads the
+# simulator below, on the neutral protocol docs/protocols/erp-exchange-v1.yaml
+# is. Not part of `up`: add it to the full-stack command
+# deploy/compose/README.md gives, as erp-simulator/README.md spells out.
 services:
+  exchange-api:
+    environment:
+      Exchange__Mode: "Http"
+      Exchange__BaseUrl: "http://erp-simulator:8080"
+      # §14.1's local-development exception: the simulator takes any key.
+      Exchange__ApiKey: "local-dev-erp"
+      # Whose the imported products are (ADR-362). Nobody's login here has this
+      # id, so they are edited under catalog:admin.
+      Exchange__Seller: "${EXCHANGE_SELLER:-5eed0e79-0000-4000-8000-000000000001}"
+      Exchange__Catalog__BaseUrl: "http://catalog-api:8080"
+      Exchange__Inventory__BaseUrl: "http://inventory-api:8080"
+      # Required by ValidateOnStart (§15.4) once a mode is named, since the host
+      # then calls two peers. Local values only; production mounts a secret, and
+      # the default here is the realm export's.
+      Identity__Client__ClientId: "exchange-api"
+      Identity__Client__ClientSecret: "${EXCHANGE_CLIENT_SECRET:-local-dev-exchange-secret}"
+      # The scope that becomes the audience every service validates (§11.5).
+      Identity__Client__Scope: "commerce-api"
+    depends_on:
+      erp-simulator: { condition: service_started }
+      catalog-api: { condition: service_started }
+      inventory-api: { condition: service_started }
+
   erp-simulator:
     build:
       context: ../..
