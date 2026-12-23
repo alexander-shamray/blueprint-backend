@@ -95,6 +95,9 @@ is designed and not running, or is off until a deployment turns it on, says so.
   before it expires
   ([ADR-334](backend-architecture/adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md),
   [ADR-335](backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+- A second payment for a change that comes to more than the amount held, asked
+  for once the customer agrees to it; off by default
+  ([ADR-379](backend-architecture/adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 - An address book with delivery details
   ([`SavedAddressEndpoints`](../src/BFF/Web.Bff/Endpoints/SavedAddressEndpoints.cs),
   [ADR-272](backend-architecture/adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
