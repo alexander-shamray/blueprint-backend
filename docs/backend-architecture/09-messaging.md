@@ -3520,7 +3520,9 @@ a turn, which runs off the request that started it
 [ADR-365](adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)).
 Exchange's worker hands an ERP's pages to the imports of Catalog and Inventory
 ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)),
-which §2.3 records too.
+which §2.3 records too, and its other worker asks Inventory which locations an
+ERP counts before it writes a sale's documents
+([ADR-370](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
 ADR-052 also has a Notifications worker read a
 mailbox from Keycloak's admin API on the same terms, which reaches no service
 of the platform at all, and only a verified one
@@ -3603,7 +3605,7 @@ assert in a configuration-validation test at startup.
    caller — the provider's fits the saga's payment wait (§9.6), and the
    carrier's, the relay's, the SMS provider's, the push providers' and the
    fiscal channel's a worker's leased row, and the ERP connector's a
-   worker's page. So the hierarchy's "< service
+   worker's page or a location's leased turn to send. So the hierarchy's "< service
    operation" does not bind them:
    `ServiceOptions.OperationTimeout` is a request's deadline, and a hop no
    request waits on answers to its own caller's budget instead.
