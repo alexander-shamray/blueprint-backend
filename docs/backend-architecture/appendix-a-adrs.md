@@ -383,6 +383,7 @@ decision looks wrong.
 | **ADR-374** | [A signed-in customer raises their own erasure request (#2897), amending ADR-058, ADR-092 and ADR-095](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md) |
 | **ADR-375** | [An Error may name the ids a refusal is about, which the problem carries as a member the service names (#2898)](adr/ADR-375-an-error-may-name-the-ids-a-refusal-is-about-which-the-problem-carries-as-a-member-the-service-names-2898.md) |
 | **ADR-376** | [An account outside the platform may read another outside service's events, named one by one (#2890), amending ADR-278](adr/ADR-376-an-outside-account-may-read-another-outside-services-events-2890.md) |
+| **ADR-376** | [The product listing and the category tree are named in the locale asked for, and a category has a name per locale (#2905), amending ADR-284 and ADR-298](adr/ADR-376-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md) |
 
 ---
 

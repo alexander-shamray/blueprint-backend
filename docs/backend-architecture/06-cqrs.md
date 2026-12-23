@@ -1547,8 +1547,8 @@ listing's row and the product's text**
 ([E.4.4](appendix-e-reference-domain.md#e44-the-queries-of-ordering-and-catalog)).
 `GET /v1/catalog/products/{id}` is `GetProductQuery`, and it answers with
 `ProductPageDto`: the listing's members, then the description and the name
-and description in every locale the product has one for, which a product's
-page shows and a list does not
+and description in every locale the product has one for, where a list shows
+one name
 ([ADR-284](adr/ADR-284-productpublished-carries-what-subscribers-store-and-a-product-has-a-name-and-description-per-locale-2498-amending-adr-090.md)),
 then its attributes, and the price per kilogram or litre the handler
 computes on every read from the unit it is sold in and the net content
@@ -1608,6 +1608,10 @@ The page is `ProductListPage`, which opens with `CursorPage<T>`'s two members
 and names the query a searched page answered where it corrected `Q`, and
 `GetProductSuggestionsQuery` suggests names for a prefix from the same index
 ([ADR-312](adr/ADR-312-the-listing-names-the-query-it-corrected-and-suggests-names-for-a-prefix-2500.md)).
+`Locale` names each row in the caller's language where the product has a name
+for it, after the page is cut, so it moves neither the order nor the cursor,
+and a sort by name is by the product's own
+([ADR-376](adr/ADR-376-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)).
 
 ## 6.6 The progression — escalating to a physical split
 
