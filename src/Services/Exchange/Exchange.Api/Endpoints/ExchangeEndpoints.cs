@@ -3,10 +3,13 @@ using Common.Web;
 using Exchange.Application.Flows.GetStatus;
 using Exchange.Application.Flows.RequestFull;
 using Exchange.Application.Journal.GetRefusals;
+using Exchange.Application.Sales.CloseDocument;
+using Exchange.Application.Sales.GetDocuments;
+using Exchange.Application.Sales.ResendDocument;
 
 namespace Exchange.Api.Endpoints;
 
-/// <summary>What a person sees of the exchange with an ERP, and may ask of it (ADR-368).</summary>
+/// <summary>What a person sees of the exchange with an ERP, and may ask of it (ADR-368, ADR-370).</summary>
 public static class ExchangeEndpoints
 {
     private const int DefaultLimit = 50;
@@ -51,5 +54,47 @@ public static class ExchangeEndpoints
             .WithRequestExample(new RequestFullCommand("stock"))
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("RequestFullExchange");
+
+        group
+            .MapGet(
+                "/documents",
+                async (string? cursor, int? limit, IDispatcher dispatcher, CancellationToken ct) =>
+                    Results.Ok(
+                        await dispatcher.QueryAsync(new GetRefusedDocumentsQuery(cursor, limit ?? DefaultLimit), ct)))
+            .Produces<CursorPage<RefusedDocumentDto>>()
+            .WithName("GetRefusedDocuments");
+
+        RouteHandlerBuilder resend = group.MapPost(
+            "/documents/{id:guid}/resend",
+            async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+            {
+                Result<ResentDocument> result = await dispatcher.SendAsync(new ResendDocumentCommand(id), ct);
+
+                return result.ToHttpResult();
+            });
+
+        // A repeat is answered with the document the first sent in its place.
+        resend
+            .RetrySafe(RetrySafety.Convergent)
+            .Produces<ResentDocument>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("ResendDocument");
+
+        RouteHandlerBuilder close = group.MapPost(
+            "/documents/{id:guid}/close",
+            async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+            {
+                Result result = await dispatcher.SendAsync(new CloseDocumentCommand(id), ct);
+
+                return result.ToHttpResult();
+            });
+
+        // A repeat finds it closed, at the moment the first closed it.
+        close
+            .RetrySafe(RetrySafety.Convergent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("CloseDocument");
     }
 }

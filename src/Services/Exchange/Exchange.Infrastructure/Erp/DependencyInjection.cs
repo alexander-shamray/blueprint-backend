@@ -4,6 +4,7 @@ using Common.Infrastructure.Validation;
 using Exchange.Application.Connector;
 using Exchange.Application.Flows;
 using Exchange.Application.Neighbours;
+using Exchange.Infrastructure.Export;
 using Exchange.Infrastructure.Import;
 using Exchange.Infrastructure.Neighbours;
 using Microsoft.Extensions.Configuration;
@@ -33,7 +34,7 @@ public static class DependencyInjection
 
     public const string Off = "Off";
 
-    /// <summary>The connector, the two neighbours and the worker, where the deployment names an ERP.</summary>
+    /// <summary>The connector, the two neighbours and the two workers, where the deployment names an ERP.</summary>
     /// <returns>Whether it does, and so whether the host needs a client credential (§11.5).</returns>
     public static bool AddErpExchange(
         this IServiceCollection services,
@@ -77,6 +78,11 @@ public static class DependencyInjection
         services.AddScoped<StockPages>();
         services.AddScoped<ImportCycle>();
         services.AddHostedService<ImportWorker>();
+
+        services.AddScoped<ExportState>();
+        services.AddSingleton<SaleTurns>();
+        services.AddSingleton<ExportCycle>();
+        services.AddHostedService<ExportWorker>();
         return true;
     }
 
@@ -114,7 +120,7 @@ public static class DependencyInjection
         // A followed redirect would read another system's answer as the ERP's.
         builder.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        builder.AddStandardResilienceHandler(options =>
+        IHttpStandardResiliencePipelineBuilder pipeline = builder.AddStandardResilienceHandler(options =>
         {
             options.TotalRequestTimeout.Timeout = ErpHop.TotalRequestTimeout;
             options.AttemptTimeout.Timeout = ErpHop.AttemptTimeout;
@@ -125,6 +131,7 @@ public static class DependencyInjection
             options.CircuitBreaker.SamplingDuration = ErpHop.CircuitBreakerSamplingDuration;
             IgnoreRetryAfter(options);
         });
+        pipeline.SelectPipelineBy(_ => request => ErpHop.CircuitOf(request.RequestUri!));
     }
 
     // No https rule: in-cluster traffic is plain (§10.1), as every hop between two of the platform's services is.

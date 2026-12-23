@@ -19,6 +19,7 @@ internal sealed class HttpStockImports(HttpClient http) : IStockImports
         Guid ReadId,
         bool Last,
         IReadOnlyList<StockImport> Records,
+        IReadOnlyList<Guid> SettledOrderIds,
         DateTimeOffset? AsOf);
 
     private sealed record Answers(IReadOnlyList<RefusedStock> Refused);
@@ -36,7 +37,6 @@ internal sealed class HttpStockImports(HttpClient http) : IStockImports
         ];
     }
 
-    // No order is settled by a figure yet: this service writes no sale down, so there is none it could name (ADR-368).
     public async Task<IReadOnlyList<RefusedStock>> ImportAsync(StockImportPage page, CancellationToken ct)
     {
         using HttpResponseMessage response = await http.PostAsJsonAsync(
@@ -47,6 +47,7 @@ internal sealed class HttpStockImports(HttpClient http) : IStockImports
                 page.ReadId,
                 page.AsOf is not null,
                 page.Records,
+                page.Settled,
                 page.AsOf),
             ct);
 

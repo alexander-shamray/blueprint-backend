@@ -1,3 +1,7 @@
+using Common.Contracts.Ordering.V1;
+using Common.Contracts.Ordering.V2;
+using Common.Contracts.Shipping.V1;
+using Common.Infrastructure.Messaging;
 using Exchange.Infrastructure.Messaging;
 using MassTransit;
 using MassTransit.Testing;
@@ -103,6 +107,27 @@ public class MessagingRegistrationTests
     }
 
 
+    [Fact]
+    public void Every_event_in_the_consumes_column_is_registered()
+    {
+        // §3.2's Consumes column for Exchange; the binding is a separate claim, provable only against a real queue.
+        ServiceCollection services = new();
+
+        services.AddMassTransitMessaging(Configuration());
+
+        Type[] consumers =
+        [
+            typeof(IntegrationEventConsumer<OrderPacked>),
+            typeof(IntegrationEventConsumer<OrderCancelled>),
+            typeof(IntegrationEventConsumer<ShipmentDelivered>)
+        ];
+        foreach (Type consumer in consumers)
+        {
+            services.ShouldContain(
+                d => d.ImplementationType == consumer || d.ServiceType == consumer,
+                $"{consumer.Name} is in §3.2's Consumes column and has no AddConsumer");
+        }
+    }
 
     [Fact]
     public void The_consumer_assertion_can_actually_see_a_consumer()

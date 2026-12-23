@@ -3,7 +3,10 @@ using Common.Application;
 using Exchange.Application.Connector;
 using Exchange.Application.Journal;
 using Exchange.Application.Neighbours;
+using Exchange.Application.Sales;
 using Exchange.Domain.Flows;
+using Exchange.Domain.Sales;
+using Exchange.Infrastructure.Export;
 
 namespace Exchange.Infrastructure.Import;
 
@@ -12,7 +15,8 @@ internal sealed class StockPages(
     IErpConnector connector,
     ICatalogImports catalog,
     IStockImports stock,
-    ImportState state)
+    ImportState state,
+    ExportState sales)
 {
     /// <summary>How many unknown identifiers are looked up at once.</summary>
     private const int Lookups = 8;
@@ -59,9 +63,20 @@ internal sealed class StockPages(
                     SellableUntil(figure.Expiry, product.ShelfLifeMarginDays)));
         }
 
+        // Settled with the page that ends the read: an earlier one would show a sold unit as available (ADR-332).
+        IReadOnlyList<ExportState.CountedSale> counted = page.More
+            ? []
+            : await sales.CountedAsync(location.LocationId, page.DocumentsThrough, page.AsOf, ct);
+
         // Sent with no records too: the last page confirms the figures Inventory holds (ADR-332).
         IReadOnlyList<RefusedStock> answered = await stock.ImportAsync(
-            new StockImportPage(location.LocationId, read.Full, page.ReadId, records, page.More ? null : page.AsOf),
+            new StockImportPage(
+                location.LocationId,
+                read.Full,
+                page.ReadId,
+                records,
+                page.More ? null : page.AsOf,
+                [.. counted.Select(sale => sale.OrderId)]),
             ct);
         foreach (RefusedStock refusal in answered)
         {
@@ -76,7 +91,13 @@ internal sealed class StockPages(
             refused,
             [.. sent.Values],
             [.. known.Values],
-            Unchanged: 0);
+            Unchanged: 0,
+            page.More
+                ? null
+                : new SalesCounted(
+                    location.Code,
+                    page.DocumentsThrough,
+                    [.. counted.Select(sale => new DocumentId(sale.DocumentId))]));
     }
 
     /// <summary>The products the page names, each one the map lacks asked of Catalog once.</summary>

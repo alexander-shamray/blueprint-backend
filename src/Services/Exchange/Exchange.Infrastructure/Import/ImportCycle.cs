@@ -202,7 +202,8 @@ internal sealed class ImportCycle(
                 page.ReadId,
                 page.Refused,
                 page.Accepted,
-                page.Products),
+                page.Products,
+                page.Counted),
             ct);
         if (recorded.IsFailure)
             return (PageEnd.Failed, false);

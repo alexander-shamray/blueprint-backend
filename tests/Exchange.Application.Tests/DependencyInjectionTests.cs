@@ -2,6 +2,13 @@ using Common.Application;
 using Exchange.Application.Flows.RecordFailure;
 using Exchange.Application.Flows.RecordPage;
 using Exchange.Application.Flows.RequestFull;
+using Exchange.Application.Sales.CloseDocument;
+using Exchange.Application.Sales.RecordAnswer;
+using Exchange.Application.Sales.RecordOrderCancelled;
+using Exchange.Application.Sales.RecordOrderPacked;
+using Exchange.Application.Sales.RecordShipmentDelivered;
+using Exchange.Application.Sales.ResendDocument;
+using Exchange.Application.Sales.WriteDocuments;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -139,14 +146,21 @@ public class DependencyInjectionTests
     [InlineData(typeof(RecordPageCommand))]
     [InlineData(typeof(RecordFailureCommand))]
     [InlineData(typeof(RequestFullCommand))]
-    public void AddExchangeApplication_registers_each_command_handler_scoped(Type command)
+    [InlineData(typeof(RecordOrderPackedCommand))]
+    [InlineData(typeof(RecordOrderCancelledCommand))]
+    [InlineData(typeof(RecordShipmentDeliveredCommand))]
+    [InlineData(typeof(WriteDocumentsCommand))]
+    [InlineData(typeof(RecordAnswerCommand))]
+    [InlineData(typeof(CloseDocumentCommand))]
+    [InlineData(typeof(ResendDocumentCommand), typeof(Result<ResentDocument>))]
+    public void AddExchangeApplication_registers_each_command_handler_scoped(Type command, Type? result = null)
     {
         ServiceCollection services = new();
 
         services.AddExchangeApplication();
 
         services
-            .Where(d => d.ServiceType == typeof(ICommandHandler<,>).MakeGenericType(command, typeof(Result)))
+            .Where(d => d.ServiceType == typeof(ICommandHandler<,>).MakeGenericType(command, result ?? typeof(Result)))
             .ShouldHaveSingleItem()
             .Lifetime.ShouldBe(ServiceLifetime.Scoped);
     }

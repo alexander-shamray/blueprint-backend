@@ -1,8 +1,12 @@
 using System.Globalization;
 using Catalog.TestSupport;
+using Common.Application;
 using Common.Infrastructure.Identity;
 using Common.TestSupport;
 using ErpSimulator;
+using Exchange.Application.Sales.RecordOrderPacked;
+using Exchange.Domain.Sales;
+using Exchange.Infrastructure.Export;
 using Exchange.Infrastructure.Import;
 using Exchange.Infrastructure.Neighbours;
 using Exchange.TestSupport;
@@ -24,7 +28,7 @@ using InventoryFixture = Inventory.TestSupport.ServiceFixture;
 namespace Platform.IntegrationTests;
 
 /// <summary>The simulated ERP's records through Exchange's own host into Catalog's and Inventory's, each side running
-/// its real contract (ADR-332, ADR-362, ADR-368).</summary>
+/// its real contract, and a sale back to the ERP (ADR-332, ADR-362, ADR-368, ADR-370).</summary>
 /// <remarks>No broker and no Redis: an import claims no key (§8.5), and what it announces is each owner's own suite's.
 /// </remarks>
 [Trait("Category", "Integration")]
@@ -76,10 +80,7 @@ public sealed class ErpExchangeTests : IAsyncLifetime
     [Fact]
     public async Task An_erps_records_become_drafts_and_batches_and_what_an_owner_refuses_is_kept_for_a_person()
     {
-        await ExecuteAsync(
-            "Inventory",
-            "UPDATE TOP (1) inventory.Locations SET Code = 'SHOP-1', StockSource = 'External', StockAsOf = NULL");
-
+        await HandShopOverAsync();
         await RunAsync();
 
         // Everything but the product deleted before it was known and the one whose barcode is another's.
@@ -107,6 +108,67 @@ public sealed class ErpExchangeTests : IAsyncLifetime
         (await ScalarAsync<int>("Inventory", "SELECT COUNT(*) FROM inventory.StockBatches WHERE OnHand > 0"))
             .ShouldBe(7);
     }
+
+    [Fact]
+    public async Task A_sale_the_erp_has_counted_leaves_the_shelf_and_the_orders_commitment_together()
+    {
+        await HandShopOverAsync();
+        await RunAsync();
+        Guid shop = await ScalarAsync<Guid>("Inventory", "SELECT Id FROM inventory.Locations WHERE Code = 'SHOP-1'");
+        Guid lamp = await ScalarAsync<Guid>("Catalog", "SELECT Id FROM catalog.Products WHERE ExternalId = 'SIM-LAMP'");
+        Guid order = Guid.CreateVersion7();
+        await ExecuteAsync(
+            "Inventory",
+            $"""
+            INSERT INTO inventory.Reservations (OrderId, Status, UnavailableProductIds, CreatedAt, UpdatedAt)
+            VALUES ('{order}', 'Fulfilled', '[]', SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+
+            INSERT INTO inventory.ReservationLines (OrderId, ProductId, Quantity, LocationId)
+            VALUES ('{order}', '{lamp}', 2, '{shop}');
+
+            UPDATE inventory.LocationStocks
+            SET Committed = 2
+            WHERE LocationId = '{shop}'
+                AND ProductId = '{lamp}';
+            """);
+
+        PackedLine line = new(lamp, shop, "C62", 2m, 54.90m, 0m, null, []);
+        await using (AsyncServiceScope scope = _exchange.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+                new RecordOrderPackedCommand(
+                    new OrderId(order),
+                    new PackedSale(DateTimeOffset.UtcNow, "EUR", true, [line], [])),
+                Ct);
+        }
+
+        ExportCycle cycle = _exchange.Services.GetRequiredService<ExportCycle>();
+        while (await cycle.RunAsync(Ct))
+        {
+        }
+
+        (await ScalarAsync<string>("Exchange", "SELECT State FROM exchange.SaleDocuments")).ShouldBe("Accepted");
+        (await SettledAsync()).ShouldBe(0, "no figure counts it yet");
+
+        await ExecuteAsync("Exchange", "UPDATE exchange.ImportFlows SET FullRequestedAt = SYSDATETIMEOFFSET()");
+        await RunAsync();
+
+        (await SettledAsync()).ShouldBe(1);
+        (await ScalarAsync<decimal>(
+            "Inventory",
+            $"SELECT SUM(OnHand) FROM inventory.StockBatches WHERE ProductId = '{lamp}'")).ShouldBe(8m);
+        (await ScalarAsync<decimal>(
+            "Inventory",
+            $"SELECT Committed FROM inventory.LocationStocks WHERE ProductId = '{lamp}'")).ShouldBe(0m);
+    }
+
+    private Task<int> SettledAsync() =>
+        ScalarAsync<int>("Inventory", "SELECT COUNT(*) FROM inventory.ReservationLines WHERE Settled = 1");
+
+    private Task HandShopOverAsync() =>
+        ExecuteAsync(
+            "Inventory",
+            "UPDATE TOP (1) inventory.Locations SET Code = 'SHOP-1', StockSource = 'External', StockAsOf = NULL");
 
     private async Task RunAsync() =>
         await _exchange.Services.GetRequiredService<ImportWorker>().RunOnceAsync(Ct);
@@ -155,7 +217,7 @@ public sealed class ErpExchangeTests : IAsyncLifetime
     private string Connection(string service) =>
         new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = service }.ConnectionString;
 
-    /// <summary>Exchange with the simulated ERP named, its neighbours served in memory and its worker driven by hand.
+    /// <summary>Exchange with the simulated ERP named, its neighbours served in memory and its workers driven by hand.
     /// </summary>
     private sealed class ExchangingFactory(string sql, string erp, TestServer catalog, TestServer inventory)
         : ExchangeApiFactory(sql, UnreachableBroker)
@@ -176,8 +238,13 @@ public sealed class ErpExchangeTests : IAsyncLifetime
                 .UseSetting("Identity:Client:Scope", "commerce-api")
                 .ConfigureTestServices(services =>
                 {
-                    services.Remove(services.Single(d =>
-                        d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(ImportWorker)));
+                    Type[] workers = [typeof(ImportWorker), typeof(ExportWorker)];
+                    foreach (Type worker in workers)
+                    {
+                        services.Remove(services.Single(d =>
+                            d.ServiceType == typeof(IHostedService) && d.ImplementationType == worker));
+                    }
+
                     services.AddSingleton<ImportWorker>();
 
                     // The realm's own suite proves the grant; here each peer is told what the client would hold.
