@@ -375,6 +375,7 @@ decision looks wrong.
 | **ADR-366** | [A customer reads their order's receipts, whose customer comes on the packing, and Receipts is a sixth holder (#2495), amending ADR-092, ADR-120, ADR-354 and ADR-357](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md) |
 | **ADR-367** | [An ERP's connector serves a neutral exchange protocol and the platform polls it (#2499)](adr/ADR-367-an-erps-connector-serves-a-neutral-exchange-protocol-and-the-platform-polls-it-2499.md) |
 | **ADR-368** | [Exchange reads an ERP page by page and hands each record to its owner (#2499), amending ADR-052, ADR-332 and ADR-362](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md) |
+| **ADR-369** | [A customer scans their fridge frame by frame, and no photo is stored or enters a conversation (#2511), amending ADR-151, ADR-204 and ADR-365](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md) |
 
 ---
 
