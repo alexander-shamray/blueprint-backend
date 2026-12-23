@@ -187,6 +187,13 @@ nothing to do there, and `CapturePayment` is refused under a code of its own.
 `PaymentCaptureFailed` is also what a payment refused or collected short on
 delivery publishes, and in the second case the intent is `Captured`.
 
+**Amended by
+[ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)**:
+a despatch captures every payment of the order, each supplement already applied
+in full and the first for the rest of the total. `CapturePayment` takes its
+amount from the first payment alone, and one refused capture leaves the others
+taken.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

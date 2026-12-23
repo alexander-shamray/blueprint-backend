@@ -168,6 +168,12 @@ alone settles it.
 a refund may name the order lines it is for, the same id with other lines is
 refused, and `PaymentRefunded` names the payment's channel.
 
+**Amended by
+[ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)**:
+the ids given here by an order's id are its first payment's. A supplement's void
+draws its own, its other refunds take an HMAC under its secret, and
+`RefundPayment` may name the payment it returns.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

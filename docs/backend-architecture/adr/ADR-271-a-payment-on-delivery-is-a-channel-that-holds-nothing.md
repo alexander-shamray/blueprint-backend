@@ -138,6 +138,12 @@ refunded since, as well as when the refunds bring a larger sum down to it. Read
 as the second alone, the rule in the Decision above loses the receipt of an
 order whose refund is delivered before its packing.
 
+**Amended by
+[ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)**:
+the order's id is the reference of its first payment. A supplement due on
+delivery has its sequence after it, and what is due of each is that payment's
+share of the total.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
