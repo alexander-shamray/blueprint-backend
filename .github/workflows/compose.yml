@@ -24,6 +24,7 @@ on:
       - 'src/**/appsettings*.json'
       - 'src/**/Dockerfile'
       - 'src/Composite/**'
+      - '.github/pipeline-gate/compose_build.sh'
       - '.github/workflows/compose.yml'
   push:
     branches: [main]
@@ -38,6 +39,7 @@ on:
       - 'src/**/appsettings*.json'
       - 'src/**/Dockerfile'
       - 'src/Composite/**'
+      - '.github/pipeline-gate/compose_build.sh'
       - '.github/workflows/compose.yml'
 
 permissions:
@@ -243,7 +245,8 @@ jobs:
           persist-credentials: false
 
       # No sign-in, as a consumer needs none. Built here: a service with no `image:`, which is published nowhere, and
-      # an image the model did not name before this change, which has no `main` tag yet.
+      # an image the model did not name before this change, which has no `main` tag yet. The layer cache those builds
+      # read is public too, so Maven Central is asked only for what `main` has not built.
       - name: Pull the published images and build the rest
         run: |
           git fetch --quiet --depth=1 origin "$BASE"
@@ -265,7 +268,7 @@ jobs:
           echo "published: $published; built here: ${build[*]}"
           [ "$published" -gt 0 ] || { echo "::error::no service of $MODEL runs a published image"; exit 1; }
           docker compose -f "$MODEL" pull --quiet "${pull[@]}"
-          [ "${#build[@]}" -eq 0 ] || docker compose -f "$MODEL" build "${build[@]}"
+          [ "${#build[@]}" -eq 0 ] || bash .github/pipeline-gate/compose_build.sh "$MODEL" "${build[@]}"
 
       # SQL Server can crash in its first seconds while the other containers' start-up holds every core.
       - name: Start SQL Server before the rest

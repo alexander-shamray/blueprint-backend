@@ -3193,6 +3193,85 @@ class RunTests(unittest.TestCase):
         self.assertTrue(pipeline_gate.check_runs(runs_workflow("dotnet build Platform.slnx")))
 
 
+class CacheTests(unittest.TestCase):
+    """The Keycloak image is never built with no layer cache named."""
+
+    CONTEXT = "deploy/keycloak/phone-sign-in"
+    CACHED = f"      - run: docker buildx build --cache-from type=registry,ref=r:k {CONTEXT}\n"
+
+    def problems(self, steps: str, cached: str = CACHED) -> list[str]:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        workflows = Path(directory.name) / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "a.yml").write_text(f"on: push\njobs:\n  build:\n    steps:\n{cached}{steps}", encoding="utf-8")
+        return pipeline_gate.check_caches(Path(directory.name))
+
+    def test_this_repository_passes(self) -> None:
+        self.assertEqual(pipeline_gate.check_caches(), [])
+
+    def test_the_builds_this_check_was_written_for_are_refused(self) -> None:
+        """compose.yml's `published` job and game-day.yml's `run`, as they stood."""
+        for command in ('[ "${#build[@]}" -eq 0 ] || docker compose -f "$MODEL" build "${build[@]}"',
+                        "docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull"):
+            with self.subTest(command=command):
+                self.assertEqual(len(self.problems(f"      - run: {command}\n")), 1)
+
+    def test_a_compose_command_that_can_build_it_is_refused(self) -> None:
+        for command in ("docker compose build", "docker-compose build keycloak", "$compose build",
+                        "docker compose -f ${{ env.MODEL }} build", "docker compose --profile x up",
+                        "docker compose up --no-deps keycloak", "docker compose up --build sql",
+                        "docker compose up --no-deps --wait-timeout 60", 'docker compose up --no-deps "${s[@]}"',
+                        "docker compose create", "docker compose run keycloak true",
+                        "true && docker compose up -d", "docker compose down; docker compose up"):
+            with self.subTest(command=command):
+                self.assertEqual(len(self.problems(f"      - run: {command}\n")), 1)
+
+    def test_a_command_over_several_lines_is_read_whole(self) -> None:
+        for body in ("|\n          docker compose -f m \\\n            build\n",
+                     ">-\n          docker compose -f m\n          build\n"):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.problems(f"      - run: {body}")), 1)
+
+    def test_a_compose_command_that_cannot_build_it_passes(self) -> None:
+        for command in ("docker compose up -d --no-build", "docker compose -f m up --no-build sql",
+                        "docker compose up --build --no-deps erp-simulator", "docker compose down -v",
+                        "docker compose config --format json", 'compose="docker compose -f $MODEL"',
+                        "$compose exec -T rabbitmq true", "docker compose logs --tail 50",
+                        "bash .github/pipeline-gate/compose_build.sh m keycloak"):
+            with self.subTest(command=command):
+                self.assertEqual(self.problems(f"      - run: {command}\n"), [])
+        self.assertEqual(self.problems("      # docker compose build\n"), [])
+
+    def test_a_docker_build_of_the_context_names_a_cache(self) -> None:
+        for command in (f"docker build {self.CONTEXT}", f"docker buildx build --load {self.CONTEXT}",
+                        f"docker image build --cache-from= {self.CONTEXT}",
+                        f"context={self.CONTEXT}; docker build $context",
+                        f"docker build --cache-from r:k {self.CONTEXT}; docker build {self.CONTEXT}"):
+            with self.subTest(command=command):
+                self.assertEqual(len(self.problems(f"      - run: {command}\n")), 1)
+        self.assertEqual(self.problems("      - run: docker build src\n"), [])
+
+    def test_a_build_action_of_the_context_names_a_cache(self) -> None:
+        action = f"      - uses: docker/build-push-action@v7\n        with:\n          context: {self.CONTEXT}\n"
+        self.assertEqual(len(self.problems(action)), 1)
+        self.assertEqual(self.problems(action + "          cache-from: type=registry,ref=r:k\n"), [])
+
+    def test_a_bake_sets_a_cache_itself_or_by_the_step_it_reads(self) -> None:
+        caches = ("      - id: caches\n        run: |\n"
+                  "          echo '$svc.cache-from=type=registry,ref=r:k' >> $GITHUB_OUTPUT\n")
+        bake = "      - uses: docker/bake-action@v7\n        with:\n          files: m\n"
+        self.assertEqual(len(self.problems(bake)), 1)
+        self.assertEqual(len(self.problems(caches + bake)), 1)
+        self.assertEqual(len(self.problems(caches + bake + "          set: ${{ steps.other.outputs.set }}\n")), 1)
+        self.assertEqual(self.problems(caches + bake + "          set: ${{ steps.caches.outputs.set }}\n"), [])
+        self.assertEqual(self.problems(bake + "          set: keycloak.cache-from=type=registry,ref=r:k\n"), [])
+        self.assertEqual(len(self.problems("      - run: docker buildx bake -f m\n")), 1)
+
+    def test_no_cached_build_at_all_fails_rather_than_passing(self) -> None:
+        self.assertIn("vacuously", self.problems("      - run: true\n", cached="")[0])
+
+
 class StageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
