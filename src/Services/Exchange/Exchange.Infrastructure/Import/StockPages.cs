@@ -83,11 +83,13 @@ internal sealed class StockPages(
     private async Task<Dictionary<string, KnownProduct>> KnownAsync(string[] externalIds, CancellationToken ct)
     {
         HashSet<string> named = new(externalIds, StringComparer.Ordinal);
-        Dictionary<string, KnownProduct> known = await state.KnownAsync(named, ct);
 
-        // One Catalog could not have is not asked for, since the read answers it 400 and the page would fail on it.
-        named.RemoveWhere(id => known.ContainsKey(id) || !ThirdPartyText.Recordable(id, JournalKey.MaxLength) ||
-            id.Trim().Length != id.Length);
+        // One Catalog could not have is not asked for: its read answers 400, and the map takes "A " for "A".
+        named.RemoveWhere(id =>
+            !ThirdPartyText.Recordable(id, JournalKey.MaxLength) || id.Trim().Length != id.Length);
+
+        Dictionary<string, KnownProduct> known = await state.KnownAsync(named, ct);
+        named.ExceptWith(known.Keys);
 
         ConcurrentBag<KnownProduct> found = [];
         await Parallel.ForEachAsync(
