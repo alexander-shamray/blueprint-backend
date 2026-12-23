@@ -45,9 +45,9 @@ services:
       ConnectionStrings__RabbitMq: "amqp://exchange-svc:local-dev-exchange@rabbitmq:5672"
       # The authority, to validate inbound tokens (§11.2). Read eagerly by
       # AddJwtAuthentication, which throws naming the key — so this line is
-      # what lets the host start, exactly like the bus one above. No
-      # Identity__Client__*: Exchange calls no peer synchronously, and §15.4
-      # requires them only of a host that does.
+      # what lets the host start. No Identity__Client__*: Exchange calls a peer
+      # only where a deployment names an ERP, as docker-compose.external-erp.yml
+      # does (ADR-368).
       Identity__Authority: "http://keycloak:8080/realms/commerce"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
     ports: [ "127.0.0.1:5114:8080" ]
