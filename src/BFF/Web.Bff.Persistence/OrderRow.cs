@@ -25,6 +25,11 @@ public sealed class OrderRow
     /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-324).</summary>
     public int? Revision { get; private set; }
 
+    /// <summary>The last supplement an amendment was applied on; null until one is (ADR-374).</summary>
+    /// <remarks>Ordering numbers them in turn (ADR-372), so a proposal waiting for this one or an earlier has ended.
+    /// </remarks>
+    public int? AppliedSupplement { get; private set; }
+
     public DateTimeOffset? PlacedAt { get; private set; }
 
     public DateTimeOffset? ConfirmedAt { get; private set; }

@@ -82,7 +82,7 @@ public sealed record OrderLineReadRow
     public string? ProductName { get; init; }
 }
 
-/// <summary>One line an open proposal would change, carrying the proposal's own facts beside it (ADR-335).</summary>
+/// <summary>One line a pending proposal would change, carrying the proposal's own facts beside it (ADR-335).</summary>
 public sealed record OrderProposalReadRow
 {
     public Guid ProposalId { get; init; }
@@ -94,6 +94,12 @@ public sealed record OrderProposalReadRow
     public DateTimeOffset ProposedAt { get; init; }
 
     public DateTimeOffset ExpiresAt { get; init; }
+
+    public decimal? SupplementAmount { get; init; }
+
+    public int? SupplementSequence { get; init; }
+
+    public DateTimeOffset? PaymentExpiresAt { get; init; }
 
     public int LineNumber { get; init; }
 
