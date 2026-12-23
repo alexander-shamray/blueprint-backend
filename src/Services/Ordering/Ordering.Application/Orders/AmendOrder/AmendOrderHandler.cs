@@ -131,7 +131,7 @@ public sealed class AmendOrderHandler(
         }
 
         ProductId[] offStep =
-            [.. priced.Where(a => a.Quantity % priceList[a.Product].QuantityStep != 0).Select(a => a.Product)];
+            [.. priced.Where(a => a.Quantity % priceList[a.Product].QuantityStep != 0).Select(a => a.Product).Distinct()];
         if (offStep.Length > 0)
             return Refused(OrderErrors.QuantitiesOffStep(offStep));
 
@@ -142,6 +142,7 @@ public sealed class AmendOrderHandler(
             .. priced
                 .Where(a => a.Quantity > 0 && a.UnitPrice.Amount > 0 && (a.UnitPrice * a.Quantity).Amount == 0)
                 .Select(a => a.Product)
+                .Distinct()
         ];
         if (costless.Length > 0)
             return Refused(OrderErrors.QuantitiesBelowMinorUnit(costless));
