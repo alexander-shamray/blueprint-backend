@@ -1559,8 +1559,8 @@ gives an ERP's imports, where its deployment names an ERP**.
 The gateway forwards the caller's token rather than minting
 its own; every other service exchanges events over the broker and reads local
 projections ([§6.4](06-cqrs.md), ADR-002). One set of credentials per such
-host, and the number is the point: it is the number of synchronous couplings
-made under a grant, and it moves only by a decision that says what each new
+host, and the number is the point: it is the number of hosts that couple
+synchronously under a grant, and it moves only by a decision that says what each new
 one reads when it is stolen. The hops that forward the caller's own token hold
 no secret, so it does not count them, and [§11.5](11-identity-authorization.md)
 names them. Supplying the rest "for consistency" is not harmless padding — it
