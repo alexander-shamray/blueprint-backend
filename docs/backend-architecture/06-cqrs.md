@@ -1643,7 +1643,7 @@ the network.
 > lifecycle half is built**
 > ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)).
 > `OrderSummaryProjection` keeps `ordering.OrderSummaries` from the order's
-> lifecycle events, is §13.3's `OrderMetrics`' only call site, and gives
+> lifecycle events, records §13.3's counters of them, and gives
 > Ordering's `projection.lag` its first writer. `ordering.Products` holds each
 > product's name, which `ProductNameProjection` keeps for the packing reads
 > ([ADR-333](adr/ADR-333-ordering-keeps-each-products-name-and-a-packer-searches-the-products-an-order-could-be-placed-for-2489.md))

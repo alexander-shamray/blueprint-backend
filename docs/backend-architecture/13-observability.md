@@ -312,9 +312,8 @@ graphs never will.
 Placement follows the dependency rule, not the topic. `OrderMetrics` records
 domain quantities — `Placed(Money total)` — so it cannot sit in
 `Common.Application`, which is shared across services and references no domain.
-Its only call site is `OrderSummaryProjection`, which is Infrastructure, so
-Infrastructure would also compile. It belongs in its service's `Application`
-project anyway:
+Its call sites are projections, which are Infrastructure, so Infrastructure
+would also compile. It belongs in its service's `Application` project anyway:
 the type is a statement about the business vocabulary — placed, cancelled,
 fulfilled — and Infrastructure is where that vocabulary is *implemented*, not
 where it is defined. Application is also where it has to be the moment a
@@ -342,6 +341,7 @@ public sealed class OrderMetrics
     private readonly Histogram<double> _value;
     private readonly Histogram<double> _fulfilmentSeconds;
     private readonly Counter<long> _linesTaxedByDefault;
+    // ... and six for what packing changes, below (ADR-374).
 
     public OrderMetrics(IMeterFactory factory)
     {
@@ -385,8 +385,9 @@ public sealed class OrderMetrics
 ```
 
 An instrument with no call site is a metric that reads zero forever, which is
-indistinguishable from a system doing no work. Every call site is in
-`OrderSummaryProjection` ([§6.6](06-cqrs.md)), and that is a rule rather than a
+indistinguishable from a system doing no work. Every call site is in a
+projection, `OrderSummaryProjection` ([§6.6](06-cqrs.md)) or
+`AmendmentMetricsProjection` below, and that is a rule rather than a
 coincidence:
 
 > **A business metric is recorded on the committed path, never inside the
@@ -506,8 +507,24 @@ placed. Its claim, `ClaimFulfilmentSql` in the same file:
 > is when the number matters. Claiming on "both timestamps present and not yet
 > counted" has no ordering assumption to be wrong about.
 
-Note the cardinality discipline: tags are `currency` and `reason` — small,
-bounded sets. **Never tag a metric with an order ID, customer ID or URL with an
+**A fact an order has any number of claims a row and not a flag.** An order is
+placed once and amended as often as packing needs, so
+`AmendmentMetricsProjection`, beside the other, inserts the fact's name into
+`ordering.OrderCountedFacts` where it is not there, and counts only where that
+inserted a row
+([ADR-374](adr/ADR-374-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)):
+
+| Instrument | Counts | Tag |
+|---|---|---|
+| `orders.amendments` | Amendments applied, and those put to the customer | `outcome` |
+| `orders.amended.ratio` | An amended order's total over what it was placed at | none |
+| `orders.proposals` | Proposals that ended | `outcome` |
+| `orders.proposals.consent.duration` | Seconds from the proposal to the customer's yes | none |
+| `orders.supplements` | Supplementary payments that ended, as their proposal did | `outcome` |
+| `orders.packing.claims_lapsed` | Claims found lapsed as an order is taken again | none |
+
+Note the cardinality discipline: tags are `currency`, `reason` and `outcome` —
+small, bounded sets. **Never tag a metric with an order ID, customer ID or URL with an
 embedded ID.** Each distinct tag combination is a separate time series, and
 unbounded cardinality is the standard way to take down a Prometheus instance.
 
@@ -515,15 +532,15 @@ unbounded cardinality is the standard way to take down a Prometheus instance.
 > `orders.placed` backs the business-volume alert (§13.6) because a drop in it
 > is a symptom nothing else shows, and `orders.lines.taxed_by_default` backs
 > one because a line at the wrong tax is an order that succeeded.
-> `orders.cancelled`, `orders.value` and
-> `orders.fulfilment.duration` are dashboard metrics: they answer *"how is the
-> business doing"*, a question with no threshold that should wake anyone.
+> `orders.cancelled`, `orders.value`, `orders.fulfilment.duration` and the six
+> of packing are dashboard metrics: they answer *"how is the business doing"*, a
+> question with no threshold that should wake anyone.
 >
 > The rule runs one way only. **Every alert and SLO row must name an
 > instrument** (§13.6, §13.7) — a target with no signal reads as satisfied. An
 > instrument with no alert is just a number somebody looks at, which is most of
 > them. The asymmetry is worth stating because the tidy-looking mistake is to
-> invent thresholds for the other three so every metric has a row, and a page
+> invent thresholds for the others so every metric has a row, and a page
 > for "cancellations up 20%" is one nobody can act on at 3 a.m.
 
 ### The two types this section defines, and where the rest come from
@@ -1850,7 +1867,7 @@ public sealed class MetricsInitialiser : IHostedService
 
 **`OrderMetrics` is in that constructor because a replica can run without
 ever building it.** §13.3 puts it in `<Service>.Application` with
-`OrderSummaryProjection` as its only call site, so without the initialiser
+projections as its only call sites, so without the initialiser
 nothing builds it until an order event reaches the replica — raised there,
 which makes the projection registry resolve the handler, or claimed from
 the outbox — and a replica can run for an hour with none. And
@@ -1887,7 +1904,7 @@ domain's are in [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-
 worker's pass or an internal call dispatches its first command or query.
 
 `OrderMetrics` is the second worked example, and a different failure. Its call
-site is the projection (§6.6), not the handler that places the order, so no
+sites are projections (§6.6), not the handler that places the order, so no
 command constructs it — and a call site that moves can move a type into this
 list without anybody editing this list. **A constructor parameter is a
 dependency on a call site that may move**, which is why the rule is about
