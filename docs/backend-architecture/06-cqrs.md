@@ -709,12 +709,13 @@ and are not miscounted.
 > what is already applied
 > ([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)).
 > The others in the reference domain are `StartPaymentCommand`, the
-> `AuthorisePaymentCommand` that dispatches it for the bus,
-> `ReconcilePaymentCommand` and `CapturePaymentCommand`
+> `AuthorisePaymentCommand` and `AuthoriseSupplementCommand` that dispatch it
+> for the bus, `ReconcilePaymentCommand` and `CapturePaymentCommand`
 > ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md),
 > [ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md),
 > [ADR-253](adr/ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md),
-> [ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)).
+> [ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md),
+> [ADR-372](adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
 
 > **Nothing inside this transaction may make a network call to another
 > service.** The behaviour wraps the whole handler, so any remote call a handler

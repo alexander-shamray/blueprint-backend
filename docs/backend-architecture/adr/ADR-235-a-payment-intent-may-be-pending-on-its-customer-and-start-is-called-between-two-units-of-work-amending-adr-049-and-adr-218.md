@@ -112,6 +112,12 @@ under which an intent gains the status `Captured`, reached from
 counts neither it nor ADR-246's `Unreturned`, and the release that carries
 it is made by this record's rule.
 
+**Amended by
+[ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)**:
+an order may have several payments, each a `PaymentIntent` of its own, and the
+action read answers for the one its `sequence` names. A supplement waits on its
+customer and is started between two units as the first payment is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

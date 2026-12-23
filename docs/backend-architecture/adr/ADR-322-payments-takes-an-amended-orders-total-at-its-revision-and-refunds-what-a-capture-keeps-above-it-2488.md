@@ -90,6 +90,14 @@ operator refunding another order under an amendment's id no longer hold. The
 id is an HMAC of the revision under a key each payment draws, which no caller
 can compute, so `RefundPayment` reserves no amendment's id.
 
+**Amended by
+[ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)**:
+what an amendment takes off is measured against every payment of the order
+together, and is refunded from the newest payment back, each part in a unit of
+its own. A payment captured by a despatch takes its share of the total and not
+the whole of it. An amendment at the revision the record has reached is run
+again, to finish the refunds a fault left; one it has passed changes nothing.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
