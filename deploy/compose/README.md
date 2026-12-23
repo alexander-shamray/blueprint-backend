@@ -272,7 +272,7 @@ already uses for `admin/admin` and the broker's service accounts:
 
 | User | Password | Holds |
 |---|---|---|
-| `demo` | `demo` | `catalog:write`, `catalog:admin`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list`, `orders:fulfil` |
+| `demo` | `demo` | `catalog:write`, `catalog:admin`, `orders:write`, `orders:cancel`, `inventory:admin`, `payments:admin`, `orders:saga-read`, `orders:list`, `orders:fulfil`, `exchange:admin` |
 | `privacy` | `privacy` | `privacy:erase` and nothing else |
 | `browser` | `browser` | nothing — the account that proves a refusal |
 
@@ -474,11 +474,14 @@ postal codes that script an answer:
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-pricing.yml up -d --wait
 ```
 
-A simulated ERP runs by itself, since no service calls it yet (§14.1).
-[`erp-simulator/README.md`](erp-simulator/README.md) has what it holds:
+To have Exchange read products, prices and stock from a simulated ERP, add the
+override that names it and starts it (§14.1, ADR-368); never to a deployed
+release. `up` without it stops the exchange and keeps what it imported.
+[`erp-simulator/README.md`](erp-simulator/README.md) has what the ERP holds and
+how a location is handed over to it:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.external-erp.yml up -d --build --wait
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-erp.yml up -d --build --wait
 ```
 
 For the stress run in
@@ -720,6 +723,18 @@ export Fiscal__SellerName='Example Shop'
 export Fiscal__SellerTaxId='000000000'
 export Jurisdiction__ReceiptRetention='1021.00:00:00'
 dotnet run --project src/Services/Receipts/Receipts.Api
+```
+
+Exchange needs nothing beyond the four lines every host does, and reads no ERP
+until `Exchange__Mode` names one:
+
+```bash
+export ASPNETCORE_ENVIRONMENT=Development
+export ASPNETCORE_URLS='http://localhost:5114'
+export ConnectionStrings__Exchange='Server=localhost;Database=Exchange;User Id=sa;Password=Local_Dev_Pa55w0rd!;TrustServerCertificate=True'
+export ConnectionStrings__RabbitMq='amqp://exchange-svc:local-dev-exchange@localhost:5672'
+export Identity__Authority='http://localhost:8080/realms/commerce'
+dotnet run --project src/Services/Exchange/Exchange.Api
 ```
 
 `Cors__Enabled` and `Ingress__Enabled` are both absent above and both default
