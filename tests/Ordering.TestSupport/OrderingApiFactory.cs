@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Redis;
+using Common.TestSupport;
 using Common.Web;
 using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Messaging;
@@ -37,6 +38,9 @@ public class OrderingApiFactory(
 
     /// <summary>The saga's statements and their isolation levels, as the host sent them (ADR-112).</summary>
     public SagaStatementRecorder SagaStatements { get; } = new();
+
+    /// <summary>Held, so a host that refuses to start says why.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     /// <summary>Supplies only §7.1's runtime connection; the host must not read <c>OrderingMigrator</c>.</summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
