@@ -2919,8 +2919,10 @@ of the pair is raised with nothing held, and there is no money to return
 the four reasons no saga raises. The payment service publishes
 `PaymentReportedAfterCancellation` when a provider reports a payment for an
 intent a cancellation already ended, a capture of an authorisation it
-voided, or money collected on delivery for a cancelled order, and this service
-consumes it on its commands queue and writes the row
+voided, money collected on delivery for a cancelled order, or any of these for a
+supplement whose proposal closed
+([ADR-372](adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)),
+and this service consumes it on its commands queue and writes the row
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md),
 [ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md),
 [ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)),

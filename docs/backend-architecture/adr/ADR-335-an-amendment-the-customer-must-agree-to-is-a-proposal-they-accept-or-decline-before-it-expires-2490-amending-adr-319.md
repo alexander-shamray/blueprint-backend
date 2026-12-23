@@ -86,6 +86,13 @@ Notifications tells the customer that a proposal waits for them, so the order's
 page is no longer the only place they learn of it. Nothing promises the notice
 arrives before the proposal expires.
 
+**Amended by
+[ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)**:
+`OrderAmendmentAccepted` may carry a supplement and its sequence, and
+`OrderAmendmentClosed` the sequence of one no longer wanted, and Payments can
+take the payment. A proposal above the amount held is still refused, until
+Ordering asks for one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
