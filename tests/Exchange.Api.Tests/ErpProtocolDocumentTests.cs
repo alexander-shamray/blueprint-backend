@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Xml;
 using Exchange.Application.Neighbours;
 using Exchange.Domain.Flows;
+using Exchange.Domain.Sales;
 using Exchange.Infrastructure.Erp;
 using Exchange.Infrastructure.Export;
 using Exchange.Infrastructure.Import;
@@ -55,6 +56,9 @@ public sealed class ErpProtocolDocumentTests
         document.Components.Schemas!["Cursor"].MaxLength.ShouldBe(ImportFlow.MaxCursorLength);
         document.Components.Schemas["ExternalId"].MaxLength.ShouldBe(Application.Journal.JournalKey.MaxLength);
         document.Components.Schemas["Batch"].MaxLength.ShouldBe(Application.Journal.JournalKey.MaxLength);
+        string last = SaleDocument.MaxNumber.ToString(CultureInfo.InvariantCulture);
+        parameters["DocumentNumber"].Schema!.Maximum.ShouldBe(last);
+        document.Components.Schemas["StockPage"].Properties!["documentsThrough"].Maximum.ShouldBe(last);
         Maximum(parameters["CatalogueLimit"]).ShouldBeGreaterThanOrEqualTo(ICatalogImports.PageSize);
         Maximum(parameters["StockLimit"]).ShouldBeGreaterThanOrEqualTo(IStockImports.PageSize);
     }

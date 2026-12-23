@@ -7,6 +7,9 @@ namespace Exchange.Domain.Sales;
 /// <see cref="SettledAt"/>, which a page of figures sets on every document it counts (ADR-370).</remarks>
 public sealed class SaleDocument : Entity<DocumentId>
 {
+    /// <summary>The protocol's largest number, the last integer every JSON reader holds exactly (ADR-367).</summary>
+    public const long MaxNumber = 9_007_199_254_740_991;
+
     private SaleDocument()
     {
         Content = null!;

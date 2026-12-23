@@ -129,8 +129,8 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
         if (await PageAsync<StockPageBody>(route, after, IStockImports.PageSize, ct) is not { } page)
             return null;
 
-        // A number below zero counts no document, and would be kept as the last one that was.
-        return page.AsOf.Kind is DateTimeKind.Unspecified || page.DocumentsThrough < 0
+        // The location's next number is counted from this one, so one past the protocol's leaves it none (ADR-370).
+        return page.AsOf.Kind is DateTimeKind.Unspecified || page.DocumentsThrough is < 0 or > SaleDocument.MaxNumber
             ? throw new ConnectorFaultException("The connector answered a page of stock with no moment or no number.")
             : new ErpStockPage(
                 [.. page.Items.Select(item => Record(item, (StockBody s) => Read(s)))],

@@ -267,6 +267,7 @@ public sealed class HttpErpConnectorTests
     [Theory]
     [InlineData("+05:00", "")]
     [InlineData("\"documentsThrough\":0", "\"documentsThrough\":-1")]
+    [InlineData("\"documentsThrough\":0", "\"documentsThrough\":9007199254740992")]
     public async Task A_page_of_stock_whose_moment_or_number_cannot_be_kept_is_a_fault(string written, string instead)
     {
         string body = StockPage
