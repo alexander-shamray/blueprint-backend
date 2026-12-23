@@ -169,7 +169,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         bool hasMore = rows.Count > limit;
         string? next = hasMore ? Next(sort, search, query.Category, rows[limit - 1].Key).Encode() : null;
 
-        // After the cut, so a locale moves neither the order nor the cursor, whose name is the product's own (ADR-376).
+        // After the cut, so a locale moves neither the order nor the cursor, whose name is the product's own (ADR-377).
         List<ProductSummaryDto> page = [.. rows.Take(limit).Select(r => r.Row)];
         Dictionary<Guid, string> names = await NamesAsync(page, query.Locale, ct);
 

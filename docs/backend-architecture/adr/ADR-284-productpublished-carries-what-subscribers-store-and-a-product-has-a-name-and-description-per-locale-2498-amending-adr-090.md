@@ -69,7 +69,7 @@ the BFF's projection stores `Names` from `ProductPublished` and
 so the consequences' first sentence above no longer holds.
 
 **Amended by
-[ADR-376](ADR-376-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)**:
+[ADR-377](ADR-377-the-product-listing-and-the-category-tree-are-named-in-the-locale-asked-for-2905.md)**:
 the listing takes a `locale` and names each row in it, so a buyer in another
 locale no longer reads the product's own name in a list where it has one in
 theirs.
