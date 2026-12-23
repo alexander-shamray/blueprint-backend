@@ -66,7 +66,7 @@ public sealed class ExchangeStateTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_first_read_that_only_fails_is_stale_for_stock_and_no_other_flow()
+    public async Task A_first_read_that_failed_and_is_tried_no_more_is_stale_for_stock_and_no_other_flow()
     {
         _erp.Offered = new ErpCapabilities(Products: false, Prices: false, Stock: true, Documents: true);
         _erp.Offering = () => throw new ConnectorFaultException("down");
@@ -75,6 +75,23 @@ public sealed class ExchangeStateTests(ServiceFixture fixture) : IAsyncLifetime
         _clock.Advance(TimeSpan.FromHours(1));
 
         Read(Stale).ShouldBe(new() { ["products"] = 0, ["prices"] = 0, ["stock"] = 1 });
+    }
+
+    [Fact]
+    public async Task Products_that_have_never_been_read_and_still_fail_are_stale()
+    {
+        _erp.Products = _ => FakeErp.Page("products-1", FakeErp.Product("MILK"));
+        _catalog.Arriving = () => throw new HttpRequestException("down");
+        await ImportAsync();
+        _clock.Advance(new ImportOptions().StaleAfter(FlowKind.Products) + TimeSpan.FromSeconds(1));
+        await ImportAsync();
+
+        Read(Stale)["products"].ShouldBe(1);
+
+        _catalog.Arriving = () => Task.CompletedTask;
+        _clock.Advance(FlowPace.RetryDelay);
+        await ImportAsync();
+        Read(Stale)["products"].ShouldBe(0);
     }
 
     [Fact]
