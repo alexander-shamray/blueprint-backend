@@ -26,9 +26,9 @@ public static class BffPersistence
         // ADR-079, before any connection below is opened.
         services.AddTransportSecurity();
 
-        // EnableRetryOnFailure is what makes an execution strategy a real retry rather than a no-op (§6.3).
+        // EnableTransientRetry is what makes an execution strategy a real retry rather than a no-op (§6.3).
         services.AddDbContext<BffDbContext>(o =>
-            o.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+            o.UseSqlServer(connectionString, sql => sql.EnableTransientRetry()));
 
         // §6.5's port, which the purge, the projection's handlers and the read go through.
         services.AddSingleton<IDbConnectionFactory>(new SqlConnectionFactory(connectionString));

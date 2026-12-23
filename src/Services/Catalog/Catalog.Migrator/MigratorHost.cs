@@ -34,7 +34,7 @@ public static class MigratorHost
         builder.Services.AddDbContext<CatalogDbContext>(o =>
             o.UseSqlServer(
                 connection,
-                sql => sql.EnableRetryOnFailure().CommandTimeout(MigratorCommand.TimeoutSeconds)));
+                sql => MigratorCommand.EnableRetry(sql).CommandTimeout(MigratorCommand.TimeoutSeconds)));
 
         MigratorCommand.AddRunner(builder.Services);
 
