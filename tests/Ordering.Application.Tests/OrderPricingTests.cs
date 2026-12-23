@@ -136,6 +136,7 @@ public class OrderPricingTests
 
         refused.Code.ShouldBe("order.products_unavailable");
         refused.Description.ShouldBe($"No price for 2 product(s): {chair}, {desk}.");
+        refused.About.ShouldNotBeNull().Ids.ShouldBe([chair, desk]);
     }
 
     [Fact]
