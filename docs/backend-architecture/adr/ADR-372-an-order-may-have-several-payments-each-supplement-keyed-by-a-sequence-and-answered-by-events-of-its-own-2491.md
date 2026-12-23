@@ -86,7 +86,8 @@ it. A despatch handled between a later amendment and the one that names the
 supplement can find a total above the first hold: it is refused as
 `payment.capture.above_authorised` and takes nothing, nor does the late
 amendment, so the error it logged and the operator's read are what show it. The
-BFF keeps an order's first capture alone, which no route returns. Two payments are two entries on a customer's statement, and two
+BFF keeps an order's first capture alone, which no route returns. Two
+payments are two entries on a customer's statement, and two
 provider fees. The migration down deletes the supplements, their refunds and the
 lines of those, since the key before has no room for them, so money held by one
 is then known at the provider alone.
