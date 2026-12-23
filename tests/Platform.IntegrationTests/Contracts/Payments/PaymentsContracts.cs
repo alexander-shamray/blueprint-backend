@@ -101,7 +101,8 @@ internal sealed class PaymentsContracts : ContractContext
             Sequence = 2,
             Reference = "psp_ref_9f21",
             Amount = 12.40m,
-            Currency = "EUR"
+            Currency = "EUR",
+            OnDelivery = true
         },
         [typeof(SupplementaryPaymentDeclined)] = () => new SupplementaryPaymentDeclined
         {
