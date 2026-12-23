@@ -1,0 +1,17 @@
+{
+  "serviceName": "Exchange.Api",
+  "chart": "exchange",
+  "source": "src/Services/Exchange",
+  "signals": ["consume"],
+  "httpExemption": "Exchange's HTTP surface is what an operator sees of the exchange with an ERP and may ask of it, behind the exchange:admin policy at the gateway and in the service, and that is an occasional call that cannot be relied on to reach minimumRequests in a dwell, so a declared http signal would roll healthy releases back for quiet. Its events arrive on the broker and are judged by consume, and an operator's request that fails is still counted by the gateway's http signal, which proxies it. The two workers are where this service's risk sits and are no consumers, so their calls to the ERP carry no canary signal of their own: the exchange.import and exchange.export gauges watch them, outside the rollout, and docs/runbooks/exchange-import-stale.md and docs/runbooks/exchange-sales-unsent.md say what to do.",
+  "smoke": {
+    "migrator": true,
+    "database": true,
+    "autoscaled": false,
+    "capabilities": ["clientCredentials"],
+    "overlay": [
+      "erp.baseUrl=https://erp.example.invalid/",
+      "erp.seller=0199e0a0-0000-7000-8000-000000000001"
+    ]
+  }
+}

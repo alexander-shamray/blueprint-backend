@@ -182,6 +182,7 @@ networkPolicy:
     - { workload: payments-api, port: http }
     - { workload: privacy-api, port: http }
     - { workload: receipts-api, port: http }
+    - { workload: exchange-api, port: http }
     - { workload: web-bff, port: http }
     - { workload: web-bff-assistant, port: http }
   dns:

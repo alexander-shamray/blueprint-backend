@@ -47,6 +47,9 @@ dependencies:
   - name: receipts
     version: 0.1.0
     repository: file://../receipts
+  - name: exchange
+    version: 0.1.0
+    repository: file://../exchange
   - name: gateway
     version: 0.1.0
     repository: file://../gateway
