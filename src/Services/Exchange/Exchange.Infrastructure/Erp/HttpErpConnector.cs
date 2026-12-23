@@ -127,18 +127,15 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
 
     private static string? Text(JsonElement item, string member)
     {
-        if (item.ValueKind is not JsonValueKind.Object ||
-            !item.TryGetProperty(member, out JsonElement value) ||
-            value.ValueKind is not JsonValueKind.String)
-        {
-            return null;
-        }
-
         try
         {
-            return value.GetString();
+            return item.ValueKind is JsonValueKind.Object &&
+                item.TryGetProperty(member, out JsonElement value) &&
+                value.ValueKind is JsonValueKind.String
+                    ? value.GetString()
+                    : null;
         }
-        // Half of a surrogate pair is JSON and is no text.
+        // Half of a surrogate pair is JSON and is no text, in a member's name as in its value.
         catch (InvalidOperationException)
         {
             return null;
