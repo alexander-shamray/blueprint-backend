@@ -76,8 +76,8 @@ public static class OrderErrors
     public static readonly Error NotAwaitingStock =
         Error.Rule("order.not_awaiting_stock", "The order is not awaiting stock.");
 
-    // 422 like ProductsUnavailable: well-formed, but beyond what OrderAmounts.Ceiling can record. Judged on the
-    // amount to authorise, which is never below the total (ADR-315).
+    // 422 like ProductsUnavailable: well-formed, but beyond what OrderAmounts.Ceiling can record. A placement is
+    // judged on the amount to authorise, never below its total (ADR-315), and a proposal on its own total (ADR-379).
     public static readonly Error TotalBeyondCeiling =
         Error.Rule(
             "order.total_beyond_ceiling",
