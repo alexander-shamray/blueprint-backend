@@ -382,7 +382,7 @@ decision looks wrong.
 | **ADR-373** | [Payments records the despatch, and an amendment after it has its supplement captured whatever became of the first payment (#2873), amending ADR-372](adr/ADR-373-payments-records-the-despatch-and-an-amendment-after-it-has-its-supplement-captured-2873.md) |
 | **ADR-374** | [A signed-in customer raises their own erasure request (#2897), amending ADR-058, ADR-092 and ADR-095](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md) |
 | **ADR-375** | [An Error may name the ids a refusal is about, which the problem carries as a member the service names (#2898)](adr/ADR-375-an-error-may-name-the-ids-a-refusal-is-about-which-the-problem-carries-as-a-member-the-service-names-2898.md) |
-| **ADR-375** | [An account outside the platform may read another outside service's events, named one by one (#2890), amending ADR-278](adr/ADR-375-an-outside-account-may-read-another-outside-services-events-2890.md) |
+| **ADR-376** | [An account outside the platform may read another outside service's events, named one by one (#2890), amending ADR-278](adr/ADR-376-an-outside-account-may-read-another-outside-services-events-2890.md) |
 
 ---
 
