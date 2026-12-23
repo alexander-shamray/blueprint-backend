@@ -284,7 +284,7 @@ components:
       description: >
         Counted up from 1 for each location by the caller and never used for two
         documents. A number may be missing.
-      schema: { type: integer, format: int64, minimum: 1 }
+      schema: { type: integer, format: int64, minimum: 1, maximum: 9007199254740991 }
   securitySchemes:
     connectorKey:
       type: http
@@ -435,6 +435,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+          maximum: 9007199254740991
           description: >
             The number of the last accepted document of this location that these
             figures count, every accepted one below it being counted too. Zero
