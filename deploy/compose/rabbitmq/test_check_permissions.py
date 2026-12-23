@@ -1779,11 +1779,19 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                     self.assertTrue(failures[0].startswith(f"{self.USER}: {verb} names `"), failures)
 
     def test_a_branch_that_cannot_be_compared_is_refused(self):
-        for alternative in ("^Common.privacy$", "^privacyx?-completions$", "^[p]rivacy$", "privacy-completions$"):
+        for alternative in ("^Common.privacy$", "^privacyx?-completions$", "^[p]rivacy$"):
             with self.subTest(alternative):
                 failures = self.widened("write", alternative)
                 self.assertEqual(1, len(failures), failures)
-                self.assertTrue(failures[0].startswith(f"{self.USER}: write "), failures)
+                self.assertTrue(failures[0].startswith(f"{self.USER}: write cannot be compared"), failures)
+
+    def test_a_branch_open_on_the_left_is_not_an_owed_name(self):
+        # Only the `^` says where a name starts: `xloyalty-` is another service's, and no probe holds it.
+        for alternative, branch in (("privacy-completions$", "privacy-completions$"), ("(x|^)loyalty-", "xloyalty-")):
+            with self.subTest(alternative):
+                failures = self.widened("write", alternative)
+                self.assertEqual(1, len(failures), failures)
+                self.assertTrue(failures[0].startswith(f"{self.USER}: write names `{branch}`,"), failures)
 
     def test_a_group_is_compared_as_the_names_it_spells(self):
         definitions = self.example()
