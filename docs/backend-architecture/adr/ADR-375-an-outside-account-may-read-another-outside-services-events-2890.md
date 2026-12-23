@@ -20,8 +20,9 @@ service publishes.
 or departed event of one passes it. A name is recognised only where the
 pattern ends it, with `$` or in its fault exchange with `--$`, so one spelled
 through a group or left open is refused. A grant that hears one is, in every
-verb, one `^(...)` of names, `$`, `|`, groups and escaped dots, since no probe
-reaches every name a wider pattern could. Someone judging a reader needs the
+verb, one `^(...)` of names, `$`, `|`, groups and escaped dots, and spells
+another outside service's namespace only inside an event named in full, since no
+probe reaches every name a wider pattern could. Someone judging a reader needs the
 publisher's definitions file, which another team may keep. Nothing asks the
 publisher to agree: the adopter who keeps both files decides.
 
