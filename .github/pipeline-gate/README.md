@@ -34,8 +34,11 @@ an order-of-magnitude miss, not a count.
 ## How it runs
 
 Its suite and `filters`, `images`, `shards`, `actions`, `grants`, `alerts`,
-`code`, `lint`, `runs` and `caches` run in the fast job of [`ci.yml`](../workflows/ci.yml);
-`stages` runs after the three test stages.
+`code`, `lint` and `runs` run in the fast job of [`ci.yml`](../workflows/ci.yml);
+`stages` runs after the three test stages. `caches` has no step of its own: the
+suite asks it of the real workflows, and each step after a checkout of
+`inputs.ref` is one more CodeQL alert for the owner to dismiss
+([ADR-342](../../docs/backend-architecture/adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
 The suite is negative cases with their positive controls, because a gate
 only ever observed green is one nobody has established is looking at
 anything.
