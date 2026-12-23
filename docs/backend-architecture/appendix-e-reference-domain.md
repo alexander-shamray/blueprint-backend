@@ -986,7 +986,10 @@ quantity that is not a multiple of its product's step with
 with `order.quantity_below_minor_unit`
 ([ADR-311](adr/ADR-311-a-quantity-is-a-multiple-of-its-products-step-and-a-product-may-be-published-in-any-listed-unit-2485-amending-adr-045-and-adr-268.md)).
 The description of each of the three names the ids of the products it refuses,
-so whoever reads the refusal can tell which lines it is about.
+so whoever reads the refusal can tell which lines it is about, and the problem
+carries the same ids as an array, `products`, for a client to mark them by
+([§10.5](10-api-gateway.md),
+[ADR-375](adr/ADR-375-an-error-may-name-the-ids-a-refusal-is-about-which-the-problem-carries-as-a-member-the-service-names-2898.md)).
 Its `substitution` is `allow`, `ask` or `refuse`, what a packer may do with a
 product the customer did not order; it is `ask` where it is left out, and any
 other code is a 400
@@ -1657,13 +1660,16 @@ public static class OrderErrors
     // The products are unpriceable, which is a fact about this service's state
     // and not something the caller phrased wrongly.
     public static Error ProductsUnavailable(IReadOnlyList<ProductId> missing) =>
-        Error.Rule("order.products_unavailable", $"No price for {missing.Count} product(s): {Named(missing)}.");
+        Error.Rule(
+            "order.products_unavailable",
+            $"No price for {missing.Count} product(s): {Named(missing)}.",
+            Products(missing));
 }
 ```
 
-`ProductsUnavailable` is the shape to copy: one code, a description that
-varies. `AlreadyShipped` answers a delivered order as well as a shipped one, so
-its description is worded to be true of both.
+`ProductsUnavailable` is the shape to copy: one code, a description that varies,
+and the ids it is about under a member. `AlreadyShipped` answers a delivered
+order as well as a shipped one, so its description is worded to be true of both.
 
 **Privacy's lock refusal** is `ErasureLockNotTakenException`, thrown by
 `ErasureRequestRepository.TakeLockAsync`, answered 503 with `Retry-After` and
@@ -2627,6 +2633,9 @@ problem, with one of these codes:
 | `order.products_unavailable` | 422 | Adding a product with no available price in the order's currency |
 | `order.quantity_off_step` | 422 | Adding a quantity that is not a multiple of the product's step |
 | `order.quantity_below_minor_unit` | 422 | Adding a quantity too small to cost anything |
+
+The last three carry `products`, as a placement's do
+([E.4.3](#e43-placeorder-and-where-its-prices-come-from)).
 
 Two claims, or an amendment and a cancellation, made at once are settled by the
 order's row version, and a withdrawal and the customer's answer by the
