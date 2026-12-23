@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using Catalog.Domain.Common;
 using Catalog.Domain.Products;
 using Catalog.Infrastructure.Persistence;
 using Catalog.Migrator;
@@ -10,6 +12,7 @@ using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -39,6 +42,53 @@ public class CatalogSeederTests(ServiceFixture fixture)
             .ShouldBe(expected.OrderBy(e => e.Id).Select(e => (e.Id, e.Name, e.Amount, e.Currency)));
     }
 
+    // KWD has three decimal places, one more than a raw decimal parameter keeps, and JPY has none (ADR-067).
+    [Theory]
+    [InlineData("kwd", "0.335", "KWD")]
+    [InlineData("JPY", "160", "JPY")]
+    [InlineData("", "", "EUR")]
+    public async Task A_seeding_run_prices_in_the_configured_currency(string currency, string factor, string stored)
+    {
+        string database = await MigrateAsync(
+            [.. Seeding, $"--Seed:Currency={currency}", $"--Seed:PriceFactor={factor}"]);
+
+        decimal multiplier = factor.Length == 0 ? 1m : decimal.Parse(factor, CultureInfo.InvariantCulture);
+        Product[] products = await ProductsAsync(database);
+
+        products
+            .OrderBy(p => p.Id.Value)
+            .Select(p => p.Price!.Value)
+            .ShouldBe(
+                SeededProducts.FromComposeReadme()
+                    .OrderBy(e => e.Id)
+                    .Select(e => Money.Of(e.Amount * multiplier, stored)));
+
+        foreach (OutboxMessage row in await OutboxAsync(database))
+        {
+            ProductPublished published = Published(row);
+            Money price = products.Single(p => p.Id.Value == published.ProductId).Price!.Value;
+
+            (published.Amount, published.Currency).ShouldBe((price.Amount, price.Currency));
+        }
+    }
+
+    [Theory]
+    [InlineData("--Seed:Currency=EURO")]
+    [InlineData("--Seed:Currency=E1R")]
+    [InlineData("--Seed:PriceFactor=0")]
+    [InlineData("--Seed:PriceFactor=-2")]
+    [InlineData("--Seed:PriceFactor=1,5")]
+    public async Task A_price_setting_nothing_can_be_priced_in_fails_the_run_and_seeds_nothing(string setting)
+    {
+        string database = await MigrateAsync([]);
+
+        int exitCode = await RunAsync(database, [.. Seeding, setting]);
+
+        exitCode.ShouldBe(1);
+        (await ProductsAsync(database)).ShouldBeEmpty();
+        (await OutboxAsync(database)).ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Each_seeded_product_carries_the_ProductPublished_row_the_dispatcher_delivers()
     {
@@ -55,12 +105,7 @@ public class CatalogSeederTests(ServiceFixture fixture)
             row.Attempts.ShouldBe(0);
             row.ProcessedAt.ShouldBeNull();
 
-            // The dispatcher's own read of a row (§9.4): the map resolves the name, OutboxJson the payload.
-            object payload = JsonSerializer.Deserialize(
-                row.Payload,
-                fixture.MessageTypes.Resolve(row.MessageType),
-                fixture.OutboxJson.Options)!;
-            ProductPublished published = payload.ShouldBeOfType<ProductPublished>();
+            ProductPublished published = Published(row);
             Product product = products.Single(p => p.Id.Value == published.ProductId);
 
             published.MessageId.ShouldBe(row.MessageId);
@@ -146,7 +191,7 @@ public class CatalogSeederTests(ServiceFixture fixture)
 
         await using CatalogDbContext db = Open(database);
         await using CatalogDbContext elsewhere = Open(absent);
-        CatalogSeeder seeder = new(elsewhere, NullLogger<CatalogSeeder>.Instance);
+        CatalogSeeder seeder = new(elsewhere, new ConfigurationBuilder().Build(), NullLogger<CatalogSeeder>.Instance);
         MigrationRunner<CatalogDbContext> runner = new(
             db,
             log,
@@ -158,6 +203,13 @@ public class CatalogSeederTests(ServiceFixture fixture)
         exitCode.ShouldBe(1);
         log.Errors.ShouldBe(["Catalog schema migrated, but the seed failed. The job exits non-zero."]);
     }
+
+    // The dispatcher's own read of a row (§9.4): the map resolves the name, OutboxJson the payload.
+    private ProductPublished Published(OutboxMessage row) =>
+        JsonSerializer.Deserialize(
+            row.Payload,
+            fixture.MessageTypes.Resolve(row.MessageType),
+            fixture.OutboxJson.Options)!.ShouldBeOfType<ProductPublished>();
 
     /// <summary>A fresh database on the collection's server, migrated once with <paramref name="settings"/>.</summary>
     private async Task<string> MigrateAsync(string[] settings)
