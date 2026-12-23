@@ -1682,6 +1682,10 @@ reaches it, and the ids it holds leave it when
 > ([ADR-136](adr/ADR-136-an-operator-may-amend-an-unclosed-erasure-requests-responder-set-recorded-with-who-when-and-why-1177-amending-adr-092.md)).
 > The request carries the subject's id and no other fact about the subject,
 > so the identifiers-only rule below holds for it as for every other event.
+> Staff raise one about a subject they name, under a permission; a signed-in
+> customer raises one about themselves with none, on a route that takes the
+> subject from the token and reads no other
+> ([ADR-374](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)).
 
 The one thing that must be designed for from the start: **integration events
 carry identifiers, not personal data**. An `OrderConfirmed` carrying a

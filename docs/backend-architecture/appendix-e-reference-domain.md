@@ -1578,6 +1578,7 @@ routes, by cluster and policy:
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
 | `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId:guid}/refunds` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
+| `privacy-own` | `privacy` | `authenticated` | `POST /api/v1/privacy/erasure-requests/mine` |
 | `receipts` | `receipts` | `authenticated` | `GET /api/v1/receipts/{orderId}` |
 | `exchange-admin` | `exchange` | `exchange:admin` | `/api/v1/exchange/{**catch-all}` |
 | `web-bff` | `web-bff` | `authenticated` | `/bff/v1/{**catch-all}` |
@@ -1603,14 +1604,19 @@ path matches Catalog's imports too, as `catalog-public`'s matches their one
 channel calls on Payments' own host, is not reachable from the edge
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 **The action of a pending payment is `payments-action`**, the one Payments
-path a customer may reach, since a customer holds no permission; Payments
+path a customer may reach, since `payments:admin` is staff's; Payments
 answers only the customer the order's record names
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 
-**An order's receipts are `receipts`**, on the same terms: a customer holds no
-permission, so the edge asks for a signed-in caller and Receipts decides whose
-order it is
+**An order's receipts are `receipts`**, on the same terms: `receipts:admin` is
+nobody's by default, so the edge asks for a signed-in caller and Receipts
+decides whose order it is
 ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
+
+**A customer's own erasure request is `privacy-own`**, on the same terms and
+the one Privacy path a customer may reach. It carries no order and no id to
+check: Privacy takes the subject from the token
+([ADR-374](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)).
 
 **The BFF makes two synchronous calls on a request path, to Catalog and to
 Notifications.Api**, and a third, to Ordering, for the request that opens a
@@ -1708,7 +1714,7 @@ code is the owner of the strings, and this section the owner of the reasons.
 | Catalog | `catalog:write`, `catalog:admin`, `catalog:import` | Its listing is anonymous (§10.2), so there is no `catalog:read`; `catalog:admin` is the operator's, who keeps the one category tree every seller places products in ([ADR-298](adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)) and sets the operator's suspension on any seller's product, with no ownership check ([ADR-301](adr/ADR-301-an-operators-suspension-is-catalogadmins-and-checks-no-owner-2607-amending-adr-074-adr-291-adr-293-and-adr-298.md)); `catalog:import` is for the service that reads another system's catalogue, which calls Catalog directly and names the seller, and no person holds it ([ADR-362](adr/ADR-362-catalog-imports-products-and-prices-by-external-identifier-each-changed-record-in-its-own-transaction-2499.md)) |
 | Inventory | `inventory:admin`, `inventory:import` | `inventory:admin` is registered at the gateway as well (§10.2); `inventory:import` is for the service that reads another system's figures, which calls Inventory directly, and no person holds it ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)) |
 | Payments | `payments:admin` | Registered at the gateway as well (§10.2) |
-| Privacy | `privacy:erase` | Registered at the gateway as well (§10.2) |
+| Privacy | `privacy:erase` | Registered at the gateway as well (§10.2); staff's, over a subject they name, since a customer asks for their own erasure with no permission ([ADR-374](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)) |
 | Receipts | `receipts:admin` | Read inside the one route and never a policy, since that route serves an order's own customer, who holds none; it opens any order's receipts and says why one was refused ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)) |
 | Exchange | `exchange:admin` | Registered at the gateway as well (§10.2); staff's, over routes that name no customer ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)) |
 

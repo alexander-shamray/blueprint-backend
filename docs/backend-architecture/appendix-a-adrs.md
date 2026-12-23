@@ -380,6 +380,7 @@ decision looks wrong.
 | **ADR-371** | [A conformance image outlasts the prune's window, so a digest a consumer pins stays (#2883), amending ADR-199 and ADR-259](adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md) |
 | **ADR-372** | [An order may have several payments, each supplement keyed by a sequence and answered by events of its own (#2491), amending ADR-235, ADR-257, ADR-258, ADR-271, ADR-322 and ADR-335](adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md) |
 | **ADR-373** | [Payments records the despatch, and an amendment after it has its supplement captured whatever became of the first payment (#2873), amending ADR-372](adr/ADR-373-payments-records-the-despatch-and-an-amendment-after-it-has-its-supplement-captured-2873.md) |
+| **ADR-374** | [A signed-in customer raises their own erasure request (#2897), amending ADR-058, ADR-092 and ADR-095](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md) |
 
 ---
 

@@ -47,6 +47,11 @@ in the Consequences, "how an operator changes it without a rollout is not
 decided". A mounted file the gateway follows delivers the value to a running
 gateway.
 
+**Note, 2026-12-24.** `privacy-own`
+([ADR-374](ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md))
+is a second route to Privacy's cluster, so switching Privacy off at the edge
+names both.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

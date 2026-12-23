@@ -102,6 +102,11 @@ Catalog's two imports are `Convergent`, though a repeat answers unchanged where
 the first answered created or updated, and may apply a record the first refused
 for a barcode that a later record of the page gave up.
 
+**Amended by
+[ADR-374](ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)**:
+a customer's own erasure request is `Convergent`, though a repeat that arrives
+after the first has closed opens another, and the caller is no operator.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
