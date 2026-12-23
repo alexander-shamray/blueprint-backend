@@ -84,7 +84,8 @@ that names none after ten minutes. (why: docs/commands/dispatch.md, *Waking*)
       exit 2 is no stop: first re-cut those groups and `tasks rewrite` them
       as step 5 does, since its `reconcile` refuses that list.
    5. `py -3.12 .claude/scripts/dispatch_board.py tasks reconcile` applies
-      GitHub's state; report each row it leaves. Under the run's
+      GitHub's state; report each row it leaves, and settle at the re-cut
+      each reference it says a row and its issue disagree on. Under the run's
       `--conducted`, then free the rows the conductor's answers settle:
 
       ```bash
@@ -94,12 +95,14 @@ that names none after ten minutes. (why: docs/commands/dispatch.md, *Waking*)
       It prints `freed #<n>: depends on <rest>` for each row it took
       `OWNER`, `sent back under --berserk` and `question` off: name each in
       the report, and leave each so at the rebuild. A row `board` prints as
-      `unanswered` it keeps held. (why: docs/commands/dispatch.md, *The
-      conducted token*) Run `board --run` again,
-      re-cut the groups by `docs/harness/task-list.md`, placing each
-      unplaced row, batching the lows as its *A low batch* says, a `Low
-      findings batch` issue in a group of its own, which `board` and `wake`
-      hold while it is small and other work is ready (why:
+      `unanswered` it keeps held. An `answered #<n>: <why>; its newest
+      decision: …` line is a row something else blocks: at the re-cut, take
+      out of its *Depends on* what that decision settles, and nothing else.
+      (why: docs/commands/dispatch.md, *The conducted token*) Run
+      `board --run` again, re-cut the groups by `docs/harness/task-list.md`,
+      placing each unplaced row, batching the lows as its *A low batch* says,
+      a `Low findings batch` issue in a group of its own, which `board` and
+      `wake` hold while it is small and other work is ready (why:
       docs/commands/dispatch.md, *The low findings batch*), and
       write `OWNER` into *Depends on* of every row step 1 asks about.
       *In progress* is left exactly as it is: its rows change
@@ -281,8 +284,8 @@ that names none after ten minutes. (why: docs/commands/dispatch.md, *Waking*)
    its line as *Resume* says. (why: docs/commands/dispatch.md, *Waking*)
 
    **A watch's exit**: `to place: #<n> …`, the placement below; `watched
-   <s> s: …`, `pairs: <k> to <m>`, `ready: #<n> …` or `narrowed: <g>`, the
-   loop;
+   <s> s: …`, `pairs: <k> to <m>`, `mode: economy to speed`, `ready: #<n> …`
+   or `narrowed: <g>`, the loop;
    `running: none` or `stop file: yes`, nothing.
 
    **On an executor's exit**, `run`'s exit 2 included, run
