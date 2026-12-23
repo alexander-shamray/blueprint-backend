@@ -118,6 +118,20 @@ public sealed class ImportFlowTests
     }
 
     [Fact]
+    public void An_unconfirmed_location_ends_a_read_of_changes_and_not_one_of_everything()
+    {
+        Take(Noon, "p2", more: true);
+        _flow.NextRead(Noon.AddSeconds(1), Pace, unconfirmed: true)!.After.ShouldBe("p2");
+        Take(Noon.AddSeconds(1), "c1", more: false);
+
+        Take(Noon.AddMinutes(6), "c2", more: true);
+        DateTimeOffset now = Noon.AddMinutes(6).AddSeconds(1);
+
+        _flow.NextRead(now, Pace)!.After.ShouldBe("c2");
+        _flow.NextRead(now, Pace, unconfirmed: true).ShouldBe(new FlowRead(null, Full: true, ReadId: null, now));
+    }
+
+    [Fact]
     public void An_unconfirmed_location_is_read_whole_whatever_its_flow_has_read()
     {
         ReadWhole(Noon, "c1");
