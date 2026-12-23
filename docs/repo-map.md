@@ -251,7 +251,8 @@ Platform.slnx                the solution, and the only list of its projects
 .github/workflows/main-red-retry.yml  managed, and here from the harness sync
                              that brings it: reruns the failed jobs of a red
                              main whose issue is open, within a bound, and
-                             closes the issue on a green try, by the managed
+                             closes the issue on a green try unless a red run
+                             no push started stands, by the managed
                              .github/main-red/retry.sh (ADR-356)
 .github/workflows/main-red-guard.yml  `workflow_dispatch` ONLY, started by
                              /ship before it lands a pull request: the stages
