@@ -218,8 +218,6 @@ services:
       # Exchange, as services/exchange.yml gives it (ADR-036).
       Hosts__exchange-api__ConnectionStrings__Exchange: "${EXCHANGE_CONNECTION:-Server=sql;Database=Exchange;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       Hosts__exchange-api__ConnectionStrings__RabbitMq: "amqp://exchange-svc:local-dev-exchange@rabbitmq:5672"
-      Hosts__exchange-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=exchange-svc,password=local-dev-exchange"
-      Hosts__exchange-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=exchange-svc,password=local-dev-exchange"
       # The gateway, which is the edge here as it is in the default form (§10.1).
       Hosts__gateway__Ingress__Enabled: "false"
       Hosts__gateway__Cors__Enabled: "true"
