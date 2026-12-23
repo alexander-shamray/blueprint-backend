@@ -3524,17 +3524,18 @@ for the loop that asks about payments the provider has not reported on
 ([ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)).
 It is suspendable, and mounts the switch file its two loops are named in.
 
-Shipping's and Notifications' charts each set `autoscaling.enabled: false` and
-`replicaCount: 3`, three for availability across a node drain. What says three
-is too few is `shipping.shipments.overdue` for Shipping and
-`notifications.overdue` for Notifications. The queue-backlog rule of §13.6
-watches each service's receive endpoint, and each one's consumers only write a
-row: a `Pending` shipment or a cancellation for Shipping, a `Pending`
-notification or an order record for Notifications. The replica-bound work is the
-workers': Shipping's fulfilment and tracking passes, and Notifications' send,
-push send and SMS status read workers. Shipping's gauge is the wait of the rows
-a pass is due to claim and has not, by pass; Notifications' is that wait over
-its notices, its push deliveries and its accepted texts at once
+`deploy/helm/shipping/` and `deploy/helm/notifications/` each set
+`autoscaling.enabled: false` and `replicaCount: 3`, three for availability
+across a node drain. What says three is too few is `shipping.shipments.overdue`
+for Shipping and `notifications.overdue` for Notifications. The queue-backlog
+rule of §13.6 watches each service's receive endpoint, and each one's consumers
+only write a row: a `Pending` shipment or a cancellation for Shipping, a
+`Pending` notification or an order record for Notifications. The replica-bound
+work is the workers': Shipping's fulfilment and tracking passes, and
+Notifications' send, push send and SMS status read workers. Shipping's gauge is
+the wait of the rows a pass is due to claim and has not, by pass; Notifications'
+is that wait over its notices, its push deliveries and its accepted texts at
+once
 ([ADR-294](adr/ADR-294-an-sms-notice-waits-accepted-for-its-providers-delivery-status-2505-amending-adr-052-and-adr-270.md)),
 and `notifications.waiting`, by the step a row waits on, is the dependency's
 wait beside it rather than the pass's. For Shipping and Notifications alike, the
