@@ -326,7 +326,9 @@ shows every holder answering. The same call with the `demo` token is a 403.
 A customer asks for their own erasure with any signed-in token and no body, and
 the subject is the token's
 ([ADR-374](../../docs/backend-architecture/adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)).
-It erases what the stack holds for that login:
+Every holder erases or anonymises its rows for that login
+([Appendix E.6.9](../../docs/backend-architecture/appendix-e-reference-domain.md#e69-personal-data-erasure)),
+and the Keycloak account stays:
 
 ```bash
 curl -X POST http://localhost:5000/api/v1/privacy/erasure-requests/mine \
