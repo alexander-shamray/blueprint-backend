@@ -159,7 +159,7 @@ public class OrderLineMoveTests
         Move(order, Far);
         order.ClearDomainEvents();
 
-        order.ReturnMoved([(order.Lines[0].ProductId, Far, Near)], Now.AddMinutes(1));
+        order.ReturnMoved(1, [(order.Lines[0].ProductId, Far, Near)], Now.AddMinutes(1));
 
         order.Lines[0].Location.ShouldBe(Near);
         OrderAmendedDomainEvent amended = order.DomainEvents.ShouldHaveSingleItem()
@@ -177,13 +177,27 @@ public class OrderLineMoveTests
         Move(order, Far);
         Move(order, third);
 
-        order.ReturnMoved([(bread, Far, Near)], Now);
+        order.ReturnMoved(1, [(bread, Far, Near)], Now);
         order.Lines[0].Location.ShouldBe(third, "Inventory's answer is about an earlier amendment");
 
         order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 0m)], Now);
-        order.ReturnMoved([(bread, third, Near), (ProductId.New(), Far, Near)], Now);
+        order.ReturnMoved(3, [(bread, third, Near), (ProductId.New(), Far, Near)], Now);
 
         order.Revision.ShouldBe(3);
+    }
+
+    [Fact]
+    public void An_answer_to_an_earlier_revision_does_not_undo_a_move_that_is_asked_for_again()
+    {
+        Order order = AnOrder();
+        Move(order, Far);
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 2m)], Now);
+
+        order.ReturnMoved(1, [(order.Lines[0].ProductId, Far, Near)], Now);
+        (order.Lines[0].Location, order.Revision).ShouldBe((Far, 2), "two may be free there where three were not");
+
+        order.ReturnMoved(2, [(order.Lines[0].ProductId, Far, Near)], Now);
+        (order.Lines[0].Location, order.Revision).ShouldBe((Near, 3));
     }
 
     [Fact]
@@ -193,7 +207,7 @@ public class OrderLineMoveTests
         Move(order, Far);
         order.Propose(Guid.CreateVersion7(), [(order.Lines[0].Id, 4m)], Now, TimeSpan.FromMinutes(5), null, true);
 
-        order.ReturnMoved([(order.Lines[0].ProductId, Far, Near)], Now);
+        order.ReturnMoved(1, [(order.Lines[0].ProductId, Far, Near)], Now);
 
         order.OpenProposal.ShouldNotBeNull();
         order.Lines[0].Location.ShouldBe(Near);

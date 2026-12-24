@@ -590,8 +590,8 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     // ReturnMoved puts a line the stock service could not hold where an amendment
-    // said back to where it is held, unless it has moved since, and revises the
-    // order as an amendment does (ADR-381).
+    // said back to where it is held, unless the order was revised since, and
+    // revises it as an amendment does (ADR-381).
 
     private void Revise(DateTimeOffset now, int? supplement = null)
     {

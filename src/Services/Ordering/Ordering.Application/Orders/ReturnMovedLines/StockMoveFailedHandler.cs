@@ -11,6 +11,7 @@ public sealed class StockMoveFailedHandler(IDispatcher dispatcher) : IIntegratio
         await dispatcher.SendAsync(
             new ReturnMovedLinesCommand(
                 integrationEvent.OrderId,
+                integrationEvent.Revision,
                 [
                     .. integrationEvent.Lines.Select(l =>
                         new ReturnedLine(l.ProductId, l.RequestedLocationId, l.LocationId))
