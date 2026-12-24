@@ -354,16 +354,7 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
         List<ReservedLevel> levels = [];
         foreach (ReservationLine line in ordered)
         {
-            int affected = await ExecuteAsync(connection, transaction, GiveBackSql, Parameters(line), ct);
-
-            // A held line implies its row; a release that skipped it would publish StockReleased for stock it
-            // never returned, so the transaction rolls back instead.
-            if (affected == 0)
-            {
-                throw new InvalidOperationException(
-                    $"Product {line.ProductId} has a held line and no stock row at {line.LocationId}.");
-            }
-
+            await GiveBackAsync(connection, transaction, line, ct);
             levels.Add(await LevelAsync(connection, transaction, line.ProductId, Place(line), ct));
         }
 
@@ -376,43 +367,59 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
         CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
-        Dictionary<ProductId, decimal> before = held.ToDictionary(l => l.ProductId, l => l.Quantity);
+        Dictionary<ProductId, ReservationLine> before = held.ToDictionary(l => l.ProductId);
 
         // A settled line takes its new quantity and moves nothing: its location's figures have its sale (ADR-332).
-        (ReservationLine Line, decimal Delta)[] moves =
+        (ReservationLine Line, decimal Delta, ReservationLine? Leaves)[] moves =
         [
             .. wanted
-                .Select(l => (Line: l, Delta: l.Quantity - before.GetValueOrDefault(l.ProductId)))
-                .Where(m => m.Delta != 0 && !m.Line.Settled)
+                .Select(l =>
+                {
+                    ReservationLine? from = before.GetValueOrDefault(l.ProductId);
+                    bool leaves = from is { Quantity: > 0 } && from.LocationId != l.LocationId;
+                    return (Line: l, Delta: l.Quantity - (from?.Quantity ?? 0), Leaves: leaves ? from : null);
+                })
+                .Where(m => (m.Delta != 0 || m.Leaves is not null) && !m.Line.Settled)
                 .OrderBy(m => m.Line.ProductId.Value)
         ];
 
         // An increase may add the product's row at its location, so that location is held before any product, and in id
         // order, so two amendments holding two locations queue rather than wait on each other (ADR-321).
         foreach (LocationId location in moves
-                     .Where(m => m.Delta > 0)
-                     .Select(m => Place(m.Line))
+                     .Where(m => m.Delta > 0 || m.Leaves is not null)
+                     .SelectMany(m => m.Leaves is { } from ? [Place(m.Line), Place(from)] : new[] { Place(m.Line) })
                      .Distinct()
                      .OrderBy(l => l.Value))
             await HoldLocationAsync(connection, transaction, location, ct);
 
-        foreach ((ReservationLine line, _) in moves)
+        foreach ((ReservationLine line, _, _) in moves)
             await ExecuteAsync(connection, transaction, LockSql, new { ProductId = line.ProductId.Value }, ct);
 
         Dictionary<ProductId, ReservationLine> after = wanted.ToDictionary(l => l.ProductId);
         List<ReservationLine> shortfalls = [];
         List<ReservedLevel> levels = [];
-        foreach ((ReservationLine line, decimal delta) in moves)
+        foreach ((ReservationLine asked, decimal delta, ReservationLine? leaves) in moves)
         {
+            ReservationLine line = asked;
+            if (leaves is not null)
+            {
+                if (await TakeAsync(connection, transaction, Place(asked), asked, ct))
+                {
+                    await GiveBackAsync(connection, transaction, leaves, ct);
+                    levels.Add(await LevelAsync(connection, transaction, line.ProductId, Place(leaves), ct));
+                    levels.Add(await LevelAsync(connection, transaction, line.ProductId, Place(asked), ct));
+                    continue;
+                }
+
+                after[line.ProductId] = line = leaves with { Quantity = asked.Quantity };
+                if (delta == 0)
+                    continue;
+            }
+
             ReservationLine step = line with { Quantity = Math.Abs(delta) };
             if (delta < 0)
             {
-                // A held line implies its row, as GiveBackAsync argues.
-                if (await ExecuteAsync(connection, transaction, GiveBackSql, Parameters(step), ct) == 0)
-                {
-                    throw new InvalidOperationException(
-                        $"Product {line.ProductId} has a held line and no stock row at {line.LocationId}.");
-                }
+                await GiveBackAsync(connection, transaction, step, ct);
             }
             else
             {
@@ -423,7 +430,7 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
 
                 if (taken < delta)
                 {
-                    after[line.ProductId] = line with { Quantity = before.GetValueOrDefault(line.ProductId) + taken };
+                    after[line.ProductId] = line with { Quantity = line.Quantity - delta + taken };
                     shortfalls.Add(line with { Quantity = delta - taken });
                 }
             }
@@ -649,6 +656,21 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
         }
 
         return (null, firstShort ?? [.. unnamed.Select(l => l.ProductId)]);
+    }
+
+    private static async Task GiveBackAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ReservationLine line,
+        CancellationToken ct)
+    {
+        // A held line implies its row; a release that skipped it would publish StockReleased for stock it never
+        // returned, so the transaction rolls back instead.
+        if (await ExecuteAsync(connection, transaction, GiveBackSql, Parameters(line), ct) == 0)
+        {
+            throw new InvalidOperationException(
+                $"Product {line.ProductId} has a held line and no stock row at {line.LocationId}.");
+        }
     }
 
     private static async Task<bool> TakeAsync(

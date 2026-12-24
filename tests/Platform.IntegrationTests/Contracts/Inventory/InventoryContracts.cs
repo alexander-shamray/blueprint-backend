@@ -35,6 +35,16 @@ internal sealed class InventoryContracts : ContractContext
             OccurredAt = Occurred,
             OrderId = Order
         },
+        [typeof(StockMoveFailed)] = () => new StockMoveFailed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Revision = 3,
+            Lines = [new UnmovedLine(Product, Requested, Location)]
+        },
+        [typeof(UnmovedLine)] = () => new UnmovedLine(Product, Requested, Location),
         [typeof(ReleaseStock)] = () => new ReleaseStock(Order),
         [typeof(StockLevelChanged)] = () => new StockLevelChanged
         {
@@ -55,7 +65,8 @@ internal sealed class InventoryContracts : ContractContext
 
     public override Type[] JudgedPayloads => [typeof(StockLine)];   // ReserveStock reaches it
 
-    public override Type[] EventPayloads => [typeof(ReservedLine)];   // StockReserved — exempt, only an event has it
+    // StockReserved's and StockMoveFailed's — exempt, only an event has either.
+    public override Type[] EventPayloads => [typeof(ReservedLine), typeof(UnmovedLine)];
 
     public override string[] AdditiveMembers =>
     [

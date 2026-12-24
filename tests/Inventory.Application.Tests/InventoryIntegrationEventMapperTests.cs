@@ -72,4 +72,22 @@ public class InventoryIntegrationEventMapperTests
         mapped[1].ShouldBeOfType<StockReservationFailed>().UnavailableProductIds.ShouldBe([short1.Value]);
         mapped[2].ShouldBeOfType<StockReleased>().CorrelationId.ShouldBe(order.Value);
     }
+
+    [Fact]
+    public void A_refused_move_becomes_its_contract_with_where_each_line_was_asked_for_and_is_held()
+    {
+        OrderId order = OrderId.New();
+        ProductId product = ProductId.New();
+        LocationId asked = LocationId.New();
+        LocationId heldAt = LocationId.New();
+
+        IReadOnlyList<object> mapped = Mapper().Map(
+            [new StockMoveFailedDomainEvent(order, 3, [new(product, asked, heldAt)], Raised)]);
+
+        StockMoveFailed contract = mapped.ShouldHaveSingleItem().ShouldBeOfType<StockMoveFailed>();
+        (contract.OrderId, contract.CorrelationId, contract.Revision).ShouldBe((order.Value, order.Value, 3));
+        contract.OccurredAt.ShouldBe(Raised);
+        contract.Lines.ShouldBe(
+            [new Common.Contracts.Inventory.V1.UnmovedLine(product.Value, asked.Value, heldAt.Value)]);
+    }
 }

@@ -1,4 +1,5 @@
 using Common.Application;
+using Inventory.Domain.Locations;
 using Inventory.Domain.Reservations;
 
 namespace Inventory.Application.Reservations.Amend;
@@ -21,8 +22,32 @@ public sealed class AmendReservationHandler(
         if (reservation is null || !reservation.Admits(command.Revision))
             return Result.Success();
 
-        MoveOutcome outcome = await ledger.MoveAsync(reservation.Lines, reservation.Wanted(command.Lines), ct);
-        reservation.Amend(command.Revision, outcome.Lines, outcome.Shortfalls, outcome.Levels, now);
+        MoveOutcome outcome = await ledger.MoveAsync(
+            reservation.Lines,
+            reservation.Wanted(await KnownAsync(reservation, command.Lines, ct)),
+            ct);
+        reservation.Amend(command.Revision, outcome.Lines, outcome.Shortfalls, outcome.Levels, now, command.Lines);
         return Result.Success();
+    }
+
+    /// <summary>The lines with no location where they name one that does not exist, at which a take would add a stock
+    /// row (ADR-380).</summary>
+    private async Task<IReadOnlyList<ReservationLine>> KnownAsync(
+        Reservation reservation,
+        IReadOnlyList<ReservationLine> lines,
+        CancellationToken ct)
+    {
+        HashSet<LocationId> unknown = [];
+        foreach (LocationId location in lines
+                     .Select(l => l.LocationId)
+                     .OfType<LocationId>()
+                     .Except(reservation.Lines.Select(l => l.LocationId).OfType<LocationId>())
+                     .OrderBy(l => l.Value))
+        {
+            if (await ledger.HoldAsync(location, ct) is null)
+                unknown.Add(location);
+        }
+
+        return [.. lines.Select(l => l.LocationId is { } at && unknown.Contains(at) ? l with { LocationId = null } : l)];
     }
 }

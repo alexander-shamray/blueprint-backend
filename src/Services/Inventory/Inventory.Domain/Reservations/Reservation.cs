@@ -149,9 +149,9 @@ public sealed class Reservation : AggregateRoot<OrderId>
     public bool Admits(int revision) => Status == ReservationStatus.Reserved && revision > Revision;
 
     /// <summary>
-    /// What an amendment asks of the ledger: each product it names at its quantity, where its line is, or at the
-    /// location named for it when that line holds nothing; a product with no line, above zero, at the location named,
-    /// else where the lowest product is; an unnamed line keeps its quantity (ADR-320, ADR-358).
+    /// What an amendment asks of the ledger: each product it names at its quantity, at the location named for it, else
+    /// where its line is; a product with no line, above zero, at the location named, else where the lowest product is;
+    /// an unnamed line keeps its quantity (ADR-320, ADR-358, ADR-380).
     /// </summary>
     public IReadOnlyList<ReservationLine> Wanted(IReadOnlyList<ReservationLine> amended)
     {
@@ -176,26 +176,36 @@ public sealed class Reservation : AggregateRoot<OrderId>
         return wanted;
     }
 
-    // What is held at a location is given back there, so only a line holding nothing may change its own.
-    private ReservationLine Moved(ReservationLine held, ReservationLine to) =>
-        held.Quantity == 0 && to is { Quantity: > 0, LocationId: { } at } && at != held.LocationId
-            ? Taken(to, at)
-            : held with { Quantity = to.Quantity };
+    private ReservationLine Moved(ReservationLine held, ReservationLine to)
+    {
+        if (to is not { Quantity: > 0, LocationId: { } at } || at == held.LocationId)
+            return held with { Quantity = to.Quantity };
+
+        // Goods whose sale a location's figures count are neither given back nor taken there again (ADR-332).
+        return held.Quantity > 0 && (held.Settled || SettledAt(at))
+            ? held with { Quantity = to.Quantity }
+            : Taken(to, at);
+    }
 
     // Where the order's sale is settled the new product's is too: one read settles the order there (ADR-332).
     private ReservationLine Taken(ReservationLine line, LocationId at) =>
-        new(line.ProductId, line.Quantity, at, _lines.Any(l => l.LocationId == at && l.Settled));
+        new(line.ProductId, line.Quantity, at, SettledAt(at));
+
+    private bool SettledAt(LocationId at) => _lines.Any(l => l.LocationId == at && l.Settled);
 
     /// <summary>
     /// Holds what the ledger moved to; a line it could not cover in full is recorded as a shortfall and does not
     /// refuse the amendment, since the goods have already been packed (ADR-320).
     /// </summary>
+    /// <param name="asked">The amendment's lines, so that one held elsewhere than it names is said to be (ADR-380).
+    /// </param>
     public void Amend(
         int revision,
         IReadOnlyList<ReservationLine> held,
         IReadOnlyList<ReservationLine> shortfalls,
         IReadOnlyList<ReservedLevel> levels,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        IReadOnlyList<ReservationLine>? asked = null)
     {
         if (!Admits(revision))
             throw new DomainException("Only a held reservation moves, and only to a later revision.");
@@ -221,6 +231,16 @@ public sealed class Reservation : AggregateRoot<OrderId>
 
         if (shortfalls.Count > 0)
             Raise(new AmendmentShortfallDomainEvent(Id, revision, now));
+
+        UnmovedLine[] unmoved =
+        [
+            .. from line in asked ?? []
+               join at in _lines on line.ProductId equals at.ProductId
+               where line is { Quantity: > 0, LocationId: not null } && line.LocationId != at.LocationId
+               select new UnmovedLine(line.ProductId, line.LocationId!.Value, at.LocationId!.Value)
+        ];
+        if (unmoved.Length > 0)
+            Raise(new StockMoveFailedDomainEvent(Id, revision, unmoved, now));
     }
 
     /// <summary>A command that arrives again is answered again rather than ignored (ADR-024).</summary>

@@ -56,6 +56,7 @@ public class OutboxSerialisationTests
                 typeof(StockReleasedDomainEvent),
                 typeof(DespatchedUnreservedDomainEvent),
                 typeof(AmendmentShortfallDomainEvent),
+                typeof(StockMoveFailedDomainEvent),
                 typeof(ImportShortfallDomainEvent)
             ],
             ignoreOrder: true);
@@ -100,6 +101,12 @@ public class OutboxSerialisationTests
                 new DespatchedUnreservedDomainEvent(OrderId.New(), Raised),
             [typeof(AmendmentShortfallDomainEvent)] =
                 new AmendmentShortfallDomainEvent(OrderId.New(), 2, Raised),
+            [typeof(StockMoveFailedDomainEvent)] =
+                new StockMoveFailedDomainEvent(
+                    OrderId.New(),
+                    2,
+                    [new UnmovedLine(ProductId.New(), LocationId.New(), LocationId.New())],
+                    Raised),
             [typeof(ImportShortfallDomainEvent)] =
                 new ImportShortfallDomainEvent(ProductId.New(), LocationId.New(), Raised)
         };

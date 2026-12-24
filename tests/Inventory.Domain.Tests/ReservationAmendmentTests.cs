@@ -101,16 +101,67 @@ public class ReservationAmendmentTests
     }
 
     [Fact]
-    public void Wanted_moves_a_product_to_the_named_location_only_when_nothing_of_it_is_held()
+    public void Wanted_puts_a_product_at_the_location_named_whether_or_not_any_of_it_is_held()
     {
         Reservation reservation = Reservation.Rehydrate(
             OrderId.New(),
             ReservationStatus.Reserved,
             [new(A, 0, Here), new(B, 1, There)]);
 
-        reservation.Wanted([new(A, 1, There), new(B, 2, Here)]).ShouldBe(
-            [new(A, 1, There), new(B, 2, There)],
-            "what is held at a location can only be given back there");
+        reservation.Wanted([new(A, 1, There), new(B, 2, Here)]).ShouldBe([new(A, 1, There), new(B, 2, Here)]);
+        reservation.Wanted([new(B, 0, Here)]).ShouldContain(
+            new ReservationLine(B, 0, There),
+            "nothing is taken anywhere, so what is held goes back where it was");
+    }
+
+    [Fact]
+    public void Wanted_leaves_a_line_where_its_sale_or_the_orders_sale_there_is_settled()
+    {
+        Reservation reservation = Reservation.Rehydrate(
+            OrderId.New(),
+            ReservationStatus.Reserved,
+            [new(A, 2, Here, Settled: true), new(B, 1, There)]);
+
+        reservation.Wanted([new(A, 2, There), new(B, 1, Here)]).ShouldBe(
+            [new(A, 2, Here, Settled: true), new(B, 1, There)],
+            "one location's figures count the sale already, and would count it twice or not at all (ADR-332)");
+    }
+
+    [Fact]
+    public void A_line_held_elsewhere_than_the_amendment_asked_is_said_to_be()
+    {
+        Reservation reservation = Held();
+
+        reservation.Amend(
+            1,
+            [new(A, 2, Here), new(B, 1, There)],
+            [],
+            [],
+            Now,
+            asked: [new(A, 2, There), new(B, 1, There)]);
+
+        StockMoveFailedDomainEvent raised =
+            reservation.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<StockMoveFailedDomainEvent>();
+        (raised.OrderId, raised.Revision, raised.OccurredAt).ShouldBe((reservation.Id, 1, Now));
+        raised.Lines.ShouldBe([new UnmovedLine(A, There, Here)]);
+    }
+
+    [Fact]
+    public void An_amendment_held_as_asked_or_that_names_no_location_or_nothing_says_nothing()
+    {
+        Reservation reservation = Held();
+
+        reservation.Amend(1, [new(A, 2, There), new(B, 0, There)], [], [], Now, asked: [new(A, 2, There)]);
+        reservation.Amend(
+            2,
+            [new(A, 1, There), new(B, 0, There)],
+            [],
+            [],
+            Now,
+            asked: [new(A, 1), new(B, 0, Here)]);
+
+        reservation.DomainEvents.ShouldBeEmpty();
+        reservation.Lines.ShouldContain(new ReservationLine(A, 1, There));
     }
 
     [Fact]

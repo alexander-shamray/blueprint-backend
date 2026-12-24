@@ -66,8 +66,9 @@ public interface IStockLedger
     Task<IReadOnlyList<ReservedLevel>> GiveBackAsync(IReadOnlyList<ReservationLine> lines, CancellationToken ct);
 
     /// <summary>
-    /// Moves each held line to the quantity wanted at its location: a decrease is given back with no guard, and an
-    /// increase takes what is free there, at most what it asks, enabled or not, since the goods are packed (ADR-320).
+    /// Moves each held line to the quantity wanted: a decrease is given back with no guard, and an increase takes what
+    /// is free, at most what it asks, enabled or not, since the goods are packed (ADR-320). A line wanted at another
+    /// location goes there whole, as a reservation is taken, or stays where it is held (ADR-380).
     /// </summary>
     Task<MoveOutcome> MoveAsync(
         IReadOnlyList<ReservationLine> held,
