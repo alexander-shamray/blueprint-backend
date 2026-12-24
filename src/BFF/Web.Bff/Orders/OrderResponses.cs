@@ -29,10 +29,12 @@ public sealed record OrderSummary(
     DateTimeOffset AsOf);
 
 /// <summary>One line as the detail carries it: what was asked for, and what it holds now (E.6.10).</summary>
+/// <param name="LineId">What a refund names the line by (ADR-361); null where the row cannot say.</param>
 /// <param name="LineTotal">At the unit price, before <paramref name="Discount"/> and any tax added to it.</param>
 /// <param name="OrderedQuantity">Null where the row cannot say, as <paramref name="Unit"/> is (ADR-329).</param>
 /// <param name="TaxRate">From zero to one; null where the row cannot say, as the two before it are.</param>
 public sealed record OrderLineDetail(
+    Guid? LineId,
     Guid ProductId,
     string? ProductName,
     Money LineTotal,

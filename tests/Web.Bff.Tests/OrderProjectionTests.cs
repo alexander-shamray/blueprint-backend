@@ -47,6 +47,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         line.ShouldBe(new ProjectedLine
         {
             LineNumber = 1,
+            LineId = OrderEvents.LampLine,
             ProductId = OrderEvents.Lamp,
             Unit = "C62",
             OrderedQuantity = 3,
@@ -82,6 +83,7 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         (await fixture.LinesAsync(order)).ShouldHaveSingleItem().ShouldBe(new ProjectedLine
         {
             LineNumber = 1,
+            LineId = OrderEvents.LampLine,
             ProductId = OrderEvents.Lamp,
             Unit = "C62",
             OrderedQuantity = 3,

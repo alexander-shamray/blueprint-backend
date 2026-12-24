@@ -164,6 +164,10 @@ public sealed class OrderViewTests
     }
 
     [Fact]
+    public void A_line_kept_without_its_id_shows_none() =>
+        Detail(Placed(), [Line()]).Lines.ShouldHaveSingleItem().LineId.ShouldBeNull();
+
+    [Fact]
     public void An_order_placed_before_the_column_has_no_authorisation_amount() =>
         Detail(Placed(), [Line()]).AuthorisationAmount.ShouldBeNull();
 

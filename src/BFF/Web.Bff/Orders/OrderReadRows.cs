@@ -62,9 +62,12 @@ public sealed record OrderLineReadRow
 
     public int LineNumber { get; init; }
 
+    /// <summary>Selected by the detail alone, as every nullable member but the name is; the list reads each as null.
+    /// </summary>
+    public Guid? LineId { get; init; }
+
     public Guid ProductId { get; init; }
 
-    /// <summary>Selected by the detail alone, as every nullable amount here is; the list reads each as null.</summary>
     public string? Unit { get; init; }
 
     public decimal? OrderedQuantity { get; init; }

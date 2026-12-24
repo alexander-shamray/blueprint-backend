@@ -8,6 +8,10 @@ public sealed class OrderLineRow
 
     public int LineNumber { get; private set; }
 
+    /// <summary>Ordering's own id for the line, which a refund names it by; null on a line an earlier release wrote.
+    /// </summary>
+    public Guid? LineId { get; private set; }
+
     public Guid ProductId { get; private set; }
 
     /// <summary>The UN/CEFACT code the quantities count; null on a line the release before wrote (ADR-329).</summary>
