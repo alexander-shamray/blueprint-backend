@@ -78,7 +78,7 @@ internal sealed class AmendmentProposalConfiguration : IEntityTypeConfiguration<
     ];
 
     /// <summary>The column's shape, which the packing read opens by these names.</summary>
-    /// <remarks>The last five defaulted: a proposal older than them says none of it (ADR-337, ADR-358, ADR-380).
+    /// <remarks>The last five defaulted: a proposal older than them says none of it (ADR-337, ADR-358, ADR-381).
     /// </remarks>
     private sealed record StoredLine(
         Guid LineId,

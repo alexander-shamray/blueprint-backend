@@ -8,7 +8,7 @@ using Xunit;
 namespace Ordering.Domain.Tests;
 
 /// <summary>A line of a confirmed order that is filled from another location, and put back where Inventory could not
-/// hold it there (ADR-380).</summary>
+/// hold it there (ADR-381).</summary>
 public class OrderLineMoveTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);

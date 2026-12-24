@@ -1,4 +1,4 @@
-# ADR-380 — A line moves to another location in one amendment, and goes back where Inventory cannot hold it there (#2918), amending ADR-320 and ADR-358
+# ADR-381 — A line moves to another location in one amendment, and goes back where Inventory cannot hold it there (#2918), amending ADR-320 and ADR-358
 
 **Decision.** A line of an amendment may name a location beside its quantity,
 `LocationId` on `LineQuantity` and `locationId` in the packing workspace, and is

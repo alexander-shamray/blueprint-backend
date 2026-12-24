@@ -68,7 +68,7 @@ public interface IStockLedger
     /// <summary>
     /// Moves each held line to the quantity wanted: a decrease is given back with no guard, and an increase takes what
     /// is free, at most what it asks, enabled or not, since the goods are packed (ADR-320). A line wanted at another
-    /// location goes there whole, as a reservation is taken, or stays where it is held (ADR-380).
+    /// location goes there whole, as a reservation is taken, or stays where it is held (ADR-381).
     /// </summary>
     Task<MoveOutcome> MoveAsync(
         IReadOnlyList<ReservationLine> held,

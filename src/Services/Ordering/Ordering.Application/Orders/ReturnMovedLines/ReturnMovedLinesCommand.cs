@@ -2,8 +2,8 @@ using Common.Application;
 
 namespace Ordering.Application.Orders.ReturnMovedLines;
 
-/// <summary>Put lines Inventory could not hold where an amendment said back where they are held (ADR-380).</summary>
-/// <remarks>Not <c>IIdempotentCommand</c>: a line put back is no longer where it was asked to be (ADR-380).</remarks>
+/// <summary>Put lines Inventory could not hold where an amendment said back where they are held (ADR-381).</summary>
+/// <remarks>Not <c>IIdempotentCommand</c>: a line put back is no longer where it was asked to be (ADR-381).</remarks>
 public sealed record ReturnMovedLinesCommand(Guid OrderId, IReadOnlyList<ReturnedLine> Lines) : ICommand<Result>;
 
 /// <param name="Asked">Where the amendment said the product is.</param>

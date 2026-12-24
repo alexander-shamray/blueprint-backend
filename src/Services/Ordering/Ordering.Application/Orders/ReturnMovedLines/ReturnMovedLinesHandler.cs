@@ -3,7 +3,7 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.ReturnMovedLines;
 
-/// <summary>Puts the lines back on an order still being packed; <see cref="Order"/> owns which (ADR-380).</summary>
+/// <summary>Puts the lines back on an order still being packed; <see cref="Order"/> owns which (ADR-381).</summary>
 public sealed class ReturnMovedLinesHandler(IOrderRepository orders, TimeProvider clock)
     : ICommandHandler<ReturnMovedLinesCommand, Result>
 {

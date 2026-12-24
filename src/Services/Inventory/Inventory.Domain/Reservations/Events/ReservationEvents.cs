@@ -24,7 +24,7 @@ public sealed record DespatchedUnreservedDomainEvent(OrderId OrderId, DateTimeOf
 public sealed record AmendmentShortfallDomainEvent(OrderId OrderId, int Revision, DateTimeOffset OccurredAt)
     : IDomainEvent;
 
-/// <summary>An amendment's lines the ledger could not hold where the order says they are (ADR-380).</summary>
+/// <summary>An amendment's lines the ledger could not hold where the order says they are (ADR-381).</summary>
 public sealed record StockMoveFailedDomainEvent(
     OrderId OrderId,
     int Revision,

@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Ordering.Application.Tests;
 
-/// <summary>ADR-380's two commands: a line moved to another location, and one put back.</summary>
+/// <summary>ADR-381's two commands: a line moved to another location, and one put back.</summary>
 public class OrderLineMoveHandlerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);

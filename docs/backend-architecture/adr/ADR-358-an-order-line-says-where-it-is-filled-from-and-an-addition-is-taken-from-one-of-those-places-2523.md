@@ -61,7 +61,7 @@ the member, reserves by the default allocation and holds an added product where
 ADR-320 says.
 
 **Amended by
-[ADR-380](ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)**:
+[ADR-381](ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)**:
 a line may move to any location in one amendment, Inventory says so where it
 cannot hold it there, and the line goes back.
 

@@ -151,7 +151,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
     /// <summary>
     /// What an amendment asks of the ledger: each product it names at its quantity, at the location named for it, else
     /// where its line is; a product with no line, above zero, at the location named, else where the lowest product is;
-    /// an unnamed line keeps its quantity (ADR-320, ADR-358, ADR-380).
+    /// an unnamed line keeps its quantity (ADR-320, ADR-358, ADR-381).
     /// </summary>
     public IReadOnlyList<ReservationLine> Wanted(IReadOnlyList<ReservationLine> amended)
     {
@@ -195,7 +195,7 @@ public sealed class Reservation : AggregateRoot<OrderId>
 
     /// <summary>
     /// Holds what the ledger moved to: a line it could not cover is a shortfall and no refusal, since the goods are
-    /// packed (ADR-320), and one held elsewhere than <paramref name="asked"/> names is said to be (ADR-380).
+    /// packed (ADR-320), and one held elsewhere than <paramref name="asked"/> names is said to be (ADR-381).
     /// </summary>
     public void Amend(
         int revision,

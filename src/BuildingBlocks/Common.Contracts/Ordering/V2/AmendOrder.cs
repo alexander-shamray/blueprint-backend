@@ -13,7 +13,7 @@ public sealed record AmendOrder(Guid OrderId, Guid AmendmentId, IReadOnlyList<Li
 public sealed record LineQuantity(Guid LineId, decimal Quantity)
 {
     /// <summary>Where the line is now filled from, any location of Inventory's; absent leaves it where it is, and one
-    /// Inventory cannot hold it at is answered by its <c>StockMoveFailed</c> (ADR-380).</summary>
+    /// Inventory cannot hold it at is answered by its <c>StockMoveFailed</c> (ADR-381).</summary>
     public Guid? LocationId { get; init; }
 }
 
