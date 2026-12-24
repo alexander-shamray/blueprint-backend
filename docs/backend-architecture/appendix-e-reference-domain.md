@@ -2631,9 +2631,9 @@ zero, so `lines` does not name it too, and is taken from its location. One
 without names its `locationId` where the order's lines have more than one, and
 the order refuses any they do not have. A line with a `locationId` is filled
 from there from now on, any location Inventory has, and the customer is not
-asked; where Inventory cannot hold it there the order read soon shows the line
-back at its old one, at a `revision` of its own. No price travels: the order
-holds its lines', and Ordering prices what is added.
+asked; where Inventory holds it and cannot move it there the order read soon
+shows the line back at its old one, at a `revision` of its own. No price
+travels: the order holds its lines', and Ordering prices what is added.
 
 **The customer has to agree to an amendment that adds a product where
 `substitution` is `ask`, or that takes a line above both its `upperBound` and
