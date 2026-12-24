@@ -531,6 +531,73 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
         (await CommittedAt(shut, b)).ShouldBe(1);
     }
 
+    private static ReservationLine At(Guid location, Guid product, decimal quantity) =>
+        new(new ProductId(product), quantity, new LocationId(location));
+
+    [Fact]
+    public async Task A_line_wanted_elsewhere_is_given_back_whole_and_taken_whole_with_a_level_for_each_place()
+    {
+        var a = Guid.CreateVersion7();
+        Guid second = await LocationAsync("MOVE-TO", rank: 1);
+        await Seed(a, 3, reserved: 2);
+        await StockRows.SeedAsync(fixture, a, 5, location: second);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 2)], [At(second, a, 1.5m)], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([At(second, a, 1.5m)]);
+        outcome.Shortfalls.ShouldBeEmpty();
+        outcome.Levels
+            .Select(l => (l.LocationId.Value, l.Available, l.LocationAvailable))
+            .ShouldBe([(StockRows.FirstLocation, 8.5m, 5m), (second, 8.5m, 3.5m)]);
+        (await CommittedAt(StockRows.FirstLocation, a)).ShouldBe(0);
+        (await CommittedAt(second, a)).ShouldBe(1.5m);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, false)]
+    [InlineData(0, true)]
+    public async Task A_line_the_other_location_cannot_take_in_full_stays_where_it_is_held(
+        int there,
+        bool enabled)
+    {
+        var a = Guid.CreateVersion7();
+        Guid second = await LocationAsync("MOVE-NO", rank: 1, enabled);
+        await Seed(a, 3, reserved: 2);
+        if (there > 0)
+            await StockRows.SeedAsync(fixture, a, there, location: second);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 2)], [At(second, a, 2)], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([Held(a, 2)]);
+        outcome.Shortfalls.ShouldBeEmpty("nothing was packed beyond a count");
+        outcome.Levels.ShouldBeEmpty("no figure moved");
+        (await Committed(a)).ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(1.5, 1.5, 0)]
+    [InlineData(4, 3, 1)]
+    public async Task A_refused_move_still_takes_the_quantity_the_amendment_gave_where_the_line_is_held(
+        double wanted,
+        double held,
+        double lacking)
+    {
+        var a = Guid.CreateVersion7();
+        Guid second = await LocationAsync("MOVE-QTY", rank: 1);
+        await Seed(a, 1, reserved: 2);
+
+        MoveOutcome outcome = await InTransaction(l =>
+            l.MoveAsync([Held(a, 2)], [At(second, a, (decimal)wanted)], TestContext.Current.CancellationToken));
+
+        outcome.Lines.ShouldBe([Held(a, (decimal)held)]);
+        outcome.Shortfalls.Sum(l => l.Quantity).ShouldBe((decimal)lacking);
+        outcome.Levels.ShouldHaveSingleItem().LocationId.ShouldBe(First);
+        (await Committed(a)).ShouldBe((decimal)held);
+    }
+
     [Fact]
     public async Task A_product_the_location_has_never_held_gets_its_rows_and_is_short_by_all_of_it()
     {

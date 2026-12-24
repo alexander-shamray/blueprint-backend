@@ -125,6 +125,33 @@ public sealed class ReservationClockOrderingTests
         held.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task An_amendment_naming_a_location_that_does_not_exist_asks_the_ledger_for_none_and_says_so()
+    {
+        var clock = new LockAdvancingClock(BeforeLock, WaitBehindLock);
+        var order = OrderId.New();
+        ReservationLine[] lines = Held();
+        Reservation held = Reservation.Reserve(order, lines, [], BeforeLock);
+        var added = ProductId.New();
+        var nowhere = LocationId.New();
+        var ledger = new FakeStockLedger { Missing = nowhere };
+        var handler = new AmendReservationHandler(new FakeReservationRepository(held, clock), ledger, clock);
+
+        await handler.HandleAsync(
+            new AmendReservationCommand(
+                order.Value,
+                1,
+                [lines[0] with { LocationId = nowhere }, new ReservationLine(added, 1, nowhere)]),
+            CancellationToken.None);
+
+        LocationId home = lines[0].LocationId!.Value;
+        held.Lines.ShouldBe([lines[0], new ReservationLine(added, 1, home)]);
+        held.DomainEvents.OfType<StockMoveFailedDomainEvent>().ShouldHaveSingleItem()
+            .Lines.ShouldBe(
+                [new UnmovedLine(lines[0].ProductId, nowhere, home), new UnmovedLine(added, nowhere, home)],
+                ignoreOrder: true);
+    }
+
     /// <summary>Advances by <c>wait</c> only when the lock read asks, standing in for a queued writer.</summary>
     private sealed class LockAdvancingClock(DateTimeOffset start, TimeSpan wait) : TimeProvider
     {
@@ -163,6 +190,8 @@ public sealed class ReservationClockOrderingTests
 
         public int Moves { get; private set; }
 
+        public LocationId? Missing { get; init; }
+
         public Task<MoveOutcome> MoveAsync(
             IReadOnlyList<ReservationLine> held,
             IReadOnlyList<ReservationLine> wanted,
@@ -187,7 +216,7 @@ public sealed class ReservationClockOrderingTests
             Task.FromResult<ReservedLevel?>(null);
 
         public Task<StockSource?> HoldAsync(LocationId location, CancellationToken ct) =>
-            Task.FromResult<StockSource?>(StockSource.Local);
+            Task.FromResult<StockSource?>(location == Missing ? null : StockSource.Local);
 
         public Task<bool?> SetEnabledAsync(LocationId location, bool enabled, CancellationToken ct) =>
             Task.FromResult<bool?>(enabled);

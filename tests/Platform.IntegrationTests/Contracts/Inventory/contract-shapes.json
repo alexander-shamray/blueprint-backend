@@ -7,6 +7,14 @@
     "ProductId": "required System.Guid",
     "Quantity": "required System.Decimal"
   },
+  "Common.Contracts.Inventory.V1.StockMoveFailed": {
+    "CorrelationId": "required System.Guid",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Inventory.V1.UnmovedLine>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Revision": "required System.Int32"
+  },
   "Common.Contracts.Inventory.V1.StockReleased": {
     "CorrelationId": "required System.Guid",
     "MessageId": "required System.Guid",
@@ -26,6 +34,11 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid"
+  },
+  "Common.Contracts.Inventory.V1.UnmovedLine": {
+    "LocationId": "required System.Guid",
+    "ProductId": "required System.Guid",
+    "RequestedLocationId": "required System.Guid"
   },
   "Common.Contracts.Inventory.V2.ReserveStock": {
     "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Inventory.V2.StockLine>",

@@ -316,6 +316,44 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
         await EventuallyStatus(order, "Fulfilled");
     }
 
+    [Fact]
+    public async Task An_amendment_moves_a_held_line_to_another_location_or_says_it_could_not()
+    {
+        var second = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            "INSERT INTO inventory.Locations (Id, Code, Name, Rank, Enabled) VALUES ({0}, 'SECOND', 'Second', 1, 1)",
+            second);
+        var product = Guid.CreateVersion7();
+        await SeedStock(product, 3);
+        await StockRows.SeedAsync(fixture, product, 3, location: second);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(product, 2)]));
+        await EventuallyStatus(order, "Reserved");
+
+        OrderAmended moved = OrderAmendedFor(order, 1, (product, 2m));
+        await PublishAsync(moved with { Lines = [.. moved.Lines.Select(l => l with { LocationId = second })] });
+
+        (await HeldAsync(order, product)).ShouldBe(second);
+        (await StockRows.CommittedAsync(fixture, product)).ShouldBe(2);
+        (await MoveFailuresAsync()).ShouldBe(0);
+
+        var nowhere = Guid.CreateVersion7();
+        OrderAmended refused = OrderAmendedFor(order, 2, (product, 2m));
+        await PublishAsync(refused with { Lines = [.. refused.Lines.Select(l => l with { LocationId = nowhere })] });
+
+        (await RevisionAsync(order)).ShouldBe(2);
+        (await HeldAsync(order, product)).ShouldBe(second, "a refused move loses nothing");
+        (await MoveFailuresAsync()).ShouldBe(1);
+        (await fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM inventory.LocationStocks WHERE LocationId = {0}",
+                nowhere))
+            .ShouldBe(0, "a location that does not exist gets no stock row");
+    }
+
+    private async Task<int> MoveFailuresAsync() =>
+        (await fixture.OutboxAsync()).Count(r =>
+            r.MessageType.Contains("StockMoveFailed", StringComparison.Ordinal) && r.Lane == OutboxLane.Broker);
+
     private Task<Guid> HeldAsync(Guid order, Guid product) =>
         fixture.ScalarAsync<Guid>(
             "SELECT Value = LocationId FROM inventory.ReservationLines WHERE OrderId = {0} AND ProductId = {1}",

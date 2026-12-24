@@ -23,3 +23,10 @@ public sealed record DespatchedUnreservedDomainEvent(OrderId OrderId, DateTimeOf
 /// <summary>An amendment left a line short of what was packed; Local lane only, for its counter (ADR-320).</summary>
 public sealed record AmendmentShortfallDomainEvent(OrderId OrderId, int Revision, DateTimeOffset OccurredAt)
     : IDomainEvent;
+
+/// <summary>An amendment's lines the ledger could not hold where the order says they are (ADR-380).</summary>
+public sealed record StockMoveFailedDomainEvent(
+    OrderId OrderId,
+    int Revision,
+    IReadOnlyList<UnmovedLine> Lines,
+    DateTimeOffset OccurredAt) : IDomainEvent;
