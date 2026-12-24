@@ -28,8 +28,10 @@ Ordering consumes the event on `ordering-stock-moves`, a queue no earlier
 release listens on
 ([ADR-283](ADR-283-a-product-carries-an-external-systems-identifiers-and-a-bound-one-takes-no-hand-edit-2521-amending-adr-074-and-adr-090.md)),
 and while the order is `Confirmed` puts the line back where it is held, at a
-revision of its own that `OrderAmended` publishes. A line that a later amendment
-moved elsewhere or took off is left alone.
+revision of its own that `OrderAmended` publishes. An answer to an earlier
+revision than the order's is ignored: every `OrderAmended` carries every line,
+so Inventory is asked again at the later one, may hold there what it could not
+before, and answers that one where it cannot.
 **Why.** A picking service that finds a shelf empty while another place has the
 goods had two amendments to send, one taking the line off and one putting the
 product back: the first is refused on an order of one line, the second is an

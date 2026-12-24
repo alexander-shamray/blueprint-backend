@@ -18,6 +18,7 @@ public sealed class ReturnMovedLinesHandler(IOrderRepository orders, TimeProvide
             return Result.Failure(OrderErrors.NotAmendable);
 
         order.ReturnMoved(
+            command.Revision,
             [
                 .. command.Lines.Select(l => (
                     new ProductId(l.ProductId),
