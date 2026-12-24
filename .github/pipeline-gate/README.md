@@ -85,6 +85,13 @@ from the layer cache `compose.yml`'s `layer-cache` job writes, reading it with
 no sign-in, for a job that is not given one. `caches` sends a workflow's
 `docker compose build` to it, and `test_compose_build.py` holds what it names.
 
+`merge_current_main.sh` lives beside them for the same workflow's `published`
+job. A pull request's run keeps one merge checkout for every rerun, while the
+images the job pulls are `main`'s of that hour, so the script first merges
+`main` as it is now into the checkout, and the model and the images are of one
+age ([ADR-331](../../docs/backend-architecture/adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md)).
+A change that conflicts with that `main` fails with a request to rebase.
+
 ## What a pull request may skip
 
 `changes` answers `code` from two filters: everything but the trees and root

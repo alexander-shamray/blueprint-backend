@@ -2,7 +2,7 @@ name: Compose
 
 # A separate workflow rather than a job in ci.yml because path filtering is per-workflow: the smoke pulls or builds every
 # image the model names, so it runs only when the model, a file it mounts from deploy/observability/, the Keycloak build
-# context (ADR-303), a file a host's healthcheck reads, the script `published` builds with, or this one changes, and a
+# context (ADR-303), a file a host's healthcheck reads, a script `published` runs, or this one changes, and a
 # bumped §14.1 image pin is smoke-tested here.
 
 # The model's application blocks carry build: stanzas, so the smoke compiles
@@ -24,6 +24,7 @@ on:
       - 'src/**/Dockerfile'
       - 'src/Composite/**'
       - '.github/pipeline-gate/compose_build.sh'
+      - '.github/pipeline-gate/merge_current_main.sh'
       - '.github/workflows/compose.yml'
   push:
     branches: [main]
@@ -39,6 +40,7 @@ on:
       - 'src/**/Dockerfile'
       - 'src/Composite/**'
       - '.github/pipeline-gate/compose_build.sh'
+      - '.github/pipeline-gate/merge_current_main.sh'
       - '.github/workflows/compose.yml'
 
 permissions:
@@ -237,18 +239,27 @@ jobs:
       MODEL: deploy/compose/docker-compose.yml
       BLUEPRINT_REGISTRY: ghcr.io/${{ github.repository }}
       BLUEPRINT_TAG: main
-      BASE: ${{ github.event_name == 'pull_request' && 'main' || github.event.before }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge below needs the merge base.
+          fetch-depth: 0
+
+      # A rerun keeps the merge its first attempt made, and pulls the images of its own hour.
+      - name: Take main as it is now
+        id: main
+        if: github.event_name == 'pull_request'
+        run: bash .github/pipeline-gate/merge_current_main.sh
 
       # No sign-in, as a consumer needs none. Built here: a service with no `image:`, which is published nowhere, and
       # an image the model did not name before this change, which has no `main` tag yet. The layer cache those builds
       # read is public too, so Maven Central is asked only for what `main` has not built.
       - name: Pull the published images and build the rest
+        env:
+          BASE: ${{ steps.main.outputs.sha || github.event.before }}
         run: |
-          git fetch --quiet --depth=1 origin "$BASE"
+          git fetch --quiet origin "$BASE"
           config=$(docker compose -f "$MODEL" config --format json)
           services=$(jq -r '.services | to_entries[] |
             "\(.key) \(if .value.build then .value.image // "unnamed" else "pulled" end)"' <<< "$config")
@@ -266,7 +277,11 @@ jobs:
           done <<< "$services"
           echo "published: $published; built here: ${build[*]}"
           [ "$published" -gt 0 ] || { echo "::error::no service of $MODEL runs a published image"; exit 1; }
-          docker compose -f "$MODEL" pull --quiet "${pull[@]}"
+          docker compose -f "$MODEL" pull --quiet "${pull[@]}" || {
+            echo "::error::An image could not be pulled. One that main named only just now has no main tag until the" \
+              "push run on main has published it: once it has, rerun this job."
+            exit 1
+          }
           [ "${#build[@]}" -eq 0 ] || bash .github/pipeline-gate/compose_build.sh "$MODEL" "${build[@]}"
 
       # SQL Server can crash in its first seconds while the other containers' start-up holds every core.
