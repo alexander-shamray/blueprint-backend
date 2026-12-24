@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Shipping.Worker.Tests;
 
-/// <summary>A pass whose commit declines, over fakes, as a real database cannot reload a chosen state.</summary>
+/// <summary>A pass whose commit declines, over fakes that state the row it reloads (ADR-380).</summary>
 public sealed class SupersededBookingTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 28, 12, 0, 0, TimeSpan.Zero);
