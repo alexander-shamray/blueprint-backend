@@ -30,7 +30,7 @@ RUN dotnet publish tests/Notifications.Conformance.Tests/Notifications.Conforman
 
 # Runtime, not aspnet: a provider calls nothing back, so the suite has no
 # listener. No shell, no root.
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:baffb3b4670aceff8e9b80cca10cf6881e91ac3459a77eadc391fef3c258037f AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled-extra@sha256:9f6e8a4538c9480e1b8c5708ca42ab7396bfee0f7cbe4b823573b6280998a817 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
