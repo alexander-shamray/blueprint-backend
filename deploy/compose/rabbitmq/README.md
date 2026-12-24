@@ -153,7 +153,7 @@ confirmed and every amendment is refused.
    |---|---|
    | `OrderConfirmed` | An order to pick, with the id of each line |
    | `OrderCancelled` | An order to stop picking |
-   | `OrderAmended` | An amendment was applied |
+   | `OrderAmended` | An amendment was applied; or a line you moved is back at its old `LocationId`, since Inventory could not hold it at the new one ([ADR-380](../../../docs/backend-architecture/adr/ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)) |
    | `OrderAmendmentProposed`, then `OrderAmendmentAccepted` or `OrderAmendmentClosed` | The customer is being asked about an amendment, and how that ended. Until it ends, Ordering refuses another amendment and the packing. An acceptance with a `SupplementSequence` ends nothing yet: the `OrderAmended` naming that sequence does, or an `OrderAmendmentClosed` ([ADR-379](../../../docs/backend-architecture/adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)) |
    | `OrderPacked` | The order is packed and Shipping takes it on |
 
@@ -163,7 +163,9 @@ confirmed and every amendment is refused.
 
 3. **Send to `exchange:ordering-picking-commands`**: `AmendOrder` where what was
    packed differs from the order, under an `AmendmentId` of your own that a
-   retry repeats, and `MarkOrderPacked` once the content is final. A `queue:`
+   retry repeats, and `MarkOrderPacked` once the content is final. A line you
+   take from another location is its `LineQuantity` with that `LocationId`; if
+   it comes back, offer a replacement. A `queue:`
    address is refused, since it binds Ordering's queue, and so is every other
    queue of Ordering's. Any other message sent there is parked unread.
 
