@@ -46,6 +46,23 @@ workflow's newest completed scheduled or dispatched run, `retry.sh` comments
 `Left open:` and leaves the close to the owner: the try cleared the push run
 alone.
 
+**Note, 2026-12-24.** From the harness sync that brings a `retry.sh` whose
+`EVENTS` names them, an issue naming a scheduled or dispatched run on `main` has
+the same tries, on the workflow's newest run of that event, and is no longer a
+person's for naming no push run. Only a run that the runner or the network alone
+made red is tried: one red at a step of its own wants its revert or its fix. A
+dispatched run is not tried once a newer commit has run, since it may have
+deployed and would go back over that commit's. A green try closes the issue
+unless a red run of another event stands, a push run's included, as the note
+above has it for a push run's issue. Where each red job of such a run is green
+at the same commit in another run of the workflow, `retry.sh` says so on the
+issue and sets `agent-skip`, so that no night launches a fix or a revert of a
+commit nothing is wrong with. It sets the label once an issue, before the tries
+are spent and only while no red of another event stands. It takes the label off,
+for good, once such a red stands or a run of the issue's event is red for more
+than the runner or the network. While `main-red.yml` files issues for push runs
+alone, none of its issues names such a run.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
