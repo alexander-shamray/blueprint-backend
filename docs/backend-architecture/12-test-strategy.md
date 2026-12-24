@@ -754,8 +754,8 @@ be a domain test, and moving it to reach a container it does not use is how a
 suite acquires a minute of startup for one assertion. The envelope is that
 assembly's own `SampleIntegrationEvent` rather than a service contract, because
 `Common.Infrastructure.Tests` references `Common.Infrastructure` and
-`Common.Infrastructure.Messaging` and nothing downstream of them — the same fact
-that makes the test cheap, read from the other side.
+`Common.Infrastructure.Messaging` and no service's project — the same fact that
+makes the test cheap, read from the other side.
 
 ```csharp
 [Fact]

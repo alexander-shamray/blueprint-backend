@@ -16,9 +16,10 @@ pin.
 **Why.** A service that wants the migration runner, the Redis connections or
 the idempotency store restored a message broker client with them. No type that
 stays uses one that moves, so the line between the two was already there and
-only the project did not draw it. The other direction is real: the outbox and
-the inbox carry the trace columns, and the purge deletes the idempotency
-markers, so the reference points one way.
+only the project did not draw it. The other direction is real: the outbox
+carries the trace columns, its table and the inbox's check their schema with
+`SqlSchema`, and the purge deletes the idempotency markers, so the reference
+points one way.
 **Consequences.** A consumer that moves its pin without the new reference fails
 to compile on the first moved type, which is the break ADR-263 lets the set
 make and raises its version's prefix for. A type's namespace no longer names
