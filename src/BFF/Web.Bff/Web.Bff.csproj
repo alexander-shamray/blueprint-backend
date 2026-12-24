@@ -21,7 +21,7 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- The SQL readiness check (§13.5). -->
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
-    <!-- UsingRabbitMq for ADR-051's consumers; named directly though Common.Infrastructure carries it. -->
+    <!-- UsingRabbitMq for ADR-051's consumers; named directly though Common.Infrastructure.Messaging carries it. -->
     <PackageReference Include="MassTransit.RabbitMQ" />
     <!-- The projection's statements, §6.6's form; named directly though Common.Infrastructure carries it. -->
     <PackageReference Include="Dapper" />
@@ -46,6 +46,8 @@
     <ProjectReference Include="..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
     <!-- §11.5's client-credentials grant, a building block (ADR-052); §4.1 gives the BFF no Infrastructure. -->
     <ProjectReference Include="..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- The inbox, the retry and the lag gauges of ADR-051's consumers (§9.5, §13.3). -->
+    <ProjectReference Include="..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
     <!-- ADR-051's schema, which the migrator applies and this host reads and writes. -->
     <ProjectReference Include="..\Web.Bff.Persistence\Web.Bff.Persistence.csproj" />
     <!-- ADR-151's assistant: the core and its Anthropic adapter (ADR-149), which no service references. -->

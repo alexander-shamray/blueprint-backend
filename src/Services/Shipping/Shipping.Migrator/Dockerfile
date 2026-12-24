@@ -16,6 +16,7 @@ COPY src/BuildingBlocks/Common.Domain/Common.Domain.csproj src/BuildingBlocks/Co
 COPY src/BuildingBlocks/Common.Application/Common.Application.csproj src/BuildingBlocks/Common.Application/
 COPY src/BuildingBlocks/Common.Contracts/Common.Contracts.csproj src/BuildingBlocks/Common.Contracts/
 COPY src/BuildingBlocks/Common.Infrastructure/Common.Infrastructure.csproj src/BuildingBlocks/Common.Infrastructure/
+COPY src/BuildingBlocks/Common.Infrastructure.Messaging/Common.Infrastructure.Messaging.csproj src/BuildingBlocks/Common.Infrastructure.Messaging/
 COPY src/Services/Shipping/Shipping.Domain/Shipping.Domain.csproj src/Services/Shipping/Shipping.Domain/
 COPY src/Services/Shipping/Shipping.Application/Shipping.Application.csproj src/Services/Shipping/Shipping.Application/
 COPY src/Services/Shipping/Shipping.Infrastructure/Shipping.Infrastructure.csproj src/Services/Shipping/Shipping.Infrastructure/

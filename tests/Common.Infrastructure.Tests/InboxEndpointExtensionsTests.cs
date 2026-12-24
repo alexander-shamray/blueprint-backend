@@ -9,13 +9,13 @@ namespace Common.Infrastructure.Tests;
 /// </remarks>
 public sealed class InboxEndpointExtensionsTests
 {
-    private const string Helper = "src/BuildingBlocks/Common.Infrastructure/Inbox/InboxEndpointExtensions.cs";
+    private const string Helper = "src/BuildingBlocks/Common.Infrastructure.Messaging/Inbox/InboxEndpointExtensions.cs";
 
     // The operator switch only forwards a host's own delegate to the bus, so its calls declare no endpoint.
     private static readonly string[] Switch =
     [
-        "src/BuildingBlocks/Common.Infrastructure/Switching/OperatorSwitchExtensions.cs",
-        "src/BuildingBlocks/Common.Infrastructure/Switching/ReceiveEndpointSwitch.cs"
+        "src/BuildingBlocks/Common.Infrastructure.Messaging/Switching/OperatorSwitchExtensions.cs",
+        "src/BuildingBlocks/Common.Infrastructure.Messaging/Switching/ReceiveEndpointSwitch.cs"
     ];
 
     private static readonly string[] Hosts =

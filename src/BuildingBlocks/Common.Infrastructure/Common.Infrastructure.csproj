@@ -3,15 +3,13 @@
   <!-- Settings from Directory.Build.props (§4.1). -->
 
   <PropertyGroup>
-    <Description>The outbox, inbox, idempotency, caching, migration runner and client grant.</Description>
+    <Description>The unit of work, idempotency, caching, migration runner and client grant.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
-    <!-- OutboxStats' MemoryCache (§13.6), named directly though the hybrid cache carries it. -->
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
@@ -21,20 +19,15 @@
     <!-- An instrumentation lands with the package it instruments (§13.2). -->
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Instrumentation.StackExchangeRedis" />
-    <!-- The outbox (§9.4); the transport for the exchange a delivery names, which the source check reads
-         (ADR-191). -->
-    <PackageReference Include="MassTransit" />
-    <PackageReference Include="MassTransit.RabbitMQ" />
-    <!-- The outbox claim (§9.4) and its gauges' reads (§13.6), the retention purge (§9.5) and the migrators'
-         isolation read (§7.4), outside any command's transaction; the unit of work's raw write (§6.3), inside
-         it. -->
+    <!-- The migrators' isolation read (§7.4), outside any command's transaction; the unit of work's raw write
+         (§6.3), inside it. -->
     <PackageReference Include="Dapper" />
-    <!-- The unit of work (§6.3) and the inbox (§9.5) share the service's DbContext. -->
+    <!-- The unit of work (§6.3) and the marker store (§8.5) share the service's DbContext. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <!-- The migrators' shared runner (§7.4): MigrateAsync, its pending list and the database creator; the unit
          of work's transaction (§6.3). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
-    <!-- IncludeProperties, for the outbox's claim index (ADR-264) and the erasure check's (ADR-267). -->
+    <!-- IncludeProperties, for the erasure check's index (ADR-267). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <!-- SqlConnectionFactory (§6.5), named directly though the EF provider carries it. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
@@ -43,9 +36,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Common.Application\Common.Application.csproj" />
-    <ProjectReference Include="..\Common.Contracts\Common.Contracts.csproj" />
-    <!-- Named although transitive: MessageTypeMap and ProjectionInvoker use IDomainEvent directly. -->
+    <!-- Named although transitive: EfDomainEventCollector uses IDomainEvent directly. -->
     <ProjectReference Include="..\Common.Domain\Common.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SqlSchema, which the outbox's and the inbox's tables qualify their names with. -->
+    <InternalsVisibleTo Include="Common.Infrastructure.Messaging" />
   </ItemGroup>
 
 </Project>

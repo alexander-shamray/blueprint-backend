@@ -74,7 +74,10 @@ public class ArchitectureTests
 
     /// <summary>§4.2's five building blocks by name, because Common.TestSupport is named like one and is not.</summary>
     private static readonly string[] BuildingBlocks =
-        ["Common.Application", "Common.Contracts", "Common.Domain", "Common.Infrastructure", "Common.Web"];
+    [
+        "Common.Application", "Common.Contracts", "Common.Domain", "Common.Infrastructure",
+        "Common.Infrastructure.Messaging", "Common.Web"
+    ];
 
     [Fact]
     public void No_project_in_this_service_references_another_service()

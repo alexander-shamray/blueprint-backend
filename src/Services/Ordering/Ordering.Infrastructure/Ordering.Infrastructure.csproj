@@ -23,8 +23,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Ordering.Domain\Ordering.Domain.csproj" />
     <ProjectReference Include="..\Ordering.Application\Ordering.Application.csproj" />
-    <!-- §9.4's outbox, §9.5's inbox, §8.5's marker store and §8's Redis helpers. -->
+    <!-- §8.5's marker store and §8's Redis helpers. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- §9.4's outbox and §9.5's inbox. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
     <!-- MessageTypeSource's Broker half, anchored on IIntegrationEvent. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
   </ItemGroup>

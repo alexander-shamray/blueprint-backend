@@ -20,8 +20,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Payments.Domain\Payments.Domain.csproj" />
     <ProjectReference Include="..\Payments.Application\Payments.Application.csproj" />
-    <!-- §9.4's outbox, §9.5's inbox and §8.5's marker store. -->
+    <!-- §8.5's marker store. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- §9.4's outbox and §9.5's inbox. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
     <!-- MessageTypeSource's Broker half, anchored on IIntegrationEvent. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
   </ItemGroup>

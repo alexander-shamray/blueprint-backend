@@ -20,8 +20,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Receipts.Domain\Receipts.Domain.csproj" />
     <ProjectReference Include="..\Receipts.Application\Receipts.Application.csproj" />
-    <!-- §9.4's outbox and the registrations beside it. -->
+    <!-- §6.3's unit of work and the registrations beside it. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- §9.4's outbox. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
     <!-- The events §3.2 has this service consume, and MessageTypeSource's Broker half (§9.4). -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
   </ItemGroup>

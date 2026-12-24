@@ -1105,8 +1105,8 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         ("    <ProjectReference Include=\"..\\Catalog.Domain\\Catalog.Domain.csproj\" />\n", ""),
         (
-            "    <!-- §9.4's outbox, and §8's Redis helpers beside it. -->\n",
-            "    <!-- §9.5's inbox and its purge, and §8's Redis helpers beside them. -->\n",
+            "    <!-- §9.4's outbox. -->\n",
+            "    <!-- §9.5's inbox and its purge. -->\n",
         ),
         (
             "    <!-- MessageTypeSource's Broker half, through IIntegrationEvent until this service has a contract (§9.4). -->\n"
