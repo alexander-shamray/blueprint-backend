@@ -748,12 +748,13 @@ all, because the thing that can regress is a pure function.
 `tests/Common.Infrastructure.Tests/OutboxMessageTests.cs` holds it, with no
 `[Collection]` and no fixture, because `Stage` touches nothing. It is not a
 §12.3 test either: that level is `*.Domain.Tests`, and `OutboxMessage` is
-`Common.Infrastructure`, which is where §12.1's table homes the outbox's table
-and type map. A fast test does not have to be a domain test, and moving it to
-reach a container it does not use is how a suite acquires a minute of startup
-for one assertion. The envelope is that assembly's own `SampleIntegrationEvent`
-rather than a service contract, because `Common.Infrastructure.Tests`
-references `Common.Infrastructure` and nothing downstream of it — the same fact
+`Common.Infrastructure.Messaging`'s, whose cases §12.1's table homes in this
+suite, the outbox's table and type map among them. A fast test does not have to
+be a domain test, and moving it to reach a container it does not use is how a
+suite acquires a minute of startup for one assertion. The envelope is that
+assembly's own `SampleIntegrationEvent` rather than a service contract, because
+`Common.Infrastructure.Tests` references `Common.Infrastructure` and
+`Common.Infrastructure.Messaging` and nothing downstream of them — the same fact
 that makes the test cheap, read from the other side.
 
 ```csharp

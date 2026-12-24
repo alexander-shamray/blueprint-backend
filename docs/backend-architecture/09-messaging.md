@@ -453,7 +453,7 @@ The implementation **must not**:
   ordering guarantees, and one of them will be the one nobody monitors.
 
 All three are mistakes a competent developer makes in good faith, which is why
-they are prohibitions rather than guidance. `Common.Infrastructure`'s
+they are prohibitions rather than guidance. `Common.Infrastructure.Messaging`'s
 `OutboxPublisher`, which each publishing service registers, is the
 implementation, and it is a thin call to `OutboxMessage.Stage` (§9.4) on the
 service's own `DbContext`.
@@ -600,9 +600,9 @@ populated on the write path:
 | `OutboxMessage` | EF entity, `db.OutboxMessages` | All columns but `ClaimBucket`, a shadow property its configuration declares |
 | `OutboxClaim` | Dapper, the dispatcher's `OUTPUT` projection | Id, MessageId, CorrelationId, MessageType, Payload, Lane, Attempts, OccurredAt, TraceParent, TraceState, Lease |
 
-Both live in `Common.Infrastructure/Outbox`. `OutboxMessage.Stage` is the one
-constructor, and its guards are what make §9.3's allow-list structural rather
-than a convention — `Map` returns `object` and the type map admits domain
+Both live in `Common.Infrastructure.Messaging/Outbox`. `OutboxMessage.Stage` is
+the one constructor, and its guards are what make §9.3's allow-list structural
+rather than a convention — `Map` returns `object` and the type map admits domain
 events and contracts alike, so a mapper that returned the event it was handed
 would otherwise stage it here and the dispatcher would publish it, the leak
 §5.5 forbids:
@@ -680,8 +680,8 @@ looked clean. Trimming, single-file publish and moving a type between assemblies
 break it the same way.
 
 The fix is a name the code chooses rather than one the runtime computes.
-`MessageTypeMap` in `Common.Infrastructure/Outbox` is a two-way map between a
-stageable type and its persisted name, built at startup from a
+`MessageTypeMap` in `Common.Infrastructure.Messaging/Outbox` is a two-way map
+between a stageable type and its persisted name, built at startup from a
 `MessageTypeSource` — the assemblies whose events may be staged, plus the
 `Alias` and `WriteAs` overrides the rename procedure below needs — so that a
 duplicate name fails the host rather than the first message. The name is the
@@ -791,10 +791,10 @@ deliver silently deserialises to its default, because that is what
 `System.Text.Json` does with a property it cannot match.
 
 Two rules, and one registration that makes the first checkable. `OutboxJson`
-in `Common.Infrastructure/Outbox` is one instance, registered as a singleton
-and resolved by both sides — staging and delivering must agree, and the way
-they stop agreeing is one of them picking up a host-wide default that was
-changed for an API's benefit:
+in `Common.Infrastructure.Messaging/Outbox` is one instance, registered as a
+singleton and resolved by both sides — staging and delivering must agree, and
+the way they stop agreeing is one of them picking up a host-wide default that
+was changed for an API's benefit:
 
 ```csharp
 Options = new JsonSerializerOptions
@@ -875,11 +875,10 @@ succeeds or fails on its own.
 > every other service. The lanes can only be alerted on separately (§13.6) if
 > they can actually fail separately.
 
-The dispatcher lives in `Common.Infrastructure`, so its three statements
-cannot name a schema — `ordering.` above is what the sample would be in
-a service's own assembly, and there is no such assembly. The schema is a
-registered
-value instead:
+The dispatcher lives in `Common.Infrastructure.Messaging`, so its three
+statements cannot name a schema — `ordering.` above is what the sample would be
+in a service's own assembly, and there is no such assembly. The schema is a
+registered value instead:
 
 ```csharp
 namespace Common.Infrastructure.Outbox;
@@ -911,8 +910,8 @@ admits reserved words and a service may legitimately be called `User`, whose
 `FROM user.OutboxMessages` SQL Server cannot read.
 
 > **The check is shared, and that is the whole reason it is a separate type.**
-> `InboxTable` in `Common.Infrastructure/Inbox` is this class with one word
-> changed, and [§8.5](08-caching-redis.md)'s marker table has a third,
+> `InboxTable` in `Common.Infrastructure.Messaging/Inbox` is this class with one
+> word changed, and [§8.5](08-caching-redis.md)'s marker table has a third,
 > `IdempotencyMarkerTable` in `Common.Infrastructure/Idempotency`, with one
 > more, so a reader who copies the constructor above rather than calling
 > `SqlSchema` gets several answers to one question — the 128-character bound,
@@ -938,9 +937,9 @@ admits reserved words and a service may legitimately be called `User`, whose
 > rows would be a second answer to the question this one already answers,
 > which is exactly what the paragraph above refuses.
 
-`OutboxDispatcher` in `Common.Infrastructure/Outbox` composes its three
-statements once from the registered table. **No quantity the loop runs on is
-written as a number twice.** `ClaimBatchSize`, `LeaseSeconds`,
+`OutboxDispatcher` in `Common.Infrastructure.Messaging/Outbox` composes its
+three statements once from the registered table. **No quantity the loop runs on
+is written as a number twice.** `ClaimBatchSize`, `LeaseSeconds`,
 `BackoffBaseSeconds` and `BackoffAttemptCap` are declared on that class beside
 `MaxAttempts` and interpolated into the statements below; `PollInterval`,
 `BrokerConcurrency` and `LocalConcurrency` are declared there too and feed the
@@ -1395,19 +1394,20 @@ second implementation because of how it arrived.
 
 The bridge from the broker to `IIntegrationEventHandler` is a single generic
 MassTransit consumer, `IntegrationEventConsumer<TEvent>` in
-`Common.Infrastructure/Messaging`. With `CommandConsumer<,>` beside it, this
-is the only place a contract arriving through MassTransit meets application
-code, which is what ADR-014 depends on. A service's own timer is no contract,
-and has a thin consumer of its own in that service's Infrastructure (§9.6):
+`Common.Infrastructure.Messaging/Messaging`. With `CommandConsumer<,>` beside
+it, this is the only place a contract arriving through MassTransit meets
+application code, which is what ADR-014 depends on. A service's own timer is no
+contract, and has a thin consumer of its own in that service's Infrastructure
+(§9.6):
 
 > **Both consumers are common code, and the per-service half is the binding.**
 > Nothing in either is specific to a service: the closed generic is built by the
 > container, the handler list comes from the §6.2 scan, and the metrics are
-> `Common.Infrastructure`'s. What *is* per-service is which endpoint binds which
-> contract, and that lives in each service's `AddMassTransitMessaging` where
-> §9.8 configures it. This is `OutboxTable`'s finding one type over — common
-> code that names one service's schema, or one service's namespace, is common
-> code that has quietly stopped being common.
+> `Common.Infrastructure.Messaging`'s. What *is* per-service is which endpoint
+> binds which contract, and that lives in each service's
+> `AddMassTransitMessaging` where §9.8 configures it. This is `OutboxTable`'s
+> finding one type over — common code that names one service's schema, or one
+> service's namespace, is common code that has quietly stopped being common.
 
 Its `Consume` records `messaging.delivery.lag` off the message (§13.3) — the
 `IIntegrationEvent` constraint is what makes `OccurredAt` reachable — and

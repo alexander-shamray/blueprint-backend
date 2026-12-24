@@ -152,14 +152,14 @@ changes has moved, so a bump that moves them stops every host, test and
 migrator building the model rather than being put back by ours.
 The rule holds for every type this repository defines; §7.4 lists the tables.
 
-**The building block's own tables are mapped in the building block.** The
-outbox, the inbox and the idempotency markers have their configurations in
-`Common.Infrastructure`, beside the entities, one for every host. The scan
-reads the context's own assembly and no other, so after it a context applies
-each one it has by name, with its schema
+**A building block's own tables are mapped in the building block.** The outbox
+and the inbox have their configurations in `Common.Infrastructure.Messaging` and
+the idempotency markers in `Common.Infrastructure`, beside the entities, one for
+every host. The scan reads the context's own assembly and no other, so after it
+a context applies each one it has by name, with its schema
 ([ADR-264](adr/ADR-264-the-outbox-inbox-and-marker-tables-are-mapped-once-in-the-building-block-2465-amending-adr-037-and-adr-041.md)).
-The erasure audit row of [§11.7](11-identity-authorization.md) is mapped there
-too, though its entity is `Common.Domain`'s
+The erasure audit row of [§11.7](11-identity-authorization.md) is mapped in
+`Common.Infrastructure` too, though its entity is `Common.Domain`'s
 ([ADR-267](adr/ADR-267-the-erasure-audit-table-is-mapped-once-in-the-building-block-2477-amending-adr-264.md)).
 
 `OrderConfiguration` holds the whole mapping; this excerpt is part of it. Where
