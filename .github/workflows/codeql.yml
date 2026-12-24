@@ -91,6 +91,12 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          # The query reads the trigger and not `cache-mode: read`, so it reports each step
+          # main-red-guard.yml runs. `pipeline-gate cache-mode` holds the key instead (ADR-383).
+          config: |
+            query-filters:
+              - exclude:
+                  id: actions/cache-poisoning/poisonable-step
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
