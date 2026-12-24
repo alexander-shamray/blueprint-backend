@@ -2024,9 +2024,9 @@ The detail route adds each line's `lineId`, which a refund names the line by
 ([ADR-361](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md))
 and which is null on a line stored before the row kept it. It adds too the unit
 price each line was placed with, or added at by an amendment, the quantity it
-holds, as placed or as packed to at the order's last amendment, and beside it the
-`unit` and the `orderedQuantity`, which an amendment leaves, and which is zero on
-a line it added
+holds, as placed or as packed to at the order's last amendment, and beside it
+the `unit` and the `orderedQuantity`, which an amendment leaves, and which is
+zero on a line it added
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)). For the
 order it adds `authorisationAmount`, the most the buyer may be charged without
 paying a supplement they agreed to, fixed when they placed it, and `packedAt`,
