@@ -787,5 +787,5 @@ image added to a Compose file is a red one until it is mirrored. Every
 mirrored image names a release, the two Redis instances included, so each of
 them moves only through a reviewed bump. Keycloak is not mirrored: Compose
 builds it from `deploy/keycloak/phone-sign-in/Dockerfile`, which the docker
-ecosystem reads in its own directory, and a bump there moves the Maven
-project's `keycloak.version` with it or fails that build's pin test.
+ecosystem reads in its own directory, and that build takes the Maven
+project's `keycloak.version` from the same line.
