@@ -3141,21 +3141,19 @@ class LintTests(unittest.TestCase):
         self.assertIn("found no `workflow-lint:` job", problems)
 
 
-OUT_OF_PROCESS = "        env:\n          MSBUILDNOINPROCNODE: 1\n"
-
-
-def runs_workflow(command: str, folded: bool = False, header: str = ">", env: str = OUT_OF_PROCESS) -> str:
-    """One step running `command` under `env`, as a literal block or folded one word per line."""
+def runs_workflow(command: str, folded: bool = False, header: str = ">") -> str:
+    """One step running `command`, as a literal block or folded one word per line."""
     if folded:
         body = "\n".join(f"          {word}" for word in command.split(" "))
-        return f"jobs:\n  build:\n    steps:\n      - name: Stage\n{env}        run: {header}\n{body}\n"
-    return f"jobs:\n  build:\n    steps:\n      - name: Stage\n{env}        run: |\n          {command}\n"
+        return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: {header}\n{body}\n"
+    return f"jobs:\n  build:\n    steps:\n      - name: Stage\n        run: |\n          {command}\n"
 
 
 class RunTests(unittest.TestCase):
     """A filter that selects nothing exits 8 unless ignored, and an ignored 8 is `stages`' to catch (ADR-254)."""
 
-    STAGE = "dotnet test Platform.slnx --filter Category=Integration --ignore-exit-code 8 --report-trx"
+    HOSTS = f'dotnet test --test-modules "{pipeline_gate.TEST_HOSTS}"'
+    STAGE = f"{HOSTS} --filter Category=Integration --ignore-exit-code 8 --report-trx"
 
     def test_the_real_workflow_passes(self) -> None:
         """The positive control, on what CI runs."""
@@ -3187,44 +3185,53 @@ class RunTests(unittest.TestCase):
                 self.assertTrue(any("ignores exit 8" in problem for problem in pipeline_gate.check_runs(text)))
 
     def test_an_ignored_exit_with_no_trx_is_refused(self) -> None:
-        command = "dotnet test Platform.slnx '--ignore-exit-code=2;8' --results-directory ./TestResults/unit"
+        command = f"{self.HOSTS} '--ignore-exit-code=2;8' --results-directory ./TestResults/unit"
         self.assertTrue(any("ignores exit 8" in problem for problem in pipeline_gate.check_runs(runs_workflow(command))))
 
     def test_the_environment_variable_is_refused(self) -> None:
-        text = "env:\n  TESTINGPLATFORM_EXITCODE_IGNORE: '8'\n" + runs_workflow("dotnet test Platform.slnx")
+        text = "env:\n  TESTINGPLATFORM_EXITCODE_IGNORE: '8'\n" + runs_workflow(self.HOSTS)
         self.assertTrue(any("TESTINGPLATFORM_EXITCODE_IGNORE" in problem for problem in pipeline_gate.check_runs(text)))
 
-    def test_a_solution_run_that_builds_in_the_launcher_is_refused(self) -> None:
-        for env in ("", "        env:\n          MSBUILDNOINPROCNODE: 0\n",
-                    "        env:\n          # MSBUILDNOINPROCNODE: 1\n          A: b\n"):
-            for folded in (False, True):
-                with self.subTest(env=env, folded=folded):
-                    problems = pipeline_gate.check_runs(runs_workflow("dotnet test Platform.slnx", folded, env=env))
-                    self.assertTrue(any("MSBUILDNOINPROCNODE" in problem for problem in problems))
-
-    def test_a_solution_named_after_a_quoted_operator_or_in_quotes_is_seen(self) -> None:
-        for command in ('dotnet test --filter "A!~B&C!=D" Platform.slnx', "dotnet test --filter 'A|B;C' ./Platform.slnx",
-                        'dotnet test "Platform.slnx"', "dotnet test --no-build './Platform.slnx'",
-                        'dotnet test "$GITHUB_WORKSPACE/Platform.slnx"', "dotnet test $GITHUB_WORKSPACE/Platform.slnx",
+    def test_a_run_handed_the_solution_is_refused(self) -> None:
+        """MSBuild in the launcher ends a run on `Handle is not initialized`, or on ComputeRunArguments."""
+        for command in ("dotnet test Platform.slnx", 'dotnet test --filter "A!~B&C!=D" Platform.slnx',
+                        "dotnet test --filter 'A|B;C' ./Platform.slnx", "dotnet test --no-build './Platform.slnx'",
+                        "dotnet test --solution=Platform.slnx", "dotnet test --solution Platform.slnx",
+                        'dotnet test "$GITHUB_WORKSPACE/Platform.slnx"',
                         'dotnet test --filter "A&B" "${{ github.workspace }}/Platform.slnx"'):
-            with self.subTest(command=command):
-                problems = pipeline_gate.check_runs(runs_workflow(command, env=""))
-                self.assertTrue(any("MSBUILDNOINPROCNODE" in problem for problem in problems))
+            for folded in (False, True):
+                with self.subTest(command=command, folded=folded):
+                    problems = pipeline_gate.check_runs(runs_workflow(command, folded))
+                    self.assertTrue(any("hands the launcher Platform.slnx" in problem for problem in problems))
 
     def test_a_solution_named_by_the_next_command_is_not_this_ones(self) -> None:
         for project in ("tests/A.Tests/A.Tests.csproj", '"tests/A.Tests/A.Tests.csproj"'):
             with self.subTest(project=project):
-                text = runs_workflow(f"dotnet test {project} && dotnet build ./Platform.slnx", env="")
+                text = runs_workflow(f"dotnet test {project} && dotnet build ./Platform.slnx")
                 self.assertEqual(pipeline_gate.check_runs(text), [])
 
-    def test_a_single_project_run_may_build_in_the_launcher(self) -> None:
-        text = runs_workflow("dotnet test tests/A.Tests/A.Tests.csproj", env="")
-        self.assertEqual(pipeline_gate.check_runs(text), [])
+    def test_a_stage_that_names_other_modules_is_refused(self) -> None:
+        """A module started by its own path has no hang limit and no coverage filter."""
+        for modules in ("", ' --test-modules "artifacts/bin/*.Tests/release/*.Tests"'):
+            with self.subTest(modules=modules):
+                command = (f"dotnet test{modules} --ignore-exit-code 8 --report-trx "
+                           "--results-directory ./TestResults/unit")
+                problems = pipeline_gate.check_runs(runs_workflow(command))
+                self.assertTrue(any("does not pass --test-modules" in problem for problem in problems))
 
-    def test_the_real_workflow_has_every_solution_run_in_view(self) -> None:
+    def test_the_real_workflow_has_every_stage_in_view(self) -> None:
         """The check's subject: the two stages of `build`, and `integration`'s."""
-        text = pipeline_gate.WORKFLOW.read_text(encoding="utf-8")
-        self.assertEqual([job for job, _, _ in pipeline_gate.read_solution_runs(text)], ["build", "build", "integration"])
+        text = pipeline_gate.unfold_runs(pipeline_gate.WORKFLOW.read_text(encoding="utf-8"))
+        commands = pipeline_gate.read_command_arguments(text, ("dotnet", "test"))
+        self.assertEqual(sum(pipeline_gate.TEST_HOSTS in arguments for arguments in commands), 3)
+
+    def test_the_build_writes_the_hosts_where_the_stages_look(self) -> None:
+        """A script the build stopped writing, or wrote without its arguments, would lose the hang limit unseen."""
+        props = (pipeline_gate.ROOT / "Directory.Build.props").read_text(encoding="utf-8")
+        target = re.search(r'<Target Name="WriteTestHost".*?</Target>', props, re.DOTALL)
+        self.assertIsNotNone(target)
+        self.assertIn("$(ArtifactsPath)/test-hosts/$(Configuration.ToLowerInvariant())/", target[0])
+        self.assertIn("set -f;exec '$(TargetDir)$(AssemblyName)' $(TestingPlatformCommandLineArguments) ", target[0])
 
     def test_no_test_command_fails_rather_than_passing(self) -> None:
         self.assertTrue(pipeline_gate.check_runs(runs_workflow("dotnet build Platform.slnx")))

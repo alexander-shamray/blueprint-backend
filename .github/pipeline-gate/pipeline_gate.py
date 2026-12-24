@@ -2351,21 +2351,8 @@ NO_TESTS_EXIT = "8"
 FOLDED_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*>[-+0-9]*\s*(?:#.*)?$")
 
 
-# With more than one project, `dotnet test` evaluates them in parallel and builds a target of each in its own
-# process, where a build's end clears the string cache the evaluations are reading. This keeps the build out of it.
-# An operator inside quotes, as a filter's `&` is, does not end the command.
-SOLUTION_RUN = re.compile(
-    r"""\bdotnet\s+test\s(?:[^;|&"']|"[^"]*"|'[^']*')*?(?:"(?:[^"]*/)?|'(?:[^']*/)?)?\bPlatform\.slnx\b""")
-OUT_OF_PROCESS = re.compile(r"""(?:^|\s)MSBUILDNOINPROCNODE:\s+(?:1|'1'|"1")(?=\s|$)""")
-
-
-def read_solution_runs(workflow_text: str) -> list[tuple[str, str, bool]]:
-    """Each step that tests the whole solution, as (job, name, whether its own `env:` builds out of process)."""
-    return [
-        (job, step.get("name", "a step with no name"), bool(OUT_OF_PROCESS.search(step.get("env", ""))))
-        for job in read_jobs(workflow_text) for step in read_job_steps(workflow_text, job)
-        if SOLUTION_RUN.search(step.get("run", ""))
-    ]
+# The scripts Directory.Build.props' WriteTestHost writes, each starting one test project with its own arguments.
+TEST_HOSTS = "artifacts/test-hosts/release/*"
 
 
 def unfold_runs(workflow_text: str) -> str:
@@ -2396,12 +2383,8 @@ def _ignored_exits(arguments: list[str]) -> set[str]:
 
 
 def check_runs(workflow_text: str) -> list[str]:
-    """Every `dotnet test` that ignores the no-tests exit is counted by `stages` (ADR-254), and none races itself."""
-    problems = [
-        f"the {job} job's step {name!r} tests Platform.slnx without `MSBUILDNOINPROCNODE: 1` in its `env:`, so the "
-        "launcher can clear its string cache under its own evaluations and die on 'Handle is not initialized'"
-        for job, name, out_of_process in read_solution_runs(workflow_text) if not out_of_process
-    ]
+    """Every stage counted by `stages` (ADR-254) starts the build's test hosts, and no run hands MSBuild the solution."""
+    problems = []
     if "TESTINGPLATFORM_EXITCODE_IGNORE" in _uncommented_lines(workflow_text):
         problems.append(
             "ci.yml sets TESTINGPLATFORM_EXITCODE_IGNORE, which ignores an exit for every run beneath it "
@@ -2413,8 +2396,19 @@ def check_runs(workflow_text: str) -> list[str]:
     if not commands:
         return problems + ["found no `dotnet test` command in ci.yml: the check would pass on nothing"]
     for arguments in commands:
+        if any(re.split(r"[\\/=]", word)[-1] == "Platform.slnx" for word in arguments):
+            problems.append(
+                f"`dotnet test {' '.join(arguments)}` hands the launcher Platform.slnx, so it builds a target of each "
+                "project while it evaluates the rest and can die before any test on 'Handle is not initialized', or, "
+                f"with MSBUILDNOINPROCNODE, on ComputeRunArguments; pass --test-modules '{TEST_HOSTS}'"
+            )
         if NO_TESTS_EXIT not in _ignored_exits(arguments):
             continue
+        if _flag(arguments, "test-modules") != TEST_HOSTS:
+            problems.append(
+                f"`dotnet test {' '.join(arguments)}` is a stage that does not pass --test-modules '{TEST_HOSTS}', the "
+                "scripts that give each test project its hang limit and coverage filter"
+            )
         directory = (_flag(arguments, "results-directory") or "").removeprefix("./").rstrip("/")
         stage = directory.removeprefix("TestResults/")
         if "--report-trx" not in arguments or directory != f"TestResults/{stage}" or stage not in STAGE_FLOORS:
@@ -2895,7 +2889,7 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "the dotnet test runs in ci.yml"):
             return code
         print("pipeline-gate: every test run that ignores the no-tests exit is one `stages` counts, "
-              "and every solution run builds outside its launcher.")
+              "and starts the build's test hosts, and none hands its launcher the solution.")
         return 0
 
     if args.command == "caches":

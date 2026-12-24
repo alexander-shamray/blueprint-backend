@@ -211,6 +211,13 @@ held past the limit is a hang to the extension, and `-p:TestHangLimit=2h` gives
 that run longer. `--hangdump-timeout` on the command line is refused, since the
 project already passes one.
 
+**A local run of the whole solution can end on `Handle is not initialized`
+before any test**, a race inside MSBuild in the launcher: run it again. Do not
+set `MSBUILDNOINPROCNODE` against it, as every project then loses its hang
+limit and coverage filter without a word. CI's stages are not exposed, as they
+start each project by the script `Directory.Build.props`' `WriteTestHost`
+writes on Linux.
+
 **The limit counts a container image's pull, so CI makes the pulls first.** A
 suite that waits on a slow registry ends no test, and is ended as a hang that
 names none. Each integration shard, and the scaffold's job for the composite
@@ -310,7 +317,7 @@ each pointing at the README that owns its claim.
 [§15.1](backend-architecture/15-cicd-deployment.md)'s unit and integration
 stages with the architecture gates split off in front, for the
 instrumentation reason under *Coverage* below. CI runs the integration stage
-as shards, each a job with its own build so that `--no-build` reads it, and
+as shards, each a job with its own build whose test hosts it starts, and
 hands every stage's results to one last job, which runs this gate and the
 coverage report over them; `ci.yml`'s `integration` job argues why the
 shards' filters partition the stage. Run here, the stage is one invocation:
