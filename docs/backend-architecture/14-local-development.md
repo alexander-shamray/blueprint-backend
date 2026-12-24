@@ -903,6 +903,8 @@ WithPlatformIdentity(
         .WithEnvironment("Ingress__Enabled", "false")
         .WithEnvironment("Cors__Enabled", "true")
         .WithEnvironment("Cors__Origins__0", "http://localhost:5173")
+        .WithEnvironment("Cors__Origins__1", "https://localhost")
+        .WithEnvironment("Cors__Origins__2", "capacitor://localhost")
         // /health/ready, like every other resource and like the chart in
         // §15.3 — an empty readiness set is still the right question here,
         // and probing liveness instead would make the gateway the one
