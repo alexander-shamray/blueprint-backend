@@ -2396,10 +2396,12 @@ def check_runs(workflow_text: str) -> list[str]:
     if not commands:
         return problems + ["found no `dotnet test` command in ci.yml: the check would pass on nothing"]
     for arguments in commands:
-        if any(re.split(r"[\\/=]", word)[-1] == "Platform.slnx" for word in arguments):
+        # Named no project, `dotnet test` takes the solution it finds where it runs.
+        if _flag(arguments, "test-modules") is None and not any(word.endswith(".csproj") for word in arguments):
             problems.append(
-                f"`dotnet test {' '.join(arguments)}` hands the launcher Platform.slnx, so it builds a target of each "
-                "project while it evaluates the rest and can die before any test on 'Handle is not initialized', or, "
+                f"`dotnet test {' '.join(arguments)}` names neither a project nor --test-modules, so the launcher "
+                "takes the solution, builds a target of each project while it evaluates the rest, and can die before "
+                "any test on 'Handle is not initialized', or, "
                 f"with MSBUILDNOINPROCNODE, on ComputeRunArguments; pass --test-modules '{TEST_HOSTS}'"
             )
         if NO_TESTS_EXIT not in _ignored_exits(arguments):
