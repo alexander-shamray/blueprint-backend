@@ -2,7 +2,7 @@
 
 **The claim: [§15.1](../../docs/backend-architecture/15-cicd-deployment.md)'s
 staged pipeline is not quietly doing other than it appears to.** Each of its
-eleven subcommands is an inventory, and each fails on the ways the pipeline
+twelve subcommands is an inventory, and each fails on the ways the pipeline
 can go green while running something other than what it shows.
 
 | Subcommand | Refuses | Reads |
@@ -17,6 +17,7 @@ can go green while running something other than what it shows.
 | `lint` | a `workflows` filter that does not select a new workflow, `.yml` or `.yaml`, a new local action's `action.yml` or `action.yaml`, actionlint's configuration as `.github/actionlint.yaml` or `.yml`, or the lint's own fixture; a `workflows` output of the `changes` job that is anything but that filter's answer; a `workflow-lint` job that does not need `changes`, or whose `if:` is not the test of that output against `false` alone, so a lost answer or a term beside it could skip the lint; and any job that needs `workflow-lint`, whose skip would skip it and every job after it ([ADR-302](../../docs/backend-architecture/adr/ADR-302-the-workflow-lint-runs-only-for-a-change-actionlint-reads-and-no-job-needs-it-2623-amending-adr-202-and-adr-203.md)). No such filter or job fails rather than passing | in `ci.yml`, that filter, the `changes` job's output and every job's `needs:` |
 | `runs` | a `dotnet test` that passes `--ignore-exit-code 8`, the runner's refusal of a filter that selected nothing, without `--report-trx` and a `--results-directory` of `./TestResults/` and a stage `stages` floors, so an empty run would be green and uncounted ([ADR-254](../../docs/backend-architecture/adr/ADR-254-tests-run-on-microsofttestingplatform-v2-superseding-the-vstest-adapter-passage-of-121-2389.md)); `TESTINGPLATFORM_EXITCODE_IGNORE` anywhere in the workflow, which ignores an exit no command shows; a command it cannot split, and no `dotnet test` at all, fail rather than passing | in `ci.yml`, every `dotnet test` command, a folded `run: >` block read as the one line the shell receives |
 | `caches` | a workflow that can build the Keycloak image, whose build stage fetches Maven's whole tree, with no layer cache named: a `docker build` in a step naming `deploy/keycloak/phone-sign-in`, or a Docker build action, with no `cache-from`; a bake whose `set` names none, its own text or the step output it reads; `docker compose build` in any form, for which `compose_build.sh` below stands; and a Compose `up`, `create`, `run` or `watch` without `--no-build`, unless it names other services with `--no-deps`. It reads a workflow's own commands and not what a script they run builds, and finding no cached build at all fails rather than passing | every `.yml` and `.yaml` under `.github/workflows/` |
+| `cache-mode` | a workflow that can run a pull request's code on `main`, on any event but `pull_request` and `workflow_call`, and does not set `cache-mode: read`, or a job of it that sets another mode, since a save there is restored by every later run ([ADR-383](../../docs/backend-architecture/adr/ADR-383-the-codeql-query-for-a-poisonable-cache-is-off-and-pipeline-gate-holds-cache-mode-2938-amending-adr-342.md)). Such a workflow has a job, not kept by its `if:` to `github.event_name == 'pull_request'`, that checks out a `repository:` an expression names or a `ref:` other than the run's own commit, `main` or a full SHA; that runs `gh pr checkout`, or a `git` command that takes a commit beside a pull request's ref or an input of the dispatch; or that calls a workflow with such a job, whose input the caller answers for. A form it cannot read counts as one. It reads the workflows' own text and not what a script or an action they run fetches, and finding no such workflow fails rather than passing | every `.yml` and `.yaml` under `.github/workflows/`, and the workflows they call |
 | `stages` | a test project in `Platform.slnx` that ran in no stage, a test that ran in two, an empty stage (a skipped test counts toward neither a stage's total nor its project), a stage under its floor, a stage whose results directory was never passed, and a directory naming no stage it knows | `Platform.slnx` and the TRX files in the three stage result directories |
 
 `stages` counts tests rather than trusting an exit code, because each stage
@@ -35,10 +36,8 @@ an order-of-magnitude miss, not a count.
 
 Its suite and `filters`, `images`, `shards`, `actions`, `grants`, `alerts`,
 `code`, `lint` and `runs` run in the fast job of [`ci.yml`](../workflows/ci.yml);
-`stages` runs after the three test stages. `caches` has no step of its own: the
-suite asks it of the real workflows, and each step after a checkout of
-`inputs.ref` is one more CodeQL alert for the owner to dismiss
-([ADR-342](../../docs/backend-architecture/adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
+`stages` runs after the three test stages. `caches` and `cache-mode` have no
+step of their own: the suite asks both of the real workflows.
 The suite is negative cases with their positive controls, because a gate
 only ever observed green is one nobody has established is looking at
 anything.
