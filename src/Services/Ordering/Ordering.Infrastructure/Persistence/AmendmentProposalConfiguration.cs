@@ -59,7 +59,8 @@ internal sealed class AmendmentProposalConfiguration : IEntityTypeConfiguration<
                 l.ProductName,
                 l.Tax?.Category,
                 l.Tax?.Rate ?? 0m,
-                l.Location?.Value)));
+                l.Location?.Value,
+                l.MovesTo?.Value)));
 
     private static IReadOnlyList<ProposedLine> Read(string json) =>
     [
@@ -72,11 +73,13 @@ internal sealed class AmendmentProposalConfiguration : IEntityTypeConfiguration<
             l.Replaces is { } replaced ? new OrderLineId(replaced) : null,
             l.ProductName,
             TaxRate.Of(l.TaxCategory, l.TaxRate),
-            l.Location is { } location ? new LocationId(location) : null))
+            l.Location is { } location ? new LocationId(location) : null,
+            l.MovesTo is { } to ? new LocationId(to) : null))
     ];
 
     /// <summary>The column's shape, which the packing read opens by these names.</summary>
-    /// <remarks>The last four defaulted: a proposal older than them says none of it (ADR-337, ADR-358).</remarks>
+    /// <remarks>The last five defaulted: a proposal older than them says none of it (ADR-337, ADR-358, ADR-380).
+    /// </remarks>
     private sealed record StoredLine(
         Guid LineId,
         Guid ProductId,
@@ -87,5 +90,6 @@ internal sealed class AmendmentProposalConfiguration : IEntityTypeConfiguration<
         string? ProductName = null,
         string? TaxCategory = null,
         decimal TaxRate = 0m,
-        Guid? Location = null);
+        Guid? Location = null,
+        Guid? MovesTo = null);
 }

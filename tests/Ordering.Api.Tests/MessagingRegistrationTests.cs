@@ -152,6 +152,9 @@ public class MessagingRegistrationTests
                 // Recorded on the aggregate as well as read by the saga through its own correlation.
                 typeof(IntegrationEventConsumer<StockReserved>),
 
+                // ADR-380: Inventory's report of a line it could not hold where an amendment put it.
+                typeof(IntegrationEventConsumer<StockMoveFailed>),
+
                 // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
                 typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
                 typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>),

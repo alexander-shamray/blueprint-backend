@@ -65,6 +65,9 @@ public static class DependencyInjection
     /// <summary>ADR-379's verdicts, on a queue no earlier release listens on, for the same reason.</summary>
     public const string SupplementsQueue = "ordering-supplement-events";
 
+    /// <summary>ADR-380's refused moves, on a queue no earlier release listens on, for the same reason.</summary>
+    public const string StockMovesQueue = "ordering-stock-moves";
+
     /// <summary>
     /// Above the most a transition stages, three, so one pass delivers them all and marks the row delivered; at
     /// MassTransit's default of one, each message and the mark took a transaction of their own (ADR-174).
@@ -135,6 +138,9 @@ public static class DependencyInjection
             // ADR-379: Payments' verdicts on a supplement, which are never the saga's (ADR-372).
             x.AddConsumer<IntegrationEventConsumer<SupplementaryPaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<SupplementaryPaymentDeclined>>();
+
+            // ADR-380: Inventory's report of a line it could not hold where an amendment put it.
+            x.AddConsumer<IntegrationEventConsumer<StockMoveFailed>>();
 
             // ADR-357: Receipts' report of a receipt it will not ask for again.
             x.AddConsumer<IntegrationEventConsumer<ReceiptFailed>>();
@@ -301,6 +307,17 @@ public static class DependencyInjection
 
                         e.ConfigureConsumer<IntegrationEventConsumer<SupplementaryPaymentAuthorised>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<SupplementaryPaymentDeclined>>(context);
+                    });
+
+                cfg.ReceiveEndpoint(
+                    StockMovesQueue,
+                    e =>
+                    {
+                        e.UseMessageRetry(RetryPolicy.Standard);
+
+                        e.UseInboxAndInMemoryOutbox(context);
+
+                        e.ConfigureConsumer<IntegrationEventConsumer<StockMoveFailed>>(context);
                     });
 
                 // Off the saga endpoint, for the reason StockEventsQueue states.

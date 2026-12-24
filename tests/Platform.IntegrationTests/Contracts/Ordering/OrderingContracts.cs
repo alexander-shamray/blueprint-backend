@@ -163,11 +163,14 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21") { HeldAmount = 687.49m },
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
-        [typeof(AmendOrder)] = () => new AmendOrder(Order, Amendment, [new LineQuantity(Line, 1.2m)])
+        [typeof(AmendOrder)] = () => new AmendOrder(
+            Order,
+            Amendment,
+            [new LineQuantity(Line, 1.2m) { LocationId = Location }])
         {
             Added = [new AddedLine(Product, 1.5m, Replaced) { LocationId = Location }]
         },
-        [typeof(LineQuantity)] = () => new LineQuantity(Line, 1.2m),
+        [typeof(LineQuantity)] = () => new LineQuantity(Line, 1.2m) { LocationId = Location },
         [typeof(AddedLine)] = () => new AddedLine(Product, 1.5m, Replaced) { LocationId = Location },
         [typeof(FlagOrderForReview)] = () =>
             new FlagOrderForReview(Order, ReviewReasons.NotDespatched)
@@ -195,6 +198,9 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.AmendedLine.LocationId",
         "Common.Contracts.Ordering.V2.PackedLine.LocationId",
         "Common.Contracts.Ordering.V2.AddedLine.LocationId",
+
+        // Absent means the line stays where it is filled from (ADR-380).
+        "Common.Contracts.Ordering.V2.LineQuantity.LocationId",
 
         // Absent means published before a packer could say which batches a line came from (ADR-359).
         "Common.Contracts.Ordering.V2.PackedLine.Batches",
@@ -318,6 +324,7 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(AddedLine), "LocationId"),
         (typeof(LineQuantity), "LineId"),
         (typeof(LineQuantity), "Quantity"),
+        (typeof(LineQuantity), "LocationId"),
         (typeof(FlagOrderForReview), "OrderId"),
         (typeof(FlagOrderForReview), "Reason")
     ];

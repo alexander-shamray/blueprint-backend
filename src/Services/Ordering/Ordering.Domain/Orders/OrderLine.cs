@@ -137,8 +137,15 @@ public sealed class OrderLine : Entity<OrderLineId>
         Quantity += by;
     }
 
-    /// <summary>Internal: <see cref="Order.ConfirmStock"/> records what Inventory answered.</summary>
-    internal void HoldAt(LocationId location) => Location = location;
+    /// <summary>Internal: only <see cref="Order"/> says where a line is filled from.</summary>
+    internal void HoldAt(LocationId location)
+    {
+        // What was said of the batches is about the place the line leaves (ADR-359).
+        if (Location != location)
+            Batches = [];
+
+        Location = location;
+    }
 
     /// <summary>Internal: only <see cref="Order.SetBatches"/> says what a line was packed from.</summary>
     internal void TakeFrom(IReadOnlyList<LineBatch> batches)

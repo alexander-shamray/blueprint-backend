@@ -79,6 +79,7 @@ public sealed class AmendmentProposal : Entity<ProposalId>
 /// <param name="ProductName">As the line keeps it, or would.</param>
 /// <param name="Tax">Fixed with the price; null for <see cref="TaxRate.None"/>.</param>
 /// <param name="Location">As the line keeps it, or would (ADR-358).</param>
+/// <param name="MovesTo">Where a line the order has is filled from instead, or null where it stays (ADR-380).</param>
 public sealed record ProposedLine(
     OrderLineId LineId,
     ProductId ProductId,
@@ -88,4 +89,5 @@ public sealed record ProposedLine(
     OrderLineId? Replaces = null,
     string? ProductName = null,
     TaxRate? Tax = null,
-    LocationId? Location = null);
+    LocationId? Location = null,
+    LocationId? MovesTo = null);

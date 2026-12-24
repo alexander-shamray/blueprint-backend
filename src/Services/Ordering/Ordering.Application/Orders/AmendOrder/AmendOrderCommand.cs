@@ -16,7 +16,8 @@ public sealed record AmendOrderCommand(
 
 /// <summary>A line of the order by its id, and the quantity it now holds.</summary>
 /// <param name="Quantity">Nullable, so an omitted one is a field-keyed 400 rather than a line taken out.</param>
-public sealed record AmendedQuantity(Guid LineId, decimal? Quantity);
+/// <param name="LocationId">Where the line is now filled from, or null where that stays (ADR-380).</param>
+public sealed record AmendedQuantity(Guid LineId, decimal? Quantity, Guid? LocationId = null);
 
 /// <summary>A product and how much of it was packed; the price is Ordering's own (ADR-334).</summary>
 /// <param name="Quantity">Nullable for <see cref="AmendedQuantity"/>'s reason.</param>

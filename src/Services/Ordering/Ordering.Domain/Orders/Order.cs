@@ -423,24 +423,26 @@ public sealed class Order : AggregateRoot<OrderId>
         IReadOnlyList<OrderAddition> added) =>
         (added.Count > 0 && Substitution is SubstitutionPolicy.Ask)
         || quantities.Any(q => _lines.Any(l => l.Id == q.Line && !l.Covers(q.Quantity)))
-        || IsAboveHeld(Plan(quantities, added, consented: true, mayExceedHeld: true).Breakdown.Total());
+        || IsAboveHeld(Plan(quantities, added, [], consented: true, mayExceedHeld: true).Breakdown.Total());
 
     /// <summary>Moves the named lines to what was packed, and gives each product put in their place or beside them a
     /// line of its own, while the order is confirmed (ADR-319, ADR-334).</summary>
     /// <remarks>A line it does not name keeps its quantity, and one that changes nothing raises nothing (ADR-319).
     /// </remarks>
+    /// <param name="moves">The lines now filled from another location, which no policy judges (ADR-380).</param>
     public void Amend(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         DateTimeOffset now,
-        IReadOnlyList<OrderAddition>? added = null)
+        IReadOnlyList<OrderAddition>? added = null,
+        IReadOnlyList<(OrderLineId Line, LocationId To)>? moves = null)
     {
         // Before the status: a repeat behind a later amendment, or behind the packing, must not undo it.
         if (Amendments.Contains(amendmentId))
             return;
 
         (IReadOnlyList<ProposedLine> changes, _) =
-            Plan(quantities, added ?? [], consented: false, mayExceedHeld: false);
+            Plan(quantities, added ?? [], moves ?? [], consented: false, mayExceedHeld: false);
 
         Amendments = [.. Amendments, amendmentId];
         Apply(changes, now);
@@ -456,13 +458,14 @@ public sealed class Order : AggregateRoot<OrderId>
         DateTimeOffset now,
         TimeSpan consentTimeout,
         IReadOnlyList<OrderAddition>? added = null,
-        bool mayExceedHeld = false)
+        bool mayExceedHeld = false,
+        IReadOnlyList<(OrderLineId Line, LocationId To)>? moves = null)
     {
         if (Amendments.Contains(amendmentId))
             return;
 
         (IReadOnlyList<ProposedLine> changes, OrderBreakdown breakdown) =
-            Plan(quantities, added ?? [], consented: true, mayExceedHeld);
+            Plan(quantities, added ?? [], moves ?? [], consented: true, mayExceedHeld);
         Money total = breakdown.Total();
 
         Amendments = [.. Amendments, amendmentId];
@@ -592,6 +595,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private (IReadOnlyList<ProposedLine> Changes, OrderBreakdown Breakdown) Plan(
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         IReadOnlyList<OrderAddition> added,
+        IReadOnlyList<(OrderLineId Line, LocationId To)> moves,
         bool consented,
         bool mayExceedHeld)
     {
@@ -621,6 +625,21 @@ public sealed class Order : AggregateRoot<OrderId>
             next[lineId] = quantity;
         }
 
+        Dictionary<OrderLineId, LocationId> movesTo = [];
+        foreach (var (lineId, to) in moves)
+        {
+            OrderLine line = _lines.SingleOrDefault(l => l.Id == lineId)
+                ?? throw new DomainException("An amendment names a line the order does not have.");
+            if (line.Location == to)
+                continue;
+            // Inventory takes goods a line did not hold as packed, short or not, and would not say it could not
+            // (ADR-320).
+            if (line.Quantity == 0 || next[lineId] == 0)
+                throw new DomainException("A line that holds nothing does not change location.");
+
+            movesTo[lineId] = to;
+        }
+
         foreach (OrderAddition addition in added)
         {
             EnsureLine(addition.Unit, addition.Quantity, addition.UnitPrice);
@@ -647,10 +666,6 @@ public sealed class Order : AggregateRoot<OrderId>
             throw new DomainException("An amendment that leaves every line at zero is a cancellation.");
         if (held.Distinct().Count() != held.Length)
             throw new DomainException("A product is on one line with a quantity at a time.");
-        // Inventory moves only what holds nothing, so one amendment would leave the product held at the old place.
-        if (_lines.Any(from => from.Quantity > 0 && next[from.Id] == 0 && _lines.Any(to =>
-            to.ProductId == from.ProductId && next[to.Id] > 0 && to.Location != from.Location)))
-            throw new DomainException("A product changes location once an earlier amendment took it off the order.");
 
         OrderBreakdown breakdown = OrderBreakdown.Of(
             _currency,
@@ -667,7 +682,7 @@ public sealed class Order : AggregateRoot<OrderId>
         return (
             [
                 .. _lines
-                    .Where(l => next[l.Id] != l.Quantity)
+                    .Where(l => next[l.Id] != l.Quantity || movesTo.ContainsKey(l.Id))
                     .Select(l => new ProposedLine(
                         l.Id,
                         l.ProductId,
@@ -677,7 +692,8 @@ public sealed class Order : AggregateRoot<OrderId>
                         l.Replaces,
                         l.ProductName,
                         l.Tax,
-                        l.Location)),
+                        l.Location,
+                        movesTo.TryGetValue(l.Id, out LocationId to) ? to : null)),
                 .. added.Select(a => new ProposedLine(
                     OrderLineId.New(),
                     a.Product,
@@ -732,9 +748,40 @@ public sealed class Order : AggregateRoot<OrderId>
             else
                 line.Amend(change.Quantity);
 
+            if (change.MovesTo is { } to)
+                line.HoldAt(to);
             line.Reprice(PricesIncludeTax);
         }
 
+        Revise(now, supplement);
+    }
+
+    /// <summary>Puts each line Inventory could not hold where an amendment said back to where it is held, so that the
+    /// order says where its goods are taken from (ADR-380).</summary>
+    /// <remarks>A line no longer where Inventory was asked to hold it is left: a later amendment moved it.</remarks>
+    public void ReturnMoved(
+        IReadOnlyList<(ProductId Product, LocationId Asked, LocationId HeldAt)> unmoved,
+        DateTimeOffset now)
+    {
+        EnsureStatus(OrderStatus.Confirmed);
+
+        bool returned = false;
+        foreach (var (product, asked, heldAt) in unmoved)
+        {
+            if (_lines.SingleOrDefault(l => l.ProductId == product && l.Quantity > 0) is not { } line
+                || line.Location != asked)
+                continue;
+
+            line.HoldAt(heldAt);
+            returned = true;
+        }
+
+        if (returned)
+            Revise(now);
+    }
+
+    private void Revise(DateTimeOffset now, int? supplement = null)
+    {
         Revision++;
         Raise(
             new OrderAmendedDomainEvent(

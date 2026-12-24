@@ -52,6 +52,13 @@ public sealed class AmendOrderHandler(
         (OrderLineId Line, decimal Quantity)[] quantities =
             [.. command.Lines.Select(l => (new OrderLineId(l.LineId), Stated(l.Quantity)))];
 
+        (OrderLineId Line, LocationId To)[] moves =
+        [
+            .. command.Lines
+                .Where(l => l.LocationId is not null)
+                .Select(l => (new OrderLineId(l.LineId), new LocationId(l.LocationId!.Value)))
+        ];
+
         // Past its bound a line is asked for anew, so it is held to what an order is placed within (ADR-045).
         if (quantities.Any(q =>
             q.Quantity > OrderLimits.MaxQuantity &&
@@ -70,7 +77,8 @@ public sealed class AmendOrderHandler(
                     now,
                     amendment.ConsentTimeout,
                     added.Value,
-                    amendment.SupplementaryPayments);
+                    amendment.SupplementaryPayments,
+                    moves);
 
                 // The amount held no longer bounds the total, so the column does, as at placement (ADR-379).
                 if (order.PendingProposal!.Total >= OrderAmounts.Ceiling)
@@ -78,7 +86,7 @@ public sealed class AmendOrderHandler(
             }
             else
             {
-                order.Amend(command.AmendmentId, quantities, now, added.Value);
+                order.Amend(command.AmendmentId, quantities, now, added.Value, moves);
             }
 
             // The packer is still at work, so the claim runs on from here (ADR-330).

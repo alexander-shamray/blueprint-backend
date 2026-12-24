@@ -83,6 +83,7 @@
   },
   "Common.Contracts.Ordering.V2.LineQuantity": {
     "LineId": "required System.Guid",
+    "LocationId": "System.Guid?",
     "Quantity": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.MarkOrderPacked": {

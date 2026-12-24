@@ -51,6 +51,20 @@ public class CommandMapperTests
             () => new AmendOrderMapper().Map(new AmendOrder(Order, Guid.NewGuid(), []) { Added = [null!] }));
     }
 
+    [Fact]
+    public void An_amended_line_crosses_with_the_location_it_moves_to_and_an_empty_one_never_does()
+    {
+        LineQuantity moved = new(Guid.CreateVersion7(), 1.5m) { LocationId = Guid.CreateVersion7() };
+        LineQuantity kept = new(Guid.CreateVersion7(), 1m);
+
+        new AmendOrderMapper()
+            .Map(new AmendOrder(Order, Guid.NewGuid(), [moved, kept]))
+            .Lines.ShouldBe(
+                [new AmendedQuantity(moved.LineId, 1.5m, moved.LocationId), new AmendedQuantity(kept.LineId, 1m)]);
+        Should.Throw<ContractMappingException>(() => new AmendOrderMapper().Map(
+            new AmendOrder(Order, Guid.NewGuid(), [kept with { LocationId = Guid.Empty }])));
+    }
+
     /// <summary>Read off the class, so this suite checks the mapper rather than keeping a third copy.</summary>
     private static string[] DeclaredCodes()
     {

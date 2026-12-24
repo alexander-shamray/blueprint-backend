@@ -10,7 +10,12 @@ public sealed record AmendOrder(Guid OrderId, Guid AmendmentId, IReadOnlyList<Li
 }
 
 /// <summary>A line of the order by its id, and what it now holds; zero removes it from the total (ADR-319).</summary>
-public sealed record LineQuantity(Guid LineId, decimal Quantity);
+public sealed record LineQuantity(Guid LineId, decimal Quantity)
+{
+    /// <summary>Where the line is now filled from, any location of Inventory's; absent leaves it where it is, and one
+    /// Inventory cannot hold it at is answered by its <c>StockMoveFailed</c> (ADR-380).</summary>
+    public Guid? LocationId { get; init; }
+}
 
 /// <summary>A product to put on the order, in place of the line it names or beside them all (ADR-334).</summary>
 /// <remarks>No price: the order takes the one Ordering holds (ADR-334).</remarks>
