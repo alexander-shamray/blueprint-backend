@@ -59,6 +59,12 @@ and this one's landing is still first tested with it on `main`. Nothing but
 it. A dispatch starts only a workflow the default branch holds, so its first
 live run follows the merge that brings it.
 
+**Amended by
+[ADR-383](ADR-383-the-codeql-query-for-a-poisonable-cache-is-off-and-pipeline-gate-holds-cache-mode-2938-amending-adr-342.md)**:
+the query no longer runs, so no alert waits for the owner, and `pipeline-gate
+cache-mode` holds every such workflow to the key. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
