@@ -79,6 +79,30 @@ public sealed class ConditionalBlockTests
         response.Headers.GetValues("Access-Control-Allow-Origin").Single().ShouldBe(CorsFactory.Origin);
     }
 
+    /// <summary>ADR-384: a packaged app's page sends its own scheme, and only its whole origin is answered.</summary>
+    [Theory]
+    [InlineData("capacitor://localhost", true)]
+    [InlineData("other-app://localhost", false)]
+    [InlineData("https://localhost", false)]
+    public async Task Cors_answers_a_packaged_apps_preflight_from_the_named_origin_alone(string sent, bool answered)
+    {
+        using CorsWithOriginFactory factory = new("capacitor://localhost");
+        using HttpClient client = factory.CreateClient();
+
+        using HttpRequestMessage preflight = new(HttpMethod.Options, "/api/v1/orders/018f4c2e");
+        preflight.Headers.Add("Origin", sent);
+        preflight.Headers.Add("Access-Control-Request-Method", "GET");
+        preflight.Headers.Add("Access-Control-Request-Headers", "authorization");
+
+        HttpResponseMessage response = await client.SendAsync(preflight, TestContext.Current.CancellationToken);
+
+        string[] allowed = response.Headers.TryGetValues("Access-Control-Allow-Origin", out IEnumerable<string>? values)
+            ? [.. values]
+            : [];
+
+        allowed.ShouldBe(answered ? [sent] : []);
+    }
+
     [Fact]
     public async Task Cors_left_off_answers_the_same_browser_with_no_header()
     {
@@ -117,6 +141,16 @@ public sealed class ConditionalBlockTests
     [InlineData("http://spa.example:80")]
     // The canonical form is lowercase.
     [InlineData("https://SPA.example")]
+    [InlineData("Capacitor://localhost")]
+    // A custom scheme is a packaged app's, whose page is at localhost and nowhere else (ADR-384).
+    [InlineData("htps://spa.example")]
+    [InlineData("capacitor://spa.example")]
+    [InlineData("capacitor://localhost/")]
+    [InlineData("capacitor://localhost:8080")]
+    [InlineData("capacitor://user:password@localhost")]
+    [InlineData("capacitor:localhost")]
+    [InlineData("capacitor://")]
+    [InlineData("null")]
     public void Cors_enabled_with_a_value_that_is_not_an_origin_refuses_to_start(string configured)
     {
         using CorsWithOriginFactory factory = new(configured);
