@@ -3104,7 +3104,7 @@ it. Ordering calls no peer and never binds `ServiceIdentityOptions` (§9.7), so
 its factory is given no `Identity:Client`. Its test scheme is
 `tests/Ordering.TestSupport/TestAuthHandler.cs`.
 
-The suites and builders §12 cites, all under `tests/`; the files in
+The suites and builders §12 cites this section for, under `tests/`; the files in
 `Ordering.Application.Tests` take no fixture (E.7.3):
 
 | Project | File | Holds |
