@@ -1058,6 +1058,12 @@ jobs:
       # floor is what refuses an empty stage.
       - name: Architecture gates
         if: needs.changes.outputs.code != 'false'
+        env:
+          # A build inside the launcher can end it on 'Handle is not initialized'
+          # (pipeline-gate's `runs`), so MSBuild builds in a process of its own,
+          # and a launcher that still crashes prints its stack.
+          MSBUILDNOINPROCNODE: 1
+          DOTNET_CLI_CONTEXT_VERBOSE: true
         run: >
           dotnet test Platform.slnx --no-build -c Release
           --filter "FullyQualifiedName~ArchitectureTests"
@@ -1070,6 +1076,9 @@ jobs:
       # writes its own Cobertura report, and the reporter merges them.
       - name: Unit stage
         if: needs.changes.outputs.code != 'false'
+        env:
+          MSBUILDNOINPROCNODE: 1
+          DOTNET_CLI_CONTEXT_VERBOSE: true
         run: >
           dotnet test Platform.slnx --no-build -c Release
           --filter "FullyQualifiedName!~ArchitectureTests&Category!=Integration"
@@ -1359,6 +1368,9 @@ jobs:
         env:
           PLATFORM_SIGHTINGS_DIR: ${{ github.workspace }}/TestResults/sightings
           FILTER: Category=Integration&${{ matrix.selects }}
+          # As the build job's stages, above.
+          MSBUILDNOINPROCNODE: 1
+          DOTNET_CLI_CONTEXT_VERBOSE: true
         # A first attempt that fails on TestcontainersWarmUp's named failure runs
         # once more, since a type initialiser that threw never runs again in its
         # process and only a new one recovers (docs/testing.md). Without it a failure
