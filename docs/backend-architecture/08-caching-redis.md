@@ -1270,8 +1270,8 @@ The `DELETE` is built per chunk of the rows the store let go:
     }
 ```
 
-Both are in
-`src/BuildingBlocks/Common.Infrastructure/Messaging/RetentionPurgeService.cs`,
+Both are in `Messaging/RetentionPurgeService.cs`, under
+`src/BuildingBlocks/Common.Infrastructure.Messaging/`,
 beside the pass that runs them. **The cutoff is computed on the server**, which
 is where this pass's cutoff departs from §9.4's and §9.5's: `CommittedAt` is
 written by a `SYSDATETIMEOFFSET()` column default, so it is the server's own
