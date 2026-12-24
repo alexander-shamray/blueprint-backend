@@ -2351,6 +2351,21 @@ NO_TESTS_EXIT = "8"
 FOLDED_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*>[-+0-9]*\s*(?:#.*)?$")
 
 
+# With more than one project, `dotnet test` evaluates them in parallel and builds a target of each in its own
+# process, where a build's end clears the string cache the evaluations are reading. This keeps the build out of it.
+SOLUTION_RUN = re.compile(r"\bdotnet\s+test\s[^;|&]*\bPlatform\.slnx\b")
+OUT_OF_PROCESS = re.compile(r"""(?:^|\s)MSBUILDNOINPROCNODE:\s+(?:1|'1'|"1")(?=\s|$)""")
+
+
+def read_solution_runs(workflow_text: str) -> list[tuple[str, str, bool]]:
+    """Each step that tests the whole solution, as (job, name, whether its own `env:` builds out of process)."""
+    return [
+        (job, step.get("name", "a step with no name"), bool(OUT_OF_PROCESS.search(step.get("env", ""))))
+        for job in read_jobs(workflow_text) for step in read_job_steps(workflow_text, job)
+        if SOLUTION_RUN.search(step.get("run", ""))
+    ]
+
+
 def unfold_runs(workflow_text: str) -> str:
     """The workflow with each folded `run: >` block on one line, as the shell receives it."""
     lines, out, index = workflow_text.splitlines(), [], 0
@@ -2379,8 +2394,12 @@ def _ignored_exits(arguments: list[str]) -> set[str]:
 
 
 def check_runs(workflow_text: str) -> list[str]:
-    """Every `dotnet test` that ignores the no-tests exit is counted by `stages` (ADR-254)."""
-    problems: list[str] = []
+    """Every `dotnet test` that ignores the no-tests exit is counted by `stages` (ADR-254), and none races itself."""
+    problems = [
+        f"the {job} job's step {name!r} tests Platform.slnx without `MSBUILDNOINPROCNODE: 1` in its `env:`, so the "
+        "launcher can clear its string cache under its own evaluations and die on 'Handle is not initialized'"
+        for job, name, out_of_process in read_solution_runs(workflow_text) if not out_of_process
+    ]
     if "TESTINGPLATFORM_EXITCODE_IGNORE" in _uncommented_lines(workflow_text):
         problems.append(
             "ci.yml sets TESTINGPLATFORM_EXITCODE_IGNORE, which ignores an exit for every run beneath it "
@@ -2873,7 +2892,8 @@ def main(argv: list[str]) -> int:
         problems = check_runs(WORKFLOW.read_text(encoding="utf-8"))
         if code := fail(problems, "the dotnet test runs in ci.yml"):
             return code
-        print("pipeline-gate: every test run that ignores the no-tests exit is one `stages` counts.")
+        print("pipeline-gate: every test run that ignores the no-tests exit is one `stages` counts, "
+              "and every solution run builds outside its launcher.")
         return 0
 
     if args.command == "caches":
