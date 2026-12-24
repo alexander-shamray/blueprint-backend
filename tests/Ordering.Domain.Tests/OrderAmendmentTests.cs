@@ -480,7 +480,7 @@ public class OrderAmendmentTests
     }
 
     [Fact]
-    public void A_product_changes_location_in_two_amendments_and_never_in_one()
+    public void A_product_on_two_lines_at_two_locations_goes_from_one_to_the_other_in_one_amendment()
     {
         LocationId near = ALocation();
         LocationId far = ALocation();
@@ -491,13 +491,10 @@ public class OrderAmendmentTests
             Guid.CreateVersion7(), [], Now, [Wheat(quantity: 1m, product: first.ProductId) with { Location = near }]);
         OrderLine second = order.Lines[2];
 
-        Should.Throw<DomainException>(
-            () => order.Amend(Guid.CreateVersion7(), [(second.Id, 0m), (first.Id, 1m)], Now),
-            "Inventory would leave it held where the second line is");
-        order.Amend(Guid.CreateVersion7(), [(second.Id, 0m)], Now);
-        order.Amend(Guid.CreateVersion7(), [(first.Id, 1m)], Now);
+        order.Amend(Guid.CreateVersion7(), [(second.Id, 0m), (first.Id, 1m)], Now);
 
         first.Quantity.ShouldBe(1m);
+        second.Quantity.ShouldBe(0m);
     }
 
     [Fact]

@@ -102,10 +102,14 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
         if (message.Lines.Any(l => l is null) || message.Added?.Any(l => l is null) is true)
             throw new ContractMappingException($"A null line on {nameof(AmendOrder)}.");
 
+        // No location of Inventory's, and a validator's refusal is a fault the endpoint retries.
+        if (message.Lines.Any(l => l.LocationId == Guid.Empty))
+            throw new ContractMappingException($"An empty location id on {nameof(AmendOrder)}.");
+
         return new AmendOrderCommand(
             message.OrderId,
             message.AmendmentId,
-            [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity))],
+            [.. message.Lines.Select(l => new AmendedQuantity(l.LineId, l.Quantity, l.LocationId))],
             CommandOrigin.System,
             message.Added?
                 .Select(l => new AddedProduct(l.ProductId, l.Quantity, l.ReplacesLineId, l.LocationId))
