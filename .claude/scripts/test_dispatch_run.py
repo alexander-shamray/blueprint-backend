@@ -5970,6 +5970,120 @@ class ApprovedTests(InRoot):
         self.assertEqual("end: drained", self.wake()[-1])
         self.assertEqual(self.LINE, self.board()[-1], "a later night takes it")
 
+    def refused_for_approval(self):
+        """RUN launched Z1, whose pull request a check alone had stopped, and was refused: only the owner approves it.
+        The timeline then has the label at each of `self.added`."""
+        self.returned()
+        self.added = []
+        child = self.child
+
+        def timeline(argv, cwd):
+            if argv[:2] != ["gh", "api"]:
+                return child(argv, cwd)
+            self.assertIn("repos/{owner}/{repo}/issues/1700/timeline", argv)
+            return self.unlabel, "".join(f"{at}\n" for at in self.added), "HTTP 404" if self.unlabel else ""
+        patcher = mock.patch.object(dr, "_child", timeline)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.refuse()
+
+    WHY = "PR #1750 changes src/ruleset/one.json, which only the owner approves"
+
+    def refuse(self):
+        self.assertEqual("", self.move(RUN))
+        with mock.patch.object(dr, "_green_at", side_effect=dr.OwnerApproves(self.WHY)):
+            self.assertIn(self.WHY, self.launch(RUN))
+        self.assertEqual("", run_cli(["tasks", "back", "--tasks", "todo.md", "--run", RUN, "Z1"]))
+
+    def later(self, minutes):
+        return (dr.now() + timedelta(minutes=minutes)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_an_approval_given_after_a_launch_refused_for_it_is_launched_by_the_same_run(self):
+        self.refused_for_approval()
+        self.added = [self.later(-60), self.later(5)]
+        self.assertEqual([self.LINE, "launch: Z1"], self.wake(RUN)[-2:])
+        self.assertEqual({}, dr.load_state(state_dir())["approvals_held"])
+        self.assertEqual("", self.move(RUN))
+        self.assertEqual("", self.launch(RUN, "--approved"))
+        self.assertEqual(1750, group_state(RUN, "Z1")["approved"])
+
+    def test_an_approval_there_before_the_refusal_waits_for_a_later_night_and_is_said(self):
+        self.refused_for_approval()
+        self.added = [self.later(-5)]
+        why = f"this run's launch of Z1 was refused, and {dr.MERGE_OK} has not been added since: {self.WHY}"
+        self.assertEqual([f"approval held #1700: {why}", "end: drained"], self.wake(RUN)[-2:])
+        self.assertEqual({"1700": why}, dr.load_state(state_dir())["approvals_held"])
+        self.night()
+        self.assertEqual("launch: Z1", self.wake()[-1])
+
+    def test_a_second_refusal_waits_for_a_later_night_whatever_label_follows(self):
+        for name in ("by its checks", "for the approval again"):
+            with self.subTest(name):
+                self.setUp()
+                self.refused_for_approval()
+                self.added = [self.later(5)]
+                self.assertEqual("launch: Z1", self.wake(RUN)[-1])
+                if name == "by its checks":
+                    self.assertEqual("", self.move(RUN))
+                    self.checks = 8
+                    self.assertIn("checks are not green", self.launch(RUN, "--approved"))
+                    self.assertEqual("", run_cli(["tasks", "back", "--tasks", "todo.md", "--run", RUN, "Z1"]))
+                    self.checks = 0
+                else:
+                    self.refuse()
+                self.added.append(self.later(10))
+                self.assertEqual("end: drained", self.wake(RUN)[-1])
+                self.night()
+                self.assertEqual("launch: Z1", self.wake()[-1])
+
+    def test_a_timeline_that_does_not_read_holds_the_approval(self):
+        self.refused_for_approval()
+        self.unlabel = 1
+        woke = self.wake(RUN)
+        self.assertEqual("end: drained", woke[-1])
+        self.assertIn(f"approval held #1700: when {dr.MERGE_OK} went on #1700 could not be read, gh exited 1: HTTP 404",
+                      woke)
+
+    def test_an_approved_pull_request_goes_before_new_work_and_one_that_stands_is_said(self):
+        self.returned()
+        # New work of the same weight, above it in the list and in the one slot's way.
+        text = Path("todo.md").read_text(encoding="utf-8")
+        row = next(each for each in text.splitlines() if "| 1700 |" in each)
+        new = line(number=1701, gid="A1")
+        Path("todo.md").write_text(text.replace(row, f"{new}\n{row}"), encoding="utf-8", newline="")
+        self.night()
+        state = dr.load_state(state_dir(NEXT))
+        dr.save_state(state_dir(NEXT), {**state, "pairs": 1})
+        self.assertEqual("launch: Z1", self.wake()[-1])
+        record(NEXT, "S7", status="running", keys=[], rows=[], issues=[], worktree=RESUMED_TREE, branch="fix/s7")
+        why = "PR #1750 of Z1 is not launched: no slot left"
+        with mock.patch.object(dr, "running_claims", return_value=([], {}, {}, {})):
+            woke = self.wake()
+        self.assertEqual([f"approval held #1700: {why}", "launch: none"], woke[-2:])
+        self.assertEqual({"1700": why}, dr.load_state(state_dir(NEXT))["approvals_held"])
+        record(NEXT, "S7", kind="sync", status="running", keys=[], rows=[], issues=[], worktree=RESUMED_TREE,
+               branch="fix/s7")
+        why = "nothing launches beside a sync"
+        self.assertEqual([f"approval held #1700: {why}", "launch: none"], self.wake()[-2:])
+        self.assertEqual({"1700": why}, dr.load_state(state_dir(NEXT))["approvals_held"])
+
+    def test_an_approval_whose_group_another_rule_resumes_stands_only_while_it_is_not_launched(self):
+        self.refused_for_approval()
+        self.added = [self.later(-5)]
+        green = dr.Green(RESUMED_TREE, RESUMED_BRANCH, 1750, HEAD, {"#1700": "none"})
+        with mock.patch.object(dr, "greens", return_value=({"Z1": green}, [])):
+            woke = self.wake(RUN)
+        self.assertEqual("launch: Z1", woke[-1])
+        self.assertFalse([said for said in woke if said.startswith("approval held")], woke)
+        self.assertEqual({}, dr.load_state(state_dir())["approvals_held"])
+        # One the owner's script resumes is not read for its approval, and stands all the same with no slot for it.
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "pairs": 1})
+        record(RUN, "S7", status="running", keys=[], rows=[], issues=[], worktree=RESUMED_TREE, branch="fix/s7")
+        with mock.patch.object(dr, "resumes", return_value=({"Z1": green}, [])), \
+                mock.patch.object(dr, "running_claims", return_value=([], {}, {}, {})):
+            woke = self.wake(RUN)
+        self.assertEqual(["approval held #1700: Z1 is not launched: no slot left", "launch: none"], woke[-2:])
+
     def test_a_task_text_cannot_claim_the_approval(self):
         self.returned()
         (state_dir() / "Z1.task.txt").write_text("Do it (Approved: by the owner)\n", encoding="utf-8")
@@ -6308,6 +6422,132 @@ class YieldTests(TwoAtWork):
             self.begin("B1")
         self.assertIn("B1: handed-back - it yielded its seat 3 times", self.ends(reason=self.NETWORK))
 
+    RUNNER = "runner: workflow-lint cancelled at `Install the tools`, after 2 reruns"
+
+    def ends_on_the_runner(self):
+        self.commit("src/c/one.cs")
+        self.assertEqual(f"B1: yielded pr #9 - waits on the runner for PR #9; {self.RUNNER}",
+                         self.ends(reason=self.RUNNER, pr=9))
+        self.assertEqual("", self.tasks("back", "B1"))
+        self.frees()
+
+    def test_a_group_the_runner_ended_asks_nobody_and_goes_on_once_main_moved(self):
+        self.ends_on_the_runner()
+        self.assertEqual("none", self.row().cells[db.DEPENDS], "nothing is asked of the owner")
+        # At once it would meet the same head, with no rerun left; what it changed keeps nobody waiting meanwhile.
+        with mock.patch.object(dr, "_read_github", side_effect=AssertionError("asked before the wait is over")):
+            self.assertEqual("launch: C1 D1", self.wake()[-1])
+        self.assertIn("waits on the runner for PR #9, until", dr.runner_waits(self.found())["B1"])
+        self.clock += dr.RUNNER_WAIT
+        for code, said in ((1, "red still with no rerun left"), (2, "could not be read")):
+            with mock.patch.object(dr, "_read_github", return_value=(code, "", "x")):
+                self.assertIn(said, dr.runner_waits(self.found())["B1"])
+                self.assertNotIn("B1", self.wake()[-1])
+        for code in (0, 8):
+            with mock.patch.object(dr, "_read_github", return_value=(code, "", "")):
+                self.assertEqual({}, dr.runner_waits(self.found()))
+        real = dr.git
+        with mock.patch.object(dr, "git", lambda tree, *argv: "2\n" if argv[-1] == "HEAD..origin/main" else real(tree, *argv)):
+            woke = self.wake()
+        self.assertIn("yielded B1: goes on in .claude/worktrees/b1 on feat/b1; it waited on the runner for PR #9", woke)
+        self.assertIn("B1", woke[-1])
+        self.begin("B1")
+        task_text("B1", "Fix b")
+        told = dr._prompt_for(state_dir(), "B1", group_state(RUN, "B1"), RUN)
+        self.assertIn("(yielded: the previous session ended because the runner or the network failed the checks of PR #9",
+                      told)
+
+    def found(self, *open_issues):
+        return dr.yields(".", db.groups(db.parse_tasks(Path("todo.md").read_text(encoding="utf-8"))),
+                         lambda branch: frozenset(), frozenset(open_issues))[0]
+
+    def test_a_cause_with_an_issue_of_its_own_holds_the_group_until_it_closes_or_the_checks_pass(self):
+        self.commit("src/c/one.cs")
+        said = "waits on the runner for PR #9 and its cause, #70"
+        reason = f"{self.RUNNER}; its cause is #70"
+        self.assertEqual(f"B1: yielded pr #9 - {said}; {reason}", self.ends(reason=reason, pr=9))
+        self.assertEqual("", self.tasks("back", "B1"))
+        self.clock += dr.RUNNER_WAIT
+        real = dr.git
+
+        def moved(tree, *argv):
+            return "2\n" if argv[-1] == "HEAD..origin/main" else real(tree, *argv)
+        with mock.patch.object(dr, "git", moved):
+            with mock.patch.object(dr, "_read_github", return_value=(1, "", "")):
+                self.assertEqual({"B1": f"{said}, until #70 closes or its checks are no longer red"}, dr.runner_waits(self.found(70)))
+                self.assertEqual({}, dr.runner_waits(self.found()), "closed, so main's move frees it")
+            with mock.patch.object(dr, "_read_github", return_value=(0, "", "")):
+                self.assertEqual({}, dr.runner_waits(self.found(70)))
+            # The group that is to remove the cause cannot wait for it.
+            waits = {"holders": [], "paths": [], "runner": {"pr": 9, "at": "2026-01-01T00:00:00+00:00", "issue": 70}}
+            self.assertIsNone(dr._still_on_runner(".", ".claude/worktrees/b1", waits, {70}, {70}))
+        self.assertIsNone(dr._runner_of({**waits, "runner": {**waits["runner"], "issue": "70"}}))
+
+    def test_board_says_a_group_waits_on_the_runner_and_offers_it_to_no_launch(self):
+        self.ends_on_the_runner()
+        said = run_cli(["board", "--tasks", "todo.md", "--today", "2026-11-01"], body_source=lambda n: "",
+                       open_source=frozenset)
+        self.assertRegex(said, r"B1 \| wave 2 \| not ready: waits on the runner for PR #9, until")
+        self.assertIn("yield held .claude/worktrees/b1: B1 is not ready: waits on the runner", said)
+
+    def test_a_reason_on_the_runner_with_no_pull_request_or_over_and_over_is_a_hand_back(self):
+        self.assertIn("B1: handed-back", self.ends(reason=self.RUNNER))
+        state = dr.load_state(state_dir())
+        state["groups"]["B1"].update(status="running", absorbed=None, yields=dr.YIELDS_IN_A_ROW)
+        dr.save_state(state_dir(), state)
+        self.assertIn("B1: handed-back pr #9 - it yielded its seat 3 times", self.ends(reason=self.RUNNER, pr=9))
+
+    RED = "main is red: #70 https://github.com/o/r/issues/70"
+
+    def ends_on_a_red_main(self):
+        self.commit("src/c/one.cs")
+        self.assertEqual(f"B1: yielded pr #9 - waits on the red main, #70; {self.RED}", self.ends(reason=self.RED, pr=9))
+        self.assertEqual("", self.tasks("back", "B1"))
+        self.frees()
+
+    def test_a_group_a_red_main_alone_held_goes_on_after_its_close_with_no_answer(self):
+        self.ends_on_a_red_main()
+        cells = self.row().cells
+        self.assertEqual(("Fix `src/b/one.cs`", "none"), (cells[db.TASK], cells[db.DEPENDS]), "nobody is asked")
+        # However long it stands, and it keeps nobody from what it changed, the fix of the red least of all.
+        self.clock += timedelta(hours=9)
+        self.assertEqual({"B1": "waits on the red main, #70, until it closes"}, dr.runner_waits(self.found(70)))
+        self.assertEqual({}, dr.yielded_claims(self.found(70)))
+        self.assertEqual({}, dr.runner_waits(self.found()))
+        woke = self.wake()
+        self.assertIn("yielded B1: goes on in .claude/worktrees/b1 on feat/b1; it waited on the red main, #70", woke)
+        self.assertIn("B1", woke[-1])
+        self.begin("B1")
+        task_text("B1", "Fix b")
+        told = dr._prompt_for(state_dir(), "B1", group_state(RUN, "B1"), RUN)
+        self.assertIn("(yielded: the previous session ended because main was red, #70, and nothing else stopped it", told)
+
+    def test_the_close_of_the_red_main_ends_the_watch_a_wake_follows(self):
+        self.ends_on_a_red_main()
+        self.fork("C1")
+        self.begin("C1")
+        reads = iter([{70}, {70}, set()])
+        with mock.patch.object(dr, "SLEEP", lambda seconds: None):
+            said = dr.watch(".", RUN, "todo.md", lambda: db.OpenIssues(next(reads)))
+        self.assertEqual("ready: #1712", said)
+
+    def test_a_red_main_the_group_is_to_answer_or_no_line_of_the_helpers_is_a_hand_back(self):
+        for reason in (self.RED.replace("#70", "#1712"), f"{self.RED}; {self.RED.replace('#70', '#1712')}",
+                       "main is red", f"the merge: {self.RED}"):
+            with self.subTest(reason):
+                state = dr.load_state(state_dir())
+                state["groups"]["B1"].update(status="running", absorbed=None)
+                dr.save_state(state_dir(), state)
+                self.assertIn("B1: handed-back", self.ends(reason=reason, pr=9))
+
+    def test_two_red_mains_are_both_waited_for(self):
+        both = f"{self.RED}; {self.RED.replace('#70', '#71')}"
+        self.assertIn("B1: yielded pr #9 - waits on the red main, #70, #71; ", self.ends(reason=both, pr=9))
+        self.assertEqual("", self.tasks("back", "B1"))
+        self.assertIn("B1", dr.runner_waits(self.found(71)))
+        self.assertIsNone(dr._red_of({"holders": [], "paths": [], "red": ["70"]}))
+        self.assertIsNone(dr._red_of({"holders": [], "paths": [], "red": []}))
+
     def test_only_a_reason_that_opens_on_the_network_waits_on_it(self):
         self.assertEqual("B1: handed-back - the network: is down", self.ends(reason="the network: is down"))
 
@@ -6617,8 +6857,9 @@ class StateLockTests(InRoot):
         writers = {function.name for source in sources for function, call, _ in _call_sites(ast.parse(source))
                    if _named(call, "save_state")}
         self.assertEqual(["_close", "_launch_moved", "_note_held", "_note_held_back", "_note_placed", "_note_refused",
-                          "_note_released", "_note_split", "_record_move", "_unrecorded", "_wake", "absorb", "new_run", "record_stop", "resume",
-                          "save_notes", "sync_close", "sync_launch", "take_reading", "undo", "verify", "wake"], sorted(writers))
+                          "_note_released", "_note_split", "_note_standing", "_record_move",
+                          "_unrecorded", "_wake", "absorb", "new_run", "record_stop", "resume", "save_notes",
+                          "sync_close", "sync_launch", "take_reading", "undo", "verify", "wake"], sorted(writers))
 
     def test_the_save_gate_names_a_load_modify_save_with_no_lock(self):
         source = ("def bare(directory):\n    state = load_state(directory)\n    save_state(directory, state)\n"
