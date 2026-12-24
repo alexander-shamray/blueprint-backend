@@ -16,7 +16,8 @@ internal sealed class InventoryIntegrationEventMapper : IIntegrationEventMapper
         [typeof(StockLevelChangedDomainEvent)] = e => ToContract((StockLevelChangedDomainEvent)e),
         [typeof(StockReservedDomainEvent)] = e => ToContract((StockReservedDomainEvent)e),
         [typeof(StockReservationFailedDomainEvent)] = e => ToContract((StockReservationFailedDomainEvent)e),
-        [typeof(StockReleasedDomainEvent)] = e => ToContract((StockReleasedDomainEvent)e)
+        [typeof(StockReleasedDomainEvent)] = e => ToContract((StockReleasedDomainEvent)e),
+        [typeof(StockMoveFailedDomainEvent)] = e => ToContract((StockMoveFailedDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -79,5 +80,21 @@ internal sealed class InventoryIntegrationEventMapper : IIntegrationEventMapper
         CorrelationId = e.OrderId.Value,
         OccurredAt = e.OccurredAt,
         OrderId = e.OrderId.Value
+    };
+
+    private static StockMoveFailed ToContract(StockMoveFailedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Revision = e.Revision,
+        Lines =
+        [
+            .. e.Lines.Select(l => new Common.Contracts.Inventory.V1.UnmovedLine(
+                l.ProductId.Value,
+                l.Asked.Value,
+                l.HeldAt.Value))
+        ]
     };
 }

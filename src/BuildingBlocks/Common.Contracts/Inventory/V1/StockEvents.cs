@@ -32,6 +32,26 @@ public sealed record StockReservationFailed : IIntegrationEvent
     public required IReadOnlyList<Guid> UnavailableProductIds { get; init; }
 }
 
+/// <summary>Lines of an amended order that are not held where the order says (ADR-380).</summary>
+public sealed record StockMoveFailed : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    /// <summary>The order's revision that asked, as <c>OrderAmended</c> numbered it.</summary>
+    public required int Revision { get; init; }
+
+    public required IReadOnlyList<UnmovedLine> Lines { get; init; }
+}
+
+/// <summary>A product the order says is at one location and Inventory still holds at another.</summary>
+public sealed record UnmovedLine(Guid ProductId, Guid RequestedLocationId, Guid LocationId);
+
 /// <summary>A postcondition, so it may arrive unasked and carries no quantity (ADR-024).</summary>
 public sealed record StockReleased : IIntegrationEvent
 {
