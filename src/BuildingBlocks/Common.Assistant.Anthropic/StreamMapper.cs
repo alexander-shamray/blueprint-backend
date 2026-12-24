@@ -61,7 +61,12 @@ internal sealed class StreamMapper
         {
             // The wire strings, which an enum's own ToString() does not give.
             stop = message.Delta.StopReason?.Raw() ?? stop;
-            category = message.Delta.StopDetails?.Category?.Raw() ?? category;
+
+            if (message.Delta.StopDetails?.TryPickRefusal(out BetaRefusalStopDetails? refusal) == true)
+            {
+                category = refusal.Category?.Raw() ?? category;
+            }
+
             Take(
                 message.Usage.InputTokens,
                 message.Usage.CacheCreationInputTokens,
