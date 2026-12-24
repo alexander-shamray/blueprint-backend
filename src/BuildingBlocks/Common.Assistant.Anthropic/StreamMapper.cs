@@ -86,6 +86,13 @@ internal sealed class StreamMapper
                 throw new IOException($"The reply was cut off before it finished ({stop}).");
             }
 
+            // The API leaves out the call that broke its strict schema and may keep the ones before it. The reply is to
+            // be discarded, and a failed round is what makes the core drop its calls unrun.
+            if (stop == "schema_enforcement_failed")
+            {
+                throw new IOException($"The reply did not match a strict tool's schema ({stop}).");
+            }
+
             // A refusal can cut a tool input short, and the refusal, not the broken input, is why the round ended.
             if (stop == "refusal")
             {
