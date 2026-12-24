@@ -387,6 +387,7 @@ decision looks wrong.
 | **ADR-378** | [An outside account's grant is spelled in names and compared branch by branch (#2907), amending ADR-278](adr/ADR-378-an-outside-accounts-grant-is-spelled-in-names-and-compared-branch-by-branch-2907-amending-adr-278.md) |
 | **ADR-379** | [Ordering asks for a supplement when a customer accepts a proposal above the amount held (#2491), amending ADR-330, ADR-335 and ADR-372](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md) |
 | **ADR-380** | [A handler's decisions may be tested over a hand-written fake of its service's own port (#2928)](adr/ADR-380-a-handlers-decisions-may-be-tested-over-a-hand-written-fake-of-its-services-own-port-2928.md) |
+| **ADR-380** | [A line moves to another location in one amendment, and goes back where Inventory cannot hold it there (#2918), amending ADR-320 and ADR-358](adr/ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md) |
 
 ---
 

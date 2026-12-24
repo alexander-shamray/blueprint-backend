@@ -60,6 +60,11 @@ every replica of Ordering and Inventory runs this release: an older one ignores
 the member, reserves by the default allocation and holds an added product where
 ADR-320 says.
 
+**Amended by
+[ADR-380](ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)**:
+a line may move to any location in one amendment, Inventory says so where it
+cannot hold it there, and the line goes back.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
