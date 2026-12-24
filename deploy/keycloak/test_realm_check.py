@@ -1516,12 +1516,7 @@ class TheWebOrigins(Fixture):
         self.assertEqual(self.problems(realm(spa, mobile())), [])
 
     def test_a_custom_scheme_origin_is_accepted(self):
-        """The one place this parts company with the gateway's identical guard.
-
-        `Cors:Origins` refuses a non-http(s) scheme at startup because
-        `WithOrigins` feeds ASP.NET Core's matcher; Keycloak compares a string,
-        and `capacitor://localhost` is what an iOS WebView sends.
-        """
+        """`capacitor://localhost` is what an iOS WebView sends (ADR-046)."""
         self.assertEqual(
             self.problems(realm(browser(), mobile(webOrigins=["capacitor://localhost"]))), [])
 
