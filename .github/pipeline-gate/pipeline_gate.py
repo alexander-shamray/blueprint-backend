@@ -2402,7 +2402,7 @@ def check_runs(workflow_text: str) -> list[str]:
                 f"`dotnet test {' '.join(arguments)}` names neither a project nor --test-modules, so the launcher "
                 "takes the solution, builds a target of each project while it evaluates the rest, and can die before "
                 "any test on 'Handle is not initialized', or, "
-                f"with MSBUILDNOINPROCNODE, on ComputeRunArguments; pass --test-modules '{TEST_HOSTS}'"
+                f"with MSBUILDNOINPROCNODE, on ComputeRunArguments, or run without each project's arguments; pass --test-modules '{TEST_HOSTS}'"
             )
         if NO_TESTS_EXIT not in _ignored_exits(arguments):
             continue
