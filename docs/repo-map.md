@@ -539,11 +539,16 @@ src/BuildingBlocks/
                                boundary. No packages and no project references,
                                and both absences are the point — anything this
                                referenced would travel into every service
-  Common.Infrastructure/       §8's Redis helpers and §8.5's durable
-                               idempotency marker, §9's outbox, inbox,
-                               consumers and the retention purge over all
-                               three tables, and §11.5's client-credentials
-                               grant (ADR-052)
+  Common.Infrastructure/       §6.3's unit of work, §7.4's migration runner,
+                               §8's Redis helpers and §8.5's durable
+                               idempotency marker, and §11.5's
+                               client-credentials grant (ADR-052); no broker
+                               package
+  Common.Infrastructure.Messaging/
+                               §9's outbox, inbox, consumers and the
+                               retention purge over their tables and the
+                               marker's, the process gauges and the
+                               operator's switches (ADR-382)
   Common.Web/                  §10.4, §10.5, §10.6, §11.3, §11.4, §13.2, §13.4
                                and §13.5, and nothing else — the only building
                                block with a FrameworkReference
@@ -694,22 +699,26 @@ service, not one deletion (§14.2).
 
 ## Edges between building blocks
 
-Four exist, and every one waited for a type that could not be written without
-it. **An unused project reference is a claim about the dependency graph that
-nothing makes true**, which is why the first three were drawn late and
-deliberately:
+Every one waited for a type that could not be written without it. **An unused
+project reference is a claim about the dependency graph that nothing makes
+true**, which is why those of `Common.Application`, `Common.Infrastructure` and
+`Common.Web` were drawn late and deliberately:
 
 - `Common.Application → Common.Domain`. §4.2 permitted it from the start;
   what it lacked was a member naming a domain type. §7.5's
   `IDomainEventCollector` returns `IReadOnlyList<IDomainEvent>` and settled it.
-- `Common.Infrastructure → Common.Application`, `Common.Domain` and
-  `Common.Contracts`, all three drawn by the outbox — `MessageTypeMap`
-  selects on `IDomainEvent` **or** `IIntegrationEvent`, which is why the last
-  two arrive together.
+- `Common.Infrastructure → Common.Application` and `Common.Domain`:
+  `EfUnitOfWork` implements the first's port, and `EfDomainEventCollector`
+  returns the second's `IDomainEvent`.
+- `Common.Infrastructure.Messaging → Common.Infrastructure`, never the reverse
+  (ADR-382), for `StagedTrace`, `SqlSchema` and the marker table the purge
+  deletes from; and `→ Common.Application`, `Common.Domain` and
+  `Common.Contracts`, the last two because `MessageTypeMap` selects on
+  `IDomainEvent` **or** `IIntegrationEvent`.
 - `Common.Web → Common.Application`, the oldest, because `ToHttpResult` maps an
   `Error` and cannot be written without one.
-- `Common.Assistant.Anthropic → Common.Assistant`, the newest, drawn with the
-  adapter itself, which implements the core's `IAssistantProvider` (ADR-149).
+- `Common.Assistant.Anthropic → Common.Assistant`, drawn with the adapter
+  itself, which implements the core's `IAssistantProvider` (ADR-149).
 
 **The reference existing is not permission to start using it.** §6.3's
 `TransactionBehavior` still reads `ModifiedAggregateCount` as an `int`, because
