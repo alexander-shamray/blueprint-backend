@@ -2554,6 +2554,8 @@ def _pull_request_code(root: Path, text: str, called: bool = False, seen: tuple[
     shared = "\n".join((_key(text.splitlines(), "env", 0) or ("", []))[1])
     jobs, unread = _scan_jobs(text)
     found = [f"a job opened as `{line}`, which this check cannot read" for line in unread]
+    if not jobs and not unread:
+        found.append("a `jobs:` block this check cannot read")
     for job, lines in jobs.items():
         if PULL_REQUEST_ONLY in _conjuncts(read_job_condition(text, job) or ""):
             continue
