@@ -17,12 +17,14 @@ copies it into `/opt/keycloak/providers/` of the Keycloak image its last
 docker build deploy/keycloak/phone-sign-in
 ```
 
-`pom.xml`'s `keycloak.version` and that `FROM` line name one Keycloak, and
-`PinTest` fails the build when they differ, since an extension built against
-one Keycloak and loaded into another fails only at its first sign-in. A
-Keycloak bump moves both in one pull request; Dependabot's Maven entry ignores
-`org.keycloak` for that reason. `PackagingTest` fails the build on a JAR that
-lost its service entry, its templates or a message key.
+The build sets `pom.xml`'s `keycloak.version` from that `FROM` line, so a
+Keycloak bump moves that line alone, and Dependabot's Maven entry ignores
+`org.keycloak`. `PinTest` fails the build when the modules it runs with are not
+that line's version, since an extension built against one Keycloak and loaded
+into another fails only at its first sign-in. A Maven run outside the image
+names the version itself, as `-Dkeycloak.version=<version>`. `PackagingTest`
+fails the build on a JAR that lost its service entry, its templates or a
+message key.
 
 `.github/workflows/phone-sign-in.yml` runs that build on a change here, and
 Compose builds the same image for its `keycloak` service
