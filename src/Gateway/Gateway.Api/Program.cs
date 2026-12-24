@@ -223,17 +223,19 @@ public partial class Program
 
             // One equality with the canonical origin rather than a list of prohibitions: the ways a string can be
             // an origin are finite and the ways it can fail are not. UserInfo is tested apart; the authority keeps it.
+            // A custom scheme is a packaged app's own page, whose one form is that scheme at localhost (ADR-384).
             int[] malformed =
             [
                 .. origins
                     .Select((origin, index) => (origin, index))
                     .Where(entry =>
                         !Uri.TryCreate(entry.origin, UriKind.Absolute, out Uri? parsed) ||
-                        (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) ||
                         parsed.UserInfo.Length > 0 ||
                         !string.Equals(
                             entry.origin,
-                            parsed.GetLeftPart(UriPartial.Authority),
+                            parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps
+                                ? parsed.GetLeftPart(UriPartial.Authority)
+                                : $"{parsed.Scheme}://localhost",
                             StringComparison.Ordinal))
                     .Select(entry => entry.index)
             ];
@@ -243,9 +245,9 @@ public partial class Program
             {
                 throw new InvalidOperationException(
                     $"'Cors:Origins' is not a canonical origin at index {string.Join(", ", malformed)}. One is an " +
-                    "http or https scheme, a host and a port only when it is not the scheme's default, in lowercase: " +
-                    "the check is one equality with that canonical form (§4.2). The value is deliberately not echoed " +
-                    "(§13.4).");
+                    "http or https scheme, a host and a port only when it is not the scheme's default, or a packaged " +
+                    "app's own scheme at localhost with no port, in lowercase: the check is one equality with that " +
+                    "canonical form (§4.2, ADR-384). The value is deliberately not echoed (§13.4).");
             }
 
             builder.Services

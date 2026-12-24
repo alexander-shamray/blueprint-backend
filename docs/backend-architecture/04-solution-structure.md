@@ -755,17 +755,19 @@ conditional on the deployment shape:
 
             // One equality with the canonical origin rather than a list of prohibitions: the ways a string can be
             // an origin are finite and the ways it can fail are not. UserInfo is tested apart; the authority keeps it.
+            // A custom scheme is a packaged app's own page, whose one form is that scheme at localhost (ADR-384).
             int[] malformed =
             [
                 .. origins
                     .Select((origin, index) => (origin, index))
                     .Where(entry =>
                         !Uri.TryCreate(entry.origin, UriKind.Absolute, out Uri? parsed) ||
-                        (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) ||
                         parsed.UserInfo.Length > 0 ||
                         !string.Equals(
                             entry.origin,
-                            parsed.GetLeftPart(UriPartial.Authority),
+                            parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps
+                                ? parsed.GetLeftPart(UriPartial.Authority)
+                                : $"{parsed.Scheme}://localhost",
                             StringComparison.Ordinal))
                     .Select(entry => entry.index)
             ];
@@ -775,9 +777,9 @@ conditional on the deployment shape:
             {
                 throw new InvalidOperationException(
                     $"'Cors:Origins' is not a canonical origin at index {string.Join(", ", malformed)}. One is an " +
-                    "http or https scheme, a host and a port only when it is not the scheme's default, in lowercase: " +
-                    "the check is one equality with that canonical form (§4.2). The value is deliberately not echoed " +
-                    "(§13.4).");
+                    "http or https scheme, a host and a port only when it is not the scheme's default, or a packaged " +
+                    "app's own scheme at localhost with no port, in lowercase: the check is one equality with that " +
+                    "canonical form (§4.2, ADR-384). The value is deliberately not echoed (§13.4).");
             }
 
             builder.Services
@@ -847,7 +849,11 @@ exists. `GetLeftPart(UriPartial.Authority)` is the canonical origin — scheme,
 host, and a port only when it is not the scheme's default — so the parse and
 that equality between them reject a missing colon, a trailing slash and a
 default port written out, none of which a browser's `Origin` header ever
-matches. A blank entry, which binds from `Cors__Origins__0=`, counts as
+matches. For any scheme but `http` and `https` the canonical origin is that
+scheme at `localhost` with no port, which is what a packaged app's WebView
+sends
+([ADR-384](adr/ADR-384-the-edge-admits-a-packaged-apps-custom-scheme-origin-at-localhost-2956-amending-adr-046.md)).
+A blank entry, which binds from `Cors__Origins__0=`, counts as
 missing, which is §11.3's rule for `Identity:Authority`; `*` is refused
 because it is invalid beside `AllowCredentials`, and ASP.NET Core says so only
 when the policy is built, on a preflight rather than at startup. The three
