@@ -3,7 +3,7 @@
 # that hold the image move with it.
 FROM mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04 AS sql
 FROM redis:8.12.2-alpine AS redis
-FROM chrislusf/seaweedfs:4.58 AS seaweedfs
+FROM chrislusf/seaweedfs:4.59 AS seaweedfs
 FROM nginx:1.31.10-alpine AS nginx
 FROM otel/opentelemetry-collector-contrib:0.167.0 AS collector
 FROM grafana/otel-lgtm:0.44.0 AS lgtm
