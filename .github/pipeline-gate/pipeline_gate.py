@@ -2511,6 +2511,117 @@ def check_caches(root: Path = ROOT) -> list[str]:
 
 
 # --------------------------------------------------------------------------
+# cache-mode
+# --------------------------------------------------------------------------
+
+# A run of either is scoped to the pull request's ref or to its caller's; one of any other event can be `main`'s.
+NOT_MAINS_EVENTS = {"pull_request", "workflow_call"}
+PULL_REQUEST_ONLY = "github.event_name == 'pull_request'"
+# What a checkout may name and still take the run's own commit, or one `main` holds.
+OWN_REFS = {"", "main", "refs/heads/main", "${{ github.sha }}", "${{ github.ref }}",
+            "${{ github.event.pull_request.base.sha }}", "${{ github.event.repository.default_branch }}"}
+INPUT_REF = re.compile(r"\$\{\{ inputs\.[\w-]+ \}\}")
+INPUT = re.compile(r"\binputs\b", re.IGNORECASE)
+PULL_REQUEST_REF = re.compile(
+    r"\bpull/[^\s'\"]*/(?:head|merge)\b|\bpull_request\.(?:head|merge_commit_sha)\b|\bgithub\.head_ref\b"
+    r"|\bworkflow_run\.(?:head_|pull_requests)", re.IGNORECASE)
+GIT_TAKES = re.compile(r"\bgit\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*(?:fetch|pull|clone|checkout|switch|worktree)\b")
+PULL_REQUEST_CHECKOUT = re.compile(r"\bgh\s+pr\s+checkout\b")
+
+
+def _scalar(value: str) -> str:
+    """A one-line value without its comment and quotes, each expression spaced one way."""
+    bare = value.split(" #")[0].strip().strip("'\"")
+    return re.sub(r"\$\{\{\s*(.*?)\s*\}\}", r"${{ \1 }}", bare)
+
+
+def _takes_other_code(step: dict[str, str], given: bool) -> bool:
+    """Whether a checkout step can take a commit that is not the run's own; a form it cannot read can."""
+    if _scalar(step.get("with", "")) or "${{" in step.get("repository", ""):
+        return True
+    ref = _scalar(step.get("ref", ""))
+    if INPUT_REF.fullmatch(ref):
+        return given
+    return ref not in OWN_REFS and re.fullmatch(r"[0-9a-f]{40}", ref) is None
+
+
+def _pull_request_code(root: Path, text: str, called: bool = False, seen: tuple[str, ...] = ()) -> list[str]:
+    """Each job of a workflow that can run a pull request's code on another event than `pull_request`, and how."""
+    # An input only a call declares is empty on the workflow's own events, and its caller's to answer for. Anything
+    # under the dispatch counts as inputs, so no form of declaring one is missed.
+    dispatch = (read_events(text) or {}).get("workflow_dispatch", [])
+    given = called or bool(_uncommented_lines("\n".join(dispatch)).strip())
+    shared = "\n".join((_key(text.splitlines(), "env", 0) or ("", []))[1])
+    jobs, unread = _scan_jobs(text)
+    found = [f"a job opened as `{line}`, which this check cannot read" for line in unread]
+    for job, lines in jobs.items():
+        if PULL_REQUEST_ONLY in _conjuncts(read_job_condition(text, job) or ""):
+            continue
+        if call := _key(lines, "uses", 4):
+            target = _scalar(call[0])
+            path = root / target
+            if not target.startswith("./") or not path.is_file():
+                found.append(f"`{job}`, which calls {target}, a workflow this check cannot read")
+            elif target not in seen and _pull_request_code(root, path.read_text(encoding="utf-8"), True,
+                                                           (*seen, target)):
+                found.append(f"`{job}`, which calls {target}")
+            continue
+        steps, unread_steps = _scan_job_steps(text, job)
+        checkouts = [step for step in steps if _scalar(step.get("uses", "")).startswith("actions/checkout@")]
+        body = _uncommented_lines("\n".join(lines))
+        # An expression's spaces go, so that one inside a ref does not end it.
+        said = re.sub(r"\$\{\{.*?\}\}", lambda expression: re.sub(r"\s", "", expression.group()),
+                      _uncommented_lines(shared) + "\n" + body)
+        if unread_steps or len(checkouts) != len(CHECKOUT.findall(body)):
+            found.append(f"`{job}`, whose steps this check cannot read")
+        elif any(_takes_other_code(step, given) for step in checkouts
+                 if PULL_REQUEST_ONLY not in _conjuncts(step.get("if", ""))):
+            found.append(f"`{job}`, which checks out a commit that is not the run's own")
+        elif PULL_REQUEST_CHECKOUT.search(body) or (
+                GIT_TAKES.search(body) and (PULL_REQUEST_REF.search(said) or given and INPUT.search(said))):
+            found.append(f"`{job}`, which takes a pull request's commit in a command")
+    return found
+
+
+def check_cache_mode(root: Path = ROOT) -> list[str]:
+    """Every workflow that runs a pull request's code on `main` can save nothing to `main`'s cache (ADR-383).
+
+    It reads the workflows' own text, not what a script or an action they run fetches.
+    """
+    held = 0
+    problems: list[str] = []
+    for path in sorted((root / ".github" / "workflows").glob("*")):
+        if path.suffix not in (".yml", ".yaml"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        events = read_events(text)
+        if events is None:
+            problems.append(f"{path.name} writes `on:` in a form this check cannot read; {ON_FORMS}")
+            continue
+        if not set(events) - NOT_MAINS_EVENTS:
+            continue
+        found = _pull_request_code(root, text)
+        if not found:
+            continue
+        held += 1
+        lines = text.splitlines()
+        modes = {"the workflow": _key(lines, "cache-mode", 0) or ("", [])}
+        modes |= {f"job `{job}`": mode for job, body in read_jobs(text).items()
+                  if (mode := _key(body, "cache-mode", 4)) is not None}
+        problems.extend(
+            f"{path.name} can run a pull request's code on main in {'; '.join(found)}; and {where} does not set "
+            "`cache-mode: read`, so that code could save to the cache every later run on main restores (ADR-383)"
+            for where, (mode, _) in modes.items() if _scalar(mode) != "read"
+        )
+    if not held and not problems:
+        return [
+            "found no workflow that runs a pull request's code on main: the check would pass vacuously, so the "
+            "reader is what is broken, or the check and codeql.yml's query filter are to go together"
+        ]
+    return problems
+
+
+# --------------------------------------------------------------------------
 # stages
 # --------------------------------------------------------------------------
 
@@ -2690,6 +2801,7 @@ def main(argv: list[str]) -> int:
     sub.add_parser("runs", help="a test run that ignores the no-tests exit is one `stages` counts")
 
     sub.add_parser("caches", help="no workflow builds the Keycloak image with no layer cache named")
+    sub.add_parser("cache-mode", help="no workflow that runs a pull request's code on main can save to its cache")
 
     stages = sub.add_parser("stages", help="every stage ran, ran enough, and ran once")
     stages.add_argument("results", nargs="+", type=Path)
@@ -2767,6 +2879,13 @@ def main(argv: list[str]) -> int:
         if code := fail(problems, "the Keycloak image's builds in .github/workflows"):
             return code
         print("pipeline-gate: every workflow that builds the Keycloak image names a layer cache.")
+        return 0
+
+    if args.command == "cache-mode":
+        problems = check_cache_mode()
+        if code := fail(problems, "the cache a pull request's code can reach on main"):
+            return code
+        print("pipeline-gate: every workflow that runs a pull request's code on main only reads its cache.")
         return 0
 
     problems = check_stages(args.results)
