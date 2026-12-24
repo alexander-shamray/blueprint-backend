@@ -389,6 +389,7 @@ decision looks wrong.
 | **ADR-380** | [A handler's decisions may be tested over a hand-written fake of its service's own port (#2928)](adr/ADR-380-a-handlers-decisions-may-be-tested-over-a-hand-written-fake-of-its-services-own-port-2928.md) |
 | **ADR-381** | [A line moves to another location in one amendment, and goes back where Inventory cannot hold it there (#2918), amending ADR-320 and ADR-358](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md) |
 | **ADR-382** | [Common.Infrastructure.Messaging is a building block of its own (#2782), amending ADR-263](adr/ADR-382-common-infrastructure-messaging-is-a-building-block-of-its-own-2782-amending-adr-263.md) |
+| **ADR-383** | [The CodeQL query for a poisonable cache is off, and pipeline-gate holds cache-mode (#2938), amending ADR-342](adr/ADR-383-the-codeql-query-for-a-poisonable-cache-is-off-and-pipeline-gate-holds-cache-mode-2938-amending-adr-342.md) |
 
 ---
 
