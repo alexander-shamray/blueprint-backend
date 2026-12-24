@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Common.Application;
 using Common.Infrastructure.Outbox;
+using Microsoft.Extensions.DependencyInjection;
+using Ordering.Application.Orders;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
@@ -30,9 +32,11 @@ public sealed class OrderAmendmentMetricsTests(ServiceFixture fixture) : IAsyncL
     {
         await fixture.ResetAsync();
 
+        // The host's own factory, since a meter name is process-wide and ProposalTimerTests' host runs beside this one.
+        IMeterFactory factory = fixture.Factory.Services.GetRequiredService<IMeterFactory>();
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (instrument.Meter.Name == "Ordering.Orders")
+            if (instrument.Meter.Name == "Ordering.Orders" && ReferenceEquals(instrument.Meter.Scope, factory))
                 listener.EnableMeasurementEvents(instrument);
         };
         _listener.SetMeasurementEventCallback<long>((i, v, tags, _) => Record(i, v, tags));
@@ -129,6 +133,20 @@ public sealed class OrderAmendmentMetricsTests(ServiceFixture fixture) : IAsyncL
         await ProjectAsync(lapsed, lapsed, lapsed with { ClaimedAt = At.AddMinutes(31) });
 
         Recorded("orders.packing.claims_lapsed").Length.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Another_hosts_amendment_is_not_this_ones()
+    {
+        await using ServiceProvider other = new ServiceCollection()
+            .AddMetrics()
+            .AddSingleton<OrderMetrics>()
+            .BuildServiceProvider();
+
+        other.GetRequiredService<OrderMetrics>().Amended(OrderMetrics.Proposed);
+        await ProjectAsync(Amended(1, 8m));
+
+        Recorded("orders.amendments").ShouldBe([(1d, "applied")]);
     }
 
     private static OrderAmendedDomainEvent Amended(int revision, decimal total) =>
