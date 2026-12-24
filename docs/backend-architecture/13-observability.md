@@ -558,8 +558,8 @@ ones a reader would otherwise go looking for in this section and fail to find:
 | Source | Defined in | Signals it provides to §13.7 |
 |---|---|---|
 | `RequestMetrics` | here, `Common.Application` | `request.duration` — the command and query p95 rows |
-| `MessagingMetrics` | here, `Common.Infrastructure` | `messaging.delivery.lag`, `projection.lag` |
-| `OutboxMetrics` | §13.6, `Common.Infrastructure`; registered by each publishing service | `outbox.oldest.age`, read once per lane |
+| `MessagingMetrics` | here, `Common.Infrastructure.Messaging` | `messaging.delivery.lag`, `projection.lag` |
+| `OutboxMetrics` | §13.6, `Common.Infrastructure.Messaging`; registered by each publishing service | `outbox.oldest.age`, read once per lane |
 | ASP.NET Core instrumentation | the framework, enabled in §13.2 | `http.server.request.duration` — the availability row |
 
 `RequestMetrics` is Application because `LoggingBehavior` injects it and the
@@ -624,8 +624,8 @@ ten seconds so that a slow request is still resolved.
 
 `MessagingMetrics` is registered by `AddOrderingInfrastructure`, because all
 five callers are Infrastructure types (§9.4, §9.5). Its fields and
-constructor declare the five instruments, from
-`src/BuildingBlocks/Common.Infrastructure/Messaging/MessagingMetrics.cs`:
+constructor declare the five instruments, from `MessagingMetrics.cs` in
+`src/BuildingBlocks/Common.Infrastructure.Messaging/Messaging/`:
 
 ```csharp
     private readonly Histogram<double> _deliveryLag;
@@ -1583,7 +1583,7 @@ exception.
 All three gauges carry `lane`, so one query serves both lanes and every alert
 above can say which one it is talking about. The constructor and its per-lane
 read, from `OutboxMetrics.cs` in
-`src/BuildingBlocks/Common.Infrastructure/Outbox/`:
+`src/BuildingBlocks/Common.Infrastructure.Messaging/Outbox/`:
 
 ```csharp
     public OutboxMetrics(
@@ -2045,9 +2045,9 @@ move. Every runbook exists regardless, per §13.9.
 
 ### A process is watched from where it is registered
 
-`ProcessMetrics` in `Common.Infrastructure` is one gauge over every
-`IProcessStats` a host registers, each saying its process's name, the limit of
-each state and the age of the oldest instance in one. `AddProcessStats`
+`ProcessMetrics` in `Common.Infrastructure.Messaging` is one gauge over
+every `IProcessStats` a host registers, each saying its process's name, the
+limit of each state and the age of the oldest instance in one. `AddProcessStats`
 registers the two together, so the stats are never there without their gauge,
 and the service's `MetricsInitialiser` takes `ProcessMetrics`, without which
 nothing builds it; the registration test above fails where it does not. The
@@ -2068,10 +2068,10 @@ services those are, if any, is `OUTBOX_METRICS_EXEMPT` in
 precisely the silent case this section exists to prevent — arriving through a
 service missing from a series rather than through a metric nobody declared.
 
-`OutboxMetrics` is one type in `Common.Infrastructure`, and each publishing
-service registers it with its own meter name and table, so the gap closes one
-service at a time, by those registrations. **The template closes it for every
-publishing service after it**: in the reference domain
+`OutboxMetrics` is one type in `Common.Infrastructure.Messaging`, and each
+publishing service registers it with its own meter name and table, so the gap
+closes one service at a time, by those registrations. **The template closes it
+for every publishing service after it**: in the reference domain
 ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)),
 Catalog, which §4.5's scaffold renders, makes those registrations, the scaffold
 copies them and §13.2's prefix exports the gauges — so a rendered publisher
