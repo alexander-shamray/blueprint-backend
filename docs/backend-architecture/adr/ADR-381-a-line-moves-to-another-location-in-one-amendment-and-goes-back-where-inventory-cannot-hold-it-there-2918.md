@@ -14,12 +14,15 @@ batches said of a line that moves are dropped.
 Inventory moves a held line to the location its order names, whole: it takes the
 quantity there as a reservation is taken, at an enabled location that has all of
 it free, and gives the old one back. Where it cannot, the line stays held where
-it was, at the quantity the amendment gave, and Inventory publishes
+it was, its quantity moved there as ADR-320 moves one, and Inventory publishes
 `Inventory.V1.StockMoveFailed` with the order, the revision and, for each such
 line, the product, the location asked for and the one that holds it. A line
 whose sale is settled where it is held, or whose order's sale is settled where
 it would go, is not moved either. A product put on at a location Inventory does
 not have is held as one that names none is, and is reported in the same way.
+A line the reservation holds nothing of, because a shortfall took all of it, has
+nothing to give back: it is taken at the location named as ADR-320 takes an
+increase, short or not, and only the shortfall is recorded.
 
 Ordering consumes the event on `ordering-stock-moves`, a queue no earlier
 release listens on
@@ -46,18 +49,20 @@ Inventory before the amendment was rejected, since the answer could be stale by
 the time the amendment is applied and packing would depend on a call. Putting
 the line back is Ordering's and not the sender's, because the order's locations
 are what a replacement is taken from and what `OrderPacked` tells the ERP.
-**Consequences.** Between the amendment and the answer the order names a place
-that may not hold it, and an order packed in that time keeps the name, so the
-sale is reported there: a sender packs after a move only once it is sure of the
-goods, as nothing answers one that succeeded. A line put back counts among
-`orders.amendments` as any revision does. A count that is wrong refuses a
-move a picker could have made, until the count is corrected. What ADR-358 says
-of a product that changes location by leaving one line and returning on another
-no longer needs two amendments, and two consumed in the wrong order now end
-where the later one says. A sender names a location on a line only once every
-replica of Ordering and Inventory runs this release: an older Ordering ignores
-the member, and an older Inventory keeps the goods where they were and says
-nothing.
+**Consequences.** The ledger cannot tell a line a shortfall emptied from one an
+amendment put back from zero, whose goods are packed, so a move of the first may
+end short with no answer to its sender. Between the amendment and the answer the
+order names a place that may not hold it, and an order packed in that time keeps
+the name, so the sale is reported there: a sender packs after a move only once
+it is sure of the goods, as nothing answers one that succeeded. A line put back
+counts among `orders.amendments` as any revision does. A count that is wrong
+refuses a move a picker could have made, until the count is corrected. What
+ADR-358 says of a product that changes location by leaving one line and
+returning on another no longer needs two amendments, and two consumed in the
+wrong order now end where the later one says. A sender names a location on a
+line only once every replica of Ordering and Inventory runs this release: an
+older Ordering ignores the member, and an older Inventory keeps the goods where
+they were and says nothing.
 
 ---
 
