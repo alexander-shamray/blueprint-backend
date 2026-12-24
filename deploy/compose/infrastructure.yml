@@ -135,7 +135,7 @@ services:
   # credential pairs, neither able to list or delete; object-store/s3.json holds them and object-store/policies/
   # what each may do. A deployment supplies its own store.
   object-store:
-    image: chrislusf/seaweedfs:4.57
+    image: chrislusf/seaweedfs:4.58
     command: [ "server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data" ]
     # The S3 endpoint a client PUTs to (§10.8), so a phone on this machine reaches what the BFF signed.
     ports: [ "127.0.0.1:8333:8333" ]
@@ -150,7 +150,7 @@ services:
   # The bucket, the two policies and the one-day expiry on uploads/ (§10.8), as a one-shot like the migrators.
   # Idempotent, so a second `up` leaves the first one's bucket, policies and rule as they were.
   object-store-init:
-    image: chrislusf/seaweedfs:4.57
+    image: chrislusf/seaweedfs:4.58
     entrypoint: [ "/bin/sh", "/etc/seaweedfs/init.sh", "object-store:9333" ]
     volumes:
       - ./object-store/init.sh:/etc/seaweedfs/init.sh:ro
@@ -174,7 +174,7 @@ services:
       object-store: { condition: service_healthy }
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     command: [ "--config=/etc/otel/config.yaml" ]
     volumes: [ ./otel/config.yaml:/etc/otel/config.yaml:ro ]
     ports: [ "127.0.0.1:4317:4317", "127.0.0.1:4318:4318" ]
