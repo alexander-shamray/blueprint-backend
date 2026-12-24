@@ -758,7 +758,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>Puts each line Inventory could not hold where an amendment said back to where it is held, so that the
     /// order says where its goods are taken from (ADR-380).</summary>
-    /// <remarks>A line no longer where Inventory was asked to hold it is left: a later amendment moved it.</remarks>
+    /// <remarks>A line no longer where Inventory was asked to hold it is left: an amendment moved it since (ADR-380).
+    /// </remarks>
     public void ReturnMoved(
         IReadOnlyList<(ProductId Product, LocationId Asked, LocationId HeldAt)> unmoved,
         DateTimeOffset now)

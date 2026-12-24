@@ -48,6 +48,9 @@ public sealed class AmendReservationHandler(
                 unknown.Add(location);
         }
 
-        return [.. lines.Select(l => l.LocationId is { } at && unknown.Contains(at) ? l with { LocationId = null } : l)];
+        return
+        [
+            .. lines.Select(l => l.LocationId is { } at && unknown.Contains(at) ? l with { LocationId = null } : l)
+        ];
     }
 }
