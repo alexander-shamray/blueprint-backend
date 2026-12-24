@@ -13,7 +13,7 @@ public sealed class OrderMetrics
     /// <summary>The product names a tax category the deployment's table has no rate for (ADR-340).</summary>
     public const string Unrated = "unrated";
 
-    /// <summary>An amendment the order took, one its customer accepted included.</summary>
+    /// <summary>An amendment the order took, one its customer accepted and a line put back included.</summary>
     public const string Applied = "applied";
 
     /// <summary>An amendment put to the customer (ADR-335).</summary>
@@ -66,7 +66,7 @@ public sealed class OrderMetrics
         _amendments = meter.CreateCounter<long>(
             "orders.amendments",
             unit: "{amendment}",
-            description: "Amendments applied, or put to the customer.");
+            description: "Amendments applied, a line put back included, or put to the customer.");
         _amendedRatio = meter.CreateHistogram<double>(
             "orders.amended.ratio",
             unit: "1",

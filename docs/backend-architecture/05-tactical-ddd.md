@@ -214,9 +214,9 @@ public sealed class Order : AggregateRoot<OrderId>
             ? AuthorisationAmount
             : null;
 
-    // Zero until an amendment changes a quantity or adds a product; the
+    // Zero until an amendment changes the order, then one above the last; the
     // amendments applied or put to the customer, by id, so a repeat however
-    // late changes nothing (ADR-319, ADR-334, ADR-335).
+    // late changes nothing (ADR-319, ADR-335, ADR-381).
     public int Revision { get; private set; }
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 

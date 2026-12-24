@@ -40,7 +40,7 @@ graph LR
 
     CAT -->|product + price events| ORD
     ORD -->|ReserveStock<br/>ReleaseStock| INV
-    INV -->|StockReserved / Failed<br/>StockReleased| ORD
+    INV -->|StockReserved / Failed<br/>StockReleased<br/>StockMoveFailed| ORD
     ORD -->|AuthorisePayment<br/>OrderPlaced| PAY
     PAY -->|PaymentAuthorised / Declined| ORD
     ORD -->|OrderConfirmed<br/>OrderPacked<br/>OrderCancelled| SHP
@@ -2646,7 +2646,8 @@ payment included, the order takes no other amendment and cannot be packed.
 **The batches of a line are `batches`, each a `code` as it was scanned and a
 `quantity` in the line's unit.** The list is the whole of what is said, so an
 empty one takes it back. Together they are at most the line's `quantity`, and
-an amendment that leaves the line less than that drops them.
+an amendment that leaves the line less than that drops them, as does the line's
+move to another location or back.
 
 A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
 a `null` line or product, either with no `quantity`, or a line with an empty
