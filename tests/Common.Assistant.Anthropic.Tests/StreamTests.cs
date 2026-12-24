@@ -181,6 +181,28 @@ public sealed class StreamTests
         events.OfType<UsageReport>().Single().Usage.ShouldBe(new Usage(Input: 40, Output: 2048, Cached: 512));
     }
 
+    // The API leaves out the call that broke its strict schema and may keep the calls before it, which must not run.
+    [Fact]
+    public async Task A_reply_that_broke_a_strict_schema_fails_the_round_so_the_calls_it_kept_never_run()
+    {
+        FakeHttp http = new FakeHttp().Stream("schema-enforcement-failed");
+        List<ProviderEvent> events = [];
+
+        IOException broken = await Should.ThrowAsync<IOException>(async () =>
+        {
+            await foreach (ProviderEvent value in Provider(http).TurnAsync(
+                Given.Request(new UserMessage("open the logs")),
+                TestContext.Current.CancellationToken))
+            {
+                events.Add(value);
+            }
+        });
+
+        broken.Message.ShouldContain("schema_enforcement_failed");
+        events.OfType<UsageReport>().Single().Usage.ShouldBe(new Usage(Input: 40, Output: 67, Cached: 512));
+        events.OfType<RoundEnd>().ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task A_rejected_request_surfaces_as_the_exception_the_session_turns_into_an_error_event()
     {
