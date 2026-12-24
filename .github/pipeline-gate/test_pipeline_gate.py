@@ -3204,14 +3204,18 @@ class RunTests(unittest.TestCase):
 
     def test_a_solution_named_after_a_quoted_operator_or_in_quotes_is_seen(self) -> None:
         for command in ('dotnet test --filter "A!~B&C!=D" Platform.slnx', "dotnet test --filter 'A|B;C' ./Platform.slnx",
-                        'dotnet test "Platform.slnx"', "dotnet test --no-build './Platform.slnx'"):
+                        'dotnet test "Platform.slnx"', "dotnet test --no-build './Platform.slnx'",
+                        'dotnet test "$GITHUB_WORKSPACE/Platform.slnx"', "dotnet test $GITHUB_WORKSPACE/Platform.slnx",
+                        'dotnet test --filter "A&B" "${{ github.workspace }}/Platform.slnx"'):
             with self.subTest(command=command):
                 problems = pipeline_gate.check_runs(runs_workflow(command, env=""))
                 self.assertTrue(any("MSBUILDNOINPROCNODE" in problem for problem in problems))
 
     def test_a_solution_named_by_the_next_command_is_not_this_ones(self) -> None:
-        text = runs_workflow("dotnet test tests/A.Tests/A.Tests.csproj && dotnet build Platform.slnx", env="")
-        self.assertEqual(pipeline_gate.check_runs(text), [])
+        for project in ("tests/A.Tests/A.Tests.csproj", '"tests/A.Tests/A.Tests.csproj"'):
+            with self.subTest(project=project):
+                text = runs_workflow(f"dotnet test {project} && dotnet build ./Platform.slnx", env="")
+                self.assertEqual(pipeline_gate.check_runs(text), [])
 
     def test_a_single_project_run_may_build_in_the_launcher(self) -> None:
         text = runs_workflow("dotnet test tests/A.Tests/A.Tests.csproj", env="")
