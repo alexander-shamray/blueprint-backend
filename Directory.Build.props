@@ -123,6 +123,19 @@
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --hangdump --hangdump-timeout $(TestHangLimit) --hangdump-type Full</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 
+  <!-- CI's stages start each test project by this script: a module `dotnet test` is given by path gets none of the
+       arguments above, and a launcher given the solution can die in MSBuild (pipeline-gate's `runs`). `set -f` keeps
+       the shell from matching the coverage filter to file names. -->
+  <Target Name="WriteTestHost" AfterTargets="Build"
+          Condition="$(MSBuildProjectName.EndsWith('Tests')) And '$(OS)' != 'Windows_NT' And '$(ConformanceImage)' != 'true'">
+    <PropertyGroup>
+      <_TestHost>$(ArtifactsPath)/test-hosts/$(Configuration.ToLowerInvariant())/$(MSBuildProjectName)</_TestHost>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_TestHost)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="#!/bin/sh;set -f;exec '$(TargetDir)$(AssemblyName)' $(TestingPlatformCommandLineArguments) &quot;$@&quot;" />
+    <Exec Command="chmod +x '$(_TestHost)'" />
+  </Target>
+
   <!--
     Microsoft.Data.SqlClient brings this package to each host with a database, and its terms forbid distributing it
     (Appendix B). Only a direct reference can exclude a transitive's files, so each host carries one, by name, as a

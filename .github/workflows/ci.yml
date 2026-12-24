@@ -1038,7 +1038,7 @@ jobs:
       # The second seam is the category (§12.4, docs/testing.md): the fast half
       # starts no container, proved with `docker events`, and the slow half
       # needs a daemon. Each integration shard builds for itself rather than
-      # receiving this job's output, so its `--no-build` reads its own build.
+      # receiving this job's output, so its test hosts are of its own build.
 
       # The filters are exhaustive and disjoint by construction, so the
       # counts sum to the whole suite, and the stage gate below is what turns
@@ -1058,14 +1058,10 @@ jobs:
       # floor is what refuses an empty stage.
       - name: Architecture gates
         if: needs.changes.outputs.code != 'false'
-        env:
-          # A build inside the launcher can end it on 'Handle is not initialized'
-          # (pipeline-gate's `runs`), so MSBuild builds in a process of its own,
-          # and a launcher that still crashes prints its stack.
-          MSBUILDNOINPROCNODE: 1
-          DOTNET_CLI_CONTEXT_VERBOSE: true
+        # The build wrote a script per test project (Directory.Build.props), and
+        # naming those keeps MSBuild out of the launcher (pipeline-gate's `runs`).
         run: >
-          dotnet test Platform.slnx --no-build -c Release
+          dotnet test --test-modules "artifacts/test-hosts/release/*"
           --filter "FullyQualifiedName~ArchitectureTests"
           --ignore-exit-code 8
           --report-trx
@@ -1076,12 +1072,8 @@ jobs:
       # writes its own Cobertura report, and the reporter merges them.
       - name: Unit stage
         if: needs.changes.outputs.code != 'false'
-        env:
-          MSBUILDNOINPROCNODE: 1
-          # DOTNET_CLI_CONTEXT_VERBOSE stays out: a test here reads as JSON what a
-          # `dotnet` it starts prints, and that prints a line of its own first.
         run: >
-          dotnet test Platform.slnx --no-build -c Release
+          dotnet test --test-modules "artifacts/test-hosts/release/*"
           --filter "FullyQualifiedName!~ArchitectureTests&Category!=Integration"
           --ignore-exit-code 8
           --coverlet --coverlet-output-format cobertura
@@ -1369,9 +1361,6 @@ jobs:
         env:
           PLATFORM_SIGHTINGS_DIR: ${{ github.workspace }}/TestResults/sightings
           FILTER: Category=Integration&${{ matrix.selects }}
-          # As the build job's architecture gates, above.
-          MSBUILDNOINPROCNODE: 1
-          DOTNET_CLI_CONTEXT_VERBOSE: true
         # A first attempt that fails on TestcontainersWarmUp's named failure runs
         # once more, since a type initialiser that threw never runs again in its
         # process and only a new one recovers (docs/testing.md). Without it a failure
@@ -1382,7 +1371,7 @@ jobs:
           # A hung test ends at Directory.Build.props' TestHangLimit, not the
           # job's timeout, and its dump lands in the results directory.
           stage() {
-            dotnet test Platform.slnx --no-build -c Release --filter "$FILTER" --ignore-exit-code 8 \
+            dotnet test --test-modules "artifacts/test-hosts/release/*" --filter "$FILTER" --ignore-exit-code 8 \
               --coverlet --coverlet-output-format cobertura \
               --report-trx --results-directory ./TestResults/integration
           }
