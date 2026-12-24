@@ -2353,7 +2353,9 @@ FOLDED_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*>[-+0-9]*\s*(?:#.*)?$")
 
 # With more than one project, `dotnet test` evaluates them in parallel and builds a target of each in its own
 # process, where a build's end clears the string cache the evaluations are reading. This keeps the build out of it.
-SOLUTION_RUN = re.compile(r"\bdotnet\s+test\s[^;|&]*\bPlatform\.slnx\b")
+# An operator inside quotes, as a filter's `&` is, does not end the command.
+SOLUTION_RUN = re.compile(
+    r"""\bdotnet\s+test\s(?:[^;|&"']|"[^"]*"|'[^']*')*?["']?(?:\./)?\bPlatform\.slnx\b""")
 OUT_OF_PROCESS = re.compile(r"""(?:^|\s)MSBUILDNOINPROCNODE:\s+(?:1|'1'|"1")(?=\s|$)""")
 
 
