@@ -253,8 +253,8 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `PaymentAuthorised`, `PaymentDeclined`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
-| **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `OrderPlaced`, `OrderAmended`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Notifications** | NotificationLog and its push deliveries, the device rows, the consent journal ([ADR-120](adr/ADR-120-channel-preferences-are-a-consent-journal-notifications-keeps-per-subject-topic-and-channel-and-an-erasure-anonymises-it-474.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmendmentProposed`, `OrderPacked`, `OrderCancelled`, `PaymentDeclined`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `RegularPurchasesRunningOut`, `ReceiptIssued`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -1182,7 +1182,7 @@ namespace per owning service and version, and every event is an
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
 | Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
-| Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
+| Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `AuthorisePayment`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
 | Catalog | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | |
@@ -1211,7 +1211,11 @@ both members are optional, added to live contracts
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)).
 `PlacedLine`, `AmendedLine`, `PackedLine` and `AddedLine` may each name the
 location the line is filled from, on the same terms
-([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
+([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)),
+and so may a `LineQuantity`, whose line then moves there. `StockMoveFailed`
+answers with an `UnmovedLine` for each one that is held elsewhere than its
+order says
+([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)).
 A `StockLine` may name the location that holds it, and `StockReserved` answers
 with a `ReservedLine` for each line held, naming the location holding it; both
 members are optional, added to live contracts
@@ -1256,7 +1260,7 @@ Each queue name is held once, as a constant, in the owning service's
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
-| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-supplement-events`, `ordering-privacy` |
+| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-supplement-events`, `ordering-stock-moves`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-amendment-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
@@ -1291,7 +1295,10 @@ an amendment is put to the customer
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
 and again when one they accepted waits for its payment.
 `ordering-supplement-events` carries Payments' two verdicts on that payment
-([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)),
+and `ordering-stock-moves` Inventory's `StockMoveFailed`, which puts a line back
+where it is held
+([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)).
 Shipping reads `OrderPacked` on `shipping-packing-events` alone, a queue no
 release before ADR-314's reads.
 
@@ -2538,6 +2545,8 @@ when the customer has to agree first, and
 when they have to pay first as well, and
 [ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)
 which location a product put on the order is taken from, and
+[ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)
+how a line moves to another, and
 [ADR-359](adr/ADR-359-a-packer-says-which-batches-a-line-came-from-under-the-claim-and-only-the-packed-event-carries-them-2523.md)
 what a packer says of the batches, and
 [ADR-360](adr/ADR-360-the-packers-product-search-matches-a-barcode-whole-from-the-set-ordering-keeps-of-each-product-2523.md)
@@ -2568,7 +2577,7 @@ the steps are in
 | `GET /orders/{id}` | One order to pack |
 | `POST /orders/{id}/claim` | Takes the claim, or renews the caller's own |
 | `DELETE /orders/{id}/claim` | Releases the caller's claim; nothing to release is a success |
-| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed and puts in the products it adds, or puts both to the customer where they have to agree, and renews the claim |
+| `POST /orders/{id}/amendments` | Moves the lines it names to the quantities packed, or to another location, and puts in the products it adds, or puts both to the customer where they have to agree, and renews the claim |
 | `PUT /orders/{id}/lines/{lineId}/batches` | States every batch the line was taken from, in place of what was stated before, and renews the claim |
 | `DELETE /orders/{id}/proposals/{proposalId}` | Takes back what the customer has not answered, or not paid for, yet |
 | `POST /orders/{id}/packed` | Marks the order packed, which ends the claim |
@@ -2611,17 +2620,20 @@ and in any order, a barcode is matched whole and as it is written, a blank
 `query` finds every such product, and one longer than
 `FindPackingProductsValidator.MaxQueryLength` is §10.5's validation 400.
 
-**An amendment is `amendmentId`, `lines`, each `lineId` and `quantity`, and an
-optional `added`, each `productId`, `quantity` and an optional
-`replacesLineId` and `locationId`.** The client mints the id once for each
-amendment and repeats it on a retry, which then changes nothing
+**An amendment is `amendmentId`, `lines`, each `lineId`, `quantity` and an
+optional `locationId`, and an optional `added`, each `productId`, `quantity` and
+an optional `replacesLineId` and `locationId`.** The client mints the id once
+for each amendment and repeats it on a retry, which then changes nothing
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
 A line it does not name keeps its quantity, and one that only adds sends
 `lines` empty. An added product with a `replacesLineId` takes that line to
 zero, so `lines` does not name it too, and is taken from its location. One
 without names its `locationId` where the order's lines have more than one, and
-the order refuses any they do not have. No price travels: the order holds its
-lines', and Ordering prices what is added.
+the order refuses any they do not have. A line with a `locationId` is filled
+from there from now on, any location Inventory has, and the customer is not
+asked; where Inventory cannot hold it there the order read soon shows the line
+back at its old one, at a `revision` of its own. No price travels: the order
+holds its lines', and Ordering prices what is added.
 
 **The customer has to agree to an amendment that adds a product where
 `substitution` is `ask`, or that takes a line above both its `upperBound` and
@@ -2637,7 +2649,8 @@ empty one takes it back. Together they are at most the line's `quantity`, and
 an amendment that leaves the line less than that drops them.
 
 A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
-a `null` line or product, or either with no `quantity` is
+a `null` line or product, either with no `quantity`, or a line with an empty
+`locationId` is
 [§10.5](10-api-gateway.md)'s validation 400, and so are `batches` left out, more
 of them than `SetLineBatchesValidator.MaxBatches`, a `null` one, or one with no
 `quantity` or with a `code` that is blank or longer than
