@@ -32,7 +32,7 @@ public sealed class OrderAmendmentMetricsTests(ServiceFixture fixture) : IAsyncL
     {
         await fixture.ResetAsync();
 
-        // The host's own factory, since a meter name is process-wide and ProposalTimerTests' host runs beside this one.
+        // The host's own factory, since a meter name is process-wide and other collections run hosts beside it.
         IMeterFactory factory = fixture.Factory.Services.GetRequiredService<IMeterFactory>();
         _listener.InstrumentPublished = (instrument, listener) =>
         {
