@@ -16,7 +16,7 @@
 | Level | Scope | Dependencies | Target time | Count | Lives in |
 |---|---|---|---|---|---|
 | Domain unit | One aggregate or value object | None — no mocks either | < 1 ms | Hundreds | `*.Domain.Tests` |
-| Application | One handler end to end | Real DB and Redis (containers), fakes for other services | < 500 ms | Tens | `*.Application.Tests` |
+| Application | One handler end to end | Real DB and Redis (containers), fakes for other services, and for the service's own ports only as §12.7 admits | < 500 ms | Tens | `*.Application.Tests` |
 | API contract | HTTP in, HTTP out | `WebApplicationFactory` + containers | < 1 s | Tens | `*.Api.Tests` |
 | Host building block | One middleware or host extension | `TestServer` — no containers, no entry point | < 50 ms | Tens | `Common.Web.Tests` |
 | Infrastructure building block | One §7, §8, §9 or §11.5 mechanism — a consumer wrapper, the outbox's table and type map, the idempotency store, the lock, the retention policy, the client-credentials token source, the migrators' isolation check | Recording fakes for most; a stub OpenID provider on loopback for the token source; a real Redis, RabbitMQ or SQL Server (container) for the classes in its `Integration` collection, where the mechanism under test is that server's | < 10 ms, < 500 ms against the stub provider or Redis, and seconds against RabbitMQ or SQL Server | One suite | `Common.Infrastructure.Tests` |
@@ -2148,6 +2148,7 @@ which point Pact is the answer after all.
 |---|---|
 | Domain objects | None. Use real ones. |
 | Own database | Real, via Testcontainers |
+| Own port over that database — a repository, store or reader, and the unit of work and dispatcher | The real one; a hand-written fake only where the test asserts what a handler or a worker's pass decides ([ADR-380](adr/ADR-380-a-handlers-decisions-may-be-tested-over-a-hand-written-fake-of-its-services-own-port-2928.md)) |
 | Own Redis | Real, via Testcontainers |
 | Own broker | Real container, or the MassTransit test harness |
 | Another service (HTTP) | WireMock.Net — a real HTTP server with stubbed responses |
@@ -2161,6 +2162,16 @@ which point Pact is the answer after all.
 **Mock only what you do not own.** Mocking your own repository tests your
 understanding of the mock rather than the behaviour of the system, and it is the
 single most common cause of a green suite over a broken application.
+
+**In a service's suites a hand-written fake of its own port over its database is
+the exception**, bounded by what the test asserts. A handler's branches, the
+state it leaves its aggregate in, the events raised and which port was asked are
+the handler's own, and a fake reaches them without a container. What the port's
+implementation does is not: a query, a mapping, a lock, a concurrency token or a
+transaction is asserted only over the real database. The fake is a class under
+`tests/`, never a mocking library's
+([ADR-380](adr/ADR-380-a-handlers-decisions-may-be-tested-over-a-hand-written-fake-of-its-services-own-port-2928.md)).
+The building blocks' own suites take the doubles §12.1's rows give them.
 
 **A protocol this platform writes down has a suite that holds its far side**,
 from the release whose chart can name one.
