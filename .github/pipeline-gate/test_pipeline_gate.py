@@ -14,6 +14,7 @@ which every other check passes over an inventory it never read.
 from __future__ import annotations
 
 import re
+import shutil
 import tempfile
 import time
 import unittest
@@ -3272,6 +3273,146 @@ class CacheTests(unittest.TestCase):
 
     def test_no_cached_build_at_all_fails_rather_than_passing(self) -> None:
         self.assertIn("vacuously", self.problems("      - run: true\n", cached="")[0])
+
+
+class CacheModeTests(unittest.TestCase):
+    """A workflow that runs a pull request's code on `main` is held to a cache it cannot save to."""
+
+    INPUTS = "on:\n  workflow_dispatch:\n    inputs:\n      pr:\n        type: string\n"
+    CALLED = "on:\n  workflow_call:\n    inputs:\n      ref:\n        type: string\n  push:\n"
+    READ = "cache-mode: read\n"
+
+    @staticmethod
+    def job(steps: str, head: str = "", name: str = "test") -> str:
+        return f"  {name}:\n{head}    steps:\n{steps}"
+
+    @staticmethod
+    def checkout(ref: str, condition: str = "") -> str:
+        guard = f"        if: {condition}\n" if condition else ""
+        return f"      - uses: actions/checkout@v7\n{guard}        with:\n          ref: {ref}\n"
+
+    def problems(self, on: str, jobs: str, mode: str = "", **others: str) -> list[str]:
+        """The problems with one workflow, beside one that keeps the check from passing vacuously."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        workflows = Path(directory.name) / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        control = self.INPUTS + self.READ + "jobs:\n" + self.job(self.checkout("refs/pull/${{ inputs.pr }}/merge"))
+        for name, text in {"control": control, "a": f"{on}{mode}jobs:\n{jobs}", **others}.items():
+            (workflows / f"{name}.yml").write_text(text, encoding="utf-8")
+        return pipeline_gate.check_cache_mode(Path(directory.name))
+
+    def test_this_repository_passes(self) -> None:
+        self.assertEqual(pipeline_gate.check_cache_mode(), [])
+
+    def test_the_guard_is_refused_without_its_key(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        copy = Path(directory.name) / ".github" / "workflows"
+        shutil.copytree(pipeline_gate.WORKFLOW.parent, copy)
+        guard = copy / "main-red-guard.yml"
+        text = guard.read_text(encoding="utf-8")
+        self.assertIn("\ncache-mode: read\n", text)
+        guard.write_text(text.replace("\ncache-mode: read\n", "\n"), encoding="utf-8")
+        problems = pipeline_gate.check_cache_mode(Path(directory.name))
+        self.assertEqual(len(problems), 1)
+        for job in ("decide", "ci", "cause"):
+            self.assertIn(f"`{job}`", problems[0])
+
+    def test_a_checkout_of_another_commit_needs_the_key(self) -> None:
+        for ref in ("refs/pull/${{ inputs.pr }}/merge", "${{ inputs.pr }}", "${{ github.event.inputs.pr }}",
+                    "${{ needs.decide.outputs.sha }}", "${{ github.event.workflow_run.head_sha }}",
+                    "${{ github.event.pull_request.head.sha }}", ">-\n            ${{ github.sha }}"):
+            with self.subTest(ref=ref):
+                steps = self.job(self.checkout(ref))
+                self.assertEqual(len(self.problems(self.INPUTS, steps)), 1)
+                self.assertEqual(self.problems(self.INPUTS, steps, self.READ), [])
+
+    def test_an_input_counts_however_the_dispatch_declares_it(self) -> None:
+        for inputs in ("    inputs: {ref: {type: string}}\n", "      inputs:\n        ref:\n          type: string\n",
+                       "    inputs:\n      REF:\n        type: string\n"):
+            with self.subTest(inputs=inputs):
+                on = f"on:\n  workflow_dispatch:\n{inputs}"
+                self.assertEqual(len(self.problems(on, self.job(self.checkout("${{ inputs.ref }}")))), 1)
+        called = self.CALLED + "  workflow_dispatch:\n    # none\n"
+        self.assertEqual(self.problems(called, self.job(self.checkout("${{ inputs.ref }}"))), [])
+
+    def test_every_event_main_can_run_counts(self) -> None:
+        steps = self.job(self.checkout("${{ github.event.pull_request.head.sha }}"))
+        for event in ("push", "schedule", "workflow_run", "pull_request_target", "issue_comment"):
+            with self.subTest(event=event):
+                self.assertEqual(len(self.problems(f"on: {event}\n", steps)), 1)
+        self.assertEqual(self.problems("on: pull_request\n", steps), [])
+
+    def test_the_runs_own_commit_needs_no_key(self) -> None:
+        for ref in ("main", "${{github.sha}}", "'refs/heads/main'  # the default branch", "0" * 40,
+                    "${{ github.event.pull_request.base.sha }}"):
+            with self.subTest(ref=ref):
+                self.assertEqual(self.problems(self.INPUTS, self.job(self.checkout(ref))), [])
+        self.assertEqual(self.problems(self.INPUTS, self.job("      - uses: actions/checkout@v7\n")), [])
+
+    def test_a_form_it_cannot_read_needs_the_key(self) -> None:
+        for steps in ("      - uses: actions/checkout@v7\n        with: {ref: main}\n",
+                      "      - {uses: actions/checkout@v7}\n",
+                      "      - uses: actions/checkout@v7\n        with:\n"
+                      "          repository: ${{ github.event.pull_request.head.repo.full_name }}\n"):
+            with self.subTest(steps=steps):
+                self.assertEqual(len(self.problems(self.INPUTS, self.job(steps))), 1)
+        self.assertEqual(len(self.problems("on: {push: null}\n", self.job("      - run: true\n"))), 1)
+        self.assertEqual(len(self.problems(self.INPUTS, "  test: {steps: []}\n")), 1)
+
+    def test_a_command_that_takes_the_commit_needs_the_key(self) -> None:
+        for step in ('gh pr checkout "$PR"', 'git fetch origin "pull/$PR/head"', "git -C x fetch o refs/pull/7/merge",
+                     "git switch ${{ github.head_ref }}", "git fetch origin refs/pull/${{ github.event.number }}/merge",
+                     "git fetch origin ${{ inputs.head }}", "git fetch origin ${{ github.event.inputs.head }}"):
+            with self.subTest(step=step):
+                self.assertEqual(len(self.problems(self.INPUTS, self.job(f"      - run: {step}\n"))), 1)
+        through = ("      - env:\n          H: ${{ github.event.workflow_run.head_sha }}\n"
+                   '        run: git checkout "$H"\n')
+        self.assertEqual(len(self.problems("on: workflow_run\n", self.job(through))), 1)
+        through = '      - env:\n          H: ${{ inputs.head }}\n        run: git fetch origin "$H"\n'
+        self.assertEqual(len(self.problems(self.INPUTS, self.job(through))), 1)
+        self.assertEqual(self.problems(self.CALLED, self.job(through)), [])
+        for step in ('git fetch origin "$GITHUB_SHA"',
+                     "gh api repos/o/r/commits/${{ github.event.workflow_run.head_sha }}",
+                     "true  # nothing\n      # git fetch origin pull/7/head"):
+            with self.subTest(step=step):
+                self.assertEqual(self.problems(self.INPUTS, self.job(f"      - run: {step}\n")), [])
+
+    def test_a_condition_that_keeps_to_a_pull_request_keeps_it_off_main(self) -> None:
+        only, either = "github.event_name == 'pull_request'", "github.event_name == 'pull_request' || always()"
+        head = "${{ github.event.pull_request.head.sha }}"
+        for condition, count in ((only, 0), (f"{only} && always()", 0), (either, 1),
+                                 ("github.event_name != 'pull_request'", 1)):
+            with self.subTest(condition=condition):
+                self.assertEqual(len(self.problems("on: [push, pull_request]\n",
+                                                   self.job(self.checkout(head, condition)))), count)
+                self.assertEqual(len(self.problems("on: [push, pull_request]\n",
+                                                   self.job(self.checkout(head), f"    if: {condition}\n"))), count)
+
+    def test_a_caller_answers_for_what_it_calls(self) -> None:
+        called = self.CALLED + "jobs:\n" + self.job(self.checkout("${{ inputs.ref }}"))
+        call = "  ci:\n    uses: ./.github/workflows/b.yml\n    with:\n      ref: ${{ inputs.pr }}\n"
+        problems = self.problems(self.INPUTS, call, b=called)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("a.yml", problems[0])
+        self.assertEqual(self.problems(self.INPUTS, call, self.READ, b=called), [])
+        plain = self.CALLED + "jobs:\n" + self.job("      - uses: actions/checkout@v7\n")
+        self.assertEqual(self.problems(self.INPUTS, call, b=plain), [])
+        elsewhere = f"  ci:\n    uses: o/r/.github/workflows/b.yml@{'0' * 40}\n"
+        self.assertEqual(len(self.problems(self.INPUTS, elsewhere)), 1)
+
+    def test_a_key_that_lets_a_save_through_is_refused(self) -> None:
+        steps = self.checkout("${{ inputs.pr }}")
+        for mode, head, count in (("cache-mode: write\n", "", 1), ("# cache-mode: read\n", "", 1),
+                                  (self.READ, "    cache-mode: write\n", 1), ("", "    cache-mode: read\n", 1),
+                                  (self.READ, "    cache-mode: read\n", 0), ("'cache-mode': 'read'  # why\n", "", 0)):
+            with self.subTest(mode=mode, head=head):
+                self.assertEqual(len(self.problems(self.INPUTS, self.job(steps, head), mode)), count)
+
+    def test_no_such_workflow_at_all_fails_rather_than_passing(self) -> None:
+        plain = "on: push\njobs:\n" + self.job("      - run: true\n")
+        self.assertIn("vacuously", self.problems("on: push\n", self.job("      - run: true\n"), control=plain)[0])
 
 
 class StageTests(unittest.TestCase):

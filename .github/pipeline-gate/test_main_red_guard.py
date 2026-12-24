@@ -374,6 +374,12 @@ class TheCallOfCi(unittest.TestCase):
                 union[scope] = "write" if "write" in (level, union.get(scope)) else "read"
         self.assertEqual(union, grants(job_texts(GUARD)["ci"]))
 
+    def test_the_guards_own_jobs_that_check_the_merge_out_hold_no_write_grant(self) -> None:
+        for job in ("decide", "cause"):
+            with self.subTest(job=job):
+                self.assertEqual("read", grants(job_texts(GUARD)[job]).get("contents"))
+                self.assertNotIn("write", grants(job_texts(GUARD)[job]).values())
+
     def test_the_guard_calls_it_and_runs_this_file(self) -> None:
         here = Path(main_red_guard.__file__).resolve().relative_to(ROOT).as_posix()
         self.assertIn(f'python {here} merge --main "$GITHUB_SHA" ', GUARD)
