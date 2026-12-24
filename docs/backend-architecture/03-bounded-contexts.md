@@ -286,7 +286,7 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   there whole, or stays where it is held, and then `StockMoveFailed` says
   so.** The goods may be in nobody's hands yet, so a move is refused where an
   increase is not, and the order takes the line back to where it is held
-  ([ADR-380](adr/ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)).
+  ([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)).
 
 > **The second producer is what the saga's absorption is for**, and citing this
 > section for it was a mis-citation until this bullet existed. Concretely, in

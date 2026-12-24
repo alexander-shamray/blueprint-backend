@@ -78,7 +78,7 @@ public sealed class AmendmentProposal : Entity<ProposalId>
 /// <param name="UnitPrice">In the order's currency, fixed when the amendment was made (ADR-334).</param>
 /// <param name="Tax">Fixed with the price; null for <see cref="TaxRate.None"/>.</param>
 /// <param name="Location">As the line keeps it, or would (ADR-358).</param>
-/// <param name="MovesTo">Where a line the order has is filled from instead, or null where it stays (ADR-380).</param>
+/// <param name="MovesTo">Where a line the order has is filled from instead, or null where it stays (ADR-381).</param>
 public sealed record ProposedLine(
     OrderLineId LineId,
     ProductId ProductId,

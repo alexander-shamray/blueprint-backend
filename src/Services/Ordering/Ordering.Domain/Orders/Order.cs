@@ -429,7 +429,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// line of its own, while the order is confirmed (ADR-319, ADR-334).</summary>
     /// <remarks>A line it does not name keeps its quantity, and one that changes nothing raises nothing (ADR-319).
     /// </remarks>
-    /// <param name="moves">The lines now filled from another location, which no policy judges (ADR-380).</param>
+    /// <param name="moves">The lines now filled from another location, which no policy judges (ADR-381).</param>
     public void Amend(
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
@@ -757,8 +757,8 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     /// <summary>Puts each line Inventory could not hold where an amendment said back to where it is held, so that the
-    /// order says where its goods are taken from (ADR-380).</summary>
-    /// <remarks>A line no longer where Inventory was asked to hold it is left: an amendment moved it since (ADR-380).
+    /// order says where its goods are taken from (ADR-381).</summary>
+    /// <remarks>A line no longer where Inventory was asked to hold it is left: an amendment moved it since (ADR-381).
     /// </remarks>
     public void ReturnMoved(
         IReadOnlyList<(ProductId Product, LocationId Asked, LocationId HeldAt)> unmoved,

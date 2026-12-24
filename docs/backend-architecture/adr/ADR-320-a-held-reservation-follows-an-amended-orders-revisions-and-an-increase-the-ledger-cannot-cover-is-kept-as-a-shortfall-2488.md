@@ -65,7 +65,7 @@ a product an amendment adds is held at the location its line names, and where
 the lowest product is only when it names none.
 
 **Amended by
-[ADR-380](ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)**:
+[ADR-381](ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)**:
 a product the amendment names at another location moves there whole, or stays
 held where it is and is reported.
 

@@ -509,7 +509,7 @@ public sealed class Order : AggregateRoot<OrderId>
         // a replaced line goes to zero; no product is on two lines with a quantity; not every line is zero,
         // which is a cancellation; what is added is taken from the replaced line's location or one the order is
         // filled from (ADR-358); a line that moves to another location holds something before and after, and no
-        // policy judges it (ADR-380); and the new total is at most HeldAmount.
+        // policy judges it (ADR-381); and the new total is at most HeldAmount.
         (IReadOnlyList<ProposedLine> changes, _) =
             Plan(quantities, added ?? [], moves ?? [], consented: false, mayExceedHeld: false);
 
@@ -591,7 +591,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     // ReturnMoved puts a line the stock service could not hold where an amendment
     // said back to where it is held, unless it has moved since, and revises the
-    // order as an amendment does (ADR-380).
+    // order as an amendment does (ADR-381).
 
     private void Revise(DateTimeOffset now, int? supplement = null)
     {

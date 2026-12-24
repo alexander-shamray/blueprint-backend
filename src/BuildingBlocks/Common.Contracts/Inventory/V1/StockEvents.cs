@@ -32,7 +32,7 @@ public sealed record StockReservationFailed : IIntegrationEvent
     public required IReadOnlyList<Guid> UnavailableProductIds { get; init; }
 }
 
-/// <summary>Lines of an amended order that are not held where the order says (ADR-380).</summary>
+/// <summary>Lines of an amended order that are not held where the order says (ADR-381).</summary>
 public sealed record StockMoveFailed : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }
