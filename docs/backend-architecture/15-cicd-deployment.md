@@ -1361,13 +1361,12 @@ ingress:
   trustedNetworks: []
 
 cors:
-  # Off. Browsers reach the platform through the CDN on the same origin
-  # (§10.2), so no preflight ever arrives. Off is a complete configuration;
-  # on without origins is not (§15.4).
+  # Off is complete where the web app alone calls, through the CDN on the same
+  # origin, so no preflight arrives. A deployment serving the packaged app
+  # turns it on and lists that app's origins (ADR-384).
   enabled: false
-  # origins: [ "https://shop.example.com" ]  # becomes mandatory the moment
-  # enabled flips to true — GetRequiredSection, so the chart fails the pod
-  # rather than serving a policy that rejects every browser.
+  # origins: [ "https://shop.example.com" ]  # mandatory once enabled is true:
+  # the chart refuses to render an empty list (§15.4).
   origins: []
 
 routes: {}
