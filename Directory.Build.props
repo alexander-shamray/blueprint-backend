@@ -141,7 +141,7 @@
   <PropertyGroup Label="Platform packages"
                  Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/BuildingBlocks/')) and !$(MSBuildProjectName.StartsWith('Common.Assistant'))">
     <PackageId>Blueprint.$(MSBuildProjectName)</PackageId>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.2.0</VersionPrefix>
     <VersionSuffix Condition="'$(VersionSuffix)' == ''">local</VersionSuffix>
   </PropertyGroup>
 
