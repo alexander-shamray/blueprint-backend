@@ -59,7 +59,7 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventCollector, EfDomainEventCollector>();
         services.AddScoped<IIntegrationEventPublisher, OutboxPublisher>();
 
-        // Values, since Common.Infrastructure is every service's; one local, so no two tables name different schemas.
+        // Values, since the building blocks are every service's; one local, so no two tables name different schemas.
         const string schema = "inventory";
         services.AddSingleton(new OutboxTable(schema));
         services.AddSingleton(new InboxTable(schema));
