@@ -63,6 +63,10 @@ files each new red cause as a `Dependabot red: <cause>` issue and places no
 row, so the run's own placing of rowless issues picks it up. Its row
 depends on `none`: the night gave the cause to this run because it can be
 tried without the owner, and the cautious `OWNER` would leave it to nobody.
+A `Dependabot held: <entry>: <causes>` issue takes `none` too, though its text
+gives the landing to the owner: what the run does first is prepare the pull
+request that question is about (`docs/commands/deps.md`, *A held dependency is
+a person's*).
 That every write goes
 through `dispatch_board.py tasks`, or a conducted night's `wake`, whose
 release is `tasks lift`'s, never `Edit`, is this design's own
@@ -287,6 +291,66 @@ another decision is cut at 200 characters, up to 600 for each. An issue at the
 limit is under *Needs a human* with that reason, which its entry in
 `result.json`'s `questions` opens with.
 
+## A long issue split
+
+*An issue landed in parts* lands them one after another, in one group. In
+`speed` (*The mode*) the wall clock is what counts, so a long issue is split
+before it launches into parts that run side by side, where its text allows
+(blueprint-harness#1306). In `economy` it stays one group: each part costs a
+session, a review and a CI run of its own.
+
+**Each part is an issue of its own**, filed by `tasks split`, with a row and a
+group, and says which issue it is part of. The list, a hand-back, a yield, an
+approval and a merge's check all know work by its issue's number, so several
+groups on one number would each be taken for another. The parts' pull requests
+close their own issues and name the split one with `Refs`; its row waits for
+them all in *Depends on*, so what waited on it still does, and its weight is
+theirs.
+
+**It closes with the last part.** Once a run merged every part and GitHub shows
+each closed, `wake` prints `parts landed #<n>` and launches nothing for it, and
+the dispatcher closes it as completed. A part that itself left a rest is still
+open, so the issue is too. Where a part was closed any other way, by hand or as
+not planned, nothing says the work was done: the row is ready and an executor
+looks at what is left.
+
+**`wake` names the issue and the dispatcher splits it.** Where the parts lie is
+a reading of the text, which no helper makes. A `long <g>:` line names a group
+about to launch that is one issue of four paths or more and 400 words or more, a
+fifth of the 322 issues this repository's nights had read by 2026-12-24; both
+are choices. A group whose work is on a branch already, a `Low findings batch`,
+a part, and an issue split before are never named. A group whose text gives no
+such parts launches whole in the same wake, so it is asked about once. One whose
+split was refused with nothing filed is named again by the next `wake`, and
+launches whole there.
+
+**`tasks split` holds the parts to the text.** It refuses, with nothing filed, a
+part whose path the issue does not name, a path of the issue no part holds, and
+two parts `clashes` calls a sure clash, which would run one after the other. An
+issue that names no path cannot be split. It also refuses in `economy`, on a row
+that is not ready without `--berserk`, on one that shares its group and on a
+part's text that records an owner's decision, which would free a row no owner
+answered for. What is filed is kept in `state.json`'s `splits` as it is filed,
+so a split GitHub cut short goes on where it stopped, in a later night and in
+either mode too: the part whose filing got no answer is looked for by its title
+first. Until the parts have their rows, `wake` prints `split cut short: #<n>`
+and holds the issue, which launched whole would do the work of the parts filed.
+A `launch:` line printed before the split was tried does not get round that:
+`tasks move` refuses the group with the same words, and it stays in *Remaining*.
+An issue held so is not ready, so the same `wake` can end on `end: drained`: the
+dispatcher runs the split again and wakes again first, or the night would end
+with parts still to launch. It tries once an exit, since a split GitHub keeps
+refusing would otherwise turn the two into a loop. A first split refused may
+have filed a part, and `launch` does not read `splits`, so the dispatcher wakes
+again there too, and launches the issue whole only where that `wake` names it.
+
+A group whose conflicts cell named the issue for more than a file is named in
+each part's cell, so it keeps off them as it did.
+
+Nothing running is stopped, and a turn back to `economy` leaves the parts as
+they are, held apart by that mode's rule. Each part takes the review, the checks
+and the merge gates of any group, and the split issue's model.
+
 ## When a session goes on to another part
 
 A session that has merged a part may start the next one itself, which saves
@@ -411,6 +475,52 @@ three in a row included, and an approved launch's hand-back stays the owner's,
 its one yes being spent. A sync holds no row, so its hand-back is recorded as
 waiting on no issue: the next look takes it again, within the two retakes a
 night allows.
+
+## A stop for a check alone
+
+`/ship` step 6 stops on a red check, or one it could not read, and that stop
+marked the row `OWNER` like any other. On 2026-12-23 a pull request with a
+clean review stood on one check that could not reach Maven Central. The check
+passed on a rerun, and the owner was then asked twice to approve a merge
+nothing was wrong with (blueprint-harness#1314). So a stop the checks alone
+made says so, and the next `wake` that finds them green goes on with it.
+
+**Two lines of the result say it.** `reason` opens `checks: `, and `decisions`
+holds `reviewed <oid>`, the head the last round read: lines and no new keys,
+for the reason a part is one. `result` keeps both as the group's `checks_stop`,
+only where the review ended `clean` after at least one round. A review at its
+ceiling, a red `main`, the merge-time guard and a stop by `stop-group` leave
+none. The row is still marked, since a check that stays red does wait on
+somebody.
+
+**`wake` and `board` print `green <g>: …`** where all of this holds, and `board`
+otherwise says `green held <worktree>: <why>`:
+
+- the stop is the last launch of exactly the group's issues, in any run;
+- its worktree is on its branch, clean, and at the reviewed head;
+- the pull request changes no path only the owner approves: the harness, CI,
+  what a session loads, a guard or a ruleset, the list a conductor's `automerge`
+  setting goes by;
+- the issue's newest `## Owner decisions` entry is not marked `(holds)`;
+- the pull request is open at that head, and `pr-checks.sh` exits 0 on it;
+- the group is ready once the mark `tasks back` made is lifted. A row edited
+  since keeps the edit, and a mark it had before the launch stands.
+
+`launch` takes no flag for it. It reads all of this again, refuses a group no
+longer green in that worktree, and refuses another worktree while it is green,
+since a fresh fork would leave the work behind.
+
+**The session goes on at the merge gates.** The launcher's `(checks green: …)`
+clause names the pull request and the reviewed head, so `/ship` runs no round
+on a head it has read, and every gate of step 6 holds, the review of any later
+head among them. The launcher refuses a task text that carries the clause. A
+merge with no round counts as reviewed only where GitHub shows that pull
+request merged at that head.
+
+**One such launch a stop.** A group stopped again from it waits on the owner: a
+required check missing from the list, which `pr-checks.sh` cannot see, would
+otherwise launch a session at every wake. Nor does an approved launch leave a
+`checks_stop`, the owner's one yes being for that launch.
 
 ## A group merged in two pull requests
 
@@ -620,7 +730,8 @@ repositories' nights had kept, 3883 pairs overlapped by path and 184 of them
 named a common function or type.
 
 `speed` launches a small `Low findings batch` beside other work too, since a
-free pair is what it spends. `held` answers as in `economy`: a group that
+free pair is what it spends, and splits a long issue into parts that run side by
+side (*A long issue split*). `held` answers as in `economy`: a group that
 reaches past what its issue named still asks, and a session that asks for a
 next part's paths ends where another group now holds one.
 
@@ -1000,13 +1111,15 @@ no target.
 
 On every wake it absorbs the result, verifies a merge, places what was
 filed, then asks `wake` what to launch; the outcome table is the spec's
-§6.4. A hand-back or a stop goes back into its wave marked `OWNER` and is
-not retried (spec §2), but once the owner has run its script (*Resume*) or
-approved its pull request (*An approved pull request*); a crash is relaunched
-once (spec §6.4). A group whose executor ended with no reason recorded, no
-verdict and no hand-back script asked the owner nothing, so its rows go back
-as the move took them: marked, they read as an owner wait nobody could answer
-(blueprint-harness#1128). One whose executor still runs is marked as before.
+§6.4. A hand-back or a stop, a yield aside (*When a held group yields*), goes
+back into its wave marked `OWNER` and is not retried (spec §2), but once the
+owner has run its script (*Resume*) or approved its pull request (*An approved
+pull request*), or once a `wake` finds green the checks that alone stopped it
+(*A stop for a check alone*); a crash is relaunched once (spec §6.4). A group
+whose executor ended with no reason recorded, no verdict and no hand-back script
+asked the owner nothing, so its rows go back as the move took them: marked, they
+read as an owner wait nobody could answer (blueprint-harness#1128). One whose
+executor still runs is marked as before.
 
 What it places is what `to-place` prints, not what the session works out. The
 rule once said every open issue with no row, but `gh-issue-create.sh` and the
@@ -1021,8 +1134,8 @@ overwritten. An issue `dispatch_board.py`'s `HEAVY` open rows or more wait
 on, across the same lists as the pick's weight, prints with `heavy:`, how many
 and how many elsewhere: a serial issue with rows behind it is what leaves pairs
 idle, so the report names it as one to split where its parts stand alone. The
-night places it as any other: a split is filed work, and its parts' text is a
-day session's or the owner's to write.
+night places it as any other and splits nothing at placement: a `long` line,
+just before a launch, is what asks for a split (*A long issue split*).
 `wake` says how many rows are unplaced above each `launch:` line and the
 drained and held endings, so a gap left open is never a silent one. Where it
 read the issue list it leaves out a closed issue's row, which is step 0's
@@ -1036,26 +1149,28 @@ launch of fewer groups than `free slots`, starts one `watch`, a script that
 reads the task list every minute and exits only on an unplaced row it did not
 start beside, a conductor's raised `pairs` (*The conducted token*), a row made
 ready by an issue's close, an answer or an approval while a pair is free, a
-claim narrowed then (*When a session goes on to another part*), the
-stop file, no executor
-left running, or its limit of 110
-minutes, under the two hours a background task gets unless something raises
-the maximum. It reads nothing into the session until then, so it costs no
-tokens while nothing changes; `wake` names a live one,
-and a second is refused, so exits never stack watches up. An issue with no row
-is left to the placement after the next exit, unless a conductor gives it one
-first (the hold, below): that is how an executor's filing
-reaches the list, and placing it while its group runs could launch it ahead of
-the merge it builds on.
+claim narrowed then (*When a session goes on to another part*), the stop file,
+ten minutes passed since a refused wake (below), no executor left running where
+none was refused, or its limit of 110 minutes, under the two hours a background
+task gets unless something raises the maximum. It reads nothing into the
+session until then, so it costs no tokens while nothing changes; `wake` names a
+live one, and a second is refused, so exits never stack watches up. An issue
+with no row is left to the placement after the next exit, unless a conductor
+gives it one first (the hold, below): that is how an executor's filing reaches
+the list, and placing it while its group runs could launch it ahead of the
+merge it builds on.
 
 A close changes nothing the task list says, so a row whose one dependency
 closed would otherwise wait for the next exit beside a free pair
 (blueprint-harness#1099). While a pair is free and a *Remaining* row names an
-issue of this repository in *Depends on*, or may be freed by an answer or an
-approval (*The conducted token*), each step reads the issue list once. Nothing
-else is read from GitHub but the text of a row that waits on an answer, and
-that only once the list says its issue changed: another repository's issue is
-left to the wake, and a failed read is a step unread. The watch exits on
+issue in *Depends on*, or may be freed by an answer or an approval (*The
+conducted token*), each step reads the issue list once. Nothing else is read
+from GitHub but the text of a row that waits on an answer, and that only once
+the list says its issue changed, and another repository's issue, once a step,
+for a row nothing else holds. Left to the wake, a close there freed a row a
+night already holding the executor did not see until an exit
+(blueprint-harness#1305). A failed read of the list is a step unread; another
+repository's issue that could not be read counts as open. The watch exits on
 `ready: #<n> …`, the rows an open issue held at an earlier step that nothing
 holds now; a row already free at its first read is no news, since the wake
 that started it held that row for a reason of its own. A lift exits it too,
@@ -1069,6 +1184,20 @@ waiting with the group or *In progress* row its paths overlap, its own paths
 unknown, no slot left, a red `main`, a rest that goes next (*When a session goes
 on to another part*), or a small low findings batch other work goes ahead of,
 and a conductor's `status` names it beside the night's ready count.
+
+**A refused wake is woken from again.** A `wake` records what it was woken by,
+as `woke_pairs`, before its reads, so one GitHub refused used up a raise it had
+not acted on, and the seat stood unused until an executor's exit
+(blueprint-harness#1305). A refused `wake` leaves `woke_refused` in
+`state.json`, which the next one clears, and the watch exits ten minutes after
+the refusal on `watched <s> s: the last wake was refused`, an executor left
+running or not. That covers whatever else had ended the watch, a freed row or a
+turn to `speed`, and ten minutes keeps an outage from starting a wake a minute:
+until they pass, no answer or approval ends the watch, since the refused wake
+may not have recorded it. A stop file ends it at once, on that same line where
+nothing runs, so that a wake follows and ends the night. Recording the raise
+only once the reads had passed was the other answer: it would have saved the
+raise alone, and needed the same wait.
 
 The exit of another group is no better a moment for it, so `to-place --run`
 holds it: an issue with no row that last changed after the launch of a group
@@ -2075,9 +2204,12 @@ does not list stays callable under the permission settings, and only a deny
 refuses (`docs/harness-boundaries.md`, *Grant semantics*). `claude` is denied
 as a shell command: the only launcher is `dispatch_board.py run`, which
 passes the settings' own permission mode and never a skip flag (spec §6.2).
-The issue writes are `issue_decisions.py`'s, which accepts only the decision
-entry's shape, `gh-issue-hand.sh`'s, and `launch`'s, which takes one fixed
-label off (*An approved pull request*); the raw `gh issue edit`, `close`
+The issue writes are `issue_decisions.py`'s, which writes into a body only the
+decision entry's shape, takes off `question` or `paused`, comments, and closes
+as not planned or, under `--done`, as completed; `gh-issue-hand.sh`'s; `tasks
+split`'s, which files the parts of a long issue (`docs/harness-boundaries.md`,
+*Grant inventory and push helpers*); and `launch`'s, which takes one fixed label
+off (*An approved pull request*); the raw `gh issue edit`, `close`
 and `create` denies that held the dispatcher to them went on 2026-12-06 with
 every command's but the sweeps'.
 
