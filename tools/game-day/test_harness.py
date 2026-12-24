@@ -177,6 +177,15 @@ class ComposeArgv(unittest.TestCase):
         self.assertTrue(all(argv[:3] == ["docker", "compose", "-f"] and argv[3].endswith("docker-compose.yml")
                             for argv, _ in calls))
 
+    def test_the_project_is_left_to_the_environment(self):
+        # README.md has the operator set COMPOSE_PROJECT_NAME, which a flag or a replaced environment would defeat.
+        compose, calls = self.compose()
+        compose.stop("rabbitmq")
+        argv, kwargs = calls[0]
+        self.assertNotIn("-p", argv)
+        self.assertNotIn("--project-name", argv)
+        self.assertNotIn("env", kwargs)
+
     def scripted(self, *outputs):
         calls = []
         pending = list(outputs)
