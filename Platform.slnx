@@ -7,6 +7,7 @@
     <Project Path="src/BuildingBlocks/Common.Contracts/Common.Contracts.csproj" />
     <Project Path="src/BuildingBlocks/Common.Domain/Common.Domain.csproj" />
     <Project Path="src/BuildingBlocks/Common.Infrastructure/Common.Infrastructure.csproj" />
+    <Project Path="src/BuildingBlocks/Common.Infrastructure.Messaging/Common.Infrastructure.Messaging.csproj" />
     <Project Path="src/BuildingBlocks/Common.Web/Common.Web.csproj" />
   </Folder>
   <Folder Name="/src/Gateway/">

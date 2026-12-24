@@ -430,7 +430,7 @@ public class ObservabilityTests
                 if (Path.GetFileName(file).Contains("Meter", StringComparison.Ordinal))
                     matches = matches.Concat(meterConstant.Matches(text));
 
-                // The gauges' type is Common.Infrastructure's, so its meter's name is read beside the registration.
+                // The gauges' type is a building block's, so its meter's name is read beside the registration.
                 if (text.Contains("AddSingleton<OutboxMetrics>", StringComparison.Ordinal))
                 {
                     matches.ShouldContain(

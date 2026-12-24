@@ -19,8 +19,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Catalog.Domain\Catalog.Domain.csproj" />
     <ProjectReference Include="..\Catalog.Application\Catalog.Application.csproj" />
-    <!-- §9.4's outbox, and §8's Redis helpers beside it. -->
+    <!-- §8's Redis helpers, and §6.3's unit of work beside them. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- §9.4's outbox. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
     <!-- typeof(ProductPublished).Assembly, the Broker lane's half of
          MessageTypeSource. Transitive through Catalog.Application, named
          directly because this file names the type. -->

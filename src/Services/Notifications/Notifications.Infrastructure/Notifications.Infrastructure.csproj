@@ -11,7 +11,7 @@
     <!-- The bus (§9); no RabbitMQ health-check package, because AddMassTransit registers its own. -->
     <PackageReference Include="MassTransit.RabbitMQ" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
-    <!-- NotificationStats' MemoryCache (§13.6), named directly though Common.Infrastructure carries it. -->
+    <!-- NotificationStats' MemoryCache (§13.6), named directly though Common.Infrastructure.Messaging carries it. -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <!-- The relay's adapter: MailKit submits, MimeKit.Core builds the message and encodes its headers. -->
     <PackageReference Include="MailKit" />
@@ -30,8 +30,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Notifications.Application\Notifications.Application.csproj" />
-    <!-- §9.5's inbox and its purge, and §8.5's marker store; this service reaches no Redis (§2). -->
+    <!-- §8.5's marker store; this service reaches no Redis (§2). -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- §9.5's inbox and its purge. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

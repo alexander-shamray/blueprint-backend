@@ -15,6 +15,7 @@ COPY src/BuildingBlocks/Common.Application/Common.Application.csproj src/Buildin
 COPY src/BuildingBlocks/Common.Web/Common.Web.csproj src/BuildingBlocks/Common.Web/
 COPY src/BuildingBlocks/Common.Contracts/Common.Contracts.csproj src/BuildingBlocks/Common.Contracts/
 COPY src/BuildingBlocks/Common.Infrastructure/Common.Infrastructure.csproj src/BuildingBlocks/Common.Infrastructure/
+COPY src/BuildingBlocks/Common.Infrastructure.Messaging/Common.Infrastructure.Messaging.csproj src/BuildingBlocks/Common.Infrastructure.Messaging/
 COPY src/BuildingBlocks/Common.Assistant/Common.Assistant.csproj src/BuildingBlocks/Common.Assistant/
 COPY src/BuildingBlocks/Common.Assistant.Anthropic/Common.Assistant.Anthropic.csproj src/BuildingBlocks/Common.Assistant.Anthropic/
 COPY src/Services/Catalog/Catalog.Domain/Catalog.Domain.csproj src/Services/Catalog/Catalog.Domain/
