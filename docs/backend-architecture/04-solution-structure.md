@@ -13,10 +13,15 @@ reviewable.
 │   ├── BuildingBlocks/
 │   │   ├── Common.Domain/              the base types of §5.5, and §4.3's reference tables
 │   │   ├── Common.Application/         Dispatcher, pipeline behaviours, Result<T>
-│   │   ├── Common.Infrastructure/      Outbox, inbox, idempotency markers,
-│   │   │                               the EF unit of work, §6.5's connection
-│   │   │                               factory, Redis, and §11.5's
-│   │   │                               client-credentials grant (ADR-052)
+│   │   ├── Common.Infrastructure/      Idempotency markers, the EF unit of
+│   │   │                               work, §6.5's connection factory, Redis,
+│   │   │                               the migration runner, and §11.5's
+│   │   │                               client-credentials grant (ADR-052). It
+│   │   │                               references no broker package
+│   │   ├── Common.Infrastructure.Messaging/
+│   │   │                               Outbox, inbox, consumers, the retention
+│   │   │                               purge and the operator's switches
+│   │   │                               (ADR-382)
 │   │   ├── Common.Web/                 Host defaults: OTel, health, auth, ProblemDetails.
 │   │   │                               Referenced by every host. NOT resilience —
 │   │   │                               a host holding an outbound client (§9.7)
@@ -66,7 +71,9 @@ reviewable.
 │   ├── Common.Domain.Tests/            The building blocks, under the same
 │   ├── Common.Application.Tests/       *.Domain.Tests / *.Application.Tests
 │   ├── Common.Infrastructure.Tests/    convention the services use (§12.1).
-│   ├── Common.Web.Tests/               Common.Infrastructure's suite needs
+│   ├── Common.Web.Tests/               Common.Infrastructure's suite holds
+│   │                                   Common.Infrastructure.Messaging's cases
+│   │                                   too, and needs
 │   │                                   Docker — its Redis half runs against
 │   │                                   a Testcontainers server (§8, §12.4).
 │   │                                   Common.Web is a library with no entry
@@ -399,7 +406,7 @@ what makes it cover a service before it exists: this service's own
 assemblies and the building blocks, both *by name*, because a test library
 shares each one's prefix and is neither — `Common.TestSupport` (§4.1) is named
 like a building block, and `<Service>.TestSupport` like one of the service's
-own projects. The building blocks on that list are the five a service is built
+own projects. The building blocks on that list are the ones a service is built
 from; `Common.Assistant` and its adapter are not on it, because no service
 hosts the assistant
 ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)).
@@ -943,10 +950,14 @@ will fill it before writing the mapper, not after.
 > the class. The duplication is the point — each context keeps only the fields
 > it actually needs, and they diverge correctly over time.
 
-`Common.Domain`, `Common.Application` and `Common.Infrastructure` are shared
-*mechanism*, not shared *model*: base classes, the dispatcher, the outbox. That
-is legitimate, but keep them small and treat every addition sceptically — a
-shared library used by every service and the BFF is a coordination point.
+`Common.Domain`, `Common.Application`, `Common.Infrastructure` and
+`Common.Infrastructure.Messaging` are shared *mechanism*, not shared *model*:
+base classes, the dispatcher, the unit of work, the outbox. That is legitimate,
+but keep them small and treat every addition sceptically — a shared library used
+by every service and the BFF is a coordination point. The last two are apart so
+that a consumer that wants persistence or Redis restores no message broker
+client
+([ADR-382](adr/ADR-382-common-infrastructure-messaging-is-a-building-block-of-its-own-2782-amending-adr-263.md)).
 `Common.Assistant` and `Common.Assistant.Anthropic` are neither mechanism nor
 model: they are the AI assistant's core and its Anthropic adapter, built for
 two hosts — `blueprint-admin`'s console and the BFF — and referenced by no

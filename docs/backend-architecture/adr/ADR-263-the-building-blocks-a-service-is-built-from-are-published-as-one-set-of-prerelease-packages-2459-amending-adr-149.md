@@ -75,6 +75,11 @@ cut.
 the alert rules and dashboards are published as an image under the set's
 version, and a change to them publishes the set too.
 
+**Amended by
+[ADR-382](ADR-382-common-infrastructure-messaging-is-a-building-block-of-its-own-2782-amending-adr-263.md)**:
+the set gains `Blueprint.Common.Infrastructure.Messaging`, split out of
+`Blueprint.Common.Infrastructure`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
