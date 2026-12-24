@@ -30,7 +30,7 @@ services:
   # (../receipt-simulator/README.md). docker-compose.infra-only.yml keeps it for a host run. The tag is
   # Directory.Packages.props' WireMock.Net pin, one engine for this container and the tests.
   receipt-simulator:
-    image: sheyenrath/wiremock.net:2.31.0
+    image: sheyenrath/wiremock.net:2.36.0
     # The image reads no static mapping without this flag, and then answers every request 404.
     command: [ "--ReadStaticMappings", "true" ]
     volumes:
