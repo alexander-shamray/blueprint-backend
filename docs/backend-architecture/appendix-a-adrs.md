@@ -390,6 +390,7 @@ decision looks wrong.
 | **ADR-381** | [A line moves to another location in one amendment, and goes back where Inventory cannot hold it there (#2918), amending ADR-320 and ADR-358](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md) |
 | **ADR-382** | [Common.Infrastructure.Messaging is a building block of its own (#2782), amending ADR-263](adr/ADR-382-common-infrastructure-messaging-is-a-building-block-of-its-own-2782-amending-adr-263.md) |
 | **ADR-383** | [The CodeQL query for a poisonable cache is off, and pipeline-gate holds cache-mode (#2938), amending ADR-342](adr/ADR-383-the-codeql-query-for-a-poisonable-cache-is-off-and-pipeline-gate-holds-cache-mode-2938-amending-adr-342.md) |
+| **ADR-384** | [The edge admits a packaged app's custom-scheme origin, at localhost alone (#2956), amending ADR-046](adr/ADR-384-the-edge-admits-a-packaged-apps-custom-scheme-origin-at-localhost-2956-amending-adr-046.md) |
 
 ---
 
