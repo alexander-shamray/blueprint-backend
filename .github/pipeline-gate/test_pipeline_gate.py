@@ -3194,7 +3194,8 @@ class RunTests(unittest.TestCase):
 
     def test_a_run_handed_the_solution_is_refused(self) -> None:
         """MSBuild in the launcher ends a run on `Handle is not initialized`, or on ComputeRunArguments."""
-        for command in ("dotnet test Platform.slnx", 'dotnet test --filter "A!~B&C!=D" Platform.slnx',
+        for command in ("dotnet test", "dotnet test .", "dotnet test -c Release --filter X",
+                        "dotnet test Platform.slnx", 'dotnet test --filter "A!~B&C!=D" Platform.slnx',
                         "dotnet test --filter 'A|B;C' ./Platform.slnx", "dotnet test --no-build './Platform.slnx'",
                         "dotnet test --solution=Platform.slnx", "dotnet test --solution Platform.slnx",
                         'dotnet test "$GITHUB_WORKSPACE/Platform.slnx"',
@@ -3202,7 +3203,7 @@ class RunTests(unittest.TestCase):
             for folded in (False, True):
                 with self.subTest(command=command, folded=folded):
                     problems = pipeline_gate.check_runs(runs_workflow(command, folded))
-                    self.assertTrue(any("hands the launcher Platform.slnx" in problem for problem in problems))
+                    self.assertTrue(any("the launcher takes the solution" in problem for problem in problems))
 
     def test_a_solution_named_by_the_next_command_is_not_this_ones(self) -> None:
         for project in ("tests/A.Tests/A.Tests.csproj", '"tests/A.Tests/A.Tests.csproj"'):
