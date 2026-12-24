@@ -215,8 +215,8 @@ project already passes one.
 before any test**, a race inside MSBuild in the launcher: run it again. Do not
 set `MSBUILDNOINPROCNODE` against it: a run can then end on
 `ComputeRunArguments` instead, and one that goes on has lost every project's
-hang limit and coverage filter without a word. CI's stages are not exposed, as they
-start each project by the script `Directory.Build.props`' `WriteTestHost`
+hang limit and coverage filter without a word. CI's stages are not exposed, as
+they start each project by the script `Directory.Build.props`' `WriteTestHost`
 writes on Linux.
 
 **The limit counts a container image's pull, so CI makes the pulls first.** A
