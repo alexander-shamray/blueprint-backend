@@ -88,8 +88,8 @@ no sign-in, for a job that is not given one. `caches` sends a workflow's
 `merge_current_main.sh` lives beside them for the same workflow's `published`
 job. A pull request's run keeps one merge checkout for every rerun, while the
 images the job pulls are `main`'s of that hour, so the script first merges
-`main` as it is now into the checkout, and the model and the images are of one
-age ([ADR-331](../../docs/backend-architecture/adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md)).
+`main` as it is now into the checkout, and the model is the change on that
+hour's `main` too ([ADR-331](../../docs/backend-architecture/adr/ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md)).
 A change that conflicts with that `main` fails with a request to rebase.
 
 ## What a pull request may skip
