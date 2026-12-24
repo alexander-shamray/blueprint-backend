@@ -15,7 +15,7 @@ services:
   # The tag is Directory.Packages.props' WireMock.Net pin, one engine and one
   # set of mappings for this container and the adapter's tests.
   pricing-simulator:
-    image: sheyenrath/wiremock.net:2.31.0
+    image: sheyenrath/wiremock.net:2.36.0
     # Without this flag the image reads no static mapping and answers every
     # request 404.
     command: [ "--ReadStaticMappings", "true" ]

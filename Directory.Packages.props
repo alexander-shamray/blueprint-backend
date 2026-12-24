@@ -137,12 +137,12 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <!-- JwtSecurityTokenHandler. Carried transitively by the row above, and
          pinned because projects name the type; Appendix B's row says which.
-         8.19.2 rather than a round number, because that is the floor the row
-         above reaches it at — through Microsoft.IdentityModel.Protocols.OpenIdConnect
-         — and with CentralPackageTransitivePinningEnabled anything lower is a
-         package downgrade that fails the restore. The same shape Google.Protobuf
-         carries above. -->
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
+         The version is the floor WireMock.Net reaches it at, and anything
+         lower fails the restore, as Google.Protobuf's comment above says. -->
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+    <!-- Transitive, and pinned at the row above's version: the bearer handler alone would leave it behind, and
+         an image would ship a mix of releases of one family that no test project with WireMock.Net resolves. -->
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
     <!-- Appendix C's OpenAPI deliverable: the framework's own document
          generator — AddOpenApi/MapOpenApi, document only, no UI. -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
@@ -210,7 +210,7 @@
          advisories fail §4.4's restores through NU1904 and NU1903. The version is
          the simulator image's tag, which the SimulatorImageTests hold equal,
          so it moves when the Compose mirror's wiremock.net pin does. -->
-    <PackageVersion Include="WireMock.Net" Version="2.31.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.36.0" />
     <!-- The YAML reader of Microsoft.OpenApi's document model, at that pin's version, which it requires. -->
     <PackageVersion Include="Microsoft.OpenApi.YamlReader" Version="2.13.1" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />

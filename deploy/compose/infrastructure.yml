@@ -124,7 +124,7 @@ services:
   # ones the adapters' tests load, the tag is Directory.Packages.props'
   # WireMock.Net pin, which a test holds, and it publishes on loopback alone.
   sms-simulator:
-    image: sheyenrath/wiremock.net:2.31.0
+    image: sheyenrath/wiremock.net:2.36.0
     command: [ "--ReadStaticMappings", "true" ]
     volumes:
       - ./sms-simulator/mappings:/app/__admin/mappings:ro
