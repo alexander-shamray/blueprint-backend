@@ -14,6 +14,13 @@ py -3.12 tools/game-day/game_day.py outbox-broker --restore   # put the stack ba
 cd tools/game-day && py -3.12 -m unittest              # the suite; needs no Docker
 ```
 
+The game day names no Compose project, so it acts on the one Compose resolves
+from the environment and the file: `commerce`, unless `COMPOSE_PROJECT_NAME`
+says otherwise. To drill a stack raised as `docker compose -p <project>` (the
+name `heavy_work.py take stack` prints), set that variable to `<project>` in
+the shell that runs `game_day.py`, for `--restore` as well. Unset, the drill
+does not find that stack, or acts on a `commerce` one left standing.
+
 Stdlib Python, like `deploy/observability/check.py`. Exit 0 means the alert
 was quiet before the cause, fired within its deadline, the first step worked,
 and the restore settled. Anything else prints a `FINDING:` line, and **a finding
