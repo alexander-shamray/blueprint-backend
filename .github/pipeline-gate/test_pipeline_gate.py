@@ -3376,6 +3376,9 @@ class CacheModeTests(unittest.TestCase):
         through = ("      - env:\n          H: ${{ github.event.workflow_run.head_sha }}\n"
                    '        run: git checkout "$H"\n')
         self.assertEqual(len(self.problems("on: workflow_run\n", self.job(through))), 1)
+        step = ("      - env:\n          PR: ${{ github.event.issue.number }}\n"
+                "        run: git fetch origin pull/\"$PR\"/head\n")
+        self.assertEqual(len(self.problems("on: issue_comment\n", self.job(step))), 1)
         through = '      - env:\n          H: ${{ inputs.head }}\n        run: git fetch origin "$H"\n'
         self.assertEqual(len(self.problems(self.INPUTS, self.job(through))), 1)
         self.assertEqual(self.problems(self.CALLED, self.job(through)), [])

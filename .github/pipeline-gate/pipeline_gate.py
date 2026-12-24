@@ -2523,7 +2523,7 @@ OWN_REFS = {"", "main", "refs/heads/main", "${{ github.sha }}", "${{ github.ref 
 INPUT_REF = re.compile(r"\$\{\{ inputs\.[\w-]+ \}\}")
 INPUT = re.compile(r"\binputs\b", re.IGNORECASE)
 PULL_REQUEST_REF = re.compile(
-    r"\bpull/[^\s'\"]*/(?:head|merge)\b|\bpull_request\.(?:head|merge_commit_sha)\b|\bgithub\.head_ref\b"
+    r"\bpull/\S*/(?:head|merge)\b|\bpull_request\.(?:head|merge_commit_sha)\b|\bgithub\.head_ref\b"
     r"|\bworkflow_run\.(?:head_|pull_requests)", re.IGNORECASE)
 GIT_TAKES = re.compile(r"\bgit\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*(?:fetch|pull|clone|checkout|switch|worktree)\b")
 PULL_REQUEST_CHECKOUT = re.compile(r"\bgh\s+pr\s+checkout\b")
