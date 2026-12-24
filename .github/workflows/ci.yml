@@ -1369,7 +1369,7 @@ jobs:
         env:
           PLATFORM_SIGHTINGS_DIR: ${{ github.workspace }}/TestResults/sightings
           FILTER: Category=Integration&${{ matrix.selects }}
-          # As the build job's stages, above.
+          # As the build job's architecture gates, above.
           MSBUILDNOINPROCNODE: 1
           DOTNET_CLI_CONTEXT_VERBOSE: true
         # A first attempt that fails on TestcontainersWarmUp's named failure runs
