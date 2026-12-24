@@ -52,7 +52,7 @@ RUN dotnet publish src/Services/Ordering/Ordering.Api/Ordering.Api.csproj \
 # mode and Microsoft.Data.SqlClient refuses to open a connection under it —
 # the migrator found this at first run, and every service here talks to SQL.
 # The extra layer is ICU and tzdata, nothing else; still no shell, no root.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
