@@ -123,6 +123,10 @@ will be handed.
 which binds the origin obligation to `web-app` and `mobile-app`, the clients
 that exchange a code from a page, and not to every client the gate names.
 
+**Amended by [ADR-384](ADR-384-the-edge-admits-a-packaged-apps-custom-scheme-origin-at-localhost-2956-amending-adr-046.md)**,
+which takes the decision left open above: the gateway admits a custom scheme
+at `localhost`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
