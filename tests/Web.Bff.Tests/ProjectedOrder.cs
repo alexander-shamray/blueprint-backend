@@ -66,6 +66,8 @@ public sealed record ProjectedLine
 {
     public int LineNumber { get; init; }
 
+    public Guid? LineId { get; init; }
+
     public Guid ProductId { get; init; }
 
     public string? Unit { get; init; }

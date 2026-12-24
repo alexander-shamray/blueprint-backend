@@ -80,7 +80,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;
 
-        SELECT l.OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
+        SELECT l.OrderId, l.LineNumber, l.LineId, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
             l.DiscountAmount, l.TaxAmount, l.TaxRate, ProductName = COALESCE(n.Name, p.Name)
         FROM bff.OrderLines l
         INNER JOIN bff.Orders o

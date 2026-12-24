@@ -104,6 +104,9 @@ namespace Web.Bff.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<Guid?>("LineId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal?>("OrderedQuantity")
                         .HasPrecision(19, 3)
                         .HasColumnType("decimal(19,3)");

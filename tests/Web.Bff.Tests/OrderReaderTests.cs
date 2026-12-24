@@ -233,7 +233,7 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
         detail.PackedAt.ShouldBe(At.AddHours(2));
         detail.Status.ShouldBe(BuyerStatuses.Placed, "packing is no status of its own (E.6.10)");
         OrderLineDetail line = detail.Lines.ShouldHaveSingleItem();
-        (line.Unit, line.OrderedQuantity, line.Quantity).ShouldBe(("C62", 3m, 2m));
+        (line.LineId, line.Unit, line.OrderedQuantity, line.Quantity).ShouldBe((OrderEvents.LampLine, "C62", 3m, 2m));
     }
 
     [Fact]
@@ -260,8 +260,8 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
     public async Task The_detail_shows_a_replaced_line_at_zero_and_its_replacement_as_never_ordered()
     {
         Guid order = Guid.CreateVersion7();
-        var lamp = Guid.CreateVersion7();
         var candle = Guid.CreateVersion7();
+        var candleLine = Guid.CreateVersion7();
         await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
 
         await fixture.DeliverAsync(OrderEvents.Amended(order, At.AddHours(1)) with
@@ -269,14 +269,14 @@ public sealed class OrderReaderTests(BffServiceFixture fixture) : IAsyncLifetime
             TotalAmount = 10m,
             Lines =
             [
-                new AmendedLine(lamp, OrderEvents.Lamp, "C62", 3, 0, 19.99m),
-                new AmendedLine(Guid.CreateVersion7(), candle, "C62", 0, 2, 5m) { ReplacesLineId = lamp }
+                new AmendedLine(OrderEvents.LampLine, OrderEvents.Lamp, "C62", 3, 0, 19.99m),
+                new AmendedLine(candleLine, candle, "C62", 0, 2, 5m) { ReplacesLineId = OrderEvents.LampLine }
             ]
         });
 
         OrderDetail detail = (await Reader.FindAsync(_buyer, order, locale: null, Ct)).Value;
-        detail.Lines.Select(l => (l.ProductId, l.OrderedQuantity, l.Quantity))
-            .ShouldBe([(OrderEvents.Lamp, 3m, 0m), (candle, 0m, 2m)]);
+        detail.Lines.Select(l => (l.LineId, l.ProductId, l.OrderedQuantity, l.Quantity))
+            .ShouldBe([(OrderEvents.LampLine, OrderEvents.Lamp, 3m, 0m), (candleLine, candle, 0m, 2m)]);
     }
 
     [Fact]

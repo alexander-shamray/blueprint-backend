@@ -114,8 +114,8 @@ public sealed class BffServiceFixture()
         return await db.Database
             .SqlQuery<ProjectedLine>(
                 $"""
-                SELECT LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount, TaxAmount,
-                    TaxRate
+                SELECT LineNumber, LineId, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount,
+                    TaxAmount, TaxRate
                 FROM bff.OrderLines
                 WHERE OrderId = {orderId}
                 """)

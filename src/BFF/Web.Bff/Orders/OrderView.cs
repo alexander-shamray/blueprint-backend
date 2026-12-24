@@ -40,6 +40,7 @@ public static class OrderView
             [
                 .. Priced(row, lines).Select(l =>
                     new OrderLineDetail(
+                        l.LineId,
                         l.ProductId,
                         l.ProductName,
                         LineTotal(l, row),
