@@ -260,6 +260,14 @@ Platform.slnx                the solution, and the only list of its projects
                              commit, and the checks .github/main-red-guard/
                              lists for causes that recur (ADR-342). The
                              pipeline gate's README owns what it runs
+.github/workflows/game-day.yml  the game-day suite on a change to what it
+                             reads, and by `workflow_dispatch` ONLY the game
+                             day itself, one runbook to a job and a stack.
+                             tools/game-day/README.md owns why
+.github/workflows/phone-sign-in.yml  the phone sign-in extension's image,
+                             whose build stage runs its unit suite, on a
+                             change under deploy/keycloak/phone-sign-in/,
+                             whose README says what runs where
 .github/workflows/broker-permissions.yml  ADR-036's broker ACL, reaching
                              outside its own tree, over the paths
                              SOURCE_INPUTS declares in
