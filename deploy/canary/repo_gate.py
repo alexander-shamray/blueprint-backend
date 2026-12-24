@@ -521,7 +521,7 @@ def _chart_exists(chart: str | None, root: Path) -> bool:
 # none of them, because an upgrade may rename or re-unit an instrument. A list,
 # so a version is verified before the pin moves and Dependabot's bump, which
 # edits the pin alone, passes on its own.
-MASSTRANSIT_VERIFIED = ("8.5.3", "8.5.12")
+MASSTRANSIT_VERIFIED = ("8.5.3", "8.5.12", "8.5.13")
 
 
 def _metrics_are_vouched_for(metrics: list[str], root: Path, source: Path) -> list[str]:
