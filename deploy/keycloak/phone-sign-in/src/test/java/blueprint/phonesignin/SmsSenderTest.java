@@ -14,6 +14,8 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,8 +29,15 @@ class SmsSenderTest {
     private record Seen(String method, String path, String authorization, String body) {
     }
 
-    /** An answer: a status, or -1 to hold the request past the caller's timeout. */
+    /** Drops the connection with no answer. */
+    private static final int DROPPED = -1;
+
+    /** Holds the request until the test has ended. */
+    private static final int HELD = -2;
+
+    /** An answer: a status, DROPPED or HELD. */
     private final Deque<Integer> answers = new ArrayDeque<>();
+    private final CountDownLatch ended = new CountDownLatch(1);
     private final List<Seen> seen = new CopyOnWriteArrayList<>();
     private HttpServer server;
     private SmsSender sender;
@@ -44,30 +53,37 @@ class SmsSenderTest {
                 exchange.getRequestHeaders().getFirst("Authorization"),
                 body));
 
-            Integer status = answers.poll();
-            if (status == null || status == -1) {
+            int status = answers.remove();
+            if (status == HELD) {
                 try {
-                    Thread.sleep(1500);
+                    ended.await(30, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
                 status = 202;
             }
 
-            exchange.sendResponseHeaders(status, -1);
+            if (status != DROPPED)
+                exchange.sendResponseHeaders(status, -1);
             exchange.close();
         });
         server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
         server.start();
 
-        sender = new SmsSender(
+        // Long, as the image's build runs this beside every other image's, where a first call can take seconds.
+        sender = sender(Duration.ofSeconds(30));
+    }
+
+    private SmsSender sender(Duration timeout) {
+        return new SmsSender(
             URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/"),
             "local-dev-sms",
-            Duration.ofMillis(500));
+            timeout);
     }
 
     @AfterEach
     void stop() {
+        ended.countDown();
         server.stop(0);
     }
 
@@ -130,13 +146,23 @@ class SmsSenderTest {
     }
 
     @Test
-    void no_answer_within_the_timeout_is_a_passing_fault() {
-        answers.add(-1);
+    void no_answer_is_a_passing_fault() {
+        answers.add(DROPPED);
         answers.add(202);
 
         assertEquals(SmsSender.Outcome.ACCEPTED, send());
         assertEquals(2, seen.size());
         assertEquals(seen.get(0).path(), seen.get(1).path());
+    }
+
+    /** Only the outcome: a slow machine may end either call before the server has seen it. */
+    @Test
+    void no_answer_within_the_timeout_is_no_answer() {
+        answers.add(HELD);
+        answers.add(HELD);
+        sender = sender(Duration.ofMillis(200));
+
+        assertEquals(SmsSender.Outcome.UNAVAILABLE, send());
     }
 
     @Test
