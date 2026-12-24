@@ -282,6 +282,11 @@ absorptions is the only thing between a cancelled confirmed order and a fault:
   ([ADR-332](adr/ADR-332-an-external-locations-figures-are-an-imports-whose-final-page-settles-the-sales-they-count-2497.md)),
   unless it holds nothing and its product is put back from another location
   ([ADR-358](adr/ADR-358-an-order-line-says-where-it-is-filled-from-and-an-addition-is-taken-from-one-of-those-places-2523.md)).
+- **A line the amendment names at another location is given back and taken
+  there whole, or stays where it is held, and then `StockMoveFailed` says
+  so.** The goods may be in nobody's hands yet, so a move is refused where an
+  increase is not, and the order takes the line back to where it is held
+  ([ADR-380](adr/ADR-380-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)).
 
 > **The second producer is what the saga's absorption is for**, and citing this
 > section for it was a mis-citation until this bullet existed. Concretely, in

@@ -497,7 +497,8 @@ public sealed class Order : AggregateRoot<OrderId>
         Guid amendmentId,
         IReadOnlyList<(OrderLineId Line, decimal Quantity)> quantities,
         DateTimeOffset now,
-        IReadOnlyList<OrderAddition>? added = null)
+        IReadOnlyList<OrderAddition>? added = null,
+        IReadOnlyList<(OrderLineId Line, LocationId To)>? moves = null)
     {
         // Before the status: a repeat behind a later amendment, or behind the packing, must not undo it.
         if (Amendments.Contains(amendmentId))
@@ -507,8 +508,10 @@ public sealed class Order : AggregateRoot<OrderId>
         // named line exists once, at zero or more, within its unit's places and what the customer agreed to;
         // a replaced line goes to zero; no product is on two lines with a quantity; not every line is zero,
         // which is a cancellation; what is added is taken from the replaced line's location or one the order is
-        // filled from (ADR-358); and the new total is at most HeldAmount.
-        (IReadOnlyList<ProposedLine> changes, _) = Plan(quantities, added ?? [], consented: false, mayExceedHeld: false);
+        // filled from (ADR-358); a line that moves to another location holds something before and after, and no
+        // policy judges it (ADR-380); and the new total is at most HeldAmount.
+        (IReadOnlyList<ProposedLine> changes, _) =
+            Plan(quantities, added ?? [], moves ?? [], consented: false, mayExceedHeld: false);
 
         Amendments = [.. Amendments, amendmentId];
         Apply(changes, now);
@@ -524,13 +527,14 @@ public sealed class Order : AggregateRoot<OrderId>
         DateTimeOffset now,
         TimeSpan consentTimeout,
         IReadOnlyList<OrderAddition>? added = null,
-        bool mayExceedHeld = false)
+        bool mayExceedHeld = false,
+        IReadOnlyList<(OrderLineId Line, LocationId To)>? moves = null)
     {
         if (Amendments.Contains(amendmentId))
             return;
 
         (IReadOnlyList<ProposedLine> changes, OrderBreakdown breakdown) =
-            Plan(quantities, added ?? [], consented: true, mayExceedHeld);
+            Plan(quantities, added ?? [], moves ?? [], consented: true, mayExceedHeld);
 
         Amendments = [.. Amendments, amendmentId];
         // ... keeps it under the amendment's id, with the total and when it
@@ -582,6 +586,15 @@ public sealed class Order : AggregateRoot<OrderId>
         // carries. That line's discount is computed again from what it was
         // granted, and its tax at the rate it keeps. No charge moves (ADR-339).
 
+        Revise(now, supplement);
+    }
+
+    // ReturnMoved puts a line the stock service could not hold where an amendment
+    // said back to where it is held, unless it has moved since, and revises the
+    // order as an amendment does (ADR-380).
+
+    private void Revise(DateTimeOffset now, int? supplement = null)
+    {
         Revision++;
         Raise(
             new OrderAmendedDomainEvent(
