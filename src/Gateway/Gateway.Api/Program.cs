@@ -201,7 +201,7 @@ public partial class Program
             });
         }
 
-        // Only when browsers call the gateway directly (§10.2); read here for the reason above.
+        // Only when browsers call the gateway directly (§14.1); read here for the reason above.
         if (corsEnabled)
         {
             string[] origins = builder.Configuration.GetRequiredSection("Cors:Origins").Get<string[]>() ?? [];
@@ -218,7 +218,7 @@ public partial class Program
                 throw new InvalidOperationException(
                     "'Cors:Origins' contains '*', which cannot be combined with AllowCredentials — ASP.NET Core " +
                     "throws when the policy is built, on the first preflight rather than at startup. Name the " +
-                    "origins, or drop credentials as a deliberate separate decision (§10.2).");
+                    "origins, or drop credentials as a deliberate separate decision (ADR-384).");
             }
 
             // One equality with the canonical origin rather than a list of prohibitions: the ways a string can be
