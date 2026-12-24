@@ -639,12 +639,13 @@ argues why it sits under `tests/` and not beside the building blocks.
 
 **That is why the project type exists; it is not when a service gets one.**
 The scaffold emits the library with the service (§4.5), so
-`Ordering.TestSupport` arrived with Ordering and has one consumer,
-`Ordering.Api.Tests`. `Ordering.Application.Tests` deliberately does not
-reference it and says so in its csproj, because §12.1 homes handler tests at
-that level and Ordering's live in the API suite instead. A **host** is the case
-that gets none, so `Gateway.Api.Tests` carries its own `TestAuthHandler`
-as a **copy of Catalog's, deliberately**, as every suite that needs one does:
+`Ordering.TestSupport` arrived with Ordering and has one consumer among
+Ordering's own suites, `Ordering.Api.Tests`. `Ordering.Application.Tests`
+deliberately does not reference it and says so in its csproj, because §12.1
+homes handler tests at that level and Ordering's that need the fixture live in
+the API suite instead. A **host** is the case that gets none, so
+`Gateway.Api.Tests` carries its own `TestAuthHandler` as a
+**copy of Catalog's, deliberately**, as every suite that needs one does:
 §4.3 permits exactly one assembly to cross a service boundary and a test
 helper is not it.
 `Web.Bff.TestSupport` is the exception that proves the shape — one BFF suite,
