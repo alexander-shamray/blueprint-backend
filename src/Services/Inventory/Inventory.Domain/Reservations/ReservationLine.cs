@@ -26,7 +26,7 @@ public sealed record ReservedLevel(
     decimal LocationAvailable,
     DateTimeOffset UpdatedAt);
 
-/// <summary>A line held where it was, since it could not be held where an amendment asked (ADR-380).</summary>
+/// <summary>A line held where it was, since it could not be held where an amendment asked (ADR-381).</summary>
 public sealed record UnmovedLine(ProductId ProductId, LocationId Asked, LocationId HeldAt);
 
 /// <summary>What an amendment packed beyond what its line's location had free, by revision (ADR-320).</summary>

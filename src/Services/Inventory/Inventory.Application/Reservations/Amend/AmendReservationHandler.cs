@@ -31,7 +31,7 @@ public sealed class AmendReservationHandler(
     }
 
     /// <summary>The lines with no location where they name one that does not exist, at which a take would add a stock
-    /// row (ADR-380).</summary>
+    /// row (ADR-381).</summary>
     private async Task<IReadOnlyList<ReservationLine>> KnownAsync(
         Reservation reservation,
         IReadOnlyList<ReservationLine> lines,

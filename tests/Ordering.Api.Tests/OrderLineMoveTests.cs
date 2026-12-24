@@ -18,7 +18,7 @@ using MessagingRegistration = Ordering.Infrastructure.Messaging.DependencyInject
 
 namespace Ordering.Api.Tests;
 
-/// <summary>ADR-380 over HTTP, the broker and the database: a packer moves a line, and Inventory's no puts it back.
+/// <summary>ADR-381 over HTTP, the broker and the database: a packer moves a line, and Inventory's no puts it back.
 /// </summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderLineMoveTests(ServiceFixture fixture) : IAsyncLifetime

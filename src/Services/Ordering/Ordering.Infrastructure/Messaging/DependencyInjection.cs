@@ -65,7 +65,7 @@ public static class DependencyInjection
     /// <summary>ADR-379's verdicts, on a queue no earlier release listens on, for the same reason.</summary>
     public const string SupplementsQueue = "ordering-supplement-events";
 
-    /// <summary>ADR-380's refused moves, on a queue no earlier release listens on, for the same reason.</summary>
+    /// <summary>ADR-381's refused moves, on a queue no earlier release listens on, for the same reason.</summary>
     public const string StockMovesQueue = "ordering-stock-moves";
 
     /// <summary>
@@ -139,7 +139,7 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<SupplementaryPaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<SupplementaryPaymentDeclined>>();
 
-            // ADR-380: Inventory's report of a line it could not hold where an amendment put it.
+            // ADR-381: Inventory's report of a line it could not hold where an amendment put it.
             x.AddConsumer<IntegrationEventConsumer<StockMoveFailed>>();
 
             // ADR-357: Receipts' report of a receipt it will not ask for again.

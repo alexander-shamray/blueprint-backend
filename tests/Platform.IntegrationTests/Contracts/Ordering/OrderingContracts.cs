@@ -199,7 +199,7 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.PackedLine.LocationId",
         "Common.Contracts.Ordering.V2.AddedLine.LocationId",
 
-        // Absent means the line stays where it is filled from (ADR-380).
+        // Absent means the line stays where it is filled from (ADR-381).
         "Common.Contracts.Ordering.V2.LineQuantity.LocationId",
 
         // Absent means published before a packer could say which batches a line came from (ADR-359).
