@@ -6,7 +6,7 @@ FROM redis:8.12.2-alpine AS redis
 FROM chrislusf/seaweedfs:4.58 AS seaweedfs
 FROM nginx:1.31.10-alpine AS nginx
 FROM otel/opentelemetry-collector-contrib:0.167.0 AS collector
-FROM grafana/otel-lgtm:0.42.0 AS lgtm
+FROM grafana/otel-lgtm:0.44.0 AS lgtm
 FROM grafana/k6:2.4.0 AS k6
 FROM sheyenrath/wiremock.net:2.31.0 AS wiremock
 FROM axllent/mailpit:v1.35.1 AS mailpit
