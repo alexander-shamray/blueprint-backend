@@ -398,9 +398,12 @@ assemblies, and the helper its test calls once for each of them; the
 excerpt leaves out the lines between the first two:
 
 ```csharp
-    /// <summary>§4.2's five building blocks by name, because Common.TestSupport is named like one and is not.</summary>
+    /// <summary>§4.2's building blocks by name, because Common.TestSupport is named like one and is not.</summary>
     private static readonly string[] BuildingBlocks =
-        ["Common.Application", "Common.Contracts", "Common.Domain", "Common.Infrastructure", "Common.Web"];
+    [
+        "Common.Application", "Common.Contracts", "Common.Domain", "Common.Infrastructure",
+        "Common.Infrastructure.Messaging", "Common.Web"
+    ];
 
     /// <summary>The service's own projects by name, never its prefix, which Ordering.TestSupport shares.</summary>
     private static readonly string[] OwnProjects = [.. ServiceAssemblies.Select(assembly => assembly.GetName().Name!)];
@@ -531,7 +534,7 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddScoped<IDomainEventCollector, EfDomainEventCollector>();
         services.AddScoped<IIntegrationEventPublisher, OutboxPublisher>();
 
-        // Values, since Common.Infrastructure is every service's; one local, so no two tables name different schemas.
+        // Values, since the building blocks are every service's; one local, so no two tables name different schemas.
         const string schema = "ordering";
         services.AddSingleton(new OutboxTable(schema));
         services.AddSingleton(new InboxTable(schema));
