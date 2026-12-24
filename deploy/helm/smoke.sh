@@ -2962,6 +2962,17 @@ refuses 'a wildcard origin fails the render' 'is not a browser origin' \
 check 'an origin with an underscore in its host renders' \
     "$HELM" template gateway "$CHARTS_DIR/gateway" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
     $GATEWAY_OVERLAY --set cors.enabled=true --set 'cors.origins={https://shop_1.example.com}'
+# A packaged app's own scheme, which the host admits at localhost alone (ADR-384).
+"$HELM" template gateway "$CHARTS_DIR/gateway" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $GATEWAY_OVERLAY --set cors.enabled=true \
+    --set 'cors.origins={capacitor://localhost}' >"$OUT/packaged.txt" 2>&1 || true
+check "a packaged app's origin renders" \
+    grep -q 'Cors__Origins__0: "capacitor://localhost"' "$OUT/packaged.txt"
+for bad in 'htps://shop.example.com' 'capacitor://localhost:8080' 'capacitor://localhost/' \
+    'Capacitor://localhost'; do
+    refuses "a custom-scheme origin of '$bad' fails the render" 'is not a browser origin' \
+        $GATEWAY_OVERLAY --set cors.enabled=true --set "cors.origins={$bad}"
+done
 
 refuses_chart catalog 'disabling a database the chart is configured for fails the render' \
     'database.enabled is false' --set database.enabled=false
