@@ -268,6 +268,10 @@ Platform.slnx                the solution, and the only list of its projects
                              whose build stage runs its unit suite, on a
                              change under deploy/keycloak/phone-sign-in/,
                              whose README says what runs where
+.github/workflows/cache-cleanup.yml  managed: deletes the Actions caches
+                             nothing will restore, a pull request's when it
+                             closes and, on a push to main, those a newer
+                             one replaced
 .github/workflows/broker-permissions.yml  ADR-036's broker ACL, reaching
                              outside its own tree, over the paths
                              SOURCE_INPUTS declares in
