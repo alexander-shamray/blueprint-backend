@@ -20,8 +20,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Exchange.Domain\Exchange.Domain.csproj" />
     <ProjectReference Include="..\Exchange.Application\Exchange.Application.csproj" />
-    <!-- §9.4's outbox and the registrations beside it. -->
+    <!-- §6.3's unit of work and the registrations beside it. -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <!-- §9.4's outbox. -->
+    <ProjectReference Include="..\..\..\BuildingBlocks\Common.Infrastructure.Messaging\Common.Infrastructure.Messaging.csproj" />
     <!-- MessageTypeSource's Broker half, through IIntegrationEvent (§9.4). -->
     <ProjectReference Include="..\..\..\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
   </ItemGroup>

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Settings from Directory.Build.props (§4.1). -->
+
+  <PropertyGroup>
+    <Description>The outbox, inbox, consumers, retention purge, process gauges and operator switches.</Description>
+    <!-- The folders keep the namespaces they had in Common.Infrastructure, so a consumer's code does not change. -->
+    <RootNamespace>Common.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The outbox (§9.4); the transport for the exchange a delivery names, which the source check reads
+         (ADR-191). -->
+    <PackageReference Include="MassTransit" />
+    <PackageReference Include="MassTransit.RabbitMQ" />
+    <!-- The outbox claim (§9.4) and its gauges' reads (§13.6), and the retention purge (§9.5), outside any
+         command's transaction. -->
+    <PackageReference Include="Dapper" />
+    <!-- The inbox (§9.5) and the outbox share the service's DbContext. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <!-- IncludeProperties, for the outbox's claim index (ADR-264). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <!-- OutboxStats' MemoryCache (§13.6). -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- StagedTrace, the marker table the purge reads, and SqlSchema. -->
+    <ProjectReference Include="..\Common.Infrastructure\Common.Infrastructure.csproj" />
+    <ProjectReference Include="..\Common.Application\Common.Application.csproj" />
+    <ProjectReference Include="..\Common.Contracts\Common.Contracts.csproj" />
+    <!-- Named although transitive: MessageTypeMap and ProjectionInvoker use IDomainEvent directly. -->
+    <ProjectReference Include="..\Common.Domain\Common.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
