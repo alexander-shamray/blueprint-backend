@@ -136,6 +136,7 @@ public sealed class OrderEndpointTests(BffServiceFixture fixture) : IAsyncLifeti
         Names(detail.RootElement.GetProperty("lines")[0]).ShouldBe(
             [
                 "discount",
+                "lineId",
                 "lineTotal",
                 "orderedQuantity",
                 "productId",

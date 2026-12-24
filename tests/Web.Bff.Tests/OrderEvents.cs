@@ -21,6 +21,9 @@ internal static class OrderEvents
 
     public static readonly Guid Lamp = Guid.Parse("0192f1b0-0000-7000-8000-00000000a1a1");
 
+    /// <summary>The id Ordering gave the order's one line, which every event of it repeats.</summary>
+    public static readonly Guid LampLine = Guid.Parse("0192f1b0-0000-7000-8000-00000000b2b2");
+
     public static OrderPlaced Placed(
         Guid order,
         Guid customer,
@@ -38,7 +41,7 @@ internal static class OrderEvents
             TotalAmount = Total,
             AuthorisationAmount = AuthorisationAmount,
             Currency = Currency,
-            Lines = [new PlacedLine(Guid.CreateVersion7(), Lamp, unit, quantity, 19.99m)],
+            Lines = [new PlacedLine(LampLine, Lamp, unit, quantity, 19.99m)],
             ErasedUnder = erasedUnder ?? []
         };
 
@@ -55,7 +58,7 @@ internal static class OrderEvents
             Charges = [new PlacedCharge("delivery", 4.50m, 0m, "standard", 0.2m, 0.75m)],
             Lines =
             [
-                new PlacedLine(Guid.CreateVersion7(), Lamp, "C62", 3, 19.99m)
+                new PlacedLine(LampLine, Lamp, "C62", 3, 19.99m)
                 {
                     DiscountAmount = 5m,
                     TaxCategory = "standard",
@@ -81,7 +84,7 @@ internal static class OrderEvents
             CustomerId = customer,
             TotalAmount = Total,
             Currency = Currency,
-            Lines = lines ?? [new ConfirmedLine(Guid.CreateVersion7(), Lamp, "C62", quantity, 19.99m)],
+            Lines = lines ?? [new ConfirmedLine(LampLine, Lamp, "C62", quantity, 19.99m)],
             ErasedUnder = erasedUnder ?? []
         };
 
@@ -96,7 +99,7 @@ internal static class OrderEvents
             Revision = revision,
             TotalAmount = quantity * 19.99m,
             Currency = Currency,
-            Lines = [new AmendedLine(Guid.CreateVersion7(), Lamp, "C62", 3, quantity, 19.99m)]
+            Lines = [new AmendedLine(LampLine, Lamp, "C62", 3, quantity, 19.99m)]
         };
 
     public static OrderPacked Packed(Guid order, DateTimeOffset at, int revision = 0, decimal quantity = 3) =>
@@ -109,7 +112,7 @@ internal static class OrderEvents
             Revision = revision,
             TotalAmount = quantity * 19.99m,
             Currency = Currency,
-            Lines = [new PackedLine(Guid.CreateVersion7(), Lamp, "C62", 3, quantity, 19.99m)],
+            Lines = [new PackedLine(LampLine, Lamp, "C62", 3, quantity, 19.99m)],
             ErasedUnder = []
         };
 
@@ -126,7 +129,7 @@ internal static class OrderEvents
             HeldAmount = AuthorisationAmount,
             Currency = Currency,
             ExpiresAt = at.AddMinutes(5),
-            Lines = [new ProposedLine(Guid.CreateVersion7(), Lamp, "C62", 3, 2, 19.99m, null)]
+            Lines = [new ProposedLine(LampLine, Lamp, "C62", 3, 2, 19.99m, null)]
         };
 
     public static OrderAmendmentAccepted ProposalAccepted(Guid order, Guid proposal, DateTimeOffset at) =>

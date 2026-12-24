@@ -41,13 +41,14 @@ public sealed class OrderProjection(
     private const string InsertLinesSql =
         """
         INSERT INTO bff.OrderLines (
-            OrderId, LineNumber, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount, TaxAmount,
-            TaxRate)
-        SELECT @OrderId, l.LineNumber, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
+            OrderId, LineNumber, LineId, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount,
+            TaxAmount, TaxRate)
+        SELECT @OrderId, l.LineNumber, l.LineId, l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice,
             l.DiscountAmount, l.TaxAmount, l.TaxRate
         FROM OPENJSON(@Lines)
             WITH (
                 LineNumber int '$.LineNumber',
+                LineId uniqueidentifier '$.LineId',
                 ProductId uniqueidentifier '$.ProductId',
                 Unit nvarchar(3) '$.Unit',
                 OrderedQuantity decimal(19, 3) '$.OrderedQuantity',
@@ -941,6 +942,7 @@ public sealed class OrderProjection(
         JsonSerializer.Serialize(lines.Select((line, index) => new
         {
             LineNumber = index + 1,
+            line.LineId,
             line.ProductId,
             Unit = Fitting(line.Unit, ProjectionLimits.UnitMaxLength, "Unit", orderId),
             OrderedQuantity = ExactQuantity.Of(line.OrderedQuantity, contract),
@@ -989,13 +991,40 @@ public sealed class OrderProjection(
     }
 
     private static ProjectedLine LineOf(PlacedLine l) =>
-        new(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxAmount, l.TaxRate);
+        new(
+            l.LineId,
+            l.ProductId,
+            l.Unit,
+            l.Quantity,
+            l.Quantity,
+            l.UnitPrice,
+            l.DiscountAmount,
+            l.TaxAmount,
+            l.TaxRate);
 
     private static ProjectedLine LineOf(ConfirmedLine l) =>
-        new(l.ProductId, l.Unit, l.Quantity, l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxAmount, l.TaxRate);
+        new(
+            l.LineId,
+            l.ProductId,
+            l.Unit,
+            l.Quantity,
+            l.Quantity,
+            l.UnitPrice,
+            l.DiscountAmount,
+            l.TaxAmount,
+            l.TaxRate);
 
     private static ProjectedLine LineOf(AmendedLine l) =>
-        new(l.ProductId, l.Unit, l.OrderedQuantity, l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxAmount, l.TaxRate);
+        new(
+            l.LineId,
+            l.ProductId,
+            l.Unit,
+            l.OrderedQuantity,
+            l.Quantity,
+            l.UnitPrice,
+            l.DiscountAmount,
+            l.TaxAmount,
+            l.TaxRate);
 
     private static StoredCharge ChargeOf(PlacedCharge c) =>
         new(c.Kind, c.Amount, c.DiscountAmount, c.TaxAmount, c.TaxRate);
@@ -1008,6 +1037,7 @@ public sealed class OrderProjection(
 
     /// <summary>What the three events whose lines are taken share, each in a line type of its own.</summary>
     private sealed record ProjectedLine(
+        Guid LineId,
         Guid ProductId,
         string Unit,
         decimal OrderedQuantity,
