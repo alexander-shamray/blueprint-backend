@@ -3104,7 +3104,8 @@ it. Ordering calls no peer and never binds `ServiceIdentityOptions` (§9.7), so
 its factory is given no `Identity:Client`. Its test scheme is
 `tests/Ordering.TestSupport/TestAuthHandler.cs`.
 
-The suites that use them, all under `tests/`:
+The suites and builders §12 cites, all under `tests/`; the files in
+`Ordering.Application.Tests` take no fixture (E.7.3):
 
 | Project | File | Holds |
 |---|---|---|
@@ -3116,20 +3117,22 @@ The suites that use them, all under `tests/`:
 
 ### E.7.3 Where the handler tests live
 
-Catalog is the only service whose two suites share §12.4's fixture: both take
-it, which is why `*.TestSupport` exists. The other services' Application suites
-reference `Common.TestSupport` alone.
+Catalog is the only service whose Application and Api suites share §12.4's
+fixture: both take it, which is why `*.TestSupport` exists. The other services'
+Application suites reference `Common.TestSupport` alone.
 
 Ordering departs from it for a reason that is the code's rather than the
 chapter's.
-Its handler tests live in `Ordering.Api.Tests`, because `ICurrentUser` is
-`HttpContextCurrentUser` and a handler resolved in a bare scope has no
-principal to bind a subject from. So `Ordering.Application.Tests` references
-no `Ordering.TestSupport`, declares no fixture collection, and holds §12.5's
-saga suite instead, which needs no infrastructure at all; its one collection,
+Its handler tests that need the fixture live in `Ordering.Api.Tests`, because
+`ICurrentUser` is `HttpContextCurrentUser` and a handler resolved in a bare
+scope has no principal to bind a subject from. So `Ordering.Application.Tests`
+references no `Ordering.TestSupport`, declares no fixture collection and needs
+no container: beside §12.5's saga suite it holds the handler tests that
+construct a handler over fakes. Its one collection,
 `OrderFulfilmentSagaCollection`, carries no fixture and keeps that suite's
-buses from running side by side. `Ordering.TestSupport` has one consumer there
-rather than two. `docs/testing.md` says the same thing from the other side.
+buses from running side by side. Among Ordering's own suites
+`Ordering.TestSupport` has one consumer rather than two. `docs/testing.md` says
+the same thing from the other side.
 
 ### E.7.4 The order summary cases
 

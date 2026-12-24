@@ -660,11 +660,13 @@ inside a checkout:
   classes, and run in the test projects that derive from them, under each
   project's own class name
   ([ADR-265](backend-architecture/adr/ADR-265-a-suite-every-service-runs-alike-is-an-abstract-class-in-commontestsupport-2465-adding-to-adr-056.md)).
-- **Ordering's handler tests live in `Ordering.Api.Tests`**, not in
-  `Ordering.Application.Tests` where §12.1's row would put them: `ICurrentUser`
-  is `HttpContextCurrentUser`, and a handler resolved in a bare scope has no
-  principal to bind a subject from. `Ordering.Application.Tests` holds
-  §12.5's saga suite instead, which needs no infrastructure at all.
+- **Ordering's handler tests that need the fixture live in
+  `Ordering.Api.Tests`**, not in `Ordering.Application.Tests` where §12.1's row
+  would put them: `ICurrentUser` is `HttpContextCurrentUser`, and a handler
+  resolved in a bare scope has no principal to bind a subject from.
+  `Ordering.Application.Tests` needs no container: beside §12.5's saga suite
+  it holds the handler tests that construct a handler over fakes
+  ([E.7.3](backend-architecture/appendix-e-reference-domain.md#e73-where-the-handler-tests-live)).
 
 ## Architecture rules are tests
 

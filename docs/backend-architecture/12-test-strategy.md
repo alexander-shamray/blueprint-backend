@@ -859,15 +859,17 @@ Respawn between tests keeps them isolated at a fraction of the cost.
 > why the library exists.
 >
 > **A service whose handler tests need a principal departs from it, for a
-> reason that is the code's rather than this section's.** Its handler tests live
-> in its `*.Api.Tests`, because `ICurrentUser` is `HttpContextCurrentUser` and a
-> handler resolved in a bare scope has no principal to bind a subject from — so
-> its `*.Application.Tests` references no `*.TestSupport`, declares no fixture
-> collection, and holds §12.5's saga suite instead, which needs no
-> infrastructure at all. The library is still right for the reason above; it
-> simply has one consumer there rather than two. [E.7.3](appendix-e-reference-domain.md#e73-where-the-handler-tests-live) names the service
-> and its collection, and `docs/testing.md` says the same thing from the other
-> side.
+> reason that is the code's rather than this section's.** Its handler tests that
+> need the fixture live in its `*.Api.Tests`, because `ICurrentUser` is
+> `HttpContextCurrentUser` and a handler resolved in a bare scope has no
+> principal to bind a subject from — so its `*.Application.Tests` references no
+> `<Service>.TestSupport`, declares no fixture collection, and holds only what
+> needs no container, §12.5's saga suite among it. The library is still right
+> for the reason above; it simply has one consumer among that service's suites
+> rather than two.
+> [E.7.3](appendix-e-reference-domain.md#e73-where-the-handler-tests-live) names
+> the service and its collection, and `docs/testing.md` says the same thing from
+> the other side.
 >
 > The `[CollectionDefinition]` does **not** move there. xUnit resolves
 > collections within an assembly, so each test project declares its own, naming
@@ -1013,7 +1015,7 @@ satisfy is not evidence about which is present.
 contradiction.** The level is about what they touch — the projection writes
 through Dapper against a real schema, so an in-memory double would assert on
 the double — and the project is about where the fixture lives. Where that
-service's `*.Application.Tests` deliberately carries no `*.TestSupport`
+service's `*.Application.Tests` deliberately carries no `<Service>.TestSupport`
 reference and says so in its csproj, its real-schema tests are homed one
 project over, and
 [E.7.4](appendix-e-reference-domain.md#e74-the-order-summary-cases)

@@ -125,13 +125,13 @@ reviewable.
 │   │                                   and a service with both hosts has both
 │   ├── <Service>.TestSupport/          ServiceFixture, the test auth scheme and the
 │   │                                   data builders (§12.4). Not a test project —
-│   │                                   referenced by the two above, which each need
-│   │                                   containers and cannot reference each other.
+│   │                                   a library, so that suites which take the
+│   │                                   fixture need not reference each other.
 │   ├── Platform.Composite.Tests/       HostTable held to Platform.slnx, and
 │   │                                   the composite host booted (ADR-226)
 │   └── Platform.IntegrationTests/      Contract-assembly tests (§12.6) and the
-│                                       journey (§12.1) — the only suite that
-│                                       references every service's TestSupport
+│                                       journey (§12.1), which takes every
+│                                       service's TestSupport
 │
 ├── deploy/
 │   ├── compose/                        the index, one file per unit, overrides
