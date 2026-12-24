@@ -213,8 +213,9 @@ project already passes one.
 
 **A local run of the whole solution can end on `Handle is not initialized`
 before any test**, a race inside MSBuild in the launcher: run it again. Do not
-set `MSBUILDNOINPROCNODE` against it, as every project then loses its hang
-limit and coverage filter without a word. CI's stages are not exposed, as they
+set `MSBUILDNOINPROCNODE` against it: a run can then end on
+`ComputeRunArguments` instead, and one that goes on has lost every project's
+hang limit and coverage filter without a word. CI's stages are not exposed, as they
 start each project by the script `Directory.Build.props`' `WriteTestHost`
 writes on Linux.
 
