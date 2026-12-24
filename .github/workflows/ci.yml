@@ -1078,7 +1078,8 @@ jobs:
         if: needs.changes.outputs.code != 'false'
         env:
           MSBUILDNOINPROCNODE: 1
-          DOTNET_CLI_CONTEXT_VERBOSE: true
+          # DOTNET_CLI_CONTEXT_VERBOSE stays out: a test here reads as JSON what a
+          # `dotnet` it starts prints, and that prints a line of its own first.
         run: >
           dotnet test Platform.slnx --no-build -c Release
           --filter "FullyQualifiedName!~ArchitectureTests&Category!=Integration"
