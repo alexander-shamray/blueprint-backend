@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 import shutil
 import tempfile
+import textwrap
 import time
 import unittest
 from pathlib import Path
@@ -3360,6 +3361,11 @@ class CacheModeTests(unittest.TestCase):
                 self.assertEqual(len(self.problems(self.INPUTS, self.job(steps))), 1)
         self.assertEqual(len(self.problems("on: {push: null}\n", self.job("      - run: true\n"))), 1)
         self.assertEqual(len(self.problems(self.INPUTS, "  test: {steps: []}\n")), 1)
+        checkout = self.job(self.checkout("${{ inputs.pr }}"))
+        for jobs in ("jobs:  # why\n" + checkout, '"jobs":\n' + checkout, "jobs: {}\n",
+                     "jobs:\n" + textwrap.indent(checkout, "  ")):
+            with self.subTest(jobs=jobs):
+                self.assertEqual(len(self.problems(self.INPUTS, "", a=self.INPUTS + jobs)), 1)
 
     def test_a_command_that_takes_the_commit_needs_the_key(self) -> None:
         for step in ('gh pr checkout "$PR"', 'git fetch origin "pull/$PR/head"', "git -C x fetch o refs/pull/7/merge",
