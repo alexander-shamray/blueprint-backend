@@ -1760,9 +1760,9 @@ def canonical_origin(text: object) -> str | None:
     entry that is not character-for-character what a browser sends matches
     nothing. The authority is rebuilt from `hostname` and `port` rather than
     compared as it arrived, because surviving a round trip through the parser
-    is what "already canonical" means. A custom scheme passes, unlike in the
-    gateway, because a realm entry is a string Keycloak compares and a
-    packaged WebView really does present one. The stdlib has no WHATWG host
+    is what "already canonical" means. A custom scheme passes at any host,
+    where the gateway admits one at `localhost` alone (ADR-384), because a
+    realm entry is a string Keycloak compares. The stdlib has no WHATWG host
     parser and this gate may not add a dependency, so what cannot be
     canonicalised here is refused: an IP literal must already be the form
     `ipaddress` prints, a non-ASCII host is refused because the punycode a
