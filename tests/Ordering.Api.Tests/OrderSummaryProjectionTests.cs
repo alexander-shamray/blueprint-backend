@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Common.Application;
 using Common.Infrastructure.Outbox;
+using Microsoft.Extensions.DependencyInjection;
 using Ordering.Application.Orders;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
@@ -25,9 +26,11 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
     {
         await fixture.ResetAsync();
 
+        // The host's own factory, since a meter name is process-wide and other collections run hosts beside it.
+        IMeterFactory factory = fixture.Factory.Services.GetRequiredService<IMeterFactory>();
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (instrument.Meter.Name == "Ordering.Orders")
+            if (instrument.Meter.Name == "Ordering.Orders" && ReferenceEquals(instrument.Meter.Scope, factory))
                 listener.EnableMeasurementEvents(instrument);
         };
         _listener.SetMeasurementEventCallback<long>((i, v, tags, _) => Record(i, v, tags));
@@ -54,6 +57,21 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
         Recorded("orders.value").ShouldBe([(19.99d, "EUR")]);
         Recorded("orders.cancelled").ShouldBe([(1d, "payment_timeout")], "§13.3: the tag is the wire code");
         (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Cancelled));
+    }
+
+    [Fact]
+    public async Task Another_hosts_placement_is_not_this_ones()
+    {
+        await using ServiceProvider other = new ServiceCollection()
+            .AddMetrics()
+            .AddSingleton<OrderMetrics>()
+            .BuildServiceProvider();
+        OrderId order = new(Guid.CreateVersion7());
+
+        other.GetRequiredService<OrderMetrics>().Placed(Money.Of(5m, "USD"));
+        await ProjectAsync(order, PlacedEvent(order));
+
+        Recorded("orders.placed").ShouldBe([(1d, "EUR")]);
     }
 
     [Fact]
