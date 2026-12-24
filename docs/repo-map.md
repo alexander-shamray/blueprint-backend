@@ -344,8 +344,8 @@ Platform.slnx                the solution, and the only list of its projects
                              messaging-gate, plan-size-gate,
                              domain-name-gate, sql-style-gate,
                              issue-form-gate, path-length-gate,
-                             adr-index-gate, duplication-gate, setup-gate —
-                             holding the gate,
+                             adr-index-gate, duplication-gate, setup-gate,
+                             harness-drift — holding the gate,
                              its suite and a README. The README is the ONE
                              owner of what the gate reads and what it claims,
                              and any other mention cites it rather than
