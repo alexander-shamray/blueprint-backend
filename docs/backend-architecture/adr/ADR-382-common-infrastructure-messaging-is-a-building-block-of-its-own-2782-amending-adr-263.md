@@ -23,10 +23,11 @@ points one way.
 **Consequences.** A consumer that moves its pin without the new reference fails
 to compile on the first moved type, which is the break ADR-263 lets the set
 make. ADR-263 asks the breaking change itself to raise the version's prefix;
-here the raise follows in a change of its own, because the class map admits no
-one change to the projects, the solution file and `Directory.Build.props`, so a
-set published between the two carries the break under the old prefix. A type's
-namespace no longer names its assembly: `Common.Infrastructure.Outbox` is in
+here the raise follows in a change of its own, because the change contract
+keeps the one class that spans the projects, the solution file and
+`Directory.Build.props` for a service's own work, so a set published between
+the two carries the break under the old prefix. A type's namespace no longer
+names its assembly: `Common.Infrastructure.Outbox` is in
 `Common.Infrastructure.Messaging`, and a reader finds the project by searching
 for the type. `SqlSchema`, the one check on an interpolated schema, stays
 internal to `Common.Infrastructure` and is opened to the new block by name, so
