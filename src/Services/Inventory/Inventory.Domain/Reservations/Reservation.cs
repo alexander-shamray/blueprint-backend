@@ -194,11 +194,9 @@ public sealed class Reservation : AggregateRoot<OrderId>
     private bool SettledAt(LocationId at) => _lines.Any(l => l.LocationId == at && l.Settled);
 
     /// <summary>
-    /// Holds what the ledger moved to; a line it could not cover in full is recorded as a shortfall and does not
-    /// refuse the amendment, since the goods have already been packed (ADR-320).
+    /// Holds what the ledger moved to: a line it could not cover is a shortfall and no refusal, since the goods are
+    /// packed (ADR-320), and one held elsewhere than <paramref name="asked"/> names is said to be (ADR-380).
     /// </summary>
-    /// <param name="asked">The amendment's lines, so that one held elsewhere than it names is said to be (ADR-380).
-    /// </param>
     public void Amend(
         int revision,
         IReadOnlyList<ReservationLine> held,
