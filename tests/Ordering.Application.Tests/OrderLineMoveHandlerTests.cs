@@ -54,7 +54,7 @@ public class OrderLineMoveHandlerTests
 
         (await Return(far, Guid.CreateVersion7())).Error.ShouldBe(OrderErrors.NotAmendable);
         (await Handler().HandleAsync(
-                new ReturnMovedLinesCommand(Guid.CreateVersion7(), []),
+                new ReturnMovedLinesCommand(Guid.CreateVersion7(), 1, []),
                 TestContext.Current.CancellationToken))
             .Error.ShouldBe(OrderErrors.NotFound);
 
@@ -87,13 +87,13 @@ public class OrderLineMoveHandlerTests
                 CorrelationId = _order.Id.Value,
                 OccurredAt = Now,
                 OrderId = _order.Id.Value,
-                Revision = 1,
+                Revision = 4,
                 Lines = [line]
             },
             TestContext.Current.CancellationToken);
 
         ReturnMovedLinesCommand sent = dispatcher.Sent.ShouldBeOfType<ReturnMovedLinesCommand>();
-        sent.OrderId.ShouldBe(_order.Id.Value);
+        (sent.OrderId, sent.Revision).ShouldBe((_order.Id.Value, 4));
         sent.Lines.ShouldBe([new ReturnedLine(line.ProductId, line.RequestedLocationId, line.LocationId)]);
     }
 
@@ -118,6 +118,7 @@ public class OrderLineMoveHandlerTests
         Handler().HandleAsync(
             new ReturnMovedLinesCommand(
                 _order.Id.Value,
+                _order.Revision,
                 [new ReturnedLine(_order.Lines[0].ProductId.Value, asked, heldAt)]),
             TestContext.Current.CancellationToken);
 

@@ -758,13 +758,16 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>Puts each line Inventory could not hold where an amendment said back to where it is held, so that the
     /// order says where its goods are taken from (ADR-381).</summary>
-    /// <remarks>A line no longer where Inventory was asked to hold it is left: an amendment moved it since (ADR-381).
-    /// </remarks>
+    /// <param name="revision">The one Inventory answered: it is asked again at each later one, and its answer to that
+    /// is the one that holds (ADR-381).</param>
     public void ReturnMoved(
+        int revision,
         IReadOnlyList<(ProductId Product, LocationId Asked, LocationId HeldAt)> unmoved,
         DateTimeOffset now)
     {
         EnsureStatus(OrderStatus.Confirmed);
+        if (revision < Revision)
+            return;
 
         bool returned = false;
         foreach (var (product, asked, heldAt) in unmoved)
