@@ -1753,23 +1753,9 @@ def ends_in_a_number(host: str) -> bool:
 def canonical_origin(text: object) -> str | None:
     """The origin a browser would send for this text, or `None` if it is not one.
 
-    One equality against the canonical form rather than a list of ways a
-    string can fail to be an origin, for the reason `Gateway.Api/Program.cs`
-    gives: the ways a string can be an origin are finite and the ways it can
-    fail are not, and Keycloak compares the `Origin` header as text, so an
-    entry that is not character-for-character what a browser sends matches
-    nothing. The authority is rebuilt from `hostname` and `port` rather than
-    compared as it arrived, because surviving a round trip through the parser
-    is what "already canonical" means. A custom scheme passes at any host,
-    where the gateway admits one at `localhost` alone (ADR-384), because a
-    realm entry is a string Keycloak compares. The stdlib has no WHATWG host
-    parser and this gate may not add a dependency, so what cannot be
-    canonicalised here is refused: an IP literal must already be the form
-    `ipaddress` prints, a non-ASCII host is refused because the punycode a
-    browser sends is the spelling the realm needs, and on a special scheme the
-    host must be drawn from `HOST_CHARACTERS`, while whether a host is an IPv4
-    attempt is `ends_in_a_number`'s algorithm rather than an alphabet.
-    """
+    One equality, because Keycloak compares the header as text; a form the
+    stdlib cannot canonicalise is refused. A custom scheme passes at any host,
+    where the gateway admits one at `localhost` alone (ADR-384)."""
     if not isinstance(text, str):
         return None
     try:
