@@ -67,8 +67,11 @@ reason and its limits.
   reports it conflicting or refuses its rebase landing, when the target's
   merge-time guard asks for it (`main-red-guard.sh`'s exit 5), when `main` took
   the number of an entry this branch adds to a shared document
-  (`docs/commands/dispatch.md`, *Shared documents*), or once the
-  revert or fix for a check that belongs to `main` has landed (*CI*), and
+  (`docs/commands/dispatch.md`, *Shared documents*), once the
+  revert or fix for a check that belongs to `main` has landed (*CI*), or when
+  its group is launched again after the runner failed its head past the
+  reruns (`docs/commands/dispatch.md`, *A session the runner ended*) or on
+  an answer to its red check (there, *An answered stop goes on red*), and
   only a branch this session owns. A sync pull request has one case more: one
   whose checks failed while its head is behind `main` takes one rebase a
   run (`docs/commands/ship.md`, *A sync pull request is reviewed once, for
@@ -191,7 +194,9 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   `pr-checks.sh <n> --watch`, which also settles a check GitHub left
   unfinished, as one background task (`.harness/agent-rules.md`,
   *Subagents, review rounds and plans*) and report what it settled to,
-  naming the failing check.
+  naming the failing check. `/ship`'s own wait, `--rerun` in place of
+  `--watch`, also reruns what the runner or the network failed, twice a
+  head (`docs/commands/ship.md`, *Step 6: the runner*).
 - **A red check is fixed at once**, in its own commit, before anything
   else resumes — waiting on a review included. Fix the gate to match the
   failure only when the gate is what is wrong, and say which direction was
@@ -205,11 +210,12 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   pull request to land reverts the one that turned `main` red, by
   `git-revert-pr.sh <n>`; the fix forward is a pull request of its own
   after it. A red run that a rerun turns green is a flake: it is a comment
-  on the flaky tests tracker, but for a `main-red-retry.yml` try's green
+  on the flaky tests tracker, but for a green `main-red-retry.yml` closes on
   (below), which is recorded on the issue it closes; an issue filed for the
   red `main` closes on that green run. That open issue, titled `main is red` or
   `main is red: <workflow>` and labelled `bug`, is the signal: `/ship` step 6
-  reads it with `main-red-open.sh` and stops as on a red check, but for a run
+  reads it with `main-red-open.sh` and stops as on a red check, or, dispatched,
+  hands the group back to wait for the close, but for a run
   started as `/ship #<n>` to answer it. While it is open `/dispatch`'s `wake`
   names only a group whose one issue it is, the fix a night may launch, and its
   sync launches refuse (`docs/commands/dispatch.md`, *A red main*).
@@ -221,23 +227,35 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   open only takes a comment on.
 - **A red `main` is tried again by a workflow, never by a night.** While the
   issue of a red push run is open, `main-red-retry.yml` reruns the failed jobs
-  of that workflow's newest push run, on the same commit, 15, 30 and 60
-  minutes after the attempt before ended, writes each try on the issue before
-  it starts, and closes the issue with its `Cause:` line on a try that is
-  green. Where the target's main-red job hears later attempts and closes the
-  issue inside the run, that close comes first and its words are the ones
-  recorded. The retry leaves a green try's close to the owner while a
-  `schedule` or `workflow_dispatch` run of that workflow is red, or a `Red
-  again` comment on the issue names a run no push started. Three tries an
-  issue are all there are, so a red that stays is not hidden: the rerun and
-  the close are then the owner's, as they are for a run no push started and
-  for a green no try made. A session reruns nothing on a
-  night, since a second caller would spend the same tries faster and a grant
-  to rerun is one to hide a red with. The issue is answered meanwhile as
-  above, its fix launched without waiting for a try. A green try is recorded
-  on the issue it closes, not on the flaky tests tracker. A private target has
-  the tries only where `CI_RUNS_ON` names a runner of its own, and there only
-  when GitHub starts the workflow, so they can come hours late.
+  of that workflow's newest push run, on the same commit, 15, 30 and 60 minutes
+  after the attempt before ended, writes each try on the issue before it starts,
+  and closes the issue with its `Cause:` line on a try that is green. Where the
+  target's main-red job hears later attempts and closes the issue inside the
+  run, that close comes first and its words are the ones recorded. The issue of
+  a `schedule` or `workflow_dispatch` run has the same tries, of that event's
+  newest run, only where the steps GitHub records show that the runner or the
+  network alone made it red (`docs/commands/ship.md`, *Step 6: the runner*): a
+  test that failed there is never retried. It waits while another run of the
+  workflow goes, and leaves a dispatched run that a newer commit's run followed.
+  Where each red job is green at the same commit in another run, the retry says
+  so on the issue and labels it `agent-skip`, so no night launches a fix or a
+  revert for it, until a run of another event is red. The retry leaves a green
+  try's close to the owner while a run of another event of that workflow is red,
+  or a `Red again` comment on the issue names one. It closes a push run's issue
+  on a newer green push run too, with no try, where GitHub's record shows all of
+  this: in every attempt of each push run red since, the runner or the network
+  alone made each job red, by the same rule; the newer commit contains theirs;
+  and no job of the newer run is red and each job that was red is green there,
+  not skipped. A test that failed in any of them is never closed so, nor is an
+  issue the retry closed or left before. Three tries an issue are all
+  there are, so a red that stays is not hidden: the rerun and the close are then
+  the owner's, as they are for any other green no try made. A session reruns no run of
+  `main` on a night, since a second caller would spend the same tries faster and
+  a grant to rerun is one to hide a red with. The issue is answered meanwhile as
+  above, its fix launched without waiting for a try. A green try is recorded on
+  the issue it closes, not on the flaky tests tracker. A private target has the
+  tries only where `CI_RUNS_ON` names a runner of its own, and there only when
+  GitHub starts the workflow, so they can come hours late.
 - **A red `main` closes on its cause, and a cause that recurs is removed.**
   Each `main is red` filing is a record on the open `Red main tracker`
   issue, where the target's main-red job keeps one. Whoever closes it states
