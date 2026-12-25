@@ -1243,6 +1243,41 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task An_operators_suspension_takes_a_product_out_of_the_search_until_it_is_lifted()
+    {
+        HttpResponseMessage published = await PublishAsync("Zirconium lamp");
+        Guid id = await published.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
+        (await FoundAsync()).ShouldBe([id]);
+
+        // The seller's own suspension leaves it found, as ADR-392 has it.
+        (await PutAsync(id, "suspensions/source", new { CommandId = Guid.CreateVersion7(), Suspended = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await FoundAsync()).ShouldBe([id]);
+
+        await SuspendAsOperatorAsync(true);
+        (await FoundAsync()).ShouldBeEmpty();
+
+        await SuspendAsOperatorAsync(false);
+        (await FoundAsync()).ShouldBe([id]);
+
+        async Task<Guid[]> FoundAsync() =>
+        [
+            .. (await _client.GetFromJsonAsync<PageDto>(
+                "/v1/catalog/products?q=zirconium",
+                TestContext.Current.CancellationToken)).ShouldNotBeNull().Items.Select(i => i.ProductId)
+        ];
+
+        async Task SuspendAsOperatorAsync(bool suspended) =>
+            (await PutAsync(
+                id,
+                "suspensions/operator",
+                new { CommandId = Guid.CreateVersion7(), Suspended = suspended },
+                Guid.CreateVersion7(),
+                CatalogPermissions.Admin))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task The_listing_names_the_query_it_corrected_and_suggestions_complete_a_prefix_without_a_token()
     {
         foreach (string name in new[] { "Walnut lamp", "Walnut chair", "Brass lamp" })
