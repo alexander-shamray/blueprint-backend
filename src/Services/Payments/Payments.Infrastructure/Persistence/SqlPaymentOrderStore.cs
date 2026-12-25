@@ -118,17 +118,30 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
             VALUES (@OrderId, @Sequence, @ClosedAt);
         """;
 
+    // The rows before their entries in CustomerId's index, the order AnonymiseOrderSql takes the two in: the update
+    // alone would hold an entry whose row that statement has, and each would wait on the other.
+    private const string HoldRowsSql =
+        """
+        DECLARE @held int = (
+            SELECT COUNT(*)
+            FROM payments.PaymentOrders WITH (UPDLOCK, FORCESEEK (PK_PaymentOrders (OrderId)))
+            WHERE OrderId IN (SELECT OrderId FROM payments.PaymentOrders WHERE CustomerId = @SubjectId));
+        """;
+
     // The empty id names nobody and, unlike NULL, is not "the order has not arrived yet" (§3.2); the money stays.
     // HOLDLOCK takes a range lock even where the subject has no order, held to the commit that writes the audit row:
     // a placement meanwhile waits, and its erased check then sees that row. An order listing the request was placed
     // under it, so it keeps its payer (ADR-141). The list goes with the payer: it names the buyer to whoever can
     // join it to an open request (ADR-141).
     private const string AnonymiseSql =
-        """
-        UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
+        $"""
+        {HoldRowsSql}
+
+        UPDATE o
         SET CustomerId = '00000000-0000-0000-0000-000000000000', ErasedUnder = N'[]'
-        WHERE CustomerId = @SubjectId
-            AND NOT EXISTS (SELECT 1 FROM OPENJSON(ErasedUnder) AS u WHERE u.value = @RequestId);
+        FROM payments.PaymentOrders AS o WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
+        WHERE o.CustomerId = @SubjectId
+            AND NOT EXISTS (SELECT 1 FROM OPENJSON(o.ErasedUnder) AS u WHERE u.value = @RequestId);
         """;
 
     private const string AnonymiseOrderSql =
