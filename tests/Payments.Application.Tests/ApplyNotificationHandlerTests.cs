@@ -73,6 +73,21 @@ public class ApplyNotificationHandlerTests
         _log.Rows[1].Outcome.ShouldBe(NotificationOutcomes.Repeat);
     }
 
+    [Theory]
+    [InlineData(42.10, 0)]
+    [InlineData(40.00, 1)]
+    public async Task A_margin_taken_in_one_step_is_logged_for_a_person(decimal total, int errors)
+    {
+        // ADR-387: only a channel that states it holds is asked for more than the order's total.
+        PaymentIntent intent = Waiting();
+        _orders.Record = Placed(intent, cancelledAt: null) with { TotalAmount = total };
+
+        await Apply(Reported(ProviderNotification.Captured));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        _errors.Errors.Count.ShouldBe(errors);
+    }
+
     [Fact]
     public async Task A_pending_intent_is_declined_with_the_reported_reason()
     {

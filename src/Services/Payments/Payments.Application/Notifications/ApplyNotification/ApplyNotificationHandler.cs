@@ -67,6 +67,7 @@ public sealed class ApplyNotificationHandler(
             ?? throw new InvariantViolationException($"A reference was found for {payment}, which has no intent.");
 
         DateTimeOffset now = clock.GetUtcNow();
+        bool pending = intent.Status == PaymentIntentStatus.Pending;
         bool onDelivery = intent.Status == PaymentIntentStatus.OnDelivery;
         decimal? share = record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : null;
 
@@ -91,6 +92,9 @@ public sealed class ApplyNotificationHandler(
             Applied(log, order.Value, reported.Kind, reported.EventId, null);
         else if (outcome is NotificationOutcomes.Mismatch or NotificationOutcomes.Conflict or NotificationOutcomes.Late)
             ForAPerson(log, order.Value, reported.EventId, command.Channel, outcome, null);
+
+        if (pending)
+            OneStepCapture.Check(log, intent, record);
 
         if (onDelivery && outcome == NotificationOutcomes.Applied &&
             share is { } due && intent.CapturedAmount is { } collected &&

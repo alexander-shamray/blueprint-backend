@@ -70,7 +70,10 @@ public sealed class ApplyProviderStatusHandler(
             outcome = ReconciliationOutcomes.ReturnRefused;
 
         if (outcome == ReconciliationOutcomes.Settled)
+        {
             Settled(log, order.Value, command.Answer!.Status, null);
+            OneStepCapture.Check(log, intent, record);
+        }
         else if (outcome == ReconciliationOutcomes.Late || ReconciliationOutcomes.IsForAPerson(outcome))
             NotApplied(log, order.Value, command.Answer!.Status, outcome, null);
 
