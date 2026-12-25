@@ -20,6 +20,11 @@ public sealed class PublishDraftHandler(IProductRepository products, ICurrentUse
             return Result.Failure(ProductErrors.AlreadyPublished);
         if (product.Price is null)
             return Result.Failure(ProductErrors.PriceMissing);
+        if (product.Seller is { } seller &&
+            await products.CountListedAsync(seller, ct) >= Product.MaxListedPerSeller)
+        {
+            return Result.Failure(ProductErrors.ListingFull);
+        }
 
         product.PublishDraft(clock.GetUtcNow());
 
