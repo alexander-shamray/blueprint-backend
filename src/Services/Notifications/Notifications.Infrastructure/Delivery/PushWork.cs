@@ -15,6 +15,7 @@ public sealed record PushWork(
     int? TemplateVersion,
     string? Languages,
     DateTimeOffset? SendStartedAt,
+    int Attempts,
     Guid CorrelationId,
     string? TraceParent,
     string? TraceState,

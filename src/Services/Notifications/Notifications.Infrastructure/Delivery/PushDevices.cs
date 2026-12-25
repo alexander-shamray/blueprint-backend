@@ -9,7 +9,7 @@ using Notifications.Infrastructure.Persistence;
 
 namespace Notifications.Infrastructure.Delivery;
 
-/// <summary>The worker's reads of ADR-117's device rows, and the one delete a provider's answer makes.</summary>
+/// <summary>The worker's reads of ADR-117's device rows, and the one delete a provider's answers make.</summary>
 /// <remarks>
 /// The token leaves this class only in a <see cref="PushDevice"/>, whose text names the installation alone, and is
 /// never a log or span attribute (ADR-117).

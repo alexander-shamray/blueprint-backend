@@ -34,9 +34,10 @@ internal sealed class PushPipeline
 
         CircuitBreakerStrategyOptions breaker = new()
         {
-            // Every fault, the credential's included: a provider refusing all is met once a window.
+            // The credential's fault included, as a provider refusing all is met once a window; never a rejection,
+            // which speaks for one message, so one customer's cannot park everybody's (ADR-388).
             ShouldHandle = new PredicateBuilder()
-                .Handle<PushUnavailableException>()
+                .Handle<PushUnavailableException>(e => e.Cause != PushFault.Rejected)
                 .Handle<TimeoutRejectedException>(),
             FailureRatio = hop.FailureRatio,
             MinimumThroughput = hop.MinimumThroughput,

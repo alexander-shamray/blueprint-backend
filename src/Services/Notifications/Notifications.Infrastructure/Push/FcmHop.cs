@@ -24,8 +24,8 @@ public static class FcmHop
 
     /// <summary>
     /// Sized to §9.7 rule 2's call rate: a window must hold more than one subject's deliveries, one past
-    /// <c>DeviceTokenOptions.MaxPerSubject</c>, before its ratio speaks for the provider and not for them. A token
-    /// the provider rejects is one outcome and is not retried; a transient fault counts twice and is the provider's.
+    /// <c>DeviceTokenOptions.MaxPerSubject</c>, before its ratio speaks for the provider and not for them. A refused
+    /// token or a rejected message is no failure here (ADR-388); a transient fault counts twice.
     /// </summary>
     public const int CircuitBreakerMinimumThroughput = 11;
 

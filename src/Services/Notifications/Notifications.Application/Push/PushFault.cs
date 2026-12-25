@@ -15,6 +15,6 @@ public enum PushFault
     /// <summary>The provider refused this deployment's credential, a deployment's fault and not the device's.</summary>
     Credential,
 
-    /// <summary>The provider refused the request itself, as it does a malformed payload or token.</summary>
+    /// <summary>The provider refused the request itself, a fault of one message and not its own (ADR-388).</summary>
     Rejected
 }

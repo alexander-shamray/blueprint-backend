@@ -17,6 +17,9 @@ public sealed class PushMetrics
     /// <summary>A device row deleted on a provider's unregistered answer, under ADR-117's guard.</summary>
     public const string Unregistered = "unregistered";
 
+    /// <summary>A device row deleted on a provider's malformed-token answer, under the same guard (ADR-388).</summary>
+    public const string Malformed = "malformed_token";
+
     /// <summary>A device row an erasure cleared, keeping its id until the stale pass deletes it (ADR-117).</summary>
     public const string Erased = "erased";
 
@@ -46,12 +49,12 @@ public sealed class PushMetrics
         _removed = meter.CreateCounter<long>(
             "notifications.devices.removed",
             unit: "{device}",
-            description: "Device rows the worker deleted, stale or unregistered by a provider, or cleared, erased.");
+            description: "Device rows the worker deleted, stale or on a provider's answer, or cleared, erased.");
     }
 
     public void Resent() => _resent.Add(1);
 
-    /// <summary>Rows removed, for <see cref="Stale"/>, <see cref="Unregistered"/> or <see cref="Erased"/>.</summary>
+    /// <summary>Rows removed, by the reason, one of this class's constants.</summary>
     public void DevicesRemoved(string reason, int rows)
     {
         if (rows > 0)
@@ -83,7 +86,8 @@ public sealed class PushMetrics
 
     private static string Reason(PushRefusal reason) => reason switch
     {
-        PushRefusal.Unregistered => "unregistered",
+        PushRefusal.Unregistered => Unregistered,
+        PushRefusal.MalformedToken => Malformed,
         PushRefusal.InvalidToken => "invalid_token",
         _ => "unknown"
     };

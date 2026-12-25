@@ -35,6 +35,9 @@ public sealed class PushSendWorker(
     /// <remarks><see cref="SendPacingOptions"/> carries the batch a host runs on (ADR-157).</remarks>
     public const int ClaimBatchSize = 10;
 
+    /// <summary>The attempt a rejected delivery ends on, whatever its earlier ones met (ADR-388).</summary>
+    public const int MaxRejectedAttempts = 5;
+
     /// <summary>Above the larger of <c>FcmHop.TotalTimeout</c> and <c>ApnsHop.TotalTimeout</c>.</summary>
     public const int LeaseSeconds = 30;
 
@@ -77,7 +80,7 @@ public sealed class PushSendWorker(
             LogLevel.Error,
             new EventId(5, nameof(ProviderRefusedDeployment)),
             "Delivery {DeliveryId} was refused by the {Platform} provider as a deployment fault ({Cause}); the row " +
-            "backs off until its credential or payload is fixed.");
+            "backs off.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> ParametersUnreadable =
         LoggerMessage.Define<Guid, Guid>(
@@ -115,7 +118,7 @@ public sealed class PushSendWorker(
         LoggerMessage.Define<Guid, Guid>(
             LogLevel.Information,
             new EventId(11, nameof(DeviceRemoved)),
-            "Delivery {DeliveryId}'s unregistered answer deleted installation {InstallationId}'s row (ADR-117).");
+            "Delivery {DeliveryId}'s answer deleted installation {InstallationId}'s row (ADR-117, ADR-388).");
 
     private static readonly Action<ILogger, Guid, Exception?> Resending =
         LoggerMessage.Define<Guid>(
@@ -141,6 +144,13 @@ public sealed class PushSendWorker(
             LogLevel.Error,
             new EventId(15, nameof(BackOffFailed)),
             "Backoff for delivery {DeliveryId} failed; its lease lapses and a later pass reclaims it.");
+
+    private static readonly Action<ILogger, Guid, string, int, Exception?> RejectedForGood =
+        LoggerMessage.Define<Guid, string, int>(
+            LogLevel.Error,
+            new EventId(16, nameof(RejectedForGood)),
+            "Delivery {DeliveryId} was rejected by the {Platform} provider on or past attempt {MaxAttempts}; it is " +
+            "undeliverable and its payload or its app is to be fixed (ADR-388).");
 
     public override string SwitchName => Name;
 
@@ -253,20 +263,30 @@ public sealed class PushSendWorker(
             Resending(log, work.DeliveryId, null);
         }
 
-        PushResult result = await sp.GetRequiredService<IPushChannel>().SendAsync(
-            new OutboundPush(
-                device!.Platform!,
-                device.AppId!,
-                device.Token!,
-                message.Subject,
-                message.Body,
-                TemplateKeys.NamesOrder(notice.TemplateKey) ? notice.OrderId : null,
-                notice.TemplateKey,
-                notice.EventId.ToString("N"),
-                work.DeliveryId,
-                work.CorrelationId,
-                notice.CreatedAt + giveUpAge),
-            ct);
+        OutboundPush push = new(
+            device!.Platform!,
+            device.AppId!,
+            device.Token!,
+            message.Subject,
+            message.Body,
+            TemplateKeys.NamesOrder(notice.TemplateKey) ? notice.OrderId : null,
+            notice.TemplateKey,
+            notice.EventId.ToString("N"),
+            work.DeliveryId,
+            work.CorrelationId,
+            notice.CreatedAt + giveUpAge);
+        PushResult result;
+
+        try
+        {
+            result = await sp.GetRequiredService<IPushChannel>().SendAsync(push, ct);
+        }
+        // The same message earns the same answer, so it ends here rather than at the give-up age (ADR-388).
+        catch (PushUnavailableException e) when (
+            e.Cause == PushFault.Rejected && work.Attempts + 1 >= MaxRejectedAttempts)
+        {
+            return await RejectedAsync(sp, work, e, ct);
+        }
 
         return result switch
         {
@@ -295,8 +315,27 @@ public sealed class PushSendWorker(
         }
     }
 
-    // Both refusals end the delivery; only an unregistered one deletes the row, and only while it holds the token the
-    // send used, in the outcome's transaction, so a token rotated under the send keeps its row (ADR-117, ADR-121).
+    private async Task<bool> RejectedAsync(
+        IServiceProvider sp,
+        PushWork work,
+        PushUnavailableException rejection,
+        CancellationToken ct)
+    {
+        bool ended = await CommitAsync(
+            sp,
+            work,
+            (d, now) => d.MarkUndeliverable(NotificationReasons.Rejected, now),
+            ct);
+
+        if (ended)
+            RejectedForGood(log, work.DeliveryId, work.Platform, MaxRejectedAttempts, rejection);
+
+        return ended;
+    }
+
+    // Every refusal ends the delivery; one about the token itself deletes the row, and only while it holds the token
+    // the send used, in the outcome's transaction, so a token rotated under the send keeps its row (ADR-117). An
+    // invalid token may be this deployment's own fault, and keeps it (ADR-121).
     private async Task<bool> RefusedAsync(
         IServiceProvider sp,
         PushWork work,
@@ -304,10 +343,11 @@ public sealed class PushSendWorker(
         PushRefusal refusal,
         CancellationToken ct)
     {
-        string reason = refusal switch
+        (string reason, string? removal) = refusal switch
         {
-            PushRefusal.Unregistered => NotificationReasons.Unregistered,
-            PushRefusal.InvalidToken => NotificationReasons.InvalidToken,
+            PushRefusal.Unregistered => (NotificationReasons.Unregistered, PushMetrics.Unregistered),
+            PushRefusal.MalformedToken => (NotificationReasons.Malformed, PushMetrics.Malformed),
+            PushRefusal.InvalidToken => (NotificationReasons.InvalidToken, (string?)null),
             _ => throw new InvalidOperationException($"Unknown refusal {refusal}.")
         };
 
@@ -323,7 +363,7 @@ public sealed class PushSendWorker(
                 if (!d.MarkUndeliverable(reason, now))
                     return false;
 
-                if (refusal == PushRefusal.Unregistered)
+                if (removal is not null)
                     removed = await devices.DeleteHoldingAsync(device.InstallationId, device.Token!, inner);
 
                 return true;
@@ -336,7 +376,7 @@ public sealed class PushSendWorker(
         Refused(log, work.DeliveryId, reason, null);
         if (removed > 0)
         {
-            sp.GetRequiredService<PushMetrics>().DevicesRemoved(PushMetrics.Unregistered, removed);
+            sp.GetRequiredService<PushMetrics>().DevicesRemoved(removal!, removed);
             DeviceRemoved(log, work.DeliveryId, work.InstallationId, null);
         }
 

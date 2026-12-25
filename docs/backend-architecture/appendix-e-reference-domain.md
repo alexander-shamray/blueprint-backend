@@ -1518,10 +1518,14 @@ has a pair of its own: `tests/Web.Bff.Tests` (`StockContractTests`,
 Ordering's `RegularPurchasesContractVerificationTests`.
 
 The two push hops are registered for each platform an app names, and
-`PushSendWorker` calls them, one delivery a call; an unregistered answer
-deletes the device row in the transaction that ends the delivery
+`PushSendWorker` calls them, one delivery a call; an unregistered answer, or
+FCM's that the token is malformed, deletes the device row in the transaction
+that ends the delivery, and one that it is invalid keeps the row
 ([ADR-117](adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md),
-[ADR-121](adr/ADR-121-a-sign-out-above-a-cleared-device-row-moves-its-sequence-whoever-sends-it-and-an-invalid-token-answer-keeps-the-row-1034-474.md)).
+[ADR-121](adr/ADR-121-a-sign-out-above-a-cleared-device-row-moves-its-sequence-whoever-sends-it-and-an-invalid-token-answer-keeps-the-row-1034-474.md),
+[ADR-388](adr/ADR-388-a-malformed-push-token-is-its-own-fault-and-a-rejected-message-is-not-the-providers-2998.md)).
+A rejected message is no failure to either breaker, and its delivery ends
+after a few attempts (ADR-388).
 Each is a third party behind its own breaker, so one provider's
 outage parks its own platform and neither mail nor the other provider. The SMS
 hop is registered while a provider is named, and `SendWorker` calls it; its

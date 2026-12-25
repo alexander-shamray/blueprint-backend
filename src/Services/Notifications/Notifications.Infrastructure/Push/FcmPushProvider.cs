@@ -20,6 +20,13 @@ internal sealed class FcmPushProvider : IPushProvider
 
     internal const string ClientName = "notifications-fcm";
 
+    private const string InvalidArgument = "INVALID_ARGUMENT";
+
+    private const string AddressField = "message.token";
+
+    // The message FCM's error reference shows for a malformed token, the one mark of an answer naming no field.
+    private const string MalformedAnswer = "The registration token is not a valid FCM registration token";
+
     private readonly FcmOptions _options;
     private readonly IHttpClientFactory _clients;
     private readonly FcmAccessTokens _tokens;
@@ -118,8 +125,8 @@ internal sealed class FcmPushProvider : IPushProvider
         }
     };
 
-    // FCM's errorCode decides, and the status only where none is given; INVALID_ARGUMENT is a fault, as FCM answers
-    // it for a malformed message as well as a malformed token.
+    // FCM's errorCode decides, and the status only where none is given; INVALID_ARGUMENT is a fault unless the answer
+    // says it is the token's, as FCM gives it for a malformed message as well (ADR-388).
     private async Task<PushResult> AnswerAsync(
         OutboundPush push,
         string accessToken,
@@ -130,10 +137,11 @@ internal sealed class FcmPushProvider : IPushProvider
             return new PushResult.Accepted();
 
         int status = (int)response.StatusCode;
-        string? code = await ErrorCodeAsync(response, ct);
+        (string? code, bool malformedToken) = await ErrorAsync(response, ct);
 
         PushRefusal? refusal = code switch
         {
+            _ when status == 400 && malformedToken => PushRefusal.MalformedToken,
             "UNREGISTERED" => PushRefusal.Unregistered,
             "SENDER_ID_MISMATCH" => PushRefusal.InvalidToken,
             _ => null
@@ -147,7 +155,7 @@ internal sealed class FcmPushProvider : IPushProvider
 
         PushFault cause = code switch
         {
-            "INVALID_ARGUMENT" => PushFault.Rejected,
+            InvalidArgument => PushFault.Rejected,
             "THIRD_PARTY_AUTH_ERROR" => PushFault.Credential,
             "QUOTA_EXCEEDED" or "UNAVAILABLE" => PushFault.Transient,
 
@@ -169,8 +177,11 @@ internal sealed class FcmPushProvider : IPushProvider
         throw new PushUnavailableException($"Delivery {push.DeliveryId} met FCM's {status}.", cause, status);
     }
 
-    // error.details[] holds FcmError's errorCode; an answer that is not that shape decides by its status alone.
-    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response, CancellationToken ct)
+    // error.details[] holds FcmError's errorCode and BadRequest's fieldViolations; an answer that is not that shape
+    // decides by its status alone.
+    private static async Task<(string? Code, bool MalformedToken)> ErrorAsync(
+        HttpResponseMessage response,
+        CancellationToken ct)
     {
         try
         {
@@ -184,24 +195,41 @@ internal sealed class FcmPushProvider : IPushProvider
                 !error.TryGetProperty("details", out JsonElement details) ||
                 details.ValueKind != JsonValueKind.Array)
             {
-                return null;
+                return default;
             }
 
-            foreach (JsonElement detail in details.EnumerateArray())
-            {
-                if (detail.ValueKind == JsonValueKind.Object &&
-                    detail.TryGetProperty("errorCode", out JsonElement code) &&
-                    code.ValueKind == JsonValueKind.String)
-                {
-                    return code.GetString();
-                }
-            }
+            JsonElement[] objects = [.. details.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object)];
+            string? code = objects.Select(d => Text(d, "errorCode")).FirstOrDefault(c => c is not null);
 
-            return null;
+            return (code, IsMalformedToken(error, code, objects));
         }
         catch (JsonException)
         {
-            return null;
+            return default;
         }
     }
+
+    // Where fields are named they decide, and every one must be the token; the message is read only where none is.
+    private static bool IsMalformedToken(JsonElement error, string? code, JsonElement[] details)
+    {
+        string?[] fields =
+        [
+            .. details
+                .Where(d => d.TryGetProperty("fieldViolations", out JsonElement v) &&
+                    v.ValueKind == JsonValueKind.Array)
+                .SelectMany(d => d.GetProperty("fieldViolations").EnumerateArray())
+                .Select(v => Text(v, "field"))
+        ];
+
+        return fields.Length > 0
+            ? fields.All(f => f == AddressField)
+            : code == InvalidArgument && Text(error, "message") == MalformedAnswer;
+    }
+
+    private static string? Text(JsonElement holder, string name) =>
+        holder.ValueKind == JsonValueKind.Object &&
+        holder.TryGetProperty(name, out JsonElement value) &&
+        value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }

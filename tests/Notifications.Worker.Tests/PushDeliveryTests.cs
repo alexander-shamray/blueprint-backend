@@ -18,6 +18,9 @@ using Notifications.Infrastructure.Push;
 using Notifications.TestSupport;
 using Shouldly;
 using WireMock;
+using WireMock.Matchers;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
 using Xunit;
 
 namespace Notifications.Worker.Tests;
@@ -197,6 +200,92 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
         ended.Status.ShouldBe(NotificationStatus.Undeliverable);
         ended.Reason.ShouldBe(reason);
         (await DeviceAsync(installation) is not null).ShouldBe(kept, "ADR-121 keeps the row on an invalid token");
+    }
+
+    [Fact]
+    public async Task A_malformed_token_ends_its_delivery_and_deletes_its_device()
+    {
+        (Guid customer, Notification notice) = await OwedAsync("en");
+        Guid installation = await RegisterAsync(customer, FcmPushProvider.Name, "junk-1");
+        AnswerMalformed("junk-");
+        await FanOutAsync();
+
+        (await PushPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        PushDelivery ended = (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem();
+        ended.Status.ShouldBe(NotificationStatus.Undeliverable);
+        ended.Reason.ShouldBe(NotificationReasons.Malformed);
+        (await DeviceAsync(installation)).ShouldBeNull("ADR-388: text that is no token reaches nobody, ever");
+    }
+
+    [Theory]
+    [InlineData("junk-")]
+    [InlineData("rejected-")]
+    public async Task One_customers_junk_tokens_leave_push_working_for_another(string prefix)
+    {
+        AnswerMalformed("junk-");
+        int cap = new DeviceTokenOptions().MaxPerSubject;
+        (Guid hostile, Notification first) = await OwedAsync("en");
+        Notification second = await OwedAgainAsync(hostile);
+        for (int i = 0; i < cap; i++)
+            await RegisterAsync(hostile, FcmPushProvider.Name, $"{prefix}{i}");
+
+        // Two notices, so the junk answers alone pass the breaker's minimum throughput.
+        await FanOutAsync();
+        for (int i = 0; i < 2 * cap / PushSendWorker.ClaimBatchSize; i++)
+            await PushPassAsync();
+        FcmSends().Length.ShouldBeGreaterThanOrEqualTo(cap, "the control: the junk reached the provider");
+
+        (Guid customer, Notification notice) = await OwedAsync("en");
+        await RegisterAsync(customer, FcmPushProvider.Name, "device-phone");
+        await FanOutAsync();
+        await PushPassAsync();
+
+        _host.Services.GetServices<IPushProvider>().Single(p => p.Platform == FcmPushProvider.Name)
+            .Pipeline.IsOpen.ShouldBeFalse();
+        (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem().Status
+            .ShouldBe(NotificationStatus.Sent, "another customer's push is not held by the junk");
+    }
+
+    [Theory]
+    [InlineData(FcmPushProvider.Name)]
+    [InlineData(ApnsPushProvider.Name)]
+    public async Task A_rejected_delivery_ends_on_its_last_allowed_attempt_and_keeps_its_device(string platform)
+    {
+        (Guid customer, Notification notice) = await OwedAsync("en");
+        Guid installation = await RegisterAsync(customer, platform, "rejected-1");
+        await FanOutAsync();
+
+        for (int attempt = 1; attempt < PushSendWorker.MaxRejectedAttempts; attempt++)
+        {
+            (await PushPassAsync()).ShouldBe(new SendPass(1, 0));
+            (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem().Attempts.ShouldBe(attempt);
+            await DueNowAsync(notice.NotificationId);
+        }
+
+        (await PushPassAsync()).ShouldBe(new SendPass(1, 1), "the last allowed attempt is an outcome");
+
+        PushDelivery ended = (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem();
+        ended.Status.ShouldBe(NotificationStatus.Undeliverable);
+        ended.Reason.ShouldBe(NotificationReasons.Rejected);
+        (await DeviceAsync(installation)).ShouldNotBeNull("the fault may be the message's, so the row stays");
+    }
+
+    [Fact]
+    public async Task A_delivery_the_provider_cannot_take_is_retried_past_a_rejected_ones_last_attempt()
+    {
+        (Guid customer, Notification notice) = await OwedAsync("en");
+        await RegisterAsync(customer, FcmPushProvider.Name, "unavailable-1");
+        await FanOutAsync();
+        await fixture.ExecuteAsync(
+            "UPDATE notifications.PushDeliveries SET Attempts = {0} WHERE NotificationId = {1};",
+            PushSendWorker.MaxRejectedAttempts,
+            notice.NotificationId);
+
+        (await PushPassAsync()).ShouldBe(new SendPass(1, 0));
+
+        (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem().Status
+            .ShouldBe(NotificationStatus.Pending, "an outage is waited out to the notice's give-up age");
     }
 
     [Fact]
@@ -395,6 +484,42 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
 
         return (customer, await fixture.PendingAsync(templateKey, order, channel: ConsentVocabulary.Push));
     }
+
+    private async Task<Notification> OwedAgainAsync(Guid customer)
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.OrderAsync(order, customer);
+
+        return await fixture.PendingAsync(TemplateKeys.OrderPlaced, order, channel: ConsentVocabulary.Push);
+    }
+
+    // The answer FCM documents for a malformed token, which the simulator's files do not script.
+    private void AnswerMalformed(string prefix) =>
+        simulator.Server
+            .Given(Request.Create()
+                .WithPath(new RegexMatcher("^/v1/projects/[^/]+/messages:send$"))
+                .WithBody(new RegexMatcher($"\"token\":\"{prefix}"))
+                .UsingPost())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(400).WithBodyAsJson(new
+            {
+                error = new
+                {
+                    code = 400,
+                    message = "The registration token is not a valid FCM registration token",
+                    status = "INVALID_ARGUMENT",
+                    details = new[] { new { errorCode = "INVALID_ARGUMENT" } }
+                }
+            }));
+
+    private Task DueNowAsync(Guid notificationId) =>
+        fixture.ExecuteAsync(
+            """
+            UPDATE notifications.PushDeliveries
+            SET NextAttemptAt = DATEADD(second, -1, SYSDATETIMEOFFSET())
+            WHERE NotificationId = {0};
+            """,
+            notificationId);
 
     private async Task<Guid> RegisterAsync(
         Guid subject,

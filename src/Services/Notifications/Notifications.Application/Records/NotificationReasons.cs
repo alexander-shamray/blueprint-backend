@@ -27,11 +27,17 @@ public static class NotificationReasons
     /// <summary>A push notice whose subject holds no device, or a delivery whose device left it (ADR-117).</summary>
     public const string NoDevice = "no_device";
 
-    /// <summary>A provider's <c>PushRefusal.Unregistered</c>, the one answer that deletes the device row.</summary>
+    /// <summary>A provider's <c>PushRefusal.Unregistered</c>, which deletes the device row (ADR-117).</summary>
     public const string Unregistered = "unregistered";
+
+    /// <summary>A provider's <c>PushRefusal.MalformedToken</c>, which deletes the device row (ADR-388).</summary>
+    public const string Malformed = "malformed_token";
 
     /// <summary>A provider's <c>PushRefusal.InvalidToken</c>, which keeps the device row (ADR-121).</summary>
     public const string InvalidToken = "invalid_token";
+
+    /// <summary>A push the provider refused as a request on its last allowed attempt (ADR-388).</summary>
+    public const string Rejected = "rejected";
 
     /// <summary>Every reason an undeliverable notice may carry, so a typo is refused rather than stored.</summary>
     public static IReadOnlySet<string> All { get; } =
@@ -42,5 +48,8 @@ public static class NotificationReasons
 
     /// <summary>Every reason an undeliverable push delivery may carry (the push design's section 3).</summary>
     public static IReadOnlySet<string> Delivery { get; } =
-        new HashSet<string>(StringComparer.Ordinal) { Unregistered, InvalidToken, NoDevice, GaveUp };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            Unregistered, Malformed, InvalidToken, Rejected, NoDevice, GaveUp
+        };
 }

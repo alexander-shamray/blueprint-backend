@@ -283,7 +283,7 @@ public class NotificationTests
             ],
             ignoreOrder: true);
         NotificationReasons.Delivery.ShouldBe(
-            ["unregistered", "invalid_token", "no_device", "gave_up"],
+            ["unregistered", "malformed_token", "invalid_token", "rejected", "no_device", "gave_up"],
             ignoreOrder: true);
     }
 
