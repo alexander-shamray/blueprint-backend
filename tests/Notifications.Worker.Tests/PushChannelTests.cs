@@ -62,11 +62,68 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     }
 
     [Theory]
+    [InlineData("documented")]
+    [InlineData("violation")]
+    public async Task An_fcm_answer_that_the_token_is_malformed_is_a_refusal(string shape)
+    {
+        // FCM's documented answer names no field; the violation is what its error reference says of any bad one.
+        Answer(FcmPushProvider.Name, "junk-1", 400, shape == "documented"
+            ? Invalid(MalformedMessage, new { errorCode = "INVALID_ARGUMENT" })
+            : Invalid("Simulated.", Violations("message.token"), new { errorCode = "INVALID_ARGUMENT" }));
+
+        PushResult result = await _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, "junk-1"), Ct);
+
+        result.ShouldBe(new PushResult.Refused(PushRefusal.MalformedToken));
+        Sends(FcmPushProvider.Name).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData("payload-field")]
+    [InlineData("token-and-payload")]
+    [InlineData("quoted")]
+    [InlineData("no-field")]
+    public async Task An_fcm_answer_about_the_message_is_a_rejection_and_never_the_tokens(string shape)
+    {
+        // Read as the token's fault, one defect in the platform's own payload would delete every row (ADR-388).
+        object code = new { errorCode = "INVALID_ARGUMENT" };
+        Answer(FcmPushProvider.Name, "device-payload", 400, shape switch
+        {
+            "payload-field" => Invalid("Simulated.", Violations("message.data[0].value")),
+            "token-and-payload" => Invalid("Simulated.", Violations("message.token", "message.data[0].value")),
+            "quoted" => Invalid(MalformedMessage, Violations("message.data[0].value"), code),
+            _ => Invalid("Android message is too big", code)
+        });
+
+        PushUnavailableException thrown = await Should.ThrowAsync<PushUnavailableException>(() =>
+            _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, "device-payload"), Ct));
+
+        thrown.Cause.ShouldBe(PushFault.Rejected);
+    }
+
+    [Theory]
+    [InlineData(FcmPushProvider.Name)]
+    [InlineData(ApnsPushProvider.Name)]
+    public async Task Rejected_messages_leave_the_breaker_closed_however_many_there_are(string platform)
+    {
+        IPushProvider provider = _provider.GetServices<IPushProvider>().Single(p => p.Platform == platform);
+
+        for (int i = 0; i < FcmHop.CircuitBreakerMinimumThroughput * 2; i++)
+        {
+            await Should.ThrowAsync<PushUnavailableException>(() =>
+                _channel.SendAsync(PushSettings.To(platform, $"rejected-{i}"), Ct));
+        }
+
+        provider.Pipeline.IsOpen.ShouldBeFalse("a rejection speaks for one message and not for the provider");
+        (await _channel.SendAsync(PushSettings.To(platform, "device-8"), Ct))
+            .ShouldBeOfType<PushResult.Accepted>();
+    }
+
+    [Theory]
     [InlineData(".")]
     [InlineData("..")]
     public async Task An_apns_token_that_is_a_dot_segment_is_an_invalid_token_and_sends_nothing(string token)
     {
-        // Sent, it would reach another route, and the 4xx would count against the breaker every customer shares.
+        // Sent, it would reach another route, and the 4xx would be retried as a rejection.
         PushResult result = await _channel.SendAsync(PushSettings.To(ApnsPushProvider.Name, token), Ct);
 
         result.ShouldBe(new PushResult.Refused(PushRefusal.InvalidToken));
@@ -327,7 +384,16 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
         Exchanges().ShouldBe(2);
     }
 
+    // The message FCM's error reference shows for a malformed registration token.
+    private const string MalformedMessage = "The registration token is not a valid FCM registration token";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static object Invalid(string message, params object[] details) =>
+        new { error = new { code = 400, message, status = "INVALID_ARGUMENT", details } };
+
+    private static object Violations(params string[] fields) =>
+        new { fieldViolations = fields.Select(field => new { field, description = "Simulated." }).ToArray() };
 
     private static IEnumerable<string> Tags(Activity activity) =>
         activity.TagObjects.Select(t => $"{t.Key}={t.Value}").Append(activity.DisplayName);

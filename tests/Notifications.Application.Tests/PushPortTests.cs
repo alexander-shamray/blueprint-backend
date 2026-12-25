@@ -22,7 +22,7 @@ public class PushPortTests
     [Fact]
     public void A_refusal_is_the_tokens_and_each_is_its_own_terminal_reason()
     {
-        Enum.GetNames<PushRefusal>().ShouldBe(["Unregistered", "InvalidToken"], ignoreOrder: true);
+        Enum.GetNames<PushRefusal>().ShouldBe(["Unregistered", "MalformedToken", "InvalidToken"], ignoreOrder: true);
     }
 
     [Fact]

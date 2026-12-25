@@ -33,12 +33,13 @@ internal sealed class PushClaims(IDbConnectionFactory connections, IOptions<Send
         SET LockedUntil = DATEADD(second, @LeaseSeconds, SYSDATETIMEOFFSET())
         OUTPUT inserted.DeliveryId, inserted.NotificationId, inserted.InstallationId, inserted.Platform,
             inserted.CustomerId, inserted.ConsentEntryId, inserted.TemplateVersion, inserted.Languages,
-            inserted.SendStartedAt, inserted.CorrelationId, inserted.TraceParent, inserted.TraceState,
-            inserted.LockedUntil;
+            inserted.SendStartedAt, inserted.Attempts, inserted.CorrelationId, inserted.TraceParent,
+            inserted.TraceState, inserted.LockedUntil;
         """;
 
-    // The notice's ladder, from the dispatcher's constants so the three cannot drift. No count abandons a row: waiting
-    // ends at the notice's give-up age. Only under the caller's lease, for SendClaims' reason.
+    // The notice's ladder, from the dispatcher's constants so the three cannot drift. No count abandons a row here:
+    // waiting ends at the notice's give-up age, or for a rejection at PushSendWorker.MaxRejectedAttempts. Only under
+    // the caller's lease, for SendClaims' reason.
     private static readonly string BackOffSql =
         $"""
         UPDATE notifications.PushDeliveries
