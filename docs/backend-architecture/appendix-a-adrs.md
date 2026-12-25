@@ -395,6 +395,7 @@ decision looks wrong.
 | **ADR-386** | [Visible text holds no unassigned code point, and a name the search cannot spell is skipped (#3008), amending ADR-216 and ADR-306](adr/ADR-386-visible-text-holds-no-unassigned-code-point-and-a-name-the-search-cannot-spell-is-skipped-3008.md) |
 | **ADR-387** | [A payment taken in one step is its verdict and its capture, whether reported or answered at once (#3016), amending ADR-234, ADR-235, ADR-241, ADR-245, ADR-246, ADR-249, ADR-252, ADR-253, ADR-257, ADR-315 and ADR-372](adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md) |
 | **ADR-388** | [A malformed push token is its own fault, and a rejected message is not the provider's (#2998), amending ADR-117 and ADR-121](adr/ADR-388-a-malformed-push-token-is-its-own-fault-and-a-rejected-message-is-not-the-providers-2998.md) |
+| **ADR-389** | [A customer who asks again soon after their erasure request closed gets that request back (#3023), amending ADR-374](adr/ADR-389-a-customer-who-asks-again-soon-after-their-erasure-request-closed-gets-that-request-back-3023-amending-adr-374.md) |
 
 ---
 
