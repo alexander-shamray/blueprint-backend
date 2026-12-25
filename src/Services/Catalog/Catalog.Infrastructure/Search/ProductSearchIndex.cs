@@ -1,4 +1,5 @@
 using Catalog.Application.Products.GetProducts;
+using Microsoft.Extensions.Logging;
 
 namespace Catalog.Infrastructure.Search;
 
@@ -7,8 +8,15 @@ namespace Catalog.Infrastructure.Search;
 /// products that hold it and each product's listing keys (ADR-309). A search matches a product when each of its words
 /// begins one of the product's words, to within <see cref="Typos"/> edits, in any of the search's readings.
 /// </summary>
-public sealed class ProductSearchIndex : IDisposable
+public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDisposable
 {
+    // Compiled once, for CA1848 (ADR-019). By id alone, since the name is what could not be read.
+    private static readonly Action<ILogger, Guid, Exception?> Skipped =
+        LoggerMessage.Define<Guid>(
+            LogLevel.Warning,
+            new EventId(1, nameof(Skipped)),
+            "Product {ProductId} has a name the search cannot spell, so no search finds it.");
+
     private readonly Dictionary<string, HashSet<Guid>> _products = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Held> _held = [];
     private readonly ReaderWriterLockSlim _lock = new();
@@ -53,12 +61,12 @@ public sealed class ProductSearchIndex : IDisposable
 
     /// <summary>
     /// Replaces each product's words and keys with its names' words and its own, or removes a product the listing
-    /// hides.
+    /// hides. One whose names cannot be spelled is logged and removed too, so it never fails the rest (ADR-386).
     /// </summary>
     public void Apply(IEnumerable<ProductNames> changes)
     {
         // Spelled before the lock is taken, so a search waits only for the dictionaries' own writes.
-        List<(Guid Id, Held? Held)> spelled = [.. changes.Select(c => (c.Product.Id, c.Listed ? Spell(c) : null))];
+        List<(Guid Id, Held? Held)> spelled = [.. changes.Select(c => (c.Product.Id, c.Listed ? TrySpell(c) : null))];
 
         _lock.EnterWriteLock();
         try
@@ -246,6 +254,19 @@ public sealed class ProductSearchIndex : IDisposable
         }
 
         return total;
+    }
+
+    private Held? TrySpell(ProductNames change)
+    {
+        try
+        {
+            return Spell(change);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Skipped(log, change.Product.Id, ex);
+            return null;
+        }
     }
 
     private static Held Spell(ProductNames change)

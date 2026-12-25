@@ -70,14 +70,14 @@ public static class SearchText
 
     /// <summary>
     /// The words of a text in the one spelling, in its order, each with the text's own letters it was folded from, in
-    /// lower case, which is how a corrected query is shown (ADR-312).
+    /// lower case, which is how a corrected query is shown (ADR-312). It reads any string (ADR-386).
     /// </summary>
     public static IReadOnlyList<SpelledWord> Spell(string text)
     {
         List<SpelledWord> words = [];
         StringBuilder shown = new();
         StringBuilder folded = new();
-        foreach (char c in text.ToLowerInvariant().Normalize(NormalizationForm.FormKD))
+        foreach (char c in Normalisable(text).ToLowerInvariant().Normalize(NormalizationForm.FormKD))
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
             {
@@ -140,6 +140,23 @@ public static class SearchText
                 readings.Add(words);
         }
     }
+
+    // U+FFFE and half a surrogate pair are all that string.Normalize throws on, so each becomes a separator.
+    private static string Normalisable(string text) =>
+        string.Create(
+            text.Length,
+            text,
+            static (span, text) =>
+            {
+                for (int i = 0; i < span.Length; i++)
+                {
+                    char c = text[i];
+                    bool half = char.IsHighSurrogate(c)
+                        ? i + 1 == text.Length || !char.IsLowSurrogate(text[i + 1])
+                        : char.IsLowSurrogate(c) && (i == 0 || !char.IsHighSurrogate(text[i - 1]));
+                    span[i] = half || c == '\uFFFE' ? ' ' : c;
+                }
+            });
 
     private static string Swap(string text, string from, string to) =>
         string.Create(

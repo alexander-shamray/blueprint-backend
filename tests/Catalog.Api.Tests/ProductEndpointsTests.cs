@@ -1264,6 +1264,35 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_listed_name_holding_U_FFFE_leaves_search_and_suggestions_answering()
+    {
+        foreach (string name in new[] { "Quokka", "Zirconium lamp" })
+            (await PublishAsync(name)).EnsureSuccessStatusCode();
+
+        // Stored before ADR-386 refused it, so written past the validator.
+        await fixture.ExecuteAsync(
+            "UPDATE catalog.Products SET Name = N'Quokka' + NCHAR(0xFFFE) WHERE Name = N'Quokka';");
+
+        PageDto? other = await _client.GetFromJsonAsync<PageDto>(
+            "/v1/catalog/products?q=zirconium",
+            TestContext.Current.CancellationToken);
+        PageDto? named = await _client.GetFromJsonAsync<PageDto>(
+            "/v1/catalog/products?q=quokka",
+            TestContext.Current.CancellationToken);
+        PageDto? searched = await _client.GetFromJsonAsync<PageDto>(
+            "/v1/catalog/products?q=%EF%BF%BE",
+            TestContext.Current.CancellationToken);
+        SuggestionsDto? suggestions = await _client.GetFromJsonAsync<SuggestionsDto>(
+            "/v1/catalog/products/suggestions?q=zirc%EF%BF%BE",
+            TestContext.Current.CancellationToken);
+
+        other.ShouldNotBeNull().Items.ShouldHaveSingleItem().Name.ShouldBe("Zirconium lamp");
+        named.ShouldNotBeNull().Items.ShouldHaveSingleItem().Name.ShouldBe("Quokka" + '\uFFFE');
+        searched.ShouldNotBeNull().Items.ShouldBeEmpty();
+        suggestions.ShouldNotBeNull().Names.ShouldBe(["Zirconium lamp"]);
+    }
+
+    [Fact]
     public async Task A_suggestion_query_longer_than_a_name_is_a_field_keyed_400()
     {
         HttpResponseMessage response = await _client.GetAsync(
