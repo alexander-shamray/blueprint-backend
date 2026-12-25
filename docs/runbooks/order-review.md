@@ -149,7 +149,8 @@ had not reported `ShipmentDispatched`.
 automatic compensation precisely because there is no safe automatic answer — the
 customer's money is held for something that has not shipped. It is not yet
 taken, unless a `CapturePayment` asked sooner or the channel charges in one
-step ([ADR-387](../backend-architecture/adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)): Payments captures on the despatch
+step ([ADR-387](../backend-architecture/adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)).
+Otherwise Payments captures on the despatch
 ([ADR-257](../backend-architecture/adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
 Work it in this order:
@@ -445,13 +446,13 @@ what to *do*, and the row says it.
    `payments:admin` token: a `Void` row in `refunds` means Payments voided it,
    and `intent.status` says whether there was anything to void. An intent
    that reads `Captured` had its money taken first, on a despatch, by a
-   `CapturePayment` (ADR-257) or in one step (ADR-387): the cancellation's entry is then of kind
-   `Refund`, and its `status` says whether the money is back, on its way
-   or, as `Failed`, the [`refund_failed`](#refund_failed) section's. One that
-   reads `OnDelivery` held nothing and was paid nothing (ADR-271): there is no
-   money to return, and only the order and the parcel are left to settle. The
-   provider's own console is the second source, for when Payments is itself
-   the question.
+   `CapturePayment` (ADR-257) or in one step (ADR-387): the cancellation's
+   entry is then of kind `Refund`, and its `status` says whether the money is
+   back, on its way or, as `Failed`, the [`refund_failed`](#refund_failed)
+   section's. One that reads `OnDelivery` held nothing and was paid nothing
+   (ADR-271): there is no money to return, and only the order and the parcel are
+   left to settle. The provider's own console is the second source, for when
+   Payments is itself the question.
    This is the same act on both codes and neither answer is the expected
    one — see above — so the check is the work, not a formality before the
    refund.
