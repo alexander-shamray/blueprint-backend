@@ -119,13 +119,19 @@ CONTACT_CLIENT = "notifications-worker"
 # The BFF's client credential (§11.5), on the address reader's terms.
 BFF_CLIENT = "web-bff"
 
-NAMED_CLIENTS = (BROWSER_CLIENT, MOBILE_CLIENT, WORKER_CLIENT, CONTACT_CLIENT, BFF_CLIENT)
+# Exchange's client, the one whose grant writes and whose host does not refuse a
+# wider token, so this cap is its only one. Judged where a realm holds it: a
+# deployment that names no ERP creates none (ADR-368).
+IMPORT_CLIENT = "exchange-api"
 
-# Each worker's grant as ADR-052 names it, which its own scope mappings must
-# equal once fullScopeAllowed is off, so the issuer caps its token (ADR-077).
+NAMED_CLIENTS = (BROWSER_CLIENT, MOBILE_CLIENT, WORKER_CLIENT, CONTACT_CLIENT, BFF_CLIENT, IMPORT_CLIENT)
+
+# Each worker's grant as ADR-052 and ADR-368 name it, which its own scope mappings
+# must equal once fullScopeAllowed is off, so the issuer caps its token (ADR-077).
 SCOPE_CAPS = {
     WORKER_CLIENT: {"commerce-api": ("orders:delivery-address",)},
     CONTACT_CLIENT: {"realm-management": ("view-users",)},
+    IMPORT_CLIENT: {"commerce-api": ("catalog:import", "inventory:import")},
 }
 
 # The grant any other client that reads an address is capped at (ADR-344).
@@ -390,9 +396,9 @@ def read_contact_grant(root: Path = ROOT) -> tuple[str, ...]:
 
 
 def expanded_caps(contact_grant: tuple[str, ...]) -> dict[str, dict[str, set[str]]]:
-    """Each worker's cap as Keycloak expands it: the contact worker's own Grant, and the address grant as mapped.
+    """Each worker's cap as Keycloak expands it: the contact worker's own Grant, and every other grant as mapped.
 
-    `orders:delivery-address` composes nothing, so its mapping is already its expansion (ADR-088)."""
+    A `commerce-api` role composes nothing, so its mapping is already its expansion (ADR-088)."""
     caps = {name: {owner: set(roles) for owner, roles in owners.items()} for name, owners in SCOPE_CAPS.items()}
     caps[CONTACT_CLIENT] = {owner: set(contact_grant) for owner in SCOPE_CAPS[CONTACT_CLIENT]}
     return caps
@@ -746,6 +752,13 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
             "time(s), expected exactly one. Section 11.5's client-credentials "
             "obligations are a property of the client object")
 
+    importer = [c for c in clients if isinstance(c, dict) and c.get("clientId") == IMPORT_CLIENT]
+    if len(importer) > 1:
+        problems.append(
+            f"the realm declares the import client {IMPORT_CLIENT!r} {len(importer)} "
+            "time(s), expected at most one. Every obligation below is judged on "
+            "one client object, so a second would go unjudged (ADR-368)")
+
     problems += check_flags_are_booleans(clients)
     problems += check_attributes_are_objects(clients)
     problems += check_lifetime(realm, clients, lifetime)
@@ -765,17 +778,19 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
         problems += check_admin_api_scope(realm)
     if bff:
         problems += check_bff_client(bff[0])
+    if importer:
+        problems += check_import_client(importer[0])
 
     problems += check_scope_documents(realm)
     problems += check_user_profile(realm, kind)
     problems += check_phone_step(realm, kind)
     problems += check_audience_scope(realm, audience)
     for found, name in ((named, BROWSER_CLIENT), (mobile, MOBILE_CLIENT), (worker, WORKER_CLIENT),
-                        (contact, CONTACT_CLIENT), (bff, BFF_CLIENT)):
+                        (contact, CONTACT_CLIENT), (bff, BFF_CLIENT), (importer, IMPORT_CLIENT)):
         if found:
             problems += check_token_writers(realm, found[0], name)
     caps = expanded_caps(contact_grant)
-    for found, name in ((worker, WORKER_CLIENT), (contact, CONTACT_CLIENT)):
+    for found, name in ((worker, WORKER_CLIENT), (contact, CONTACT_CLIENT), (importer, IMPORT_CLIENT)):
         if found:
             problems += check_scope_cap(realm, found[0], name, kind, caps[name])
     for client in address_readers(realm):
@@ -1169,7 +1184,7 @@ def check_service_account_client(
     if client.get("enabled") is not True:
         problems.append(
             f"client {name!r} is disabled. Every obligation below "
-            f"then holds because the client mints nothing, and the {read} read "
+            f"then holds because the client mints nothing, and the {read} call "
             "fails as a refused credential in whichever environment imported "
             "this realm")
 
@@ -1316,6 +1331,28 @@ def check_bff_client(client: dict) -> list[str]:
     if "commerce-api" in optional:
         problems.append(
             f"client {BFF_CLIENT!r} also holds commerce-api as an optional "
+            "scope, which resolves in the wrong direction for a grant that "
+            "names no scope (§11.5)")
+
+    return problems
+
+
+def check_import_client(client: dict) -> list[str]:
+    """ADR-368's row for Exchange, on `check_worker_client`'s terms."""
+    problems, defaults, optional = check_service_account_client(
+        client, IMPORT_CLIENT, "import",
+        "Its secret already writes any seller's products, prices and figures, so "
+        "a leak of it must never also be a token for a person in this realm", "ADR-368")
+
+    if "commerce-api" not in defaults:
+        problems.append(
+            f"client {IMPORT_CLIENT!r} does not hold commerce-api as a default "
+            "client scope. A client-credentials token requests no scope by "
+            "name, so it carries no audience and every import is refused (§11.5)")
+
+    if "commerce-api" in optional:
+        problems.append(
+            f"client {IMPORT_CLIENT!r} also holds commerce-api as an optional "
             "scope, which resolves in the wrong direction for a grant that "
             "names no scope (§11.5)")
 
@@ -1476,7 +1513,7 @@ def defined_scopes(realm: dict) -> dict:
 def check_token_writers(realm: dict, client: dict, name: str) -> list[str]:
     """Only the commerce-api scope names the audience or writes the permission claim.
 
-    Read from the mappers and other scopes of the five named clients (ADR-077, ADR-088) and each outside address reader
+    Read from the mappers and other scopes of the named clients (ADR-077, ADR-088) and each outside address reader
     (ADR-344). The roles scope's resolve mapper names only clients whose roles the token carries, bounded by the cap on the
     workers; kc-admin-api's mapper, another type, writes the admin API's audience, validated by no service (ADR-207)."""
     problems: list[str] = []
@@ -1652,7 +1689,7 @@ def effective_scope(realm: dict, name: str, kind: str) -> tuple[set[str], dict[s
 
 
 def check_scope_cap(realm: dict, client: dict, name: str, kind: str, expanded: dict[str, set[str]]) -> list[str]:
-    """The issuer caps the worker's token at ADR-052's grant (ADR-077), as Keycloak expands it (ADR-088).
+    """The issuer caps the worker's token at its `SCOPE_CAPS` grant (ADR-077), as Keycloak expands it (ADR-088).
 
     With fullScopeAllowed off, Keycloak keeps a role in the token only where the
     client, a scope it holds or its own role list puts it in scope, so those
@@ -1671,8 +1708,8 @@ def check_scope_cap(realm: dict, client: dict, name: str, kind: str, expanded: d
         problems.append(
             f"client {name!r} maps {described(realm_roles, client_roles)} into its scope, "
             f"not exactly {described(set(), expected)}. With fullScopeAllowed off that "
-            "is the ceiling on its token, so anything wider is a grant ADR-052 did not "
-            "size and anything narrower a read refused")
+            "is the ceiling on its token, so anything wider is a grant no ADR sized "
+            "and anything narrower a call refused")
     else:
         problems += check_expanded_cap(realm, name, kind, expanded)
 
@@ -1699,7 +1736,7 @@ def check_scope_cap(realm: dict, client: dict, name: str, kind: str, expanded: d
 
 
 def check_expanded_cap(realm: dict, name: str, kind: str, expanded: dict[str, set[str]]) -> list[str]:
-    """The mapped grant as Keycloak expands it equals the expanded grant the worker's own check expects."""
+    """The mapped grant as Keycloak expands it equals the expanded grant `expanded_caps` holds the worker to."""
     found = effective_scope(realm, name, kind)
     if found is None:
         return [f"client {name!r} has no effective scope in the realm document, in the shape "
@@ -1718,13 +1755,13 @@ def check_expanded_cap(realm: dict, name: str, kind: str, expanded: dict[str, se
     if realm_roles or extra:
         problems.append(
             f"client {name!r} carries {described(realm_roles, extra)} in its token's scope through "
-            f"what the roles it maps compose, beyond the grant its own check expects "
+            f"what the roles it maps compose, beyond the grant it is held to "
             f"({described(set(), expected)}). Keycloak expands a mapped composite into the cap, so "
             "whatever is added to one is issued (ADR-088)")
     if missing:
         problems.append(
             f"client {name!r} lacks {described(set(), missing)} in its token's scope, which the grant "
-            "its own check expects holds, so that check refuses every token it is issued (ADR-088)")
+            "it is held to has, so a call that needs it is refused (ADR-088)")
     return problems
 
 

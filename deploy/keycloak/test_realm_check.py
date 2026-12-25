@@ -119,6 +119,11 @@ def bff(**overrides) -> dict:
     return client
 
 
+def importer(**overrides) -> dict:
+    """A compliant `exchange-api`: the address reader's shape, under ADR-368's grant."""
+    return worker(**{"clientId": realm_check.IMPORT_CLIENT, **overrides})
+
+
 def mapper(name: str, kind: str, claim: str | None = None, **named: str) -> dict:
     """A protocol mapper as an export holds one, narrowed to what the gate reads.
 
@@ -737,6 +742,74 @@ class AnOutsideAddressReader(Fixture):
         self.assertEqual(self.problems(document), [])
 
 
+class TheImportClient(Fixture):
+    """Exchange's client, judged wherever a realm holds one: a deployment with no ERP creates none (ADR-368)."""
+
+    GRANT = ["catalog:import", "inventory:import"]
+
+    def holding(self, *others, mapped=GRANT, effective=None, **overrides) -> dict:
+        document = realm(browser(), importer(**overrides), *others)
+        if mapped:
+            document["clientScopeMappings"]["commerce-api"].append(
+                {"client": realm_check.IMPORT_CLIENT, "roles": list(mapped)})
+        document["effectiveScope"][realm_check.IMPORT_CLIENT] = {
+            "realm": [], "client": {"commerce-api": list(effective or mapped)}}
+        return document
+
+    def test_a_compliant_one_passes_in_both_kinds(self):
+        self.assertEqual(self.problems(self.holding()), [])
+        document = self.holding()
+        document["clients"][0]["directAccessGrantsEnabled"] = True
+        self.assertEqual(self.problems(document, realm_check.LOCAL), [])
+
+    def test_a_realm_without_one_passes(self):
+        document = realm()
+        self.assertNotIn(realm_check.IMPORT_CLIENT, [c["clientId"] for c in document["clients"]])
+        self.assertEqual(self.problems(document), [])
+
+    def test_a_duplicated_one_is_refused(self):
+        self.assertIn("2 time(s)", self.one(self.holding(importer())))
+
+    def test_each_part_of_the_client_s_shape_is_judged(self):
+        scopes = importer()["defaultClientScopes"]
+        for overrides, expected in (
+                ({"fullScopeAllowed": True}, "fullScopeAllowed=True"),
+                ({"enabled": False}, "is disabled"),
+                ({"publicClient": True}, "publicClient=True"),
+                ({"serviceAccountsEnabled": False}, "service accounts disabled"),
+                ({"standardFlowEnabled": True, "redirectUris": ["https://x.example/cb"]}, "standardFlowEnabled=True"),
+                ({"directAccessGrantsEnabled": True}, "a password grant"),
+                ({"defaultClientScopes": [s for s in scopes if s != "commerce-api"]}, "does not hold commerce-api"),
+                ({"protocolMappers": [mapper("extra", "oidc-audience-mapper", audience="account")]}, "mapper 'extra'"),
+        ):
+            with self.subTest(expected=expected):
+                found = self.one(self.holding(**overrides))
+                self.assertIn(repr(realm_check.IMPORT_CLIENT), found)
+                self.assertIn(expected, found)
+
+    def test_a_role_mapped_beside_the_grant_is_caught(self):
+        for extra in ("privacy:erase", "orders:delivery-address"):
+            with self.subTest(role=extra):
+                found = self.one(self.holding(mapped=[*self.GRANT, extra]))
+                self.assertIn(extra, found)
+                self.assertIn("not exactly", found)
+
+    def test_an_optional_scope_that_maps_a_role_is_caught(self):
+        document = self.holding(optionalClientScopes=["offline_access"])
+        document["clientScopes"].append({"name": "offline_access", "protocolMappers": []})
+        document["scopeMappings"] = [{"clientScope": "offline_access", "roles": ["offline_access"]}]
+        self.assertIn("'offline_access', which maps realm ['offline_access']", self.one(document))
+
+    def test_what_the_grant_is_made_to_compose_is_caught(self):
+        found = self.one(self.holding(effective=[*self.GRANT, "payments:admin"]))
+        self.assertIn("carries commerce-api ['payments:admin']", found)
+
+    def test_an_unread_effective_scope_is_not_a_pass(self):
+        document = self.holding()
+        del document["effectiveScope"][realm_check.IMPORT_CLIENT]
+        self.assertIn("no effective scope", self.one(document))
+
+
 class TheScopeCap(Fixture):
     """With fullScopeAllowed off, the client's mappings are its token's ceiling (ADR-077)."""
 
@@ -1145,7 +1218,7 @@ class TheExpandedCap(Fixture):
         document["effectiveScope"][realm_check.CONTACT_CLIENT]["client"]["realm-management"].append("manage-users")
         found = self.one(document)
         self.assertIn(f"client {realm_check.CONTACT_CLIENT!r} carries realm-management ['manage-users']", found)
-        self.assertIn("beyond the grant its own check expects", found)
+        self.assertIn("beyond the grant it is held to", found)
 
     def test_a_composite_widened_in_the_local_export_is_caught(self):
         document = self.local()
@@ -1769,6 +1842,19 @@ class TheRefreshTokenRotation(Fixture):
 
 
 class WhatTheGateIsLookingAt(Fixture):
+    def test_every_shipped_service_account_client_with_a_scope_mapping_is_capped(self):
+        """The subject is the list: a client the export caps and `SCOPE_CAPS` omits is judged in no realm."""
+        document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
+        capped = {c["clientId"] for c in document["clients"] if c.get("serviceAccountsEnabled") is True
+                  and any(realm_check.mapped_roles(document, "client", c["clientId"]))}
+        self.assertEqual(capped, set(realm_check.SCOPE_CAPS))
+
+        for name in capped:
+            with self.subTest(client=name):
+                document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
+                next(c for c in document["clients"] if c["clientId"] == name)["fullScopeAllowed"] = True
+                self.assertIn(f"client {name!r} has fullScopeAllowed=True", self.one(document, realm_check.LOCAL))
+
     def test_a_realm_with_no_clients_is_refused_rather_than_passed(self):
         """Every per-client obligation is vacuously true of an empty realm.
 
