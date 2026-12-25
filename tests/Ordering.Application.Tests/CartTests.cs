@@ -130,6 +130,8 @@ public class CartTests
 
         view.Codes.ShouldBe(["SPRING"]);
         view.Problem.ShouldNotBeNull().Code.ShouldBe("order.code_unknown");
+        view.Problem.RefusedCode.ShouldBe("SPRING");
+        view.Problem.Reason.ShouldBeNull();
         view.Quote.ShouldNotBeNull().Total.ShouldBe(30m);
         view.Quote.Charges.ShouldBeEmpty("a charge nobody answered is not guessed");
     }

@@ -51,6 +51,7 @@ public sealed class CartEndpointTests(ServiceFixture fixture) : IAsyncLifetime
                 new SetCartTermsCommand("EUR", ["SPRING"], new CartDestination("050000", "Almaty", "KZ")),
                 Ct));
         view.Problem.ShouldNotBeNull().Code.ShouldBe("order.code_unknown");
+        view.Problem.RefusedCode.ShouldBe("SPRING");
         view.Destination.ShouldBe(new CartDestination("050000", "Almaty", "KZ"));
 
         // Replaced and then taken away, which the one row has to follow each time.

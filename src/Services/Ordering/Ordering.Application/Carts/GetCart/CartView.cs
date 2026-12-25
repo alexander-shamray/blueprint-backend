@@ -34,7 +34,9 @@ public sealed record CartLineView(
     decimal? UnitPrice);
 
 /// <summary>An order's own refusal, in its code and its words (§10.5).</summary>
-public sealed record CartProblem(string Code, string Detail);
+/// <param name="RefusedCode">The code of the cart's that was refused; null where the refusal is of none.</param>
+/// <param name="Reason">The pricing service's reason for it; null where it is not known or there is none.</param>
+public sealed record CartProblem(string Code, string Detail, string? RefusedCode, string? Reason);
 
 /// <summary>Whether a line could be ordered as it stands, on what Ordering knows, which is not the stock (ADR-349).
 /// </summary>

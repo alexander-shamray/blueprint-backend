@@ -20,6 +20,8 @@ public static class ResultExtensions
         Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
         if (error.About is { } about)
             extensions.Add(about.Member, about.Ids);
+        foreach (ErrorText text in error.Texts)
+            extensions.Add(text.Member, text.Value);
 
         return Results.Problem(
             detail: error.Description,
