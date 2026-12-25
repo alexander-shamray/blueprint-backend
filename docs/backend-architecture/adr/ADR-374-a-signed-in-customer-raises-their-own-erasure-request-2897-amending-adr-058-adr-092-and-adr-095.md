@@ -48,6 +48,10 @@ Privacy off
 now names two routes in the gateway's `routeSwitch.off`,
 `privacy-erase` and `privacy-own`.
 
+**Amended by [ADR-389](ADR-389-a-customer-who-asks-again-soon-after-their-erasure-request-closed-gets-that-request-back-3023-amending-adr-374.md)**:
+a customer who asks again soon after a close gets the closed request back, and
+what that leaves unerased is ADR-389's to say.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

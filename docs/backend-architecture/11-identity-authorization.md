@@ -1685,7 +1685,9 @@ reaches it, and the ids it holds leave it when
 > Staff raise one about a subject they name, under a permission; a signed-in
 > customer raises one about themselves with none, on a route that takes the
 > subject from the token and reads no other
-> ([ADR-374](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)).
+> ([ADR-374](adr/ADR-374-a-signed-in-customer-raises-their-own-erasure-request-2897-amending-adr-058-adr-092-and-adr-095.md)),
+> and gets the last one back while it is newly closed
+> ([ADR-389](adr/ADR-389-a-customer-who-asks-again-soon-after-their-erasure-request-closed-gets-that-request-back-3023-amending-adr-374.md)).
 
 The one thing that must be designed for from the start: **integration events
 carry identifiers, not personal data**. An `OrderConfirmed` carrying a
