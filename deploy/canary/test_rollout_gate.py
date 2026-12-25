@@ -150,7 +150,7 @@ class SharedValuesTests(unittest.TestCase):
         self.assertEqual([], descriptor_model.shared_values("catalog-api", plan))
 
     def test_payments_two_releases_are_held_to_one_set_of_channels(self) -> None:
-        """#3003: a channel only the API is given is one the worker's reconciliation cannot ask."""
+        """ADR-125: a channel only the API is given is one the worker's reconciliation cannot ask."""
         plan = descriptor_model.load_plan()
         keys = [f"paymentProvider.{key}" for key in ("apiKeySecretRef", "baseUrl", "channels", "defaultChannel")]
 
