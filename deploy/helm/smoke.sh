@@ -1169,6 +1169,16 @@ check 'payments: the map renders no channel named default' \
     test "$(count 'Payments__Channels__default__' "$OUT/payments-channels.yaml")" = 0
 check 'payments: the fence opens the port of every channel' \
     test "$(egress_ports "$OUT/payments-channels-policy.yaml" "$(peer_pattern paymentProvider)")" = '443 8443'
+# ADR-125: the rollout holds the two releases to one map, so the worker's chart
+# must render it as the API's does, every key and every reference.
+"$HELM" template payments-worker "$CHARTS_DIR/payments-worker" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.defaultChannel=card \
+    >"$OUT/payments-worker-channels.yaml"
+payment_settings() { grep -A4 '^ *\(- name: \)\{0,1\}Payments__' "$1" | grep 'Payments__\|psp"\|key: '; }
+check 'payments-worker: the map renders the settings and references the payments chart renders' \
+    test "$(payment_settings "$OUT/payments-worker-channels.yaml")" = "$(payment_settings "$OUT/payments-channels.yaml")"
+check 'payments-worker: and that comparison reads both channels, keys included' \
+    test "$(payment_settings "$OUT/payments-worker-channels.yaml" | grep -c 'BaseUrl\|ApiKey')" = 4
 refuses_chart payments 'payments: the map beside the flat address is refused' \
     'paymentProvider.channels is stated beside' \
     --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card \

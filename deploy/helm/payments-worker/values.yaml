@@ -104,12 +104,17 @@ redis:
 # §3.2's provider, which ADR-252's reconciliation asks about payments it has
 # not reported on. The API's address and the API's Secret: one service, one
 # credential. Empty, and refused at render, for the payments chart's reason.
+# The rollout refuses either release while the two are given different
+# channels, in either form (ADR-125).
 paymentProvider:
   enabled: true
   baseUrl: ""
   apiKeySecretRef:
     name: payments-provider
     key: api-key
+  # The map form, as the payments chart's; deploy/helm/README.md has its shape.
+  channels: {}
+  defaultChannel: ""
 
 observability:
   otlpEndpoint: http://otel-collector.observability:4317

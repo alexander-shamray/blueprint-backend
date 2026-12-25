@@ -7,6 +7,14 @@
   "consumeExemption": "The consumers check 9 finds are the API's: Payments' two hosts share one service tree, and this one composes it as PaymentsHost.Worker, which registers no bus and no consumer (ADR-250). A declared consume signal would read a series this host never emits.",
   "offLadder": "ADR-250: nothing arrives at this host, so it declares no signal and no rung could judge it. The release rolls in place under a rolling update, which its loops tolerate: each pass deletes or claims its own rows under a lease, so a pod of the new revision beside one of the old repeats nothing but a question its provider answers the same way twice (ADR-252). What a bad revision does is watched outside the rollout, by the host's readiness and its logs.",
   "migratedBy": "payments-api",
+  "sharesValues": {
+    "payments-api": [
+      "paymentProvider.baseUrl",
+      "paymentProvider.channels",
+      "paymentProvider.defaultChannel",
+      "paymentProvider.apiKeySecretRef"
+    ]
+  },
   "smoke": {
     "migrator": false,
     "database": true,

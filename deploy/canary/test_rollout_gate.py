@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -147,6 +148,39 @@ class SharedValuesTests(unittest.TestCase):
         # ADR-153: the two releases of one host are given its accounts and Secrets, so each is held to the other.
         self.assertIn("identity.clientSecretRef", assistant)
         self.assertEqual([], descriptor_model.shared_values("catalog-api", plan))
+
+    def test_payments_two_releases_are_held_to_one_set_of_channels(self) -> None:
+        """#3003: a channel only the API is given is one the worker's reconciliation cannot ask."""
+        plan = descriptor_model.load_plan()
+        keys = [f"paymentProvider.{key}" for key in ("apiKeySecretRef", "baseUrl", "channels", "defaultChannel")]
+
+        self.assertEqual([("payments-worker", key) for key in keys], descriptor_model.shared_values("payments-api", plan))
+        self.assertEqual([("payments-api", key) for key in keys], descriptor_model.shared_values("payments-worker", plan))
+
+    def test_both_charts_of_a_pair_ship_every_key_it_shares(self) -> None:
+        """A path neither chart ships is refused at every rollout that leaves it unstated, so each ships a default."""
+        workloads = self.workloads
+        for name, entry in workloads.items():
+            for peer, keys in (entry.get("sharesValues") or {}).items():
+                for workload in (name, peer):
+                    chart = descriptor_model.ROOT / "deploy" / "helm" / workloads[workload]["chart"] / "values.yaml"
+                    paths = self._paths(chart.read_text(encoding="utf-8"))
+                    for key in keys:
+                        with self.subTest(workload=workload, key=key):
+                            self.assertIn(key, paths)
+
+    def test_the_path_reader_nests_by_indent_and_skips_comments(self) -> None:
+        self.assertEqual({"a", "a.b", "a.b.c", "a.d", "e"}, self._paths("a:\n  b:\n    c: 1\n  # x: 1\n  d: {}\ne: ~\n"))
+
+    @staticmethod
+    def _paths(text: str) -> set[str]:
+        """Every dotted path a chart's block-style values.yaml states."""
+        paths, above = set(), []
+        for found in re.finditer(r"(?m)^( *)([A-Za-z][A-Za-z0-9]*):(?=\s)", text):
+            depth = len(found.group(1))
+            above = [(indent, name) for indent, name in above if indent < depth] + [(depth, found.group(2))]
+            paths.add(".".join(name for _, name in above))
+        return paths
 
     def test_the_cli_prints_one_pair_a_line_and_refuses_an_unknown_workload(self) -> None:
         out = io.StringIO()
@@ -361,6 +395,7 @@ class SharedValuesTests(unittest.TestCase):
         workloads = self.workloads
         del workloads["notifications"]["sharesValues"]
         del workloads["web-bff-assistant"]["sharesValues"]
+        del workloads["payments-worker"]["sharesValues"]
 
         self.assertEqual([], rollout_gate._rollout_holds_shared_values(workloads, self._workflow("")))
 
@@ -521,6 +556,7 @@ class EmptyUntilTests(unittest.TestCase):
         workloads = self.workloads
         del workloads["notifications"]["sharesValues"]
         del workloads["web-bff-assistant"]["sharesValues"]
+        del workloads["payments-worker"]["sharesValues"]
         self.assertEqual([], rollout_gate._rollout_holds_shared_values(workloads, self._workflow("")))
         for mutation, message in [
             (('-n "$NAMESPACE" -o yaml > "$RUNNER_TEMP/overrides.yaml"',
