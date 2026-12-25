@@ -73,11 +73,12 @@ passed in it, and each of its jobs must have ended green or skipped. A cancelled
 run counts as red here even where a newer run replaced it, so one cut at a step
 of its own, or with no job, leaves the close to a person. So does a red of
 another event that stands, an issue the script closed or left open before, and a
-named run past the push runs the script lists. A run that was red and is green
-now is judged only where a `Red again` comment on the issue names it. The close
-carries a `Cause:` line naming the red jobs and steps. Any other green that no
-try made is a person's as before, and where ADR-155 says so of any other green
-push run, it is read with this exception.
+named run past the push runs the script lists. The named run is always judged; a
+later one that was red and is green now is judged only where a `Red again`
+comment on the issue names it. The close carries a `Cause:` line naming the red
+jobs and steps. Any other green that no try made is a person's as before, and
+where ADR-155 says so of any other green push run, it is read with this
+exception.
 
 ---
 
