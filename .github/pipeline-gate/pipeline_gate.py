@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
 from pathlib import Path
 
+from leg_projects import integration_classes
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 DEPLOY = ROOT / ".github" / "workflows" / "deploy.yml"
@@ -2719,6 +2721,7 @@ def test_projects(solution: Path = SOLUTION) -> set[str]:
 def check_stages(directories: list[Path], solution: Path = SOLUTION) -> list[str]:
     problems: list[str] = []
     seen: dict[str, set[str]] = {}
+    ran: dict[str, set[str]] = {}
     covered: set[str] = set()
 
     for directory in directories:
@@ -2733,6 +2736,7 @@ def check_stages(directories: list[Path], solution: Path = SOLUTION) -> list[str
 
         total, assemblies, identities = read_stage(directory)
         seen[stage] = identities
+        ran[stage] = assemblies
         covered |= assemblies
 
         if total == 0:
@@ -2778,6 +2782,15 @@ def check_stages(directories: list[Path], solution: Path = SOLUTION) -> list[str
             "never selects is a suite that stopped running without anything "
             "going red"
         )
+
+    # A shard builds only its own projects, so one it left out would run its unit tests elsewhere and look covered.
+    if "integration" in ran:
+        carrying = {Path(project).stem for project in integration_classes(solution.parent)}
+        for project in sorted(carrying - ran["integration"]):
+            problems.append(
+                f"{project} carries the Integration category and ran no test in the integration stage, "
+                "so no shard built it"
+            )
 
     # Structural half 2: and they do not overlap. ci.yml claims the filters are
     # disjoint by construction, and an overlap is the slow half of the suite

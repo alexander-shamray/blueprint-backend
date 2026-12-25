@@ -192,6 +192,7 @@ class MainTests(ScratchRepository):
         gate.mkdir(parents=True)
         shutil.copy(HERE / "commit_builds.py", gate)
         shutil.copy(HERE / "pipeline_gate.py", gate)
+        shutil.copy(HERE / "leg_projects.py", gate)
         workflows = self.repo / ".github" / "workflows"
         workflows.mkdir(parents=True)
         text = pipeline_gate.WORKFLOW.read_text(encoding="utf-8")
@@ -234,6 +235,7 @@ class WorkflowStepTests(ScratchRepository):
         gate.mkdir(parents=True, exist_ok=True)
         shutil.copy(HERE / "commit_builds.py", gate)
         shutil.copy(HERE / "pipeline_gate.py", gate)
+        shutil.copy(HERE / "leg_projects.py", gate)
         workflows = self.repo / ".github" / "workflows"
         workflows.mkdir(parents=True, exist_ok=True)
         shutil.copy(pipeline_gate.WORKFLOW, workflows)
