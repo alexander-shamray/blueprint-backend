@@ -56,7 +56,7 @@ jobs:
       # established is looking at anything, and this one guards an
       # authorisation boundary.
       - name: The gate's negatives
-        run: python -m unittest discover -s deploy/compose/rabbitmq
+        run: python deploy/compose/rabbitmq/run_suite.py
 
       - name: Broker permissions agree with the code
         run: python deploy/compose/rabbitmq/check_permissions.py
