@@ -15,7 +15,7 @@ internal sealed class SubjectKeyedConfiguration : IEntityTypeConfiguration<Perso
         // The default is what a release without the column writes, so a row it adds is still tried by its hash.
         builder.Property<bool>(SubjectKeyed).HasDefaultValue(false);
 
-        // The rows with no key, which every check tries; no row written since is in it.
+        // The rows with no key, which every check tries.
         builder.HasIndex([nameof(PersonalDataErasure.ClosedAt)], "IX_PersonalDataErasures_Unkeyed")
             .IncludeProperties(nameof(PersonalDataErasure.SubjectHash))
             .HasFilter("[SubjectKeyed] = 0");
