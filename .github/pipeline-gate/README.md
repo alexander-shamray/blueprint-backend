@@ -25,7 +25,8 @@ ignores the runner's exit for a filter that matched nothing
 ([§12.1](../../docs/backend-architecture/12-test-strategy.md)'s trap), and
 `runs` holds every run that ignores it to a directory `stages` reads. The
 structural half has two checks. Exhaustive is judged per project: every
-project in the solution contributed to some stage. Disjoint is judged per
+project in the solution contributed to some stage, and one that carries the
+Integration category to the integration stage itself. Disjoint is judged per
 test, by an identity that carries its assembly: one project may put
 different tests in different stages, but no test runs twice, and on the
 integration stage an overlap is a container set paid for twice. The floor is
