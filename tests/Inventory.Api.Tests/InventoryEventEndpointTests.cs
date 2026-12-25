@@ -284,6 +284,25 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task An_amendment_past_what_an_order_is_placed_within_moves_the_reservation()
+    {
+        var weighed = Guid.CreateVersion7();
+        var removed = Guid.CreateVersion7();
+        await SeedStock(weighed, 2000);
+        await SeedStock(removed, 3);
+        var order = Guid.CreateVersion7();
+        await SendAsync(new ReserveStock(order, [new StockLine(weighed, 950), new StockLine(removed, 1)]));
+        await EventuallyStatus(order, "Reserved");
+
+        const decimal packed = OrderLimits.MaxQuantity + 11;
+        await PublishAsync(OrderAmendedFor(order, 1, (weighed, packed), (removed, 0m)));
+
+        (await RevisionAsync(order)).ShouldBe(1);
+        (await StockRows.CommittedAsync(fixture, weighed)).ShouldBe(packed);
+        (await StockRows.CommittedAsync(fixture, removed)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task An_amendment_holds_a_product_at_the_location_its_line_names()
     {
         var second = Guid.CreateVersion7();

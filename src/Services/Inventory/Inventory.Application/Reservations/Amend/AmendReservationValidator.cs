@@ -4,6 +4,7 @@ using FluentValidation;
 namespace Inventory.Application.Reservations.Amend;
 
 /// <summary>Ordering's contract bounds, as for a reserve, but zero passes: ADR-320 says what it moves.</summary>
+/// <remarks>No ceiling: a line may be packed to its upper bound, which passes the placement's (ADR-319).</remarks>
 public sealed class AmendReservationValidator : AbstractValidator<AmendReservationCommand>
 {
     public AmendReservationValidator()
@@ -19,10 +20,7 @@ public sealed class AmendReservationValidator : AbstractValidator<AmendReservati
             .WithMessage("A product appears at most once.");
         RuleForEach(c => c.Lines).ChildRules(line =>
         {
-            line
-                .RuleFor(l => l.Quantity)
-                .GreaterThanOrEqualTo(0m)
-                .LessThanOrEqualTo(OrderLimits.MaxQuantity);
+            line.RuleFor(l => l.Quantity).GreaterThanOrEqualTo(0m);
         });
     }
 }
