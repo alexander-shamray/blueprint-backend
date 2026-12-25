@@ -49,4 +49,12 @@ public sealed class VisibleTextTests
         VisibleText.Holds($"typo{half}x", 64).ShouldBeFalse();
         VisibleText.Holds("typo" + char.ConvertFromUtf32(0x1F4E6), 64).ShouldBeTrue();
     }
+
+    [Fact]
+    public void A_code_point_Unicode_assigns_to_nothing_is_refused_on_every_plane()
+    {
+        // ADR-386; built here, as a test report's XML cannot carry a noncharacter.
+        foreach (int unassigned in new[] { 0xFFFE, 0xFFFF, 0xFDD0, 0x0378, 0x1FFFE, 0x10FFFF })
+            VisibleText.Holds("typo" + char.ConvertFromUtf32(unassigned), 64).ShouldBeFalse($"U+{unassigned:X4}");
+    }
 }

@@ -122,12 +122,12 @@ internal static partial class Reading
         string.Concat(text.EnumerateRunes().Select(rune => rune.IsBmp ? (char)rune.Value :
             Rune.IsLetterOrDigit(rune) && Rune.GetUnicodeCategory(rune) != UnicodeCategory.ModifierLetter ? 'x' : '.'));
 
-    /// <summary>ADR-084's rule as the document words it: text with no control, format or separator character.</summary>
+    /// <summary>ADR-084's rule: text with no control, format, separator or unassigned character (ADR-386).</summary>
     private static bool Visible(string? text, int maxLength) =>
         !string.IsNullOrWhiteSpace(text) && text.Length <= maxLength &&
         text.EnumerateRunes().All(rune => Rune.GetUnicodeCategory(rune) is not
             (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or
-                UnicodeCategory.ParagraphSeparator));
+                UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned));
 
     [GeneratedRegex(Figures.TrackingNumberPattern)]
     private static partial Regex TrackingNumber();

@@ -83,6 +83,16 @@ public class PublishProductValidatorTests
     }
 
     [Fact]
+    public void A_name_holding_an_unassigned_code_point_fails()
+    {
+        // What a byte-order mark read the wrong way round becomes (ADR-386).
+        string name = "Milk" + '\uFFFE';
+
+        Validator.Validate(Valid() with { Name = name }).Errors
+            .ShouldContain(f => f.PropertyName == nameof(PublishProductCommand.Name));
+    }
+
+    [Fact]
     public void A_zero_amount_is_valid()
     {
         // Free is a price; Money.Of agrees. The refused half is negative.
