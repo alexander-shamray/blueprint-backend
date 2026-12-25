@@ -199,6 +199,7 @@ public sealed class StreamTests
         });
 
         broken.Message.ShouldContain("schema_enforcement_failed");
+        events.OfType<ToolCall>().Single().Id.ShouldBe("toolu_01Open");
         events.OfType<UsageReport>().Single().Usage.ShouldBe(new Usage(Input: 40, Output: 67, Cached: 512));
         events.OfType<RoundEnd>().ShouldBeEmpty();
     }
