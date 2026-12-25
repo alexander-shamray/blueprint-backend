@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Common.Domain;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Privacy.Application.ErasureRequests;
@@ -46,6 +47,22 @@ internal sealed class ErasureRequestRepository(PrivacyDbContext db) : IErasureRe
         return await db.ErasureRequests.FirstOrDefaultAsync(
             r => r.SubjectId == subjectId && r.SubjectKind == kind,
             ct);
+    }
+
+    /// <remarks>The hash is salted by its request (ADR-095), so each row the window holds is tried in turn.</remarks>
+    public async Task<Guid?> GetIdClosedSinceAsync(
+        Guid subjectId,
+        SubjectKind kind,
+        DateTimeOffset since,
+        CancellationToken ct)
+    {
+        var closed = await db.ErasureRequests
+            .Where(r => r.ClosedAt > since && r.SubjectKind == kind)
+            .OrderByDescending(r => r.ClosedAt)
+            .Select(r => new { r.Id, r.SubjectHash })
+            .ToListAsync(ct);
+
+        return closed.Find(r => r.SubjectHash == PersonalDataErasure.HashSubject(r.Id, subjectId))?.Id;
     }
 
     /// <summary>

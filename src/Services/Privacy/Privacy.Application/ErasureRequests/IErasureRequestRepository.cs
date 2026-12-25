@@ -12,6 +12,10 @@ public interface IErasureRequestRepository
     /// </summary>
     Task<ErasureRequest?> GetUnclosedForSubjectAsync(Guid subjectId, SubjectKind kind, CancellationToken ct);
 
+    /// <summary>The newest request of this kind about this subject that closed after <paramref name="since"/>, or
+    /// null; only its hash names the subject by then (ADR-092).</summary>
+    Task<Guid?> GetIdClosedSinceAsync(Guid subjectId, SubjectKind kind, DateTimeOffset since, CancellationToken ct);
+
     /// <summary>
     /// One request by id, tracked, with its holders' answers. Runs inside the unit of work, since it takes the
     /// request's lock for the transaction: six holders answering at once are taken in turn, not retried (§6.3).
