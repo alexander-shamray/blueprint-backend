@@ -76,6 +76,11 @@ age, and keeps every tagged one.
 [ADR-371](ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)**,
 which gives a conformance image a longer window than `KEEP_DAYS`.
 
+**Amended by
+[ADR-391](ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md)**,
+which shares `MAX_DELETES` among the packages, so its order holds within each,
+and fails a deleting run that leaves more than the next can delete.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

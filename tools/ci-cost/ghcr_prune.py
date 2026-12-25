@@ -21,7 +21,7 @@ KEEP_DAYS = 14
 CONFORMANCE_KEEP_DAYS = 180
 CONFORMANCE_SUFFIX = "-conformance"
 KEEP_NEWEST = 10
-# A six-hourly run at this cap outpaces what publish-images pushed in Window B, and limits what one bad run can do.
+# What one bad run can do. Raising it is the owner's trade-off, and a run it no longer suffices for fails (ADR-391).
 MAX_DELETES = 400
 COMMIT_TAG = re.compile(r"[0-9a-f]{40}")
 REFERRER_TAG = re.compile(r"sha256-[0-9a-f]{64}")
@@ -129,6 +129,19 @@ def deletion_order(version: dict) -> tuple[int, datetime]:
     return (0 if any(COMMIT_TAG.fullmatch(tag) for tag in tags) else 1 if tags else 2, touched(version))
 
 
+def within_cap(doomed: list[tuple[str, dict]], cap: int) -> list[tuple[str, dict]]:
+    """A run's deletions, the cap shared among the packages in proportion to what each has to lose (ADR-391).
+
+    One queue by age would leave a package whose doomed versions are the youngest waiting on all the others.
+    """
+    queues: dict[str, list[dict]] = {}
+    for package, version in doomed:
+        queues.setdefault(package, []).append(version)
+    placed = [(place / len(queue), package, version) for package, queue in queues.items()
+              for place, version in enumerate(sorted(queue, key=deletion_order))]
+    return [(package, version) for _, package, version in sorted(placed, key=lambda entry: entry[0])[:cap]]
+
+
 def plan(manifest: Manifest, package: str, versions: list[dict], rolled: set[str], now: datetime,
          workers: int = WORKERS) -> list[dict]:
     """What may go. Any manifest left unread raises, so a package is never judged on half its graph."""
@@ -189,7 +202,6 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh, manifest: Manifest | 
         print(f"{package}: {len(versions):,} versions, {len(going):,} not kept")
         doomed += [(package, version) for version in going]
 
-    doomed.sort(key=lambda pair: deletion_order(pair[1]))
     print(f"{len(doomed):,} versions in all, of which a run deletes at most {MAX_DELETES:,}")
     if not args.delete:
         print("Nothing deleted: this run was not asked to.")
@@ -199,7 +211,7 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh, manifest: Manifest | 
     deleted = 0
     # A tag that would not go keeps what it names until a later run gets past it.
     blocked: set[str] = set()
-    for package, version in doomed[:MAX_DELETES]:
+    for package, version in within_cap(doomed, MAX_DELETES):
         if package in blocked and not any(COMMIT_TAG.fullmatch(tag) for tag in tags_of(version)):
             continue
         try:
@@ -210,7 +222,11 @@ def main(argv: list[str] | None = None, fetch: Fetch = gh, manifest: Manifest | 
             failed += 1
             blocked.add(package)
     print(f"{deleted:,} versions deleted")
-    return 1 if failed else 0
+    left = len(doomed) - deleted
+    behind = left > MAX_DELETES
+    if behind:
+        print(f"::error::{left:,} versions left, more than the {MAX_DELETES:,} the next run can delete (ADR-391)")
+    return 1 if failed or behind else 0
 
 
 if __name__ == "__main__":

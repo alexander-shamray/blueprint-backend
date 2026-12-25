@@ -8,6 +8,7 @@ import io
 import re
 import unittest
 import zlib
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -238,6 +239,33 @@ class LayerCache(unittest.TestCase):
         self.assertEqual(ghcr_prune.cache_plan([tagged, *replaced]), replaced)
 
 
+class Shares(unittest.TestCase):
+    def pairs(self, package, count, when=OLD, tags=False):
+        return [(package, version(f"{package}{n}", [commit(f"{package}{n}")] if tags else (), when))
+                for n in range(count)]
+
+    def taken(self, doomed, cap):
+        return Counter(package for package, _ in ghcr_prune.within_cap(doomed, cap))
+
+    def test_each_package_has_the_cap_in_proportion_to_its_backlog(self):
+        doomed = self.pairs("images", 60, tags=True) + self.pairs("cache", 40, RECENT)
+        self.assertEqual(self.taken(doomed, 10), {"images": 6, "cache": 4})
+
+    def test_a_package_with_one_version_to_lose_is_not_crowded_out(self):
+        doomed = self.pairs("large", 100) + self.pairs("small", 1, RECENT)
+        self.assertEqual(self.taken(doomed, 10), {"large": 9, "small": 1})
+
+    def test_a_package_loses_its_tags_before_what_they_name_and_the_oldest_first(self):
+        untagged, newer, older = version("untagged"), version("newer", [commit("newer")], "2026-10-02T00:00:00Z"), \
+            version("older", [commit("older")])
+        doomed = [("pkg", untagged), ("pkg", newer), ("pkg", older)]
+        self.assertEqual(ghcr_prune.within_cap(doomed, 2), [("pkg", older), ("pkg", newer)])
+
+    def test_a_backlog_under_the_cap_goes_whole(self):
+        doomed = self.pairs("images", 3) + self.pairs("cache", 2)
+        self.assertEqual(self.taken(doomed, 5), {"images": 3, "cache": 2})
+
+
 class Main(unittest.TestCase):
     def setUp(self):
         self.versions = image_family("gone") + newer_images()
@@ -374,6 +402,26 @@ class Main(unittest.TestCase):
         self.versions = [version(f"v{n}") for n in range(ghcr_prune.MAX_DELETES + 3)]
         self.run_main("--delete")
         self.assertEqual(len(self.deleted), ghcr_prune.MAX_DELETES)
+
+    def test_a_run_that_leaves_more_than_the_next_can_delete_fails_and_says_so(self):
+        self.versions = [version(f"v{n}") for n in range(5)]
+        with mock.patch.object(ghcr_prune, "MAX_DELETES", 2):
+            code, out = self.run_main("--delete")
+        self.assertEqual((code, len(self.deleted)), (1, 2))
+        self.assertIn("::error::3 versions left", out)
+
+    def test_a_run_that_leaves_what_the_next_can_delete_passes(self):
+        self.versions = [version(f"v{n}") for n in range(4)]
+        with mock.patch.object(ghcr_prune, "MAX_DELETES", 2):
+            code, out = self.run_main("--delete")
+        self.assertEqual((code, len(self.deleted)), (0, 2))
+        self.assertNotIn("::error::", out)
+
+    def test_a_report_passes_whatever_the_backlog(self):
+        self.versions = [version(f"v{n}") for n in range(5)]
+        with mock.patch.object(ghcr_prune, "MAX_DELETES", 2):
+            code, _ = self.run_main()
+        self.assertEqual((code, self.deleted), (0, []))
 
     def test_a_package_with_an_unread_manifest_is_reported_failed_and_loses_nothing(self):
         self.versions = image_family("kept", when=RECENT) + [version("orphan")]

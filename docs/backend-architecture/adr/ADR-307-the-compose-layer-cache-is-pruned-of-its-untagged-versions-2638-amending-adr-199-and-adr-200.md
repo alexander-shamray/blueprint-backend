@@ -33,6 +33,11 @@ layer cache, and
 [ADR-200](ADR-200-the-prune-takes-its-packages-from-the-image-matrix-1915-amending-adr-199.md),
 whose packages are now the matrix's and the layer cache.
 
+**Amended by
+[ADR-391](ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md)**,
+which gives the cache its own share of a run, so its untagged versions no longer
+wait for every other package's.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -789,6 +789,9 @@ and the rollout tags each digest it verified before Helm pins it, so a rebuilt
 commit tag does not leave the digest of a release `deploy.yml` makes to the
 prune
 ([ADR-201](adr/ADR-201-the-rollout-tags-the-digest-it-verified-so-the-prune-keeps-what-a-release-pins-1915-amending-adr-109-and-adr-199.md)).
+A run's cap is shared among the packages, and a deleting run that leaves more
+than the next can delete fails
+([ADR-391](adr/ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md)).
 
 ## 15.3 Deployment
 
