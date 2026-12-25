@@ -49,6 +49,14 @@ class LegProjectsTests(unittest.TestCase):
 
         self.assertEqual(self.chosen("FullyQualifiedName~Payments."), ["Platform.IntegrationTests", "Web.Bff.Tests"])
 
+    def test_the_category_is_read_in_every_form_the_compiler_takes(self) -> None:
+        for number, trait in enumerate(('Trait("Category","Integration")', 'Trait("Category",\n    "Integration")',
+                                        'TraitAttribute("Category", "Integration")', 'Trait( "Category" , "Integration" )')):
+            with self.subTest(trait=trait):
+                self.project(f"P{number}.Tests", f"namespace P{number}.Tests;\n[{trait}]\npublic class Containers;\n")
+
+                self.assertEqual(self.chosen(f"FullyQualifiedName~P{number}."), [f"P{number}.Tests"])
+
     def test_a_category_the_reader_cannot_read_is_refused(self) -> None:
         self.project("Web.Bff.Tests", "namespace Web.Bff.Tests;\n[Trait(Categories.Name, Categories.Containers)]\n")
 
