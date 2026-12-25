@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Common.Domain;
 
 /// <summary>Whether a string is bounded and printable: ADR-084's character rule, held here so an aggregate can read
-/// it as well as a validator or an adapter (ADR-216).</summary>
+/// it as well as a validator or an adapter (ADR-216), and refusing an unassigned code point (ADR-386).</summary>
 public static class VisibleText
 {
     public static bool Holds([NotNullWhen(true)] string? value, int maxLength)
@@ -16,7 +16,8 @@ public static class VisibleText
         {
             // Read per code point, so a pair is one character and a lone half reads as Surrogate.
             if (CharUnicodeInfo.GetUnicodeCategory(value, i) is UnicodeCategory.Control or UnicodeCategory.Format or
-                UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate)
+                UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or
+                UnicodeCategory.OtherNotAssigned)
             {
                 return false;
             }

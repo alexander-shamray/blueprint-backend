@@ -2319,9 +2319,10 @@ the order stores them
 **The order's own fields are validated by the rule an order applies and by no
 more.** A `line1`, a `city` and a `postalCode` are present, a `country` is two
 ASCII letters (ISO 3166-1 alpha-2, in either case, stored in upper case), each
-part fits the width the order's own validator admits and holds no control,
-format, line or paragraph separator character
-([ADR-213](adr/ADR-213-an-address-part-holds-no-control-format-or-separator-character-2166-amending-adr-107.md)),
+part fits the width the order's own validator admits and is visible text, as
+`VisibleText.Holds` reads it
+([ADR-213](adr/ADR-213-an-address-part-holds-no-control-format-or-separator-character-2166-amending-adr-107.md),
+[ADR-386](adr/ADR-386-visible-text-holds-no-unassigned-code-point-and-a-name-the-search-cannot-spell-is-skipped-3008.md)),
 so an address that saves is one an order accepts. A postcode's format is never
 checked, because no format is every country's. A `line2` that is blank is stored
 as none, and every part is trimmed, as an order stores an address.

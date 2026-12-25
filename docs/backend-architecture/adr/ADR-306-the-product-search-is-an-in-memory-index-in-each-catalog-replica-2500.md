@@ -88,6 +88,11 @@ the page names the query it answered where it corrected `q`, and
 `GET /v1/catalog/products/suggestions` suggests names for a prefix from the
 index alone; this record's two later parts are that record's.
 
+**Amended by
+[ADR-386](ADR-386-visible-text-holds-no-unassigned-code-point-and-a-name-the-search-cannot-spell-is-skipped-3008.md)**:
+`SearchText` reads any string, and a product whose names it cannot spell is
+logged and left out of the index rather than failing the read.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

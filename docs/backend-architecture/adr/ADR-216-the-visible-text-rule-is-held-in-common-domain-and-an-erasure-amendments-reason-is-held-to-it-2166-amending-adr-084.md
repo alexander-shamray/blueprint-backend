@@ -28,6 +28,10 @@ a future caller that is not. The other aggregates that keep text, such as
 Ordering's `Address`, still rely on their validators, and adopting the guard
 there is each one's own change.
 
+**Amended by
+[ADR-386](ADR-386-visible-text-holds-no-unassigned-code-point-and-a-name-the-search-cannot-spell-is-skipped-3008.md)**:
+the rule refuses an unassigned code point too.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

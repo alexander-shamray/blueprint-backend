@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 
 namespace Payments.Conformance.Tests;
@@ -120,11 +121,12 @@ internal static class Reading
             "A start that needs its payer names no expiresAt still ahead.");
     }
 
-    /// <summary>ADR-084's rule as the document words it: text with no control, format or separator character.</summary>
+    /// <summary>ADR-084's rule: text with no control, format, separator or unassigned character (ADR-386).</summary>
     public static bool Visible(string text) =>
         !string.IsNullOrWhiteSpace(text)
-        && !text.Any(c => char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
-            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
+        && !text.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control
+            or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+            or UnicodeCategory.OtherNotAssigned);
 
     private static JsonElement[] Refunds(Answer answer) =>
         answer.Body is { } body && body.TryGetProperty("refunds", out JsonElement refunds)
