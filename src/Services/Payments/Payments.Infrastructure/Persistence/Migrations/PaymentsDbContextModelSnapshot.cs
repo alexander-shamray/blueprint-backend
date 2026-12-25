@@ -481,6 +481,8 @@ namespace Payments.Infrastructure.Persistence.Migrations
 
                     b.HasKey("OrderId");
 
+                    b.HasIndex("CustomerId");
+
                     b.ToTable("PaymentOrders", "payments");
                 });
 
