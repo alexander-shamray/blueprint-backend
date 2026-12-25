@@ -39,6 +39,9 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public const int MaxGalleryImages = 10;
 
+    /// <summary>The listed products a seller may have at once, each held in every replica (ADR-392).</summary>
+    public const int MaxListedPerSeller = 5000;
+
     private readonly List<ProductBarcode> _barcodes = [];
 
     private readonly List<ProductLocalisation> _localisations = [];

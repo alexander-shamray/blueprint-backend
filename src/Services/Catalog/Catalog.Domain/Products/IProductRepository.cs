@@ -26,4 +26,8 @@ public interface IProductRepository
         ProductId product,
         IReadOnlyCollection<string> barcodes,
         CancellationToken ct);
+
+    /// <summary>How many of the seller's products are published and not withdrawn.</summary>
+    /// <remarks>It holds no lock, so publications in flight together may pass the bound (ADR-392).</remarks>
+    Task<int> CountListedAsync(SellerId seller, CancellationToken ct);
 }

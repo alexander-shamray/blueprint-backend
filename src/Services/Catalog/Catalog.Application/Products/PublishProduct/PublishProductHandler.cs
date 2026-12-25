@@ -15,6 +15,14 @@ public sealed class PublishProductHandler(
 {
     public async Task<Result<Guid>> HandleAsync(PublishProductCommand command, CancellationToken ct)
     {
+        // The seller is the principal, never a body field (§11.4); the endpoint's policy guarantees one, and a dispatch
+        // with none records none.
+        SellerId? seller = currentUser.IsAuthenticated ? new SellerId(currentUser.Id) : null;
+
+        // Before the image, so a refused publication copies nothing.
+        if (seller is { } lister && await products.CountListedAsync(lister, ct) >= Product.MaxListedPerSeller)
+            return Result.Failure<Guid>(ProductErrors.ListingFull);
+
         string? thumbnailUrl = null;
 
         if (command.ImageKey is not null)
@@ -45,14 +53,13 @@ public sealed class PublishProductHandler(
             thumbnailUrl = attachment.Url;
         }
 
-        // Non-null by the validator's NotNull, which runs before any handler (§6.3). The seller is the principal,
-        // never a body field (§11.4); the endpoint's policy guarantees one, and a dispatch with none records none.
+        // Non-null by the validator's NotNull, which runs before any handler (§6.3).
         var product = Product.Publish(
             command.Name,
             thumbnailUrl,
             Money.Of(command.Amount!.Value, command.Currency),
             clock.GetUtcNow(),
-            currentUser.IsAuthenticated ? new SellerId(currentUser.Id) : null,
+            seller,
             command.Unit ?? UnitsOfMeasure.Piece,
             command.QuantityStep ?? Product.DefaultQuantityStep,
             command.QuantityTolerance ?? Product.DefaultQuantityTolerance,
@@ -63,9 +70,9 @@ public sealed class PublishProductHandler(
             command.Localisations?.Select(l => new ProductLocalisation(l.Locale, l.Name, l.Description)).ToList(),
             command.TaxCategory);
 
-        if (product.Seller is { } seller &&
+        if (seller is { } owner &&
             command.Barcodes is { } barcodes &&
-            await products.FindTakenBarcodeAsync(seller, product.Id, barcodes, ct) is { } taken)
+            await products.FindTakenBarcodeAsync(owner, product.Id, barcodes, ct) is { } taken)
         {
             return Result.Failure<Guid>(ProductErrors.BarcodeTaken(taken));
         }

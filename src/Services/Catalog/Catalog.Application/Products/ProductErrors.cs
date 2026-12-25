@@ -1,3 +1,4 @@
+using Catalog.Domain.Products;
 using Common.Application;
 
 namespace Catalog.Application.Products;
@@ -31,6 +32,12 @@ public static class ProductErrors
     /// <summary>A draft is published once (ADR-293).</summary>
     public static readonly Error AlreadyPublished =
         Error.Rule("product.already_published", "The product is already published.");
+
+    /// <summary>A seller lists a bounded number, since every replica's search holds each (ADR-392).</summary>
+    public static readonly Error ListingFull =
+        Error.Rule(
+            "product.listing_full",
+            $"A seller lists at most {Product.MaxListedPerSeller} products; withdraw one to publish another.");
 
     /// <summary>Orders are already taxed in the category a published product names (ADR-340).</summary>
     public static readonly Error TaxCategoryFixed =
