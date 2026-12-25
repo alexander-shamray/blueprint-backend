@@ -61,6 +61,7 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
     public async Task A_sixth_code_to_one_number_in_the_hour_is_refused_and_not_sent()
     {
         const string number = "+99970000103";
+        await KeepClearOfTheHourAsync();
 
         for (int sent = 1; sent <= 5; sent++)
         {
@@ -211,6 +212,14 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
 
         JsonElement user = (await keycloak.UsersHoldingAsync(number)).ShouldHaveSingleItem();
         token.GetProperty("sub").GetString().ShouldBe(user.GetProperty("id").GetString());
+    }
+
+    /// <summary>Waits the hour out where it is about to end, as the count starts again on it (ADR-303).</summary>
+    private static async Task KeepClearOfTheHourAsync()
+    {
+        TimeSpan left = TimeSpan.FromHours(1) - TimeSpan.FromTicks(DateTime.UtcNow.Ticks % TimeSpan.TicksPerHour);
+        if (left < TimeSpan.FromMinutes(1))
+            await Task.Delay(left + TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
     }
 
     /// <summary>A whole sign-in by number: the code, the profile check a new account meets, the token.</summary>
