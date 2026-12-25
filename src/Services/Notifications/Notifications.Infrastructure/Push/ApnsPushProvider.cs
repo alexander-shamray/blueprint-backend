@@ -51,8 +51,8 @@ internal sealed class ApnsPushProvider : IPushProvider
     {
         ArgumentNullException.ThrowIfNull(push);
 
-        // A row registered before ADR-212 could hold one; sent, Apple's answer to another route trips the breaker
-        // every customer's push shares, so it is refused as the bad token it is, and never reaches the pipeline.
+        // A row registered before ADR-212 could hold one; sent, it reaches another route, whose answer is not about
+        // the token, so it is refused as the bad token it is, and never reaches the pipeline.
         if (!PathSegment.Holds(push.Token))
         {
             _metrics.Refused(Name, PushRefusal.InvalidToken);

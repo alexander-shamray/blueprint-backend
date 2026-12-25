@@ -226,9 +226,16 @@ before anything else:
   `notifications.push.unavailable` by `provider` and `cause` reads as the
   relay's counter does: `credential` is a signing key to fix, as
   [`docs/secrets.md`](../secrets.md) says, and `rejected` a payload or an
-  app id the provider will not take. A provider that answers and refuses is
-  not a wait at all: `notifications.push.refused` by `reason` counts the
-  deliveries ended `unregistered` or `invalid_token`, and a burst of
+  app id the provider will not take. A rejection waits a few attempts only: the
+  delivery ends `rejected` at `PushSendWorker.MaxRejectedAttempts`, is not sent
+  again once the payload is fixed, and never opens the breaker, so read the
+  counter and not the park
+  ([ADR-388](../backend-architecture/adr/ADR-388-a-malformed-push-token-is-its-own-fault-and-a-rejected-message-is-not-the-providers-2998.md)).
+  A provider that answers and refuses is not a wait at all:
+  `notifications.push.refused` by `reason` counts the deliveries ended
+  `unregistered`, `malformed_token` or `invalid_token`. A
+  `malformed_token` is text the app registered that is no FCM token, and its
+  device row is deleted, so a burst of it is a client's defect; a burst of
   `invalid_token` across one platform is a deployment sending to the wrong
   sender or environment rather than devices going away. An APNs row whose
   token is `.` or `..` is counted `invalid_token` too, refused by the adapter
