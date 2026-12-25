@@ -135,6 +135,41 @@ public sealed class ProductSearchIndexTests : IDisposable
         ProductSearchIndex.MaxWords.ShouldBe(8);
     }
 
+    [Fact]
+    public void A_product_holds_its_first_words_up_to_the_bound_taking_one_from_each_name_in_turn()
+    {
+        string[] own = [.. Enumerable.Range(1000, ProductSearchIndex.MaxHeldWords).Select(i => $"{i}")];
+
+        Guid id = Add(string.Join(' ', own), "Молоко");
+
+        // The localised name's one word is taken in the first turn, so the own name's last is the one left out.
+        Find("moloko").ShouldBe([id]);
+        Find(own[^2]).ShouldBe([id]);
+        Find(own[^1]).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_word_products_share_is_found_for_each_as_others_come_and_go()
+    {
+        Guid first = Add("Walnut lamp");
+        Guid second = Add("Walnut chair");
+        Guid third = Add("Walnut desk");
+        Find("walnut").ShouldBe([first, second, third], ignoreOrder: true);
+
+        Hide(first);
+        Find("walnut").ShouldBe([second, third], ignoreOrder: true);
+        Hide(third);
+        Find("walnut").ShouldBe([second]);
+
+        Guid fourth = Add("Walnut shelf");
+        Find("walnut").ShouldBe([second, fourth], ignoreOrder: true);
+        Hide(second);
+        Hide(fourth);
+        Find("walnut").ShouldBeEmpty();
+
+        void Hide(Guid id) => _index.Apply([new ProductNames(Keys(id, "Walnut"), false, ["Walnut"])]);
+    }
+
     [Theory]
     [InlineData("lamp", "lamps", true)]
     [InlineData("lmap", "lamps", true)]
@@ -250,6 +285,10 @@ public sealed class ProductSearchIndexTests : IDisposable
         ProductSearchIndex.Distance("lmap", "lamps").ShouldBe(1);
         ProductSearchIndex.Distance("chocolatte", "chocolate").ShouldBe(1);
         ProductSearchIndex.Distance("lamp", "stamp").ShouldBeNull();
+
+        // Edits early in the word, and a swap at its end, which a scan stopped too soon would miss.
+        ProductSearchIndex.Distance("zzchocolate", "chocolate").ShouldBe(2);
+        ProductSearchIndex.Distance("hcocolaet", "chocolate").ShouldBe(2);
     }
 
     [Fact]
