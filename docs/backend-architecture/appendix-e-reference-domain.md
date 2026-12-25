@@ -1016,6 +1016,10 @@ discounts, refuses a code as `order.code_refused` with the service's reason, or
 as `order.code_unknown` where that reason is `unknown`, and answers
 `order.pricing_unavailable` where the service does not
 ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)).
+The problem of either refusal of a code carries the code as `refusedCode`, and
+`order.code_refused` the service's reason as `reason`
+([§10.5](10-api-gateway.md),
+[ADR-385](adr/ADR-385-an-error-may-carry-named-text-which-the-problem-carries-as-members-2994-amending-adr-375.md)).
 An order is reserved there and not only quoted, on a row in
 `ordering.PricingReservations` that `ReservationWorker`, beside the step,
 settles by the order's status
@@ -2731,7 +2735,7 @@ repeat moves no version. The answer holds:
 | `codes`, `destination` | As they were set; `destination` is `postalCode`, `city` and `country`, or `null` |
 | `isCopy` | `true` while the cart is a copy of a shared one, which may be returned ([E.6.21](#e621-the-shared-cart)) |
 | `quote` | What the available lines would come to as an order, in the shape `POST /v1/orders/quote` answers with, or `null` where no line is available |
-| `problem` | `null`, or the `code` and `detail` of what kept the available lines from being priced as an order |
+| `problem` | `null`, or the `code` and `detail` of what kept the available lines from being priced as an order, with `refusedCode` and `reason`, each `null` where [E.4.3](#e43-placeorder-and-where-its-prices-come-from) gives the refusal none |
 
 `availability` is one of four codes, and `quote` counts only the first:
 

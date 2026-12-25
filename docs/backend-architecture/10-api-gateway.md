@@ -949,7 +949,8 @@ no host can take the one without the others.
 The table maps *situations* to statuses. `Error` is what a handler returns to
 say which situation it is, and it is three fields rather than a string because
 two of them have consumers that are not the client. A fourth, `About`, is null
-unless the refusal names something. It is
+unless the refusal names something, and a fifth, `Texts`, is empty unless it
+turns on a value. It is
 `src/BuildingBlocks/Common.Application/Error.cs`:
 
 ```csharp
@@ -961,6 +962,9 @@ public sealed record Error(string Code, string Description, ErrorType Type)
 {
     /// <summary>What the refusal is about, where a client is to mark it; null where nothing is named.</summary>
     public ErrorIds? About { get; init; }
+
+    /// <summary>What the refusal turns on, where a client may have words for it.</summary>
+    public IReadOnlyList<ErrorText> Texts { get; init; } = [];
 
     public static Error NotFound(string code, string description) =>
         new(code, description, ErrorType.NotFound);
@@ -974,6 +978,9 @@ public sealed record Error(string Code, string Description, ErrorType Type)
 
 /// <summary>The ids a refusal is about, and the member of the problem that carries them (§10.5).</summary>
 public sealed record ErrorIds(string Member, IReadOnlyList<Guid> Ids);
+
+/// <summary>A value a refusal turns on, and the member of the problem that carries it (§10.5).</summary>
+public sealed record ErrorText(string Member, string Value);
 
 /// <summary>No Validation member: a malformed request never reaches a handler to return one (§10.5).</summary>
 public enum ErrorType { NotFound, Rule, Unavailable }
@@ -1020,6 +1027,8 @@ private static IResult Problem(Error error)
     Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
     if (error.About is { } about)
         extensions.Add(about.Member, about.Ids);
+    foreach (ErrorText text in error.Texts)
+        extensions.Add(text.Member, text.Value);
 
     return Results.Problem(
         detail: error.Description,
@@ -1066,6 +1075,11 @@ domain's words, and an `Error` that names nothing adds no member
 ([ADR-375](adr/ADR-375-an-error-may-name-the-ids-a-refusal-is-about-which-the-problem-carries-as-a-member-the-service-names-2898.md)).
 Which refusals carry one is the service's to state; the reference domain's are
 in [Appendix E.4.3](appendix-e-reference-domain.md#e43-placeorder-and-where-its-prices-come-from).
+
+**A refusal that turns on a value a client may have words for says it the same
+way.** `Texts` holds each value and its member's name, and `Problem` writes each
+beside `code` as a string
+([ADR-385](adr/ADR-385-an-error-may-carry-named-text-which-the-problem-carries-as-members-2994-amending-adr-375.md)).
 
 `code` comes from `Problem` above. `instance`, `correlationId` and `traceId`
 come from the customisation above, which runs on this response because
