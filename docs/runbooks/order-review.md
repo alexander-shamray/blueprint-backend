@@ -1057,10 +1057,10 @@ never sends that refund again.
 
 No saga raised this row, so there is no instance to look for and
 [`stuck-saga.md`](stuck-saga.md) does not apply. Any refund can raise it: an
-operator's, a cancellation's of money already taken, the one a channel that
-takes the money in one step owes at once, and a late payment's return. **One
-row stands for every refund of the order that has failed**: a second failure
-while this row is open raises none, so read them all.
+operator's, a cancellation's of money already taken, an amendment's, and a
+late payment's return. **One row stands for every refund of the order that
+has failed**: a second failure while this row is open raises none, so read
+them all.
 
 1. Read what Payments holds: `GET /api/v1/payments/{orderId}` with
    `payments:admin`. Each entry of `refunds` whose `status` is `Failed`

@@ -118,6 +118,11 @@ an order may have several payments, each a `PaymentIntent` of its own, and the
 action read answers for the one its `sequence` names. A supplement waits on its
 customer and is started between two units as the first payment is.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+a start answered `captured` no longer keeps ADR-234's rule of a refund and a
+decline. It is the verdict and the capture at once.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

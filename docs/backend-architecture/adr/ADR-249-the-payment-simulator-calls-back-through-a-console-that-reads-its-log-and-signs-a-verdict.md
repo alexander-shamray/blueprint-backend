@@ -62,6 +62,11 @@ carries this side as its `simulator` driver, without the mappings, which stay
 Compose's; and `ProviderSide` reports under an event id it is given, so an
 event not answered is sent again as the same one.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+a `captured` report moves a `Pending` intent too, so the two verdicts are not
+all that does. The console still offers no `captured`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

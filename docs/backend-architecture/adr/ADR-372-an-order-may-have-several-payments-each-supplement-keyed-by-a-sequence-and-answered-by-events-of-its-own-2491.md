@@ -105,6 +105,12 @@ as above the first hold, are captured when the amendment arrives.
 Ordering sends the command where its setting is on, and
 `OrderAmendmentAccepted` says how long it waits for the verdict.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+a supplement taken in one step is authorised and captured, not refunded and
+declined. It may so be captured before it is part of the total, and an amendment
+handled then leaves it out.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
