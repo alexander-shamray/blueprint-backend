@@ -6,8 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.IntPredicate;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
@@ -15,25 +23,34 @@ class LimitsTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T08:00:00Z");
 
-    /** Keycloak's store as a map; lifespans are recorded, and expiry is the window's own end. */
+    /** Keycloak's store as a map of lifespans, each operation atomic and as slow as a clustered cache's. */
     private static final class MapStore implements Limits.Store {
-        final Map<String, Map<String, String>> entries = new HashMap<>();
-        final Map<String, Long> lifespans = new HashMap<>();
+        final Map<String, Long> lifespans = new ConcurrentHashMap<>();
+        volatile long delayMillis;
 
         @Override
-        public Map<String, String> get(String key) {
-            return entries.get(key);
-        }
+        public boolean contains(String key) {
+            delay();
 
-        @Override
-        public void put(String key, long lifespanSeconds, Map<String, String> notes) {
-            entries.put(key, notes);
-            lifespans.put(key, lifespanSeconds);
+            return lifespans.containsKey(key);
         }
 
         @Override
         public boolean putIfAbsent(String key, long lifespanSeconds) {
-            return entries.putIfAbsent(key, Map.of()) == null;
+            delay();
+
+            return lifespans.putIfAbsent(key, lifespanSeconds) == null;
+        }
+
+        private void delay() {
+            if (delayMillis == 0)
+                return;
+
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
@@ -67,18 +84,60 @@ class LimitsTest {
     }
 
     @Test
+    void a_burst_to_one_number_is_sent_no_more_codes_than_its_limit() throws Exception {
+        assertEquals(5, admittedOf(64, i -> limits.admit("+99900000001", "10.0.0." + i, settings, NOW)));
+    }
+
+    @Test
+    void a_burst_from_one_address_is_sent_no_more_codes_than_its_limit() throws Exception {
+        assertEquals(20, admittedOf(64, i -> limits.admit("+999" + (10_000_000 + i), "10.0.0.1", settings, NOW)));
+    }
+
+    @Test
+    void a_burst_over_the_realm_is_sent_no_more_codes_than_its_limit() throws Exception {
+        Settings ten = Settings.read(Map.of("realmSends", "10")::get, false);
+
+        assertEquals(10, admittedOf(64, i -> limits.admit("+999" + (10_000_000 + i), "10.0.0." + i, ten, NOW)));
+    }
+
+    /** How many of so many sends, released together over a slow store, are admitted. */
+    private int admittedOf(int sends, IntPredicate send) throws Exception {
+        store.delayMillis = 1;
+        CountDownLatch together = new CountDownLatch(1);
+        List<Future<Boolean>> verdicts = new ArrayList<>();
+        int admitted = 0;
+
+        try (ExecutorService threads = Executors.newFixedThreadPool(sends)) {
+            for (int i = 0; i < sends; i++) {
+                int each = i;
+                verdicts.add(threads.submit(() -> {
+                    together.await();
+
+                    return send.test(each);
+                }));
+            }
+
+            together.countDown();
+            for (Future<Boolean> verdict : verdicts)
+                admitted += verdict.get() ? 1 : 0;
+        }
+
+        return admitted;
+    }
+
+    @Test
     void a_refused_send_moves_no_counter() {
         for (int i = 0; i < 5; i++)
             limits.admit("+99900000001", "10.0.0.1", settings, NOW);
 
-        Map<String, Map<String, String>> before = new HashMap<>(store.entries);
+        Set<String> before = Set.copyOf(store.lifespans.keySet());
         assertFalse(limits.admit("+99900000001", "10.0.0.1", settings, NOW));
 
-        assertEquals(before, store.entries);
+        assertEquals(before, store.lifespans.keySet());
     }
 
     @Test
-    void the_window_ends_an_hour_after_its_first_send_and_the_count_starts_again() {
+    void the_window_ends_on_the_hour_and_the_count_starts_again() {
         for (int i = 0; i < 5; i++)
             limits.admit("+99900000001", "10.0.0.1", settings, NOW.plus(Duration.ofMinutes(i * 10)));
 
@@ -87,11 +146,14 @@ class LimitsTest {
     }
 
     @Test
-    void each_counter_expires_with_its_window_and_not_an_hour_after_its_last_send() {
+    void every_slot_outlives_its_window_whenever_in_it_the_send_came() {
         limits.admit("+99900000001", "10.0.0.1", settings, NOW);
         limits.admit("+99900000001", "10.0.0.1", settings, NOW.plus(Duration.ofMinutes(45)));
 
-        assertTrue(store.lifespans.values().stream().allMatch(seconds -> seconds == 15 * 60L), store.lifespans.toString());
+        assertEquals(6, store.lifespans.size());
+        assertTrue(
+            store.lifespans.values().stream().allMatch(seconds -> seconds > Settings.WINDOW.toSeconds()),
+            store.lifespans.toString());
     }
 
     @Test
@@ -99,8 +161,9 @@ class LimitsTest {
         limits.admit("+99900000001", "10.0.0.1", settings, NOW);
         limits.lockCreation("+99900000001");
 
-        assertEquals(4, store.entries.size());
-        assertTrue(store.entries.keySet().stream().noneMatch(k -> k.contains("99900000001") || k.contains("10.0.0.1")));
+        assertEquals(4, store.lifespans.size());
+        assertTrue(
+            store.lifespans.keySet().stream().noneMatch(k -> k.contains("99900000001") || k.contains("10.0.0.1")));
     }
 
     @Test

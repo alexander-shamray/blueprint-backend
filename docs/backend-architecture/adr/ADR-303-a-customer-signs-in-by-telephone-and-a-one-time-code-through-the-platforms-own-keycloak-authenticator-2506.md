@@ -102,6 +102,18 @@ and the earlier code can still be typed. Any other send those refuse ends on
 the number page as before, and a send inside the minute between two codes is
 unchanged. The owner decided it on #2617.
 
+**Note, 2026-12-25.** *Consequences*' sentence that concurrent sends pass an
+hourly limit by the number in flight no longer holds, and it understated the
+excess: the store's `put` waits for the request's transaction, so every send
+begun before the first one's provider call returned read the same count. Each
+counter is now a set of slots, one a send, each put only if absent as an
+attempt at a code is, so a burst takes no more than the limit (#3001). The
+hour is the clock's own rather than one begun by the first send, since the
+store cannot open a window atomically: a burst astride it can take one hour's
+limit and then the next's. A send that loses a counter's last slot to another
+in flight leaves the slots it took before spent for that hour; the realm's is
+taken last, so a lost race never spends one of those.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
