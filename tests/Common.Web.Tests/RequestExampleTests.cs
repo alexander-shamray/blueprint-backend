@@ -208,6 +208,44 @@ public class RequestExampleTests
     }
 
     [Fact]
+    public async Task One_endpoint_reaching_a_validator_does_not_clear_another_asked_beside_it()
+    {
+        TaskCompletionSource arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using IHost host = await StartAsync(endpoints =>
+        {
+            endpoints
+                .MapPost(
+                    "/unvalidated",
+                    async (Restock _, CancellationToken ct) =>
+                    {
+                        asked.TrySetResult();
+                        await arrived.Task.WaitAsync(ct);
+                        return Results.StatusCode(503);
+                    })
+                .WithRequestExample(Valid)
+                .WithName("Unvalidated");
+            endpoints
+                .MapPost(
+                    "/validated",
+                    async (Restock restock, HttpContext context, CancellationToken ct) =>
+                    {
+                        await asked.Task.WaitAsync(ct);
+                        await ValidateAsync(restock, context);
+                        arrived.TrySetResult();
+                        return Results.StatusCode(503);
+                    })
+                .WithRequestExample(Valid)
+                .WithName("Validated");
+        });
+
+        IReadOnlyList<string> refused = await RefusedAsync(host, TimeSpan.FromSeconds(30));
+
+        // Each route waits for the other, so an answer from both shows the two were asked together.
+        refused.ShouldBe(["Unvalidated answers its own example with 503 and never reaches a validator"]);
+    }
+
+    [Fact]
     public async Task A_host_with_no_probe_is_refused_rather_than_read_as_clean()
     {
         using IHost host = await StartAsync(
