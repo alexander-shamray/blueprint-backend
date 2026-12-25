@@ -69,10 +69,10 @@ checks, and Privacy's mapper starts publishing in the second, so until then
 every row stays open and every check reads as many rows as before.
 
 **Amended by [ADR-390](ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md).**
-Notifications' intake, send pass and contact read first ask for a key kept per
-erased subject, and for a subject without one try only the rows from before the
-key existed. Its registration's and preference's reads, and the other holders'
-checks, stand as decided here.
+Notifications' intake, send pass and contact read try the rows written without a
+key that their bound admits, then look up one key kept per erased subject, and a
+subject with neither is not erased. Its registration's and preference's reads,
+and the other holders' checks, stand as decided here.
 
 ---
 
