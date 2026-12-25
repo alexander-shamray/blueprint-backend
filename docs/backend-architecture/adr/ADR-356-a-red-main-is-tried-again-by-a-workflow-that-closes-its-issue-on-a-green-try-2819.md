@@ -57,11 +57,27 @@ unless a red run of another event stands, a push run's included, as the note
 above has it for a push run's issue. Where each red job of such a run is green
 at the same commit in another run of the workflow, `retry.sh` says so on the
 issue and sets `agent-skip`, so that no night launches a fix or a revert of a
-commit nothing is wrong with. It sets the label once an issue, before the tries
-are spent and only while no red of another event stands. It takes the label off,
-for good, once such a red stands or a run of the issue's event is red for more
-than the runner or the network. While `main-red.yml` files issues for push runs
-alone, none of its issues names such a run.
+commit nothing is wrong with. It sets the label once an issue, before it has
+said that no try is left and only while no red of another event stands. It takes
+the label off, for good, once such a red stands or a run of the issue's event is
+red for more than the runner or the network. While `main-red.yml` files issues
+for push runs alone, none of its issues names such a run.
+
+**Note, 2026-12-25.** From the harness sync that brings a `retry.sh` holding
+`newer_green`, a green that no try made is not always a person's. The script
+closes a push run's issue on the workflow's newest push run, where that run is
+newer than the one the issue names and green, and the runner or the network
+alone made each red push run from the named one on red, in every attempt. The
+green run's commit must contain each red one's, each job red in them must have
+passed in it, and each of its jobs must have ended green or skipped. A cancelled
+run counts as red here even where a newer run replaced it, so one cut at a step
+of its own, or with no job, leaves the close to a person. So does a red of
+another event that stands, an issue the script closed or left open before, and a
+named run past the push runs the script lists. A run that was red and is green
+now is judged only where a `Red again` comment on the issue names it. The close
+carries a `Cause:` line naming the red jobs and steps. Any other green that no
+try made is a person's as before, and where ADR-155 says so of any other green
+push run, it is read with this exception.
 
 ---
 
