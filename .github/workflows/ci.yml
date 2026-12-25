@@ -1278,9 +1278,14 @@ jobs:
             selects: >-
               FullyQualifiedName~Platform.IntegrationTests.&FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.&FullyQualifiedName!~Shipping.
             pulls: sql redis rabbitmq seaweedfs nginx mailpit
+          # The API suites no shard above names, about half of what `rest` would run.
+          - shard: api
+            selects: >-
+              FullyQualifiedName~Api.Tests.&FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.&FullyQualifiedName!~Shipping.&FullyQualifiedName!~Platform.IntegrationTests.
+            pulls: sql redis rabbitmq
           - shard: rest
             selects: >-
-              FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.&FullyQualifiedName!~Shipping.&FullyQualifiedName!~Platform.IntegrationTests.
+              FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.&FullyQualifiedName!~Notifications.&FullyQualifiedName!~Shipping.&FullyQualifiedName!~Platform.IntegrationTests.&FullyQualifiedName!~Api.Tests.
             pulls: sql redis rabbitmq keycloak wiremock mailpit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
