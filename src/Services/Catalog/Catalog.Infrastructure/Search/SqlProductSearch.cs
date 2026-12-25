@@ -2,6 +2,7 @@ using System.Data;
 using Catalog.Application.Products.GetProducts;
 using Common.Application;
 using Dapper;
+using Microsoft.Extensions.Logging;
 
 namespace Catalog.Infrastructure.Search;
 
@@ -9,7 +10,8 @@ namespace Catalog.Infrastructure.Search;
 /// ADR-306's search over this replica's <see cref="ProductSearchIndex"/>, which each search first brings up to date
 /// with the products whose row version moved since the last read, below any transaction still open.
 /// </summary>
-public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProductSearch, IDisposable
+public sealed class SqlProductSearch(IDbConnectionFactory connections, ILogger<ProductSearchIndex> log)
+    : IProductSearch, IDisposable
 {
     // The window is [Since, Upper): MIN_ACTIVE_ROWVERSION is the least an open transaction may yet commit, so a row
     // below it is final and one at or above it is the next read's. A listed product's rename moves its row through
@@ -35,7 +37,7 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections) : IProduc
         SELECT @Upper;
         """;
 
-    private readonly ProductSearchIndex _index = new();
+    private readonly ProductSearchIndex _index = new(log);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private long _begun;
     private long _finished;
