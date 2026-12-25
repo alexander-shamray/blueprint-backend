@@ -126,6 +126,23 @@ public sealed partial class NotificationEndpointTests(ServiceFixture fixture) : 
     }
 
     [Fact]
+    public async Task A_capture_reported_for_a_pending_payment_stages_its_verdict_and_its_capture_once()
+    {
+        Guid order = await SeedPendingAsync("psp_n12");
+
+        (await PostAsync(NotificationSigner.Body("evt_1", "psp_n12", ProviderNotification.Captured)))
+            .ShouldBe(HttpStatusCode.NoContent);
+        (await PostAsync(NotificationSigner.Body("evt_2", "psp_n12", ProviderNotification.Captured)))
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        (await ColumnAsync(order, "Status")).ShouldBe("Captured");
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(1);
+        (await StagedAsync("PaymentCaptured")).ShouldBe(1);
+        (await OutcomeAsync("evt_1")).ShouldBe(NotificationOutcomes.Applied);
+        (await OutcomeAsync("evt_2")).ShouldBe(NotificationOutcomes.Repeat);
+    }
+
+    [Fact]
     public async Task A_capture_reported_for_more_than_was_held_moves_nothing()
     {
         Guid order = await SeedPendingAsync("psp_n11", status: "Authorised");

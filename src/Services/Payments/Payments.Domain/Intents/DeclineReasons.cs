@@ -13,7 +13,7 @@ public static class DeclineReasons
     /// is, whatever closed that (ADR-372).</summary>
     public static string Ending(PaymentIntentId payment) => payment.IsSupplement ? ProposalClosed : OrderCancelled;
 
-    /// <summary>ADR-234's: the channel took the money in one step, which was returned at once.</summary>
+    /// <summary>ADR-234's: money a channel took in one step, returned under an id of its own.</summary>
     public const string OneStepUnsupported = "one_step_unsupported";
 
     /// <summary>ADR-241's: a channel reported a decline and gave no code of its own.</summary>

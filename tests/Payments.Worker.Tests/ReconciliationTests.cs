@@ -125,6 +125,19 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_pending_payment_its_provider_took_in_one_step_is_settled_as_captured()
+    {
+        Guid order = await SeedAsync("Pending", "psp_06_p", Due);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Settled]);
+
+        (await RowAsync(order)).ShouldBe("Captured|none|unleased|1");
+        (await StagedAsync(".PaymentAuthorised")).ShouldBe(1);
+        (await StagedAsync(".PaymentCaptured")).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_check_links_to_the_trace_that_opened_the_payment_and_carries_its_verdict_onward()
     {
         ConcurrentQueue<Activity> passes = [];

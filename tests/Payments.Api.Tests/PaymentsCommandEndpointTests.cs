@@ -51,6 +51,27 @@ public sealed class PaymentsCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    public async Task A_payment_taken_in_one_step_lets_the_order_proceed_and_its_cancellation_refunds_it()
+    {
+        // ADR-387: the simulator takes an amount ending 06 in one step.
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order, 42.06m));
+
+        await SendAsync(new AuthorisePayment(order, 42.06m, "EUR"));
+
+        (await StatusAsync(order)).ShouldBe("Captured");
+        (await StagedAsync("PaymentAuthorised")).ShouldBe(1);
+        (await StagedAsync("PaymentCaptured")).ShouldBe(1);
+        (await StagedAsync("PaymentDeclined")).ShouldBe(0);
+
+        await PublishAsync(Cancelled(order));
+
+        (await StatusAsync(order)).ShouldBe("Captured");
+        (await StagedAsync("PaymentRefunded")).ShouldBe(1);
+        (await StagedAsync("PaymentDeclined")).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task An_authorisation_before_its_order_waits_and_succeeds_when_the_order_lands()
     {
         Guid order = Guid.CreateVersion7();

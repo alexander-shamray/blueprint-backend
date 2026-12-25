@@ -53,6 +53,27 @@ public class ApplyNotificationHandlerTests
     }
 
     [Fact]
+    public async Task A_pending_intent_is_captured_by_a_one_step_channels_notification_once()
+    {
+        PaymentIntent intent = Waiting();
+
+        await Apply(Reported(ProviderNotification.Captured));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.CapturedAmount.ShouldBe(42.10m);
+        intent.Action.ShouldBeNull();
+        intent.DomainEvents.Select(e => e.GetType())
+            .ShouldBe([typeof(PaymentAuthorisedDomainEvent), typeof(PaymentCapturedDomainEvent)]);
+        Row().Outcome.ShouldBe(NotificationOutcomes.Applied);
+
+        intent.ClearDomainEvents();
+        await Apply(Reported(ProviderNotification.Captured, eventId: "evt_again"));
+
+        intent.DomainEvents.ShouldBeEmpty();
+        _log.Rows[1].Outcome.ShouldBe(NotificationOutcomes.Repeat);
+    }
+
+    [Fact]
     public async Task A_pending_intent_is_declined_with_the_reported_reason()
     {
         PaymentIntent intent = Waiting();
@@ -270,10 +291,9 @@ public class ApplyNotificationHandlerTests
     }
 
     [Theory]
-    [InlineData(ProviderNotification.Captured)]
     [InlineData(ProviderNotification.RefundSucceeded)]
     [InlineData(ProviderNotification.RefundFailed)]
-    public async Task A_kind_nothing_applies_yet_is_logged_and_changes_nothing(string kind)
+    public async Task A_refund_this_service_does_not_hold_is_logged_and_changes_nothing(string kind)
     {
         PaymentIntent intent = Waiting();
 
