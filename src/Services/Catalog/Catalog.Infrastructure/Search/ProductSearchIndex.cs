@@ -4,9 +4,9 @@ using Microsoft.Extensions.Logging;
 namespace Catalog.Infrastructure.Search;
 
 /// <summary>
-/// ADR-306's index: each word of every listed product's names, in <see cref="SearchText"/>'s spelling, with the
-/// products that hold it and each product's listing keys (ADR-309). A search matches a product when each of its words
-/// begins one of the product's words, to within <see cref="Typos"/> edits, in any of the search's readings.
+/// ADR-306's index: the products that hold each word, up to <see cref="MaxHeldWords"/> of a product's, and their
+/// listing keys (ADR-309). A search matches a product when each of its words begins one of the product's, to within
+/// <see cref="Typos"/> edits, in any of the search's readings.
 /// </summary>
 public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDisposable
 {
@@ -17,7 +17,7 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
             new EventId(1, nameof(Skipped)),
             "Product {ProductId} has a name the search cannot spell, so no search finds it.");
 
-    private readonly Dictionary<string, HashSet<Guid>> _products = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Holders> _products = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Held> _held = [];
     private readonly ReaderWriterLockSlim _lock = new();
 
@@ -34,6 +34,12 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
     /// so an anonymous caller's long search would otherwise cost that scan once per word (ADR-306).
     /// </summary>
     public const int MaxWords = 8;
+
+    /// <summary>
+    /// The words the index holds of one product, across its names, the rest left out: what bounds a product's share
+    /// of each replica's memory and of each search's scan (ADR-392).
+    /// </summary>
+    public const int MaxHeldWords = 64;
 
     /// <summary>How many products the index holds.</summary>
     public int Count
@@ -60,13 +66,14 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
         word.Any(char.IsDigit) ? 0 : word.Length switch { < 4 => 0, < 8 => 1, _ => 2 };
 
     /// <summary>
-    /// Replaces each product's words and keys with its names' words and its own, or removes a product the listing
-    /// hides. One whose names cannot be spelled is logged and removed too, so it never fails the rest (ADR-386).
+    /// Replaces each product's words and keys with its names' words and its own, or removes one the search does
+    /// not find. One whose names cannot be spelled is logged and removed too, and never fails the rest (ADR-386).
     /// </summary>
     public void Apply(IEnumerable<ProductNames> changes)
     {
         // Spelled before the lock is taken, so a search waits only for the dictionaries' own writes.
-        List<(Guid Id, Held? Held)> spelled = [.. changes.Select(c => (c.Product.Id, c.Listed ? TrySpell(c) : null))];
+        List<(Guid Id, Held? Held)> spelled =
+            [.. changes.Select(c => (c.Product.Id, c.Searchable ? TrySpell(c) : null))];
 
         _lock.EnterWriteLock();
         try
@@ -85,9 +92,9 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
                 _held[id] = spelling;
                 foreach (string word in spelling.Words)
                 {
-                    if (!_products.TryGetValue(word, out HashSet<Guid>? ids))
-                        _products[word] = ids = [];
-                    ids.Add(id);
+                    _products[word] = _products.TryGetValue(word, out Holders holders)
+                        ? holders.With(id)
+                        : new Holders(id, null);
                 }
             }
         }
@@ -210,9 +217,11 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
         for (int j = 0; j < columns; j++)
             previous[j] = j;
 
+        int leastBefore = 0;
         for (int i = 1; i <= word.Length; i++)
         {
             current[0] = i;
+            int leastHere = i;
             for (int j = 1; j < columns; j++)
             {
                 int cost = word[i - 1] == held[j - 1] ? 0 : 1;
@@ -220,7 +229,13 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
                 if (i > 1 && j > 1 && word[i - 1] == held[j - 2] && word[i - 2] == held[j - 1])
                     distance = Math.Min(distance, before[j - 2] + 1);
                 current[j] = distance;
+                leastHere = Math.Min(leastHere, distance);
             }
+
+            // Every later row is reached from these two, so no prefix can come back within the typos.
+            if (leastBefore > typos && leastHere > typos)
+                return null;
+            leastBefore = leastHere;
 
             Span<int> spent = before;
             before = previous;
@@ -271,7 +286,18 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
 
     private static Held Spell(ProductNames change)
     {
-        (string Name, SpelledWord[] Words)[] names = [.. change.Names.Select(n => (n, SearchText.Spell(n).ToArray()))];
+        (string Name, IReadOnlyList<SpelledWord> Words)[] spelled =
+            [.. change.Names.Select(n => (n, SearchText.Spell(n)))];
+
+        // A word from each name in turn, so the bound cuts the ends of the longest names and no locale whole.
+        Dictionary<int, int> kept = spelled
+            .SelectMany((n, name) => n.Words.Select((_, position) => (Name: name, Position: position)))
+            .OrderBy(w => w.Position)
+            .Take(MaxHeldWords)
+            .CountBy(w => w.Name)
+            .ToDictionary();
+        (string Name, SpelledWord[] Words)[] names =
+            [.. spelled.Select((n, name) => (n.Name, n.Words.Take(kept.GetValueOrDefault(name)).ToArray()))];
         return new Held(change.Product, names, [.. names.SelectMany(n => n.Words).Select(w => w.Word).Distinct()]);
     }
 
@@ -285,12 +311,12 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
             ct.ThrowIfCancellationRequested();
             HashSet<Guid> any = [];
             Dictionary<string, int> near = new(StringComparer.Ordinal);
-            foreach ((string held, HashSet<Guid> ids) in _products)
+            foreach ((string held, Holders holders) in _products)
             {
                 if (Distance(word.Word, held) is { } distance)
                 {
                     near[held] = distance;
-                    any.UnionWith(ids);
+                    holders.AddTo(any);
                 }
             }
 
@@ -318,11 +344,11 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
             (string Held, int Distance, int Count)? best = null;
             foreach ((string held, int distance) in near.Held)
             {
-                HashSet<Guid> ids = _products[held];
-                (string, int, int) candidate = (held, distance, ids.Count);
+                Holders holders = _products[held];
+                (string, int, int) candidate = (held, distance, holders.Count);
                 if (best is { } b && Nearest(candidate, b) >= 0)
                     continue;
-                if (ids.Count < reading.Matched.Count ? reading.Matched.Overlaps(ids) : ids.Overlaps(reading.Matched))
+                if (holders.Overlaps(reading.Matched))
                     best = candidate;
             }
 
@@ -345,7 +371,7 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
     private string Shown(string held)
     {
         Dictionary<string, int> spellings = new(StringComparer.Ordinal);
-        foreach (Guid id in _products[held])
+        foreach (Guid id in _products[held].Ids)
         {
             foreach ((_, SpelledWord[] words) in _held[id].Names)
             {
@@ -362,11 +388,54 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
 
     private void Unlink(string word, Guid id)
     {
-        if (_products.TryGetValue(word, out HashSet<Guid>? ids) && ids.Remove(id) && ids.Count == 0)
+        if (!_products.TryGetValue(word, out Holders holders))
+            return;
+        if (holders.Without(id) is { } left)
+            _products[word] = left;
+        else
             _products.Remove(word);
     }
 
-    // A listed product's keys, its names each with its words, and every word across them, which the index links.
+    // The products that hold a word: the one alone where there is one, as for most words, since a set for each would
+    // be most of the index's memory (ADR-392). Many is null or holds two at least, and One is then unread.
+    private readonly record struct Holders(Guid One, HashSet<Guid>? Many)
+    {
+        public int Count => Many?.Count ?? 1;
+
+        public IEnumerable<Guid> Ids => Many ?? (IEnumerable<Guid>)[One];
+
+        // The set is changed in place, since the index's write lock is held.
+        public Holders With(Guid id)
+        {
+            if (Many is null)
+                return id == One ? this : new Holders(default, [One, id]);
+
+            Many.Add(id);
+            return this;
+        }
+
+        public Holders? Without(Guid id)
+        {
+            if (Many is null)
+                return id == One ? null : this;
+
+            Many.Remove(id);
+            return Many.Count == 1 ? new Holders(Many.Single(), null) : this;
+        }
+
+        public void AddTo(HashSet<Guid> ids)
+        {
+            if (Many is null)
+                ids.Add(One);
+            else
+                ids.UnionWith(Many);
+        }
+
+        public bool Overlaps(HashSet<Guid> ids) =>
+            Many is null ? ids.Contains(One) : Many.Count < ids.Count ? ids.Overlaps(Many) : Many.Overlaps(ids);
+    }
+
+    // A listed product's keys, its names each with its held words, and every one across them, which the index links.
     private sealed record Held(ProductMatch Product, (string Name, SpelledWord[] Words)[] Names, string[] Words);
 
     // A word of a search's reading and each held word it begins, with the edits that takes.

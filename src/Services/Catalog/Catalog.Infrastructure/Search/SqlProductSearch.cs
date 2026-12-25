@@ -16,14 +16,19 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections, ILogger<P
     // The window is [Since, Upper): MIN_ACTIVE_ROWVERSION is the least an open transaction may yet commit, so a row
     // below it is final and one at or above it is the next read's. A listed product's rename moves its row through
     // ADR-075's stamp (ADR-304), a draft's at its publication, and a product is withdrawn, never deleted (ADR-074).
-    // A change of category is a write to the row too, so the listing keys ADR-309 holds move with it.
+    // A change of category is a write to the row too, so the listing keys ADR-309 holds move with it, and so is an
+    // operator's suspension, which takes the product out of the search until it is lifted (ADR-392).
     internal const string Delta =
         """
         DECLARE @Upper bigint = CAST(MIN_ACTIVE_ROWVERSION() AS bigint);
 
         SELECT
             Id            = p.Id,
-            Listed        = CAST(CASE WHEN p.WithdrawnAt IS NULL AND p.Status = 'Published' THEN 1 ELSE 0 END AS bit),
+            Searchable    = CAST(
+                CASE
+                    WHEN p.WithdrawnAt IS NULL AND p.Status = 'Published' AND p.SuspendedByOperator = 0 THEN 1
+                    ELSE 0
+                END AS bit),
             Name          = p.Name,
             PublishedAt   = p.PublishedAt,
             CategoryId    = p.CategoryId,
@@ -92,20 +97,20 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections, ILogger<P
         _gate.Dispose();
     }
 
-    // A product's rows differ only in their localised name.
+    // A product's rows differ only in their localised name, ordered here so every replica cuts the same words.
     private static ProductNames Names(IGrouping<Guid, Row> rows)
     {
         Row product = rows.First();
         return new ProductNames(
             new ProductMatch(product.Id, product.Name, product.PublishedAt, product.CategoryId),
-            product.Listed,
-            [product.Name, .. rows.Select(r => r.LocalisedName).OfType<string>()]);
+            product.Searchable,
+            [product.Name, .. rows.Select(r => r.LocalisedName).OfType<string>().Order(StringComparer.Ordinal)]);
     }
 
     // In the statement's column order, for Dapper's positional mapping.
     private sealed record Row(
         Guid Id,
-        bool Listed,
+        bool Searchable,
         string Name,
         DateTimeOffset PublishedAt,
         Guid? CategoryId,
