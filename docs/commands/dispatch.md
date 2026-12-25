@@ -541,6 +541,107 @@ its one yes being spent. A sync holds no row, so its hand-back is recorded as
 waiting on no issue: the next look takes it again, within the two retakes a
 night allows.
 
+## A session the runner ended
+
+`/ship` step 6 reruns a check that failed for the runner or the network, twice a
+head, and past that hands back with a `reason` opening `runner:`
+(`docs/commands/ship.md`, *Step 6: the runner*). `result` reads that as a yield
+too, `waits on the runner for PR #<n>`: nothing is asked of the owner and the
+row goes back ready (blueprint-harness#1382).
+
+**It does not go on at the next `wake`, as the network's does.** Its head has no
+rerun left, so a launch at once would read the same red and spend one of its
+three yields. `wake` and `board` hold it as `not ready: waits on the runner …`
+for half an hour, and then until one of two things is so: `origin/main` holds a
+commit its branch lacks, so that the rebase its prompt asks for gives it a new
+head with reruns of its own, or `pr-checks.sh` no longer reads its checks as
+red, since somebody reran them. In a repository where nothing else merges it
+therefore waits for the next merge or for that rerun. Held so, it claims
+nothing, since nobody can say how long a runner stays broken.
+
+**Where the cause has an issue of its own, it waits on that issue.** `/ship`'s
+line names one it filed or found for a step that failed three times in a day,
+and `wake` holds the group as `waits on the runner for PR #<n> and its cause,
+#<m>` until that issue closes, however `main` moves, since a new head would meet
+the same cause. Checks no longer red free it, and the group that holds the
+issue itself does not wait for it. A line that names none waits as above.
+
+Every other condition and bound of a yield holds, the three in a row included,
+after which it is a hand-back: a runner that failed three launches of one group
+is somebody's to look at. A sync's is recorded as the network's is, waiting on
+no issue.
+
+## A session a red main held
+
+A group whose review had ended and whose checks were green met an open `main is
+red` issue at `/ship` step 6, stopped, and waited for an answer nobody owed it
+(blueprint-harness#1405). So under `--dispatched` that is a hand-back whose
+`reason` is `main-red-open.sh`'s own lines, `main is red: #<n> <url>`, and
+`result` reads it as a yield, `waits on the red main, #<n>`: nothing is asked of
+the owner and the row goes back ready (blueprint-harness#1429).
+
+**It waits on each issue the lines name, however long that takes.** `wake` and
+`board` hold it as `not ready: waits on the red main, #<n>, until it closes`,
+and the first `wake` past the last close launches it on its own branch, by which
+time a later red is that `wake`'s own read to hold it on (*A red main*). A
+night's `watch` ends on the close while a pair is free (*When the night ends*),
+and a night that ended first leaves it to the next. Held so, it claims nothing,
+or it could keep the fix of the red from launching.
+
+**The answer to a red never waits for it.** A result naming an issue of its own
+group is a plain hand-back: two fixes that each met the other's issue would wait
+on one another for good.
+
+Every other condition and bound of a yield holds. An approved launch's hand-back
+stays the owner's, its one yes being spent, and a fourth yield in a row is a
+hand-back, whatever each was for. A sync's is recorded as waiting on those
+issues, so it is taken again once they close.
+
+## An answered stop goes on red
+
+A lint job was cancelled at its limit while it downloaded its tools, and the
+pull request stood ten hours: each answer to go on lifted the mark, `launch`
+refused a red head, and the mark came back. A rerun would have run the old
+workflow, and only the group's own session takes `main` in
+(blueprint-harness#1424). So where a stop for a check alone (below) has a
+decision newer than it, and the check is red still, `wake`, `board` and
+`launch` ask `pr-checks.sh <n> --whose`, which reruns nothing, and the group
+goes on where one of three holds:
+
+- **`main` changed a workflow since**: a commit the head lacks changes a
+  workflow file a red run came from, called ones of the repository included,
+  whoever broke the check;
+- **the runner failed it**: every red job ended at a step of the runner's, by
+  the rule `/ship`'s own reruns take (`docs/commands/ship.md`, *Step 6: the
+  runner*), and `main` holds a commit the head lacks, or the rebase would leave
+  the same head with the same red. A hand-back opening `runner:` past its
+  yields is such a stop too;
+- **the answer says to repair it**: the newest answer, and not its question,
+  holds the word `repair` in a sentence with no negation in it. A check the
+  change itself broke goes on by nothing else, and an answer that does not say
+  it plainly launches nothing.
+
+`wake` prints `red <g>: PR #<p> …` with which it was. The launcher's
+`(answered: …)` clause sends the session to step 6's rebase helper first, which
+takes `main` in, then to a review of what changed and on by `/ship`. It lifts no
+gate, so a path only the owner approves is no bar here as it is to a green one:
+the session reviews what it lands, as any launch does. A decision marked
+`(holds)`, a head that moved and a worktree that is not clean refuse it as they
+do a green one.
+
+**An answer that changes nothing is told as a loop, and nobody is asked
+again.** An answered group none of the three sends on is held as `not ready:
+loops: answered <n> times, still <why>`, its row unmarked, until a newer answer
+or a change on `main` sends it on. In a conducted night `tasks back` does the
+same with any group that comes back for the reason it came back for before,
+with an answer recorded between: the same words but for a commit, a run's
+number or a time, or a check's stop at the head it stopped at then. An answer
+newer than that return frees it, unless it is marked `(holds)`, and a return
+whose newest answer holds is marked for the owner. A hand-back with a script for
+the owner is marked as ever. `wake` keeps each in the state's `loops`, which the
+conductor's `wake` tells once (`/conduct`). A night with no conductor marks a
+return as ever, since nobody would hear of the loop.
+
 ## A stop for a check alone
 
 `/ship` step 6 stops on a red check, or one it could not read, and that stop
@@ -571,9 +672,10 @@ otherwise says `green held <worktree>: <why>`:
 - the group is ready once the mark `tasks back` made is lifted. A row edited
   since keeps the edit, and a mark it had before the launch stands.
 
-`launch` takes no flag for it. It reads all of this again, refuses a group no
-longer green in that worktree, and refuses another worktree while it is green,
-since a fresh fork would leave the work behind.
+`launch` takes no flag for it. It reads all of this again, refuses a group in
+that worktree that is neither green nor sent on red (*An answered stop goes on
+red*), and refuses another worktree while it is either, since a fresh fork
+would leave the work behind.
 
 **The session goes on at the merge gates.** The launcher's `(checks green: …)`
 clause names the pull request and the reviewed head, so `/ship` runs no round
@@ -582,10 +684,10 @@ head among them. The launcher refuses a task text that carries the clause. A
 merge with no round counts as reviewed only where GitHub shows that pull
 request merged at that head.
 
-**One such launch a stop.** A group stopped again from it waits on the owner: a
-required check missing from the list, which `pr-checks.sh` cannot see, would
-otherwise launch a session at every wake. Nor does an approved launch leave a
-`checks_stop`, the owner's one yes being for that launch.
+**One such launch a stop.** A green group stopped again from it waits on the
+owner: a required check missing from the list, which `pr-checks.sh` cannot see,
+would otherwise launch a session at every wake. Nor does an approved launch
+leave a `checks_stop`, the owner's one yes being for that launch.
 
 ## A group merged in two pull requests
 
@@ -1245,7 +1347,8 @@ night already holding the executor did not see until an exit
 repository's issue that could not be read counts as open. The watch exits on
 `ready: #<n> …`, the rows an open issue held at an earlier step that nothing
 holds now; a row already free at its first read is no news, since the wake
-that started it held that row for a reason of its own. A lift exits it too,
+that started it held that row for a reason of its own. A group that waits on a
+red `main` is such a row, held by that issue. A lift exits it too,
 a pair free or not: a row moved from *Paused* or *Tracking* to *Remaining*
 after the watch began, by a conductor's `tasks sync` or anyone's, prints on
 `to place:` where the move left it unplaced and on `ready: #<n> …` where it
@@ -1698,7 +1801,8 @@ for it.
 An open `main is red` issue stops every dispatched executor at `/ship` step 6,
 whatever its own checks read, but for the run answering it: one whose leading
 tag holds the issue's number and no other (`docs/commands/ship.md`, *Step 6:
-the gates*). A
+the gates*). One that has only that left waits for the close and asks nobody (*A
+session a red main held*). A
 group launched beside one spends its session and goes back. On
 blueprint-backend's run 20261109-093606 a group stopped there after 15 million
 tokens and about $10.53, every check on its pull request green, and `wake` then
@@ -1765,9 +1869,9 @@ closes on its green run. The dispatcher does none of it: it holds no grant for
 `gh run rerun` or for raw `gh issue close`, and nothing the night does widens a
 grant (*Grants*), while a revert is a landing only the fix's executor makes.
 `main-red-retry.yml` makes the rerun instead, within the bound that document
-gives, and closes the issue on a green try, and the next `wake` launches what
-was held. It does not wake a night: one that ended first leaves the held groups
-to the next.
+gives, and closes the issue on a green try, or on a newer green push run where
+the runner alone made the red, and the next `wake` launches what was held. It
+does not wake a night: one that ended first leaves the held groups to the next.
 
 It was written for blueprint-backend#2810: on 2026-12-15 Maven Central did not
 answer, the one rerun came minutes later inside the same outage, and `main`
@@ -1778,9 +1882,16 @@ or not a night is open, the bound is counted on the issue by one writer, where a
 second would spend the same tries faster, and the grant would be a write on a
 session nobody is watching, one that could hide a red.
 
-What is left is the owner's: a red that outlasts the tries, a run no push
-started, and a green no try made, since a later push can skip the job that was
-red. The owner reruns the failed jobs with `gh run rerun <run id> --failed`,
+A scheduled or dispatched run's red has the same tries where the runner or the
+network alone made it. Where its red jobs are green at the same commit in
+another run, the workflow says so on the issue and labels it `agent-skip`, which
+keeps `wake` from launching a fix or a revert for a commit nothing is wrong
+with; a fix launched before that label is the one residue.
+
+What is left is the owner's: a red that outlasts the tries, a dispatched run a
+newer commit's run followed, and a green no try made, since a later push can
+skip the job that was red, but for the newer push run that shows it did not.
+The owner reruns the failed jobs with `gh run rerun <run id> --failed`,
 comments on the flaky tests tracker and closes the issue on a green run, or
 reverts, and the next `wake` launches.
 
@@ -1819,6 +1930,11 @@ green while it waits, and holding the night for it would idle the pool for a
 fault that may not come back tonight. A conducted night is ordered the same
 way, and by its own `wake` alone, since a conductor starts a whole night and
 never names its issues (*The conducted token*).
+
+A step the runner failed three times in a day is taken first in the same way,
+under the title `A runner's failure recurs: <the step>` that `/ship`'s checks
+wait files (`docs/commands/ship.md`, *Step 6: the runner*): each group it stops
+spends a session, and more than one waits on it (blueprint-harness#1382).
 
 ## A GitHub outage
 
@@ -2244,7 +2360,16 @@ label at that launch too, or it would approve what that executor pushes next.
 The issue's timeline keeps who added it and when.
 
 **A launch refused before the label is taken off leaves it**, and that run does
-not name the group again; a later night does. A launch refused waiting on
+not name the group again; a later night does. One refusal is the exception:
+where the launch was refused only because the owner approves what the pull
+request changes, and the label went on after that refusal, by the issue's
+timeline, the same run names the group again, once. Its state keeps when it was
+refused as `needs_approval` and that it had its second try as
+`approval_retried`. A label that was there before the refusal, and any second
+refusal, wait for a later night. Until then the refusal that asked for the
+approval outlived it: on 2026-12-24 an approved, green pull request stood while
+its night launched two other groups (blueprint-harness#1373). A timeline that
+does not read holds the approval. A launch refused waiting on
 GitHub is named again by the same run's next wake (*A GitHub outage*). Every
 check comes before that, and three failures after it refuse the launch with a
 label already gone:
@@ -2257,11 +2382,25 @@ label already gone:
 - a `state.json` that cannot be written refuses any launch with both spent, and
   the owner is asked again.
 
+**An approved pull request goes before new work**, whatever either weighs: it
+needs a short session and frees what waits on it. It is launched as a resumed
+group is, first among those that can start, and still only beside what its
+claim does not meet.
+
+**One that stands is said.** `wake` prints `approval held #<n>: <why>` for each
+labelled issue it launches nothing for: the misses above, no free slot, what it
+overlaps, a red `main`, or a sync, beside which it reads no label and repeats
+what the wake before it left. `state.json` keeps them as `approvals_held`, from
+which the conductor's `wake` and `status` print
+`approved <repo>#<n>: stands, <why>`. An approval given since the last `wake`
+is in neither until the next.
+
 Putting a label back was rejected: it is a second write that can fail as the
 first did, and no helper here adds the label, or a night could approve its own.
 
-**What is accepted.** Nothing reads when the label was added or by whom, so one
-put on an issue before its pull request existed counts for it once. Only an
+**What is accepted.** But for the second try above, nothing reads when the label
+was added, and nothing by whom, so one put on an issue before its pull request
+existed counts for it once. Only an
 account with triage access can add it, which is the owner and the owner's own
 sessions, and no helper a night or its executors run does. An executor that
 labelled its own issue would buy one more launch, through the same review and
