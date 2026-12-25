@@ -38,6 +38,13 @@
     "Mark every gate pending on the head",
     "Post each gate's verdict on the head"
   ],
+  "local_suites": {
+    "ci": {
+      "review-helpers": [".claude/scripts/test_*.py"],
+      "pipeline-gate": [".github/output-gate/test_*.py", ".github/plan-size-gate/test_*.py"],
+      "gate-suites": [".github/comment-gate/test_*.py"]
+    }
+  },
   "settings": {
     "env": {},
     "allow": [],
