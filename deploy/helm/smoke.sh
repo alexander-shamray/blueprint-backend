@@ -2984,6 +2984,19 @@ for bad in 'htps://shop.example.com' 'capacitor://localhost:8080' 'capacitor://l
         $GATEWAY_OVERLAY --set cors.enabled=true --set "cors.origins={$bad}"
 done
 
+# A deployment's own response headers, refused where the host refuses them (ADR-393).
+"$HELM" template gateway "$CHARTS_DIR/gateway" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $GATEWAY_OVERLAY --set cors.enabled=true --set 'cors.origins={https://shop.example.com}' \
+    --set 'cors.exposedHeaders={X-Mine, X-Other_1 }' >"$OUT/exposed.txt" 2>&1 || true
+check "a deployment's exposed header renders" grep -q 'Cors__ExposedHeaders__0: "X-Mine"' "$OUT/exposed.txt"
+check 'the rendered header is the validated one, not the raw value' \
+    grep -q 'Cors__ExposedHeaders__1: "X-Other_1"' "$OUT/exposed.txt"
+for bad in ' ' '*' 'X Mine' 'X-Mine:' 'X-Mine\,X-Other'; do
+    refuses "an exposed header of '$bad' fails the render" 'cors.exposedHeaders\[1\] is not a header name' \
+        $GATEWAY_OVERLAY --set cors.enabled=true --set 'cors.origins={https://shop.example.com}' \
+        --set "cors.exposedHeaders={X-Fine,$bad}"
+done
+
 refuses_chart catalog 'disabling a database the chart is configured for fails the render' \
     'database.enabled is false' --set database.enabled=false
 refuses_chart catalog 'disabling a broker the chart is configured for fails the render' \
