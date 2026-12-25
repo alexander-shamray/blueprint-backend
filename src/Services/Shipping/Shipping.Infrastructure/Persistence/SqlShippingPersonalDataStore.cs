@@ -31,14 +31,28 @@ internal sealed class SqlShippingPersonalDataStore(ShippingDbContext db, IDbConn
             AND NOT {PlacedUnder};
         """;
 
+    // The rows before their entries in CustomerId's index, the order a delete by order takes the two in: the range
+    // lock alone would hold an entry whose row such a delete has, and each would wait on the other.
+    private const string HoldRowsSql =
+        """
+        DECLARE @held int = (
+            SELECT COUNT(*)
+            FROM shipping.DeliveryAddresses WITH (UPDLOCK, FORCESEEK (PK_DeliveryAddresses (OrderId)))
+            WHERE OrderId IN (SELECT OrderId FROM shipping.DeliveryAddresses WHERE CustomerId = @SubjectId));
+        """;
+
     // Run first, while the address row still names the order's customer: the list names the buyer to whoever can
     // join it to an open request (ADR-103), and the shipment beside it stays whole. It opens with a locking read of
     // the subject's rows: the update holds no address lock to the commit, so a row saved between it and the delete
     // would be deleted with its list kept (ADR-146).
     internal const string EmptyErasedUnderSql =
         $"""
-        DECLARE @held int = (
-            SELECT COUNT(*) FROM shipping.DeliveryAddresses WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId = @SubjectId);
+        {HoldRowsSql}
+
+        SET @held = (
+            SELECT COUNT(*)
+            FROM shipping.DeliveryAddresses WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
+            WHERE CustomerId = @SubjectId);
 
         UPDATE s
         SET ErasedUnder = N'[]'
@@ -54,7 +68,7 @@ internal sealed class SqlShippingPersonalDataStore(ShippingDbContext db, IDbConn
     // writes the audit row: a worker saving an address meanwhile waits, and its erased check then sees that row.
     private const string DeleteAddressesSql =
         $"""
-        DELETE a FROM shipping.DeliveryAddresses AS a WITH (UPDLOCK, HOLDLOCK)
+        DELETE a FROM shipping.DeliveryAddresses AS a WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
         WHERE a.CustomerId = @SubjectId
             AND NOT {PlacedUnder};
         """;
