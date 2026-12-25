@@ -235,6 +235,9 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
             for (int i = 0; i < cap; i++)
                 await RegisterAsync(hostile, FcmPushProvider.Name, $"{prefix}{round}-{i}");
             await FanOutAsync();
+
+            // Two, as the round before may have fallen due again and fill the first.
+            await PushPassAsync();
             await PushPassAsync();
         }
 
