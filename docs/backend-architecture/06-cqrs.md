@@ -1583,6 +1583,9 @@ closed sort, and its cursor carries both**
 products by an index in each replica's memory that a typo, the other keyboard
 layout and the other script do not defeat, and brought up to date by each
 search ([ADR-306](adr/ADR-306-the-product-search-is-an-in-memory-index-in-each-catalog-replica-2500.md)),
+which holds a bounded number of words a product and products a seller, and
+none an operator suspended
+([ADR-392](adr/ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md)),
 and `Sort`, one of `ProductSort`'s values.
 A sort key that is not one instant does not fit `Cursor.Encode`, so
 `ProductCursor` lays out its own payload and makes it opaque through

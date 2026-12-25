@@ -67,6 +67,12 @@ holds for the image alone.
 an import sets the source's flag on a draft, whose publication then announces
 the suspension after itself; both suspension routes still refuse a draft.
 
+**Amended by
+[ADR-392](ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md)**:
+a product an operator suspended leaves the listing's search and its suggestions,
+though not the other public reads or the quotes, and a draft's publication is
+refused at its seller's bound.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -57,6 +57,11 @@ The listing's reply is no longer `CursorPage<T>` itself but opens with its
 two members, so a client reading those reads it unchanged. This amends
 ADR-306, which left both parts to this record.
 
+**Amended by
+[ADR-392](ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md)**:
+the index holds a bounded number of each product's words, so a suggestion or a
+correction reads only those, and none reads a product an operator suspended.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
