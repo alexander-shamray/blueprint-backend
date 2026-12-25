@@ -42,7 +42,7 @@ public static class ReconciliationOutcomes
     public const string Mismatch = "mismatch";
     public const string Conflict = "conflict";
 
-    /// <summary>A report nothing here can apply: money taken in one step, reported for a pending intent.</summary>
+    /// <summary>A report nothing here can apply, as a notification's is (ADR-241).</summary>
     public const string Unapplied = "unapplied";
 
     /// <summary>The intent had moved on between the question and its answer.</summary>

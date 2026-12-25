@@ -11,10 +11,10 @@ public enum PaymentIntentStatus
     /// <summary>The order was cancelled while the payment was pending.</summary>
     Cancelled,
 
-    /// <summary>Taken in one step and not returned, so no verdict is raised: a person settles it (ADR-246).</summary>
+    /// <summary>Taken in one step and not returned: a person settles it (ADR-246). None enters it (ADR-387).</summary>
     Unreturned,
 
-    /// <summary>Money was taken, from a hold (ADR-257) or on delivery (ADR-271); only a refund follows.</summary>
+    /// <summary>Money was taken: from a hold, on delivery (ADR-271) or in one step (ADR-387).</summary>
     Captured,
 
     /// <summary>The order goes ahead with nothing held; its money is collected on delivery (ADR-271).</summary>

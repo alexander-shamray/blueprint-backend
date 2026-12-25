@@ -34,7 +34,7 @@ public class ApplyStartResultHandlerTests
         _channels = new OneChannel(_provider);
     }
 
-    private Task<Result<StartApplied>> Apply(PaymentIntent intent, StartResult answer) =>
+    private Task<Result> Apply(PaymentIntent intent, StartResult answer) =>
         new ApplyStartResultHandler(
                 _orders,
                 _intents,
@@ -105,90 +105,26 @@ public class ApplyStartResultHandlerTests
     }
 
     [Fact]
-    public async Task A_start_that_took_the_money_in_one_step_is_refunded_in_full_and_declined()
+    public async Task A_start_that_took_the_money_in_one_step_is_the_verdict_and_the_capture()
     {
-        // Recorded as authorised, a later cancellation would send a void and leave the money with the provider.
+        // ADR-387: as the same channel's later report of the capture is.
         PaymentIntent intent = Pending();
 
         await Apply(intent, new StartResult.Captured("psp_1"));
 
-        // An id of its own, the same on a retry: a caller's refund keyed by the order's id must not replay this one.
-        Guid refund = RefundRequest.OneStepRefundId(intent.Order.Value);
-        refund.ShouldNotBe(intent.Order.Value);
-        refund.ShouldBe(RefundRequest.OneStepRefundId(intent.Order.Value));
-        refund.ShouldNotBe(RefundRequest.OneStepRefundId(Guid.CreateVersion7()));
-        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
-            new RefundRequest(refund, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
-        _provider.Voids.ShouldBeEmpty();
-        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
-        intent.DeclineReason.ShouldBe(DeclineReasons.OneStepUnsupported);
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.CapturedAmount.ShouldBe(42.10m);
+        intent.DomainEvents.ShouldBe(
+        [
+            new PaymentAuthorisedDomainEvent(intent.Order, "psp_1", 42.10m, "EUR", Now),
+            new PaymentCapturedDomainEvent(intent.Order, "default", "psp_1", 42.10m, "EUR", Now)
+        ]);
+        _provider.Refunds.ShouldBeEmpty();
+        _refunds.Added.ShouldBeEmpty();
 
-        // ADR-258: the return is a refund of the order's, under the id its provider knows it by.
-        Refund row = _refunds.Added.ShouldHaveSingleItem();
-        row.Id.ShouldBe(new RefundId(refund));
-        row.Status.ShouldBe(RefundStatus.Succeeded);
-        row.Reason.ShouldBe(DeclineReasons.OneStepUnsupported);
-        row.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(intent.Order, row.Id, "default", "psp_1", 42.10m, "EUR", Now));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_one_step_refund_that_did_not_succeed_is_kept_unreturned_and_left_to_fault(bool refused)
-    {
-        // Accepted is not returned, and refused is money kept: both are for a person, and a recorded decline
-        // would tell the saga nothing was charged. ADR-246: committed, so a cancellation finds the money.
-        PaymentIntent intent = Pending();
-        _provider.RefundAnswer = refused
-            ? new RefundResult.Declined("refund_window_closed")
-            : new RefundResult.Accepted();
-
-        Result<StartApplied> applied = await Apply(intent, new StartResult.Captured("psp_1"));
-
-        applied.IsSuccess.ShouldBeTrue("a failed result would roll the unit back");
-        applied.Value.Unreturned.ShouldNotBeNull().ShouldContain("psp_1");
-        applied.Value.Unreturned.ShouldContain(refused ? "refused: refund_window_closed" : "pending");
-        intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
-        intent.Reference.ShouldBe("psp_1");
-        intent.DomainEvents.ShouldBeEmpty();
-
-        // ADR-258: the row says which, and only a refund still in flight owes a check.
-        Refund row = _refunds.Added.ShouldHaveSingleItem();
-        row.Status.ShouldBe(refused ? RefundStatus.Failed : RefundStatus.Accepted);
-        intent.NextCheckAt.ShouldBe(refused ? null : Now);
-
-        if (refused)
-        {
-            row.DomainEvents
-                .ShouldHaveSingleItem()
-                .ShouldBe(new PaymentRefundFailedDomainEvent(intent.Order, row.Id, "refund_window_closed", Now));
-        }
-    }
-
-    [Fact]
-    public async Task A_rerun_of_the_unit_after_its_commit_landed_still_hands_back_the_fault()
-    {
-        // The execution strategy reruns the unit alone when a commit that landed is reported as failed.
-        PaymentIntent intent = Pending();
-        intent.HoldUnreturned("psp_1");
-
-        Result<StartApplied> applied = await Apply(intent, new StartResult.Captured("psp_1"));
-
-        applied.Value.Unreturned.ShouldNotBeNull().ShouldContain("psp_1");
-        _provider.Refunds.ShouldBeEmpty("the money is a person's now, and nothing here asks again");
-        intent.Status.ShouldBe(PaymentIntentStatus.Unreturned);
-    }
-
-    [Fact]
-    public async Task A_recorded_answer_leaves_its_caller_nothing_to_raise()
-    {
-        PaymentIntent intent = Pending();
-
-        Result<StartApplied> applied = await Apply(intent, new StartResult.Captured("psp_1"));
-
-        applied.Value.Unreturned.ShouldBeNull();
+        intent.ClearDomainEvents();
+        await Apply(intent, new StartResult.Captured("psp_1"));
+        intent.DomainEvents.ShouldBeEmpty("a rerun after a commit that landed finds its own answer");
     }
 
     [Fact]
@@ -242,11 +178,23 @@ public class ApplyStartResultHandlerTests
 
         await Apply(intent, new StartResult.Captured("psp_1"));
 
-        _provider.Refunds.ShouldHaveSingleItem().Reference.ShouldBe("psp_1");
+        // An id of its own: a caller's refund keyed by the order's id must not replay this one.
+        Guid refund = RefundRequest.OneStepRefundId(intent.Order.Value);
+        refund.ShouldNotBe(intent.Order.Value);
+        refund.ShouldNotBe(RefundRequest.OneStepRefundId(Guid.CreateVersion7()));
+        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
+            new RefundRequest(refund, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
         _provider.Voids.ShouldBeEmpty("a void does not return money that was taken");
         intent.Reference.ShouldBe("psp_1");
         intent.DomainEvents.ShouldBeEmpty();
-        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
+
+        // ADR-258: the return is a refund of the order's, under the id its provider knows it by.
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Id.ShouldBe(new RefundId(refund));
+        row.Status.ShouldBe(RefundStatus.Succeeded);
+        row.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(new PaymentRefundedDomainEvent(intent.Order, row.Id, "default", "psp_1", 42.10m, "EUR", Now));
     }
 
     [Fact]

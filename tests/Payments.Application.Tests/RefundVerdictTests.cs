@@ -167,7 +167,7 @@ public class RefundVerdictTests
         // ADR-246 kept the money for a person; ADR-258 settles it where the provider does.
         PaymentIntent intent = PaymentIntent.Open(
             PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now.AddHours(-1));
-        intent.HoldUnreturned("psp_1").ShouldBeTrue();
+        intent.MarkUnreturned("psp_1");
         Refund refund = Accepted(intent, 42.10m, RefundRequest.OneStepRefundId(_order.Value));
 
         Apply(intent, [refund], refund.Id.Value, ProviderNotification.RefundSucceeded, 42.10m)
@@ -184,7 +184,7 @@ public class RefundVerdictTests
     {
         PaymentIntent intent = PaymentIntent.Open(
             PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now.AddHours(-1));
-        intent.HoldUnreturned("psp_1").ShouldBeTrue();
+        intent.MarkUnreturned("psp_1");
         Refund refund = Accepted(intent, 42.10m, RefundRequest.OneStepRefundId(_order.Value));
 
         Apply(intent, [refund], refund.Id.Value, ProviderNotification.RefundFailed, 42.10m)

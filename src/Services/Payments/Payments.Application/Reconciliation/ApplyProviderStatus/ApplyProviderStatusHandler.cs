@@ -143,6 +143,9 @@ public sealed class ApplyProviderStatusHandler(
         return outcome;
     }
 
+    private static decimal Returned(ProviderPayment answer) =>
+        answer.Refunds.Where(r => r.Status != ProviderRefund.Failed).Sum(r => r.Amount);
+
     private static string Apply(
         PaymentIntent intent,
         ProviderPayment answer,
@@ -154,8 +157,10 @@ public sealed class ApplyProviderStatusHandler(
         {
             ProviderPayment.Authorised =>
                 new(ProviderNotification.Authorised, answer.AuthorisedAmount, answer.Currency, null),
+
+            // ADR-387: less what went back, so money a person already returned does not pay for the order.
             ProviderPayment.Captured =>
-                new(ProviderNotification.Captured, answer.CapturedAmount, answer.Currency, null),
+                new(ProviderNotification.Captured, answer.CapturedAmount - Returned(answer), answer.Currency, null),
 
             // A void this service did not ask for ends the payment as a decline does.
             ProviderPayment.Declined or ProviderPayment.Voided =>

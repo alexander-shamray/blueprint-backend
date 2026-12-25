@@ -241,6 +241,16 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         return true;
     }
 
+    /// <summary>The provider took the whole amount in one step: its verdict and its capture (ADR-387).</summary>
+    public bool TakeInOneStep(string reference, DateTimeOffset now)
+    {
+        if (!Authorise(reference, now))
+            return false;
+
+        Take(Amount, now);
+        return true;
+    }
+
     /// <summary>A capture was refused for good; the intent stays where it was and a person decides (ADR-257).</summary>
     /// <remarks>
     /// Once (ADR-257): the capture's key would replay the refusal, so a later trigger asks nobody. ADR-271: a
@@ -258,25 +268,6 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         }
 
         FailCapture(reason, now);
-        return true;
-    }
-
-    /// <summary>The provider took the money in one step and its refund was refused or is still in flight.</summary>
-    /// <remarks>
-    /// ADR-246: no verdict is raised, since a decline would say nothing was charged, and the reference is kept so a
-    /// cancellation that follows finds the money rather than a payment still to be declined.
-    /// </remarks>
-    public bool HoldUnreturned(string reference)
-    {
-        if (string.IsNullOrWhiteSpace(reference))
-            throw new DomainException("Money not returned needs the provider's reference.");
-
-        if (Status != PaymentIntentStatus.Pending || Reference is not null)
-            return false;
-
-        Status = PaymentIntentStatus.Unreturned;
-        Reference = reference;
-        NextCheckAt = null;
         return true;
     }
 

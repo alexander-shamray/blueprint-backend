@@ -203,7 +203,7 @@ public class ProviderVerdictTests
     public void A_capture_reported_for_money_taken_in_one_step_and_not_returned_is_unapplied()
     {
         PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
-        intent.HoldUnreturned("psp_1").ShouldBeTrue();
+        intent.MarkUnreturned("psp_1");
 
         ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
             .ShouldBe(NotificationOutcomes.Unapplied, "ADR-246 stands");
@@ -218,16 +218,64 @@ public class ProviderVerdictTests
     }
 
     [Theory]
-    [InlineData(ProviderNotification.Captured)]
     [InlineData(ProviderNotification.RefundSucceeded)]
     [InlineData(ProviderNotification.RefundFailed)]
-    public void What_has_no_lifecycle_yet_is_unapplied(string kind)
+    public void A_refunds_outcome_is_not_the_intents(string kind)
     {
         PaymentIntent intent = Pending();
 
         ProviderVerdict.Apply(intent, Reported(kind), false, null, Now).ShouldBe(NotificationOutcomes.Unapplied);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+    }
+
+    [Fact]
+    public void A_capture_of_a_pending_payment_is_its_verdict_and_its_capture()
+    {
+        // ADR-387: a channel that charges in one step reports nothing before the capture.
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
+            .ShouldBe(NotificationOutcomes.Applied);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.DomainEvents.ShouldBe(
+        [
+            new PaymentAuthorisedDomainEvent(intent.Order, "psp_1", 42.10m, "EUR", Now),
+            new PaymentCapturedDomainEvent(intent.Order, "default", "psp_1", 42.10m, "EUR", Now)
+        ]);
+
+        intent.ClearDomainEvents();
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
+            .ShouldBe(NotificationOutcomes.Repeat);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(42.11, "EUR")]
+    [InlineData(42.09, "EUR")]
+    [InlineData(42.10, "USD")]
+    public void A_capture_of_other_money_than_was_started_moves_nothing(decimal amount, string currency)
+    {
+        PaymentIntent intent = Pending();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured, amount, currency), false, null, Now)
+            .ShouldBe(NotificationOutcomes.Mismatch);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Money_taken_for_a_declined_payment_is_a_conflict()
+    {
+        PaymentIntent intent = Pending();
+        intent.Decline("card_declined", Now).ShouldBeTrue();
+
+        ProviderVerdict.Apply(intent, Reported(ProviderNotification.Captured), false, null, Now)
+            .ShouldBe(NotificationOutcomes.Conflict);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
     }
 
     [Fact]

@@ -58,11 +58,11 @@ public class PaymentIntentCheckTests
     }
 
     [Fact]
-    public void Money_held_unreturned_ends_the_checks()
+    public void Money_taken_in_one_step_ends_the_checks()
     {
-        PaymentIntent intent = Opened();
+        PaymentIntent intent = AwaitingCustomer();
 
-        intent.HoldUnreturned("psp_1").ShouldBeTrue();
+        intent.TakeInOneStep("psp_1", Later).ShouldBeTrue();
 
         intent.NextCheckAt.ShouldBeNull();
     }

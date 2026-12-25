@@ -341,7 +341,7 @@ public class RecordOrderCancelledHandlerTests
         OrderId order = OrderId.New();
         PaymentIntent intent = PaymentIntent.Open(
             PaymentIntentId.First(order), 42.10m, "EUR", "default", Now.AddMinutes(-1));
-        intent.HoldUnreturned("psp_1");
+        intent.MarkUnreturned("psp_1");
         _intents.Seed(intent);
 
         await Handler().HandleAsync(

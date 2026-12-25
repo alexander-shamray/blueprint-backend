@@ -22,7 +22,7 @@ public class PaymentIntentRefundTests
     private static PaymentIntent Unreturned()
     {
         PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
-        intent.HoldUnreturned("psp_06_1").ShouldBeTrue();
+        intent.MarkUnreturned("psp_06_1");
         return intent;
     }
 

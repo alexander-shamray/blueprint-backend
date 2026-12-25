@@ -21,7 +21,7 @@ public sealed class ApplyStartResultHandler(
     IPaymentChannels channels,
     TimeProvider clock,
     ILogger<ApplyStartResultHandler> log)
-    : ICommandHandler<ApplyStartResultCommand, Result<StartApplied>>
+    : ICommandHandler<ApplyStartResultCommand, Result>
 {
     // §13.4's Information line for a business event, compiled once (CA1848, ADR-019); never the payer.
     private static readonly Action<ILogger, Guid, string, Exception?> Authorised =
@@ -49,7 +49,13 @@ public sealed class ApplyStartResultHandler(
             new EventId(4, nameof(DueOnDelivery)),
             "Payment for order {OrderId} is due on delivery as {Reference}; nothing is held.");
 
-    public async Task<Result<StartApplied>> HandleAsync(ApplyStartResultCommand command, CancellationToken ct)
+    private static readonly Action<ILogger, Guid, string, Exception?> TakenInOneStep =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Information,
+            new EventId(5, nameof(TakenInOneStep)),
+            "Payment for order {OrderId} was taken in one step as {Reference}.");
+
+    public async Task<Result> HandleAsync(ApplyStartResultCommand command, CancellationToken ct)
     {
         OrderId order = command.Payment.Order;
 
@@ -87,38 +93,22 @@ public sealed class ApplyStartResultHandler(
                         DueOnDelivery(log, order.Value, due.Reference, null);
                     break;
 
-                // ADR-234: money taken in one step goes back at once, as a refund of its own (ADR-258).
-                // ADR-246: money not returned is committed before the fault, so a cancellation finds it and is silent.
+                // ADR-387: as the same channel's later report of the capture is applied.
                 case StartResult.Captured taken:
-                    (Refund refund, RefundResult returned) = await ReturnAsync(provider, intent, taken, now, ct);
-                    refunds.Add(refund);
-
-                    if (returned is not RefundResult.Succeeded)
-                    {
-                        // Unreturned first: only money that was taken awaits a refund's settlement.
-                        intent.HoldUnreturned(taken.Reference);
-                        RefundAnswers.Record(refund, returned, intent, now);
-                        return Result.Success(new StartApplied(Fault(intent, taken, returned)));
-                    }
-
-                    refund.Succeed(intent.Channel, now);
-                    intent.Decline(DeclineReasons.OneStepUnsupported, now);
+                    if (intent.TakeInOneStep(taken.Reference, now))
+                        TakenInOneStep(log, order.Value, taken.Reference, null);
                     break;
 
                 default:
                     throw new InvalidOperationException($"Unknown answer {command.Answer.GetType().Name}.");
             }
 
-            return Result.Success(StartApplied.Recorded);
+            return Result.Success();
         }
-
-        // ADR-246: a rerun of this unit after a commit that landed still hands its caller the fault.
-        if (intent.Status == PaymentIntentStatus.Unreturned)
-            return Result.Success(new StartApplied(UnreturnedPayment.Fault(intent)));
 
         // Anything else has its answer already, and the second report of an outcome changes nothing.
         if (intent is not { Status: PaymentIntentStatus.Cancelled, Reference: null })
-            return Result.Success(StartApplied.Recorded);
+            return Result.Success();
 
         string? undone = command.Answer switch
         {
@@ -129,7 +119,7 @@ public sealed class ApplyStartResultHandler(
         };
 
         if (undone is null)
-            return Result.Success(StartApplied.Recorded);
+            return Result.Success();
 
         // The void key and the refund id make a retry of this unit a replay at the provider. The cancellation's
         // decline is already out, so a failed return rolls back and faults; a replay from the error queue asks again.
@@ -151,7 +141,7 @@ public sealed class ApplyStartResultHandler(
         intent.RecordSettledReference(undone);
         UndoneAfterCancellation(log, order.Value, undone, null);
 
-        return Result.Success(StartApplied.Recorded);
+        return Result.Success();
     }
 
     /// <summary>Asks for the money back under the order's one-step id, and hands back the refund to record.</summary>
@@ -162,7 +152,7 @@ public sealed class ApplyStartResultHandler(
         DateTimeOffset now,
         CancellationToken ct)
     {
-        // One reason whatever the status, so a retry after a cancellation sends the body the first attempt sent.
+        // ADR-387: the id and the body the release before sent, so a retry that crosses the two is a replay.
         RefundRequest request = new(
             RefundIds.OneStep(intent.Id, intent.RefundIdKey),
             taken.Reference,
@@ -182,8 +172,7 @@ public sealed class ApplyStartResultHandler(
         return (refund, await provider.RefundAsync(request, ct));
     }
 
-    // Taken and not yet returned is for a person: a decline would tell the saga nothing was charged. ADR-258: a
-    // refund only accepted is settled later, and the intent with it; the fault still says where the money is now.
+    // For a person: the cancellation's decline is out, and the money it says was not taken is not back.
     private static string Fault(PaymentIntent intent, StartResult.Captured taken, RefundResult returned)
     {
         string outcome = returned is RefundResult.Declined refused ? $"refused: {refused.Reason}" : "pending";
