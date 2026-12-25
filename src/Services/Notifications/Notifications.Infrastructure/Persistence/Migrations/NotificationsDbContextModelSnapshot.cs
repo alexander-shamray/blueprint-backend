@@ -45,6 +45,11 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(64)")
                         .IsFixedLength();
 
+                    b.Property<bool>("SubjectKeyed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -57,6 +62,11 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClosedAt");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ClosedAt"), new[] { "SubjectHash" });
+
+                    b.HasIndex(new[] { "ClosedAt" }, "IX_PersonalDataErasures_Unkeyed")
+                        .HasFilter("[SubjectKeyed] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "ClosedAt" }, "IX_PersonalDataErasures_Unkeyed"), new[] { "SubjectHash" });
 
                     b.ToTable("PersonalDataErasures", "notifications");
                 });
@@ -511,6 +521,19 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                         .HasFilter("[Token] IS NOT NULL");
 
                     b.ToTable("DeviceInstallations", "notifications");
+                });
+
+            modelBuilder.Entity("Notifications.Infrastructure.Persistence.ErasedSubjectKeyRow", b =>
+                {
+                    b.Property<string>("SubjectKey")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.HasKey("SubjectKey");
+
+                    b.ToTable("ErasedSubjectKeys", "notifications");
                 });
 
             modelBuilder.Entity("Notifications.Application.Records.PushDelivery", b =>
