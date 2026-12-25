@@ -140,14 +140,53 @@ public class ApplyProviderStatusHandlerTests
     }
 
     [Fact]
-    public async Task Money_taken_in_one_step_is_not_applied_by_a_check()
+    public async Task Money_taken_in_one_step_is_applied_by_a_check_once()
+    {
+        PaymentIntent intent = Waiting();
+        ProviderPayment taken = Answer(ProviderPayment.Captured, authorised: 0m, captured: 42.10m);
+
+        (await Apply(intent, taken)).ShouldBe(ReconciliationOutcomes.Settled);
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.Select(e => e.GetType())
+            .ShouldBe([typeof(PaymentAuthorisedDomainEvent), typeof(PaymentCapturedDomainEvent)]);
+
+        intent.ClearDomainEvents();
+        (await Apply(intent, taken)).ShouldBe(ReconciliationOutcomes.Stale);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Another_amount_taken_in_one_step_is_not_applied_by_a_check()
     {
         PaymentIntent intent = Waiting();
 
-        (await Apply(intent, Answer(ProviderPayment.Captured, captured: 42.10m)))
-            .ShouldBe(ReconciliationOutcomes.Unapplied);
+        (await Apply(intent, Answer(ProviderPayment.Captured, captured: 40m)))
+            .ShouldBe(ReconciliationOutcomes.Mismatch);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ProviderRefund.Succeeded, PaymentIntentStatus.Pending)]
+    [InlineData(ProviderRefund.Accepted, PaymentIntentStatus.Pending)]
+    [InlineData(ProviderRefund.Failed, PaymentIntentStatus.Captured)]
+    public async Task Money_a_person_returned_at_the_provider_does_not_pay_for_the_order(
+        string refund,
+        PaymentIntentStatus status)
+    {
+        PaymentIntent intent = Waiting();
+        ProviderPayment returned = Answer(ProviderPayment.Captured, captured: 42.10m) with
+        {
+            Refunds = [new ProviderRefund(Guid.NewGuid(), refund, 42.10m)]
+        };
+
+        (await Apply(intent, returned)).ShouldBe(
+            status == PaymentIntentStatus.Pending ? ReconciliationOutcomes.Mismatch : ReconciliationOutcomes.Settled);
+
+        intent.Status.ShouldBe(status);
     }
 
     [Fact]

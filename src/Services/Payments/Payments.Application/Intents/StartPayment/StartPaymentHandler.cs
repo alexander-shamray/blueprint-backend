@@ -51,17 +51,12 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
         // A fault here leaves the intent pending, and the redelivery asks again under the same key.
         StartResult answer = await provider.StartAsync(start, ct);
 
-        Result<StartApplied> applied = await dispatcher.SendAsync(
+        Result applied = await dispatcher.SendAsync(
             new ApplyStartResultCommand(command.Payment, answer),
             ct);
 
         if (applied.IsFailure)
             return Result.Failure<string>(applied.Error);
-
-        // ADR-246: raised only after the unit committed, so the fault and the state that says where the money is
-        // are both kept.
-        if (applied.Value.Unreturned is { } unreturned)
-            throw new PaymentMismatchException(unreturned);
 
         return Result.Success(StartOutcomes.Started);
     }

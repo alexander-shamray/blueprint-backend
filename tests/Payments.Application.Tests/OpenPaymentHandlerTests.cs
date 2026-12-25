@@ -127,7 +127,7 @@ public class OpenPaymentHandlerTests
         _orders.Record = Placed(order);
         PaymentIntent intent = PaymentIntent.Open(
             PaymentIntentId.First(order), 42.10m, "EUR", "second", Now.AddMinutes(-1));
-        intent.HoldUnreturned("psp_1");
+        intent.MarkUnreturned("psp_1");
         _intents.Seed(intent);
 
         PaymentMismatchException fault = await Should.ThrowAsync<PaymentMismatchException>(() => Open(order));

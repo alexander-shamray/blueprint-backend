@@ -64,6 +64,24 @@ public class PaymentIntentCaptureTests
     }
 
     [Fact]
+    public void Money_taken_in_one_step_is_the_whole_amount_and_raises_the_verdict_before_the_capture()
+    {
+        PaymentIntent intent = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
+
+        intent.TakeInOneStep("psp_1", Later).ShouldBeTrue();
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+        intent.Reference.ShouldBe("psp_1");
+        intent.CapturedAmount.ShouldBe(42.10m);
+        intent.CapturedAt.ShouldBe(Later);
+        intent.DomainEvents.ShouldBe(
+        [
+            new PaymentAuthorisedDomainEvent(intent.Order, "psp_1", 42.10m, "EUR", Later),
+            new PaymentCapturedDomainEvent(intent.Order, "default", "psp_1", 42.10m, "EUR", Later)
+        ]);
+    }
+
+    [Fact]
     public void Only_an_authorised_intent_is_captured()
     {
         PaymentIntent pending = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
@@ -74,7 +92,7 @@ public class PaymentIntentCaptureTests
         cancelled.Cancel(Now).ShouldBeTrue();
         PaymentIntent unreturned = PaymentIntent.Open(
             PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
-        unreturned.HoldUnreturned("psp_1").ShouldBeTrue();
+        unreturned.MarkUnreturned("psp_1");
 
         foreach (PaymentIntent intent in new[] { pending, declined, cancelled, unreturned })
         {

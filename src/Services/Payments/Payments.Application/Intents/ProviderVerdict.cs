@@ -77,11 +77,17 @@ public static class ProviderVerdict
             (PaymentIntentStatus.Captured, ProviderNotification.Captured or ProviderNotification.Authorised) =>
                 NotificationOutcomes.Repeat,
 
-            // No report records money taken in one step; only Start's answer does (ADR-246, ADR-257).
-            (_, ProviderNotification.Captured) => NotificationOutcomes.Unapplied,
+            // ADR-246: the money is already with a person, and the report says nothing they do not know.
+            (PaymentIntentStatus.Unreturned, ProviderNotification.Captured) => NotificationOutcomes.Unapplied,
 
-            (PaymentIntentStatus.Pending, ProviderNotification.Authorised) when !SameMoney(intent, reported) =>
-                NotificationOutcomes.Mismatch,
+            (PaymentIntentStatus.Pending, ProviderNotification.Authorised or ProviderNotification.Captured)
+                when !SameMoney(intent, reported) => NotificationOutcomes.Mismatch,
+
+            // ADR-387: a channel that charges in one step reports the capture alone, which is the verdict too.
+            (PaymentIntentStatus.Pending, ProviderNotification.Captured) =>
+                intent.TakeInOneStep(intent.Reference!, now)
+                    ? NotificationOutcomes.Applied
+                    : NotificationOutcomes.Conflict,
 
             (PaymentIntentStatus.Pending, ProviderNotification.Authorised) =>
                 intent.Authorise(intent.Reference!, now)

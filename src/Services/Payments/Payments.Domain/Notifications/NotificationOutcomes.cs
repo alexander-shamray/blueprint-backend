@@ -11,7 +11,7 @@ public static class NotificationOutcomes
     /// <summary>The intent already held the reported verdict.</summary>
     public const string Repeat = "repeat";
 
-    /// <summary>A kind nothing applies yet: a one-step capture, or a refund's outcome.</summary>
+    /// <summary>Nothing to apply: a refund not held here, or a capture of money already kept (ADR-246).</summary>
     public const string Unapplied = "unapplied";
 
     /// <summary>A payment reported for an intent its order's cancellation had ended.</summary>
