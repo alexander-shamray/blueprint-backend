@@ -281,9 +281,10 @@ public sealed class PushSendWorker(
         {
             result = await sp.GetRequiredService<IPushChannel>().SendAsync(push, ct);
         }
-        // The same message earns the same answer, so it ends here rather than at the give-up age (ADR-388).
+        // The same message earns the same answer, so it ends here rather than at the give-up age (ADR-388). A platform
+        // no app names has no status, as no provider answered, and waits for the configuration.
         catch (PushUnavailableException e) when (
-            e.Cause == PushFault.Rejected && work.Attempts + 1 >= MaxRejectedAttempts)
+            e is { Cause: PushFault.Rejected, HttpStatus: not null } && work.Attempts + 1 >= MaxRejectedAttempts)
         {
             return await RejectedAsync(sp, work, e, ct);
         }
