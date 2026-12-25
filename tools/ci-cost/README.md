@@ -91,7 +91,9 @@ names, and those two ADRs own the rule and its limits, with
 [ADR-307](../../docs/backend-architecture/adr/ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md)'s
 for the compose layer cache,
 [ADR-371](../../docs/backend-architecture/adr/ADR-371-a-conformance-image-outlasts-the-prunes-window-so-a-digest-a-consumer-pins-stays-2883-amending-adr-199-and-adr-259.md)'s
-longer window for the conformance images and
+longer window for the conformance images,
+[ADR-391](../../docs/backend-architecture/adr/ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md)'s
+shares of a run's cap and
 [ADR-201](../../docs/backend-architecture/adr/ADR-201-the-rollout-tags-the-digest-it-verified-so-the-prune-keeps-what-a-release-pins-1915-amending-adr-109-and-adr-199.md)'s
 tag on what a rollout verified. Without `--delete` it
 only reports, so this reads the registry and changes nothing:
@@ -100,8 +102,9 @@ only reports, so this reads the registry and changes nothing:
 py -3.12 tools/ci-cost/ghcr_prune.py
 ```
 
-A run takes minutes, since it lists every version and reads the manifests of
-the tagged ones it keeps.
+A `--delete` run that leaves more than the next one can delete exits 1, by
+ADR-391. A run takes minutes, since it lists every version and reads the
+manifests of the tagged ones it keeps.
 
 What ADR-200's *Consequences* say of an image dropped from the matrix is
 answered from a person's token by `--unmatrixed`, which lists the packages of
