@@ -1,10 +1,10 @@
 namespace Notifications.Application.Privacy;
 
-/// <summary>Whether Notifications has erased a subject, read from the audit rows that hold only a hash
-/// (ADR-092).</summary>
+/// <summary>Whether Notifications has erased a subject, read from its audit rows and its key, which hold only
+/// hashes (ADR-092, ADR-390).</summary>
 public interface IErasedSubjects
 {
-    /// <summary>True when an audit row's hash is the subject's under that row's own request id.</summary>
+    /// <summary>True when a request that counts erased the subject.</summary>
     /// <param name="placedAfter">The requests the order was placed under, whose rows do not count (ADR-099).</param>
     /// <param name="sourcedAt">No later than the data was taken from its owner; a request that closed well before
     /// it does not count (ADR-139).</param>

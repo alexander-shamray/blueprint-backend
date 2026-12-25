@@ -123,6 +123,12 @@ public class PersonalDataDeleteRequestedHandlerTests
             throw new NotSupportedException();
 
         public void Add(Common.Domain.PersonalDataErasure erasure) => throw new NotSupportedException();
+
+        public Task KeySubjectAsync(
+            Common.Domain.PersonalDataErasure erasure,
+            Guid subjectId,
+            CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeReporter : IErasureReporter

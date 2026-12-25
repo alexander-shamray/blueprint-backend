@@ -31,4 +31,16 @@ internal sealed class PersonalDataErasureRepository(NotificationsDbContext db) :
     }
 
     public void Add(PersonalDataErasure erasure) => db.Add(erasure);
+
+    // Read and then added: the erasure's first statement holds the subject's range to the commit, so two requests for
+    // one subject do not both find it absent.
+    public async Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct)
+    {
+        string key = ErasedSubjectKeyRow.KeyOf(subjectId);
+
+        if (!await db.Set<ErasedSubjectKeyRow>().AnyAsync(r => r.SubjectKey == key, ct))
+            db.Add(new ErasedSubjectKeyRow { SubjectKey = key });
+
+        db.Entry(erasure).Property<bool>(SubjectKeyedConfiguration.SubjectKeyed).CurrentValue = true;
+    }
 }
