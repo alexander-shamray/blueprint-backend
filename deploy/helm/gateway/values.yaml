@@ -150,6 +150,8 @@ cors:
   # origins: [ "https://shop.example.com" ]  # mandatory once enabled is true:
   # the chart refuses to render an empty list (§15.4).
   origins: []
+  # Response headers a client may read beside the gateway's own two (ADR-393).
+  exposedHeaders: []
 
 # A deployment's own routes, the clusters they forward to and the permissions
 # that guard them (§10.2), added beside the platform's, whose ids are refused.

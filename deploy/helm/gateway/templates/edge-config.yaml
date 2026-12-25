@@ -129,6 +129,15 @@ the whole string must already equal its lowercase form. */}}
 startup, so emitting `$origin` would ship a string the checks above never saw. */}}
 Cors__Origins__{{ $i }}: {{ $o | quote }}
 {{- end }}
+{{- /* Program.cs's own rule, whole: RFC 9110's token characters, and never `*`
+(ADR-393). An empty list renders no key, which the host reads as none. */}}
+{{- range $i, $header := .Values.cors.exposedHeaders }}
+{{- $h := trim (toString $header) }}
+{{- if or (eq $h "*") (not (regexMatch "^[A-Za-z0-9!#$%&'*+.^_`|~-]+$" $h)) }}
+{{- fail (printf "cors.exposedHeaders[%d] is not a header name this chart will accept: one name with no space, comma or colon, and never *, which a browser reads as a header of that name beside credentials. The gateway refuses it at startup, after the rollout has begun (ADR-393). The value is deliberately not echoed (§13.4)." $i) }}
+{{- end }}
+Cors__ExposedHeaders__{{ $i }}: {{ $h | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 
