@@ -171,6 +171,12 @@ The table gains a row: a `Captured` or `Unreturned` intent with an accepted
 refund is asked about by reference, and `ApplyProviderStatusCommand` settles its
 refunds.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+money taken in one step is no longer among the answers a person must look at. A
+read of a `Pending` payment as captured settles it, for its own amount less what
+the provider shows returned.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

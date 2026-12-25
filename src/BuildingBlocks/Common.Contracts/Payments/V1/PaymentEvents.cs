@@ -120,7 +120,7 @@ public sealed record PaymentReportedAfterCancellation : IIntegrationEvent
     public required string Reference { get; init; }
 }
 
-/// <summary>A payment's money was taken, from a hold (ADR-257) or on delivery (ADR-271).</summary>
+/// <summary>Money was taken: from a hold (ADR-257), on delivery (ADR-271) or in one step (ADR-387).</summary>
 /// <remarks>
 /// <see cref="Amount"/> is what was taken, which may be less than what was authorised. <see cref="Channel"/> is
 /// absent from a message of the version before (ADR-361).

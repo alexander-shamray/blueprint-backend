@@ -1369,6 +1369,12 @@ raises as a `capture_failed` review, since the instance finalised on that
 same despatch. A cancellation that finds the money taken refunds it
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
+A channel that charges in one step has taken the money before that. Payments
+publishes `PaymentAuthorised` and `PaymentCaptured` together for it, whether the
+channel answered so at once or reported it once the customer had paid, and the
+despatch takes nothing more
+([ADR-387](adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)).
+
 A channel of the kind `on-delivery` holds nothing and is captured by neither of
 those. `PaymentAuthorised` carries `OnDelivery` for it, optional and false where
 it is absent, the saga confirms the order as for any other, and the BFF's

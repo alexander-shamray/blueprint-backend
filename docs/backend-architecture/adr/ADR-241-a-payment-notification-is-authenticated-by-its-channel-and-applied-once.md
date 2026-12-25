@@ -211,6 +211,14 @@ the table above has rows of its own for an intent that is `OnDelivery`, whose
 money this ingress is the only way to record. A `declined` report for one leaves
 the intent where it is, and a `captured` one for less than was due is applied.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+`captured` leaves the `unapplied` row for a `Pending` intent too: for the
+intent's money it is `applied`, with the verdict and the capture published, and
+for other money a `mismatch`. For a `Declined` intent it is a `conflict`. "A
+provider that confirms a one-step payment by notification alone is therefore not
+usable" above no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
