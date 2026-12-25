@@ -803,6 +803,28 @@ class WhatItWrites(Stubbed):
                 self.assertEqual(len(found), expected, found)
                 self.assertTrue(all("client 'routing-worker' has fullScopeAllowed=True" in one for one in found))
 
+    def test_the_import_client_is_judged_on_what_the_fetch_read(self):
+        """One compliant and then one whose grant composes more, which only its expanded view shows."""
+        import realm_check
+
+        grant = [{"name": "catalog:import"}, {"name": "inventory:import"}]
+        platform = self.clients()
+        worker = next(c for c in platform if c["clientId"] == realm_check.WORKER_CLIENT)
+        self.clients = lambda: [*platform, {**worker, "clientId": realm_check.IMPORT_CLIENT, "id": "import-id"}]
+        for composed, expected in (([], 0), ([{"name": "payments:admin"}], 1)):
+            with self.subTest(composed=composed):
+                self.serve({"realm": "commerce", "accessTokenLifespan": 300,
+                            "revokeRefreshToken": True, "refreshTokenMaxReuse": 0},
+                           {"import-id": {"clientMappings": {"commerce-api": {
+                               "client": "commerce-api", "mappings": grant}}}},
+                           effective={("import-id", "api-id"): [*grant, *composed]})
+                self.run_main()
+                found = realm_check.check_realm(
+                    realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+                    realm_check.read_contact_grant())
+                self.assertEqual(len(found), expected, found)
+                self.assertTrue(all("carries commerce-api ['payments:admin']" in one for one in found), found)
+
     def test_a_composite_widened_in_the_deployed_realm_reaches_the_judgement(self):
         """The mapping is unchanged and only the expanded view grew, so only that read can catch it."""
         import realm_check
