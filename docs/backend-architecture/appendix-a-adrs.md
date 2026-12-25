@@ -396,6 +396,7 @@ decision looks wrong.
 | **ADR-387** | [A payment taken in one step is its verdict and its capture, whether reported or answered at once (#3016), amending ADR-234, ADR-235, ADR-241, ADR-245, ADR-246, ADR-249, ADR-252, ADR-253, ADR-257, ADR-315 and ADR-372](adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md) |
 | **ADR-388** | [A malformed push token is its own fault, and a rejected message is not the provider's (#2998), amending ADR-117 and ADR-121](adr/ADR-388-a-malformed-push-token-is-its-own-fault-and-a-rejected-message-is-not-the-providers-2998.md) |
 | **ADR-389** | [A customer who asks again soon after their erasure request closed gets that request back (#3023), amending ADR-374](adr/ADR-389-a-customer-who-asks-again-soon-after-their-erasure-request-closed-gets-that-request-back-3023-amending-adr-374.md) |
+| **ADR-390** | [Notifications keeps one key per erased subject, so a check need not try every request (#3024), amending ADR-092 and ADR-139](adr/ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md) |
 
 ---
 
