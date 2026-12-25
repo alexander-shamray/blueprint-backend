@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -19,6 +20,9 @@ namespace Common.TestSupport;
 /// (<see cref="RefusedAsync"/>), since an example the endpoint refuses is worse than none.</remarks>
 public static class RequestExampleRule
 {
+    private const int SideBySide = 6;
+    private const string AskedHeader = "X-Request-Example-Rule";
+
     private static readonly string[] Verbs = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
     /// <summary>The endpoints that bind a request body, which the rule asks an example of.</summary>
@@ -68,7 +72,10 @@ public static class RequestExampleRule
 
     /// <summary>Registers the probe <see cref="RefusedAsync"/> reads, a validator of every type.</summary>
     public static void ObserveValidation(IServiceCollection services) =>
-        services.AddSingleton<ValidatorArrivals>().AddTransient(typeof(IValidator<>), typeof(ArrivalProbe<>));
+        services
+            .AddHttpContextAccessor()
+            .AddSingleton<ValidatorArrivals>()
+            .AddTransient(typeof(IValidator<>), typeof(ArrivalProbe<>));
 
     /// <summary>Each bodied endpoint that refuses its own example, or answers it short of a validator.</summary>
     /// <remarks>A 4xx is a refusal, from a validator of the built command, a handler's parse, the route or policy. Any
@@ -87,48 +94,62 @@ public static class RequestExampleRule
 
         ValidatorArrivals arrivals = services.GetService<ValidatorArrivals>() ??
             throw new InvalidOperationException("RefusedAsync reads a probe: register ObserveValidation on the host");
-        IEnumerable<Endpoint> endpoints = services.GetRequiredService<EndpointDataSource>().Endpoints;
-        List<string> offenders = [];
+        RouteEndpoint[] endpoints =
+            [.. Bodied(services.GetRequiredService<EndpointDataSource>().Endpoints).OfType<RouteEndpoint>()];
+        string?[] offenders = new string?[endpoints.Length];
 
-        foreach (RouteEndpoint endpoint in Bodied(endpoints).OfType<RouteEndpoint>())
+        // Most of these wait their whole budget out, so one at a time a host pays it once an endpoint.
+        await Parallel.ForAsync(
+            0,
+            endpoints.Length,
+            new ParallelOptions { MaxDegreeOfParallelism = SideBySide, CancellationToken = ct },
+            async (index, token) =>
+                offenders[index] = await RefusalAsync(endpoints[index], arrivals, client, authenticate, budget, token));
+
+        return [.. offenders.OfType<string>()];
+    }
+
+    private static async Task<string?> RefusalAsync(
+        RouteEndpoint endpoint,
+        ValidatorArrivals arrivals,
+        HttpClient client,
+        Action<HttpRequestMessage> authenticate,
+        TimeSpan budget,
+        CancellationToken ct)
+    {
+        if (endpoint.Metadata.GetMetadata<RequestExampleMetadata>()?.Example is not { } example)
+            return null;
+
+        using HttpRequestMessage request = new(
+            new HttpMethod(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0]),
+            new Uri(PathOf(endpoint.RoutePattern), UriKind.Relative));
+        request.Content = JsonContent.Create(example, example.GetType());
+        authenticate(request);
+
+        string asked = Guid.CreateVersion7().ToString();
+        request.Headers.Add(AskedHeader, asked);
+
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(budget);
+        string answer;
+
+        try
         {
-            if (endpoint.Metadata.GetMetadata<RequestExampleMetadata>()?.Example is not { } example)
-                continue;
+            using HttpResponseMessage response = await client.SendAsync(request, deadline.Token);
 
-            using HttpRequestMessage request = new(
-                new HttpMethod(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0]),
-                new Uri(PathOf(endpoint.RoutePattern), UriKind.Relative));
-            request.Content = JsonContent.Create(example, example.GetType());
-            authenticate(request);
+            if ((int)response.StatusCode is >= 400 and < 500)
+                return $"{NameOf(endpoint)} refuses its own example with {(int)response.StatusCode}";
 
-            using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            deadline.CancelAfter(budget);
-            int before = arrivals.Count;
-            string answer;
-
-            try
-            {
-                using HttpResponseMessage response = await client.SendAsync(request, deadline.Token);
-                answer = $"answers its own example with {(int)response.StatusCode}";
-
-                if ((int)response.StatusCode is >= 400 and < 500)
-                {
-                    offenders.Add($"{NameOf(endpoint)} refuses its own example with {(int)response.StatusCode}");
-                    continue;
-                }
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                answer = string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"gives its own example no answer within {budget.TotalSeconds}s");
-            }
-
-            if (arrivals.Count == before)
-                offenders.Add($"{NameOf(endpoint)} {answer} and never reaches a validator");
+            answer = $"answers its own example with {(int)response.StatusCode}";
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            answer = string.Create(
+                CultureInfo.InvariantCulture,
+                $"gives its own example no answer within {budget.TotalSeconds}s");
         }
 
-        return offenders;
+        return arrivals.Reached(asked) ? null : $"{NameOf(endpoint)} {answer} and never reaches a validator";
     }
 
     /// <summary>Every operation a served document gives a request body, as <c>METHOD path</c>.</summary>
@@ -179,17 +200,21 @@ public static class RequestExampleRule
     private static Type? BodyOf(Endpoint endpoint) =>
         endpoint.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType;
 
-    /// <summary>How many requests have reached a validator on the host this is registered on.</summary>
-    private sealed class ValidatorArrivals
+    /// <summary>Which requests have reached a validator on the host this is registered on.</summary>
+    private sealed class ValidatorArrivals(IHttpContextAccessor accessor)
     {
-        private int count;
+        private readonly ConcurrentDictionary<string, bool> reached = new();
 
-        public int Count => Volatile.Read(ref count);
+        public bool Reached(string asked) => reached.ContainsKey(asked);
 
-        public void Arrive() => Interlocked.Increment(ref count);
+        public void Arrive()
+        {
+            if (accessor.HttpContext?.Request.Headers[AskedHeader].ToString() is { Length: > 0 } asked)
+                reached[asked] = true;
+        }
     }
 
-    // No rules: it only counts, beside the command's own validators, so it changes no verdict.
+    // No rules: it only records, beside the command's own validators, so it changes no verdict.
     private sealed class ArrivalProbe<T>(ValidatorArrivals arrivals) : AbstractValidator<T>
     {
         public override ValidationResult Validate(ValidationContext<T> context)
