@@ -171,7 +171,9 @@ jobs:
           [ "$(jq length <<<"$LIST")" -lt 1000 ] || { echo "::error::the issue list reached its limit and may be cut"; exit 1; }
           EXISTING=$(jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty' <<<"$LIST")
           if [ -n "$EXISTING" ]; then
-            gh issue comment "$EXISTING" --body "Still red ($CONCLUSION) at $HEAD_SHA: $RUN_URL $WHY
+            # .github/main-red/retry.sh finds a later red run by this opening
+            # and by the first run link after it (ADR-356).
+            gh issue comment "$EXISTING" --body "Red again ($CONCLUSION) at $HEAD_SHA: $RUN_URL $WHY
 
           $RERUN"
           else
