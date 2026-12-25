@@ -194,6 +194,12 @@ in full and the first for the rest of the total. `CapturePayment` takes its
 amount from the first payment alone, and one refused capture leaves the others
 taken.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+`Captured` is reached from `Pending` as well, on a channel that takes the money
+in one step. "It does not become `Captured`" and "A `captured` report for a
+`Pending` intent is still `unapplied`" above no longer hold.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

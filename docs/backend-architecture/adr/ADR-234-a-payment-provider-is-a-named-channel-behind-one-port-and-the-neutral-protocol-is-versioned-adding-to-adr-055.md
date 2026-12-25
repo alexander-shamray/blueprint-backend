@@ -113,6 +113,13 @@ notification secret and no address, credential or pipeline, and its adapter,
 protocol's notification alone. A start has a fifth answer, that the payment is
 due on delivery.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+the one-step refund this record makes "until a captured payment can be refunded
+on cancellation" is no longer made for a payment that is still wanted: a start
+answered `captured` is recorded as authorised and captured. One for a payment
+already cancelled is refunded as before.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

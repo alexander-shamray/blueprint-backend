@@ -21,9 +21,9 @@ The alert's `outcome` label says which it is:
 
 | `outcome` | What the provider said |
 |---|---|
-| `mismatch` | It authorised another amount or currency than the payment's own, or shows a refund for other money than the refund's own (ADR-258) |
+| `mismatch` | It authorised, or took in one step, another amount or currency than the payment's own, or took it and has returned some of it, or shows a refund for other money than the refund's own (ADR-258) |
 | `conflict` | A status that contradicts the verdict recorded, or one the protocol does not name |
-| `unapplied` | A kind of report nothing applies: money taken in one step for a payment that expected a hold ([ADR-246](../backend-architecture/adr/ADR-246-money-taken-in-one-step-and-not-returned-is-kept-unreturned-and-the-cancellation-that-follows-declines-nothing.md)) |
+| `unapplied` | A kind of report nothing applies, which no check meets now that money taken in one step pays for its order ([ADR-387](../backend-architecture/adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)) |
 | `unreturned` | Money paid for an order already cancelled did not all go back ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)) |
 
 ## What is *not* affected
@@ -91,18 +91,18 @@ because they disagree.
   money. If the order's amount is right, the payment at the provider is to
   be voided or refunded there; if the provider's is, the order is wrong and
   that is Ordering's to answer. Either way it is a customer conversation.
+  Money taken in one step counts less what the provider shows returned, so
+  a payment somebody refunded in its console is one of these: its order will
+  not go ahead on it, and is to be cancelled.
   A refund the provider shows for other money than was asked stays
   `Accepted` here and is asked about again; the provider's console says
   what it really returned.
 - **`conflict`.** Read the status the log line names. A verdict recorded one
   way and reported the other is a provider that changed its mind or two
   payments under one reference; the provider's support is the next call.
-- **`unapplied`.** Money taken in one step for a payment still pending,
-  which expected a hold. A capture reported for an authorised payment is
-  applied and is never counted here (ADR-257). Nothing here captures the
-  pending one, and the refund endpoint refuses a payment that is not
-  `Captured`; return it at the provider unless the business decides to
-  keep the order.
+- **`unapplied`.** A worker older than ADR-387 found money taken in one
+  step for a payment still pending. Finish the rollout: the next check
+  applies it and the order goes ahead. Return nothing by hand first.
 - **`unreturned`.** The refund of money paid after a cancellation was
   declined, failed, or stands with money still held beside it. The order
   has a `payment_after_cancellation` review: follow that section of

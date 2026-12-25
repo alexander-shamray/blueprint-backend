@@ -131,6 +131,12 @@ alerts and their runbooks are not.
 the alerts on the loop's outcomes and their runbooks are done, and "still
 owed" above no longer holds for them.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+`StartPaymentHandler` throws no fault for money not returned. `OpenPaymentHandler`
+raises it for an intent that is `Unreturned`, and `ApplyStartResultHandler` for a
+payment already cancelled whose refund was not made at once.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

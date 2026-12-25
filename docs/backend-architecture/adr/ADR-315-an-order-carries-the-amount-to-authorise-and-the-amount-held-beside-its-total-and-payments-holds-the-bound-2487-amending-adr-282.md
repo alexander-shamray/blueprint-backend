@@ -95,6 +95,12 @@ there, and the order's charges less theirs, with the tax on each where the
 prices exclude it.
 
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+a charge taken in one step is no longer returned. A channel that states it holds
+and charges the margin has it kept until a person refunds it, on an error line
+that names the amounts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

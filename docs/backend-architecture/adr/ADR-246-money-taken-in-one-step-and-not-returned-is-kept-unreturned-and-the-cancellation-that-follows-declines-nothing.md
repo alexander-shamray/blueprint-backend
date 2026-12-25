@@ -70,6 +70,14 @@ holds of a refund event that names that refund. A refund the provider refused,
 or failed later, still leaves the intent `Unreturned` and the money a person's,
 now with a `refund_failed` review.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+no intent becomes `Unreturned` any more, since a start answered `captured` pays
+for its order. What this record says of an intent that holds the status stands,
+and so does the refund for one already cancelled. `ApplyStartResultCommand`
+hands no fault back and `StartPaymentHandler` throws none; `OpenPaymentHandler`
+still raises it for an intent that holds the status.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

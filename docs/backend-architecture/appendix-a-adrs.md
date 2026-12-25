@@ -393,6 +393,7 @@ decision looks wrong.
 | **ADR-384** | [The edge admits a packaged app's custom-scheme origin, at localhost alone (#2956), amending ADR-046](adr/ADR-384-the-edge-admits-a-packaged-apps-custom-scheme-origin-at-localhost-2956-amending-adr-046.md) |
 | **ADR-385** | [An Error may carry named text a refusal turns on, which the problem carries as members (#2994), amending ADR-375](adr/ADR-385-an-error-may-carry-named-text-which-the-problem-carries-as-members-2994-amending-adr-375.md) |
 | **ADR-386** | [Visible text holds no unassigned code point, and a name the search cannot spell is skipped (#3008), amending ADR-216 and ADR-306](adr/ADR-386-visible-text-holds-no-unassigned-code-point-and-a-name-the-search-cannot-spell-is-skipped-3008.md) |
+| **ADR-387** | [A payment taken in one step is its verdict and its capture, whether reported or answered at once (#3016), amending ADR-234, ADR-235, ADR-241, ADR-245, ADR-246, ADR-249, ADR-252, ADR-253, ADR-257, ADR-315 and ADR-372](adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md) |
 
 ---
 

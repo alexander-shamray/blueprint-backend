@@ -64,6 +64,12 @@ records its reference.
 moves to `Captured`. A `captured` for an `Authorised` intent whose order is
 cancelled is `late`, as this record decided.
 
+**Amended by
+[ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)**:
+a `captured` for a `Pending` intent is applied or a `mismatch`, and for a
+`Declined` one a `conflict`, so of the gap this record lists only an
+`Unreturned` intent's `captured` is still `unapplied`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
