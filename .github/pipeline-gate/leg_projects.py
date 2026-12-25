@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOLUTION = ROOT / "Platform.slnx"
 
 PROJECT = re.compile(r'Path="([^"]*Tests\.csproj)"')
-CATEGORY = 'Trait("Category", "Integration")'
-TRAIT = re.compile(r"\bTrait\(([^)]*)\)")
+TRAIT = re.compile(r"\bTrait(?:Attribute)?\s*\(([^)]*)\)")
+LITERALS = re.compile(r'\s*"([^"]*)"\s*,\s*"([^"]*)"\s*')
 NAMESPACE = re.compile(r"^\s*namespace\s+([\w.]+)", re.MULTILINE)
 CLASS = re.compile(r"\b(?:class|record|struct)\s+(\w+)")
 
@@ -34,10 +34,11 @@ def integration_classes(root: Path = ROOT) -> dict[str, set[str]]:
         carries = False
         for path in sorted((root / project).parent.rglob("*.cs")):
             text = path.read_text(encoding="utf-8-sig")
-            carries = carries or CATEGORY in text
             for trait in TRAIT.findall(text):
-                if not re.fullmatch(r'\s*"[^"]*",\s*"[^"]*"\s*', trait):
+                pair = LITERALS.fullmatch(trait)
+                if pair is None:
                     raise SystemExit(f"{path}: Trait({trait}) is not two literals, so its category cannot be read")
+                carries = carries or pair.groups() == ("Category", "Integration")
             spaces = NAMESPACE.findall(text) or [""]
             names |= {f"{space}.{name}.".lstrip(".") for space in spaces for name in CLASS.findall(text)}
         if carries:
