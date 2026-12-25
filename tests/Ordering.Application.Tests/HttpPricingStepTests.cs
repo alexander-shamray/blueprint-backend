@@ -106,18 +106,23 @@ public sealed class HttpPricingStepTests : IDisposable
     }
 
     [Theory]
-    [InlineData("SIM-EXPIRED", "order.code_refused", "expired")]
-    [InlineData("SPRING", "order.code_unknown", "SPRING")]
+    [InlineData("SIM-EXPIRED", "order.code_refused", "expired", "expired")]
+    [InlineData("SPRING", "order.code_unknown", "SPRING", null)]
     public async Task A_refused_code_is_the_customers_answer_and_is_asked_about_once(
         string code,
         string error,
-        string said)
+        string said,
+        string? reason)
     {
         Result<PricingAnswer> answer = await QuoteAsync(Request(codes: code));
 
         answer.Error.Code.ShouldBe(error);
         answer.Error.Type.ShouldBe(ErrorType.Rule);
         answer.Error.Description.ShouldContain(said);
+        answer.Error.Texts.ShouldBe(
+            reason is null
+                ? [new ErrorText("refusedCode", code)]
+                : [new ErrorText("refusedCode", code), new ErrorText("reason", reason)]);
         _server.LogEntries.Count.ShouldBe(1);
         _outcomes.ShouldBe([PricingMetrics.Refused]);
     }

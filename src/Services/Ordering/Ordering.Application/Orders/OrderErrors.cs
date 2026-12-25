@@ -13,6 +13,11 @@ namespace Ordering.Application.Orders;
 /// <remarks><c>Code</c> is a metric dimension, so no id or count goes in one (§10.5).</remarks>
 public static class OrderErrors
 {
+    /// <summary>The members a refused code's problem carries, and a cart's <c>problem</c> with it (§10.5).</summary>
+    public const string RefusedCodeMember = "refusedCode";
+
+    public const string ReasonMember = "reason";
+
     public static readonly Error NotFound =
         Error.NotFound("order.not_found", "No order with that id.");
 
@@ -109,11 +114,14 @@ public static class OrderErrors
 
     /// <summary>The customer's own text back to them, so they can tell which of several it was.</summary>
     public static Error CodeUnknown(string code) =>
-        Error.Rule("order.code_unknown", $"The code {code} is not known.");
+        Error.Rule("order.code_unknown", $"The code {code} is not known.") with { Texts = [Refused(code)] };
 
     /// <summary>The pricing service's own reason, an open code a client may have words for (ADR-347).</summary>
     public static Error CodeRefused(string code, string reason) =>
-        Error.Rule("order.code_refused", $"The code {code} cannot be used: {reason}.");
+        Error.Rule("order.code_refused", $"The code {code} cannot be used: {reason}.") with
+        {
+            Texts = [Refused(code), new ErrorText(ReasonMember, reason)]
+        };
 
     /// <summary>Retryable, since a guess would charge what nobody agreed to (ADR-347).</summary>
     public static readonly Error PricingUnavailable =
@@ -188,6 +196,8 @@ public static class OrderErrors
             $"The cart is now at version {version}: " +
             (changes.Length > 0 ? string.Join(", ", changes) : "its lines are the order's") + ".");
     }
+
+    private static ErrorText Refused(string code) => new(RefusedCodeMember, code);
 
     /// <summary>So whoever reads a refusal can tell which lines it is about (§10.5).</summary>
     private static string Named(IReadOnlyList<ProductId> products) =>
