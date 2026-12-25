@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Application;
 using Common.Contracts.Privacy.V1;
+using Common.Domain;
 using Common.Infrastructure.Outbox;
 using Privacy.Api;
+using Privacy.Application.ErasureRequests.RaiseOwnErasureRequest;
 using Privacy.TestSupport;
 using Shouldly;
 using Xunit;
@@ -187,6 +189,35 @@ public sealed class ErasureRequestEndpointTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task A_customer_repeating_after_a_close_gets_the_closed_request_and_staff_still_raise_another()
+    {
+        Guid own = await ReadIdAsync(await PostOwnAsync(Subject));
+        await CloseAsync(own, Subject, closedAgo: TimeSpan.Zero);
+
+        Guid again = await ReadIdAsync(await PostOwnAsync(Subject));
+        Guid other = await ReadIdAsync(await PostOwnAsync(Other));
+
+        again.ShouldBe(own);
+        other.ShouldNotBe(own, "the bound is the subject's own");
+        (await fixture.OutboxAsync()).Count.ShouldBe(2, "the repeat broadcasts nothing");
+
+        (await RaiseAsync(Subject)).ShouldNotBe(own, "the bound is not an operator's");
+        (await fixture.OutboxAsync()).Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task A_customer_repeating_once_the_bound_has_passed_opens_a_new_request()
+    {
+        Guid own = await ReadIdAsync(await PostOwnAsync(Subject));
+        await CloseAsync(own, Subject, RaiseOwnErasureRequestHandler.RepeatBound + TimeSpan.FromMinutes(1));
+
+        Guid again = await ReadIdAsync(await PostOwnAsync(Subject));
+
+        again.ShouldNotBe(own);
+        (await fixture.OutboxAsync()).Count.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task A_subject_a_caller_names_on_their_own_route_is_not_read()
     {
         HttpResponseMessage response = await PostOwnAsync(
@@ -207,6 +238,28 @@ public sealed class ErasureRequestEndpointTests(ServiceFixture fixture) : IAsync
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await fixture.OutboxAsync()).ShouldBeEmpty();
+    }
+
+    // The row as ErasureRequest leaves it once its last holder has answered.
+    private Task CloseAsync(Guid request, Guid subject, TimeSpan closedAgo) =>
+        fixture.ExecuteAsync(
+            """
+            UPDATE privacy.ErasureRequests
+            SET Status = 'Closed',
+                SubjectId = NULL,
+                SubjectHash = {1},
+                ClosedAt = {2}
+            WHERE RequestId = {0}
+            """,
+            request,
+            PersonalDataErasure.HashSubject(request, subject),
+            DateTimeOffset.UtcNow - closedAgo);
+
+    private static async Task<Guid> ReadIdAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        return await response.Content.ReadFromJsonAsync<Guid>(TestContext.Current.CancellationToken);
     }
 
     private async Task<HttpResponseMessage> PostOwnAsync(Guid? caller, string query = "", HttpContent? body = null)
