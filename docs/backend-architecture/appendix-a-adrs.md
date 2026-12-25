@@ -398,6 +398,7 @@ decision looks wrong.
 | **ADR-389** | [A customer who asks again soon after their erasure request closed gets that request back (#3023), amending ADR-374](adr/ADR-389-a-customer-who-asks-again-soon-after-their-erasure-request-closed-gets-that-request-back-3023-amending-adr-374.md) |
 | **ADR-390** | [Notifications keeps one key per erased subject, so a check need not try every request (#3024), amending ADR-092 and ADR-139](adr/ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md) |
 | **ADR-391** | [The prune shares its cap among the packages and fails when it falls behind (#3002), amending ADR-199 and ADR-307](adr/ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md) |
+| **ADR-392** | [A product gives the search index a bounded number of words and a seller lists a bounded number of products (#3009), amending ADR-293, ADR-301, ADR-306 and ADR-312](adr/ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md) |
 
 ---
 
