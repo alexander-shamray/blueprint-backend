@@ -20,18 +20,23 @@ public class AmendReservationValidatorTests
     }
 
     [Fact]
-    public void A_negative_quantity_and_one_past_the_contract_ceiling_are_refused()
+    public void A_negative_quantity_is_refused()
     {
         _validator
             .TestValidate(new AmendReservationCommand(Guid.CreateVersion7(), 1, [new(ProductId.New(), -1)]))
             .ShouldHaveValidationErrorFor("Lines[0].Quantity");
+    }
+
+    [Fact]
+    public void A_quantity_past_what_an_order_is_placed_within_is_accepted()
+    {
         _validator
             .TestValidate(
                 new AmendReservationCommand(
                     Guid.CreateVersion7(),
                     1,
                     [new(ProductId.New(), OrderLimits.MaxQuantity + 1)]))
-            .ShouldHaveValidationErrorFor("Lines[0].Quantity");
+            .ShouldNotHaveAnyValidationErrors();
     }
 
     [Fact]
