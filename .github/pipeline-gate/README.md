@@ -45,9 +45,11 @@ anything.
 
 `read_cancelled_run.py` and `rerun_red_run.py` live beside the gate and are
 not among its subcommands: `main-red.yml` runs them, and the suite here covers
-them and pins the path the workflow runs each by, and covers the step that hands
-a new issue to the managed `.github/main-red/record.sh`. The second reruns a red
-first attempt once and waits for the second
+them and pins the path the workflow runs each by. It also covers the step that
+hands a new issue to the managed `.github/main-red/record.sh`, and holds the
+comment on an open one to the opening and the run link that the managed
+`.github/main-red/retry.sh` reads. The second reruns a red first attempt once
+and waits for the second
 ([ADR-210](../../docs/backend-architecture/adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)),
 reading a cancelled one with the first.
 
