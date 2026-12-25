@@ -289,6 +289,27 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
     }
 
     [Fact]
+    public async Task A_delivery_whose_platform_no_app_names_waits_past_a_rejected_ones_last_attempt()
+    {
+        (Guid customer, Notification notice) = await OwedAsync("en");
+        await RegisterAsync(customer, ApnsPushProvider.Name, "device-tablet");
+        await FanOutAsync();
+        await fixture.ExecuteAsync(
+            "UPDATE notifications.PushDeliveries SET Attempts = {0} WHERE NotificationId = {1};",
+            PushSendWorker.MaxRejectedAttempts,
+            notice.NotificationId);
+        Dictionary<string, string?> fcmAlone = PushSettings.Both(simulator.BaseUrl);
+        fcmAlone.Remove($"{PushOptions.AppsKey}:1:AppId");
+        fcmAlone.Remove($"{PushOptions.AppsKey}:1:Platform");
+        await using NotificationsWorkerFactory host = fixture.NewWorkerHost(settings: fcmAlone);
+
+        (await host.Services.GetRequiredService<PushSendWorker>().RunOnceAsync(Ct)).ShouldBe(new SendPass(1, 0));
+
+        (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem().Status
+            .ShouldBe(NotificationStatus.Pending, "no provider answered, so the configuration may still come back");
+    }
+
+    [Fact]
     public async Task A_token_rotated_under_a_send_keeps_its_row_when_the_old_token_is_answered_unregistered()
     {
         (Guid customer, Notification notice) = await OwedAsync("en");
