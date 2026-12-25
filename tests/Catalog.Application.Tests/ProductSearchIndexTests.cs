@@ -1,5 +1,7 @@
+using System.Text;
 using Catalog.Application.Products.GetProducts;
 using Catalog.Infrastructure.Search;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 using Xunit;
 
@@ -7,11 +9,14 @@ namespace Catalog.Application.Tests;
 
 /// <summary>
 /// ADR-306's matching: a typo, the other keyboard layout and the other script each find a product; and ADR-312's
-/// corrected query and suggestions.
+/// corrected query and suggestions; and ADR-386's name or search no speller could read.
 /// </summary>
 public sealed class ProductSearchIndexTests : IDisposable
 {
-    private readonly ProductSearchIndex _index = new();
+    private readonly SkipLog _log = new();
+    private readonly ProductSearchIndex _index;
+
+    public ProductSearchIndexTests() => _index = new ProductSearchIndex(_log);
 
     public void Dispose() => _index.Dispose();
 
@@ -245,5 +250,76 @@ public sealed class ProductSearchIndexTests : IDisposable
         ProductSearchIndex.Distance("lmap", "lamps").ShouldBe(1);
         ProductSearchIndex.Distance("chocolatte", "chocolate").ShouldBe(1);
         ProductSearchIndex.Distance("lamp", "stamp").ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_code_point_that_cannot_be_normalised_separates_words_in_a_name_and_in_a_search()
+    {
+        // Built here, as theory data would carry a lone half through serialisation as U+FFFD.
+        foreach (char broken in new[] { '\uFFFE', '\uD83C', '\uDF33' })
+        {
+            Guid id = Add("Walnut" + broken + "lamp" + broken);
+
+            Find("lamp" + broken + "walnut").ShouldContain(id);
+            Suggest("wal" + broken).ShouldContain("Walnut" + broken + "lamp" + broken);
+            Find(broken.ToString()).ShouldBeEmpty();
+        }
+
+        _log.Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Every_code_point_can_be_spelled()
+    {
+        // A pair is read whole, so the letters around it stay words of their own.
+        SearchText.Words("milk" + char.ConvertFromUtf32(0x1F95B) + "tea").ShouldBe(["milk", "tea"]);
+
+        StringBuilder every = new();
+        for (int c = 0; c <= char.MaxValue; c++)
+            every.Append((char)c).Append(' ');
+        for (int c = char.MaxValue + 1; c <= 0x10FFFF; c++)
+            every.Append(char.ConvertFromUtf32(c));
+
+        SearchText.Words(every.ToString()).ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_product_that_cannot_be_spelled_is_skipped_and_logged_and_the_rest_of_its_delta_is_applied()
+    {
+        Guid broken = Add("Milk");
+        Guid before = Guid.CreateVersion7();
+        Guid after = Guid.CreateVersion7();
+
+        // The speller reads every code point, so a name that is missing stands in for one it cannot read.
+        _index.Apply(
+        [
+            new ProductNames(Keys(before, "Lamp"), true, ["Lamp"]),
+            new ProductNames(Keys(broken, "Milk"), true, ["Milk", null!]),
+            new ProductNames(Keys(after, "Lamp shade"), true, ["Lamp shade"])
+        ]);
+
+        Find("lamp").ShouldBe([before, after], ignoreOrder: true);
+        Find("milk").ShouldBeEmpty();
+        (LogLevel level, string message) = _log.Entries.ShouldHaveSingleItem();
+        level.ShouldBe(LogLevel.Warning);
+        message.ShouldContain(broken.ToString());
+    }
+
+    private sealed class SkipLog : ILogger<ProductSearchIndex>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 }
