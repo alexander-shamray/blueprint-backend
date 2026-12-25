@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Payments.Application.Privacy.ErasePersonalData;
+using Payments.Domain.Orders;
 using Payments.Infrastructure.Persistence;
 using Payments.TestSupport;
 using Shouldly;
@@ -67,6 +68,56 @@ public sealed class PaymentsErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         await placement.WaitAsync(Deadline, ct);
 
         (await PayerOfAsync(order)).ShouldBe(Guid.Empty, "the placement waited, then found the audit row");
+    }
+
+    [Fact]
+    public async Task Another_customers_order_is_not_held_by_an_erasure()
+    {
+        // The erasure seeks its subject on CustomerId's index; a scan would hold every customer's row.
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Guid order = Guid.CreateVersion7();
+        await SeedAsync(Guid.CreateVersion7(), "[]");
+        await SeedAsync(order, "[]", Guid.CreateVersion7());
+
+        await using PaymentsDbContext db = Context();
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        (await new SqlPaymentOrderStore(db).AnonymiseCustomerAsync(_subject, Guid.CreateVersion7(), ct)).ShouldBe(1);
+
+        await fixture
+            .ExecuteAsync("UPDATE payments.PaymentOrders SET CancelledAt = {1} WHERE OrderId = {0}", order, At)
+            .WaitAsync(Wait, ct);
+        (await fixture.ScalarAsync<DateTimeOffset>(
+            "SELECT Value = CancelledAt FROM payments.PaymentOrders WHERE OrderId = {0}",
+            order)).ShouldBe(At);
+
+        await transaction.CommitAsync(ct);
+    }
+
+    [Fact]
+    public async Task An_erasure_waits_for_a_unit_holding_the_subjects_order_and_does_not_deadlock_with_it()
+    {
+        // The unit holds the row and then takes its index entry to clear the payer; an erasure holding the entry
+        // while it waited on the row would have the unit wait on it.
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        OrderId order = new(Guid.CreateVersion7());
+        await SeedAsync(order.Value, "[]");
+
+        await using PaymentsDbContext ending = Context();
+        await using IDbContextTransaction endingTransaction = await ending.Database.BeginTransactionAsync(ct);
+        SqlPaymentOrderStore endingStore = new(ending);
+        await endingStore.LockAsync(order, ct);
+
+        await using PaymentsDbContext erasing = Context();
+        await using IDbContextTransaction erasingTransaction = await erasing.Database.BeginTransactionAsync(ct);
+        Task<int> erasure = new SqlPaymentOrderStore(erasing)
+            .AnonymiseCustomerAsync(_subject, Guid.CreateVersion7(), ct);
+        await Should.ThrowAsync<TimeoutException>(() => erasure.WaitAsync(Wait, ct));
+
+        (await endingStore.AnonymiseOrderAsync(order, _subject, ct).WaitAsync(Deadline, ct)).ShouldBe(1);
+        await endingTransaction.CommitAsync(ct);
+
+        (await erasure.WaitAsync(Deadline, ct)).ShouldBe(0, "the unit cleared the payer first");
+        await erasingTransaction.CommitAsync(ct);
     }
 
     [Fact]
@@ -173,14 +224,17 @@ public sealed class PaymentsErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         ErasedUnder = erasedUnder ?? []
     };
 
-    private Task SeedAsync(Guid order, string erasedUnder) =>
+    private PaymentsDbContext Context() =>
+        new(new DbContextOptionsBuilder<PaymentsDbContext>().UseSqlServer(fixture.ConnectionString).Options);
+
+    private Task SeedAsync(Guid order, string erasedUnder, Guid? customer = null) =>
         fixture.ExecuteAsync(
             """
             INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt, ErasedUnder)
             VALUES ({0}, {1}, 42.10, 'EUR', SYSDATETIMEOFFSET(), {2})
             """,
             order,
-            _subject,
+            customer ?? _subject,
             erasedUnder);
 
     private Task<string> ErasedUnderOfAsync(Guid order) =>

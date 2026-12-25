@@ -14,6 +14,10 @@ internal sealed class PaymentOrderRowConfiguration : IEntityTypeConfiguration<Pa
         builder.HasKey(r => r.OrderId);
         builder.Property(r => r.OrderId).ValueGeneratedNever();
 
+        // The erasure seeks its subject here, so its range lock is the subject's keys and the gap to the next, not
+        // every customer's orders.
+        builder.HasIndex(r => r.CustomerId);
+
         builder.Property(r => r.TotalAmount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
 
         // No backfill: a row without it was placed when the amount was the total, which its reader takes (ADR-315).
