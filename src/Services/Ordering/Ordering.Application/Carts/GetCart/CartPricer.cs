@@ -88,7 +88,14 @@ public sealed class CartPricer(IProductPriceReader prices, OrderPricer pricer, T
             : (null, Problem(placed.Error));
     }
 
-    private static CartProblem Problem(Error error) => new(error.Code, error.Description);
+    private static CartProblem Problem(Error error) => new(
+        error.Code,
+        error.Description,
+        Text(error, OrderErrors.RefusedCodeMember),
+        Text(error, OrderErrors.ReasonMember));
+
+    private static string? Text(Error error, string member) =>
+        error.Texts.FirstOrDefault(t => t.Member == member)?.Value;
 
     private static PricingDestination? Destination(CartDestination? destination) =>
         destination is null

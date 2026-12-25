@@ -100,7 +100,10 @@ public sealed class PricingReservationTests : IAsyncLifetime
 
         HttpResponseMessage second = await PlaceAsync();
         second.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await second.Content.ReadAsStringAsync(Ct)).ShouldContain("order.code_refused");
+        JsonElement refused = await second.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        refused.GetProperty("code").GetString().ShouldBe("order.code_refused");
+        refused.GetProperty("refusedCode").GetString().ShouldBe(Once);
+        refused.GetProperty("reason").GetString().ShouldBe("already-used");
         await PassAsync();
         _engine.Holder.ShouldBe(first, "the refused order's release frees only what was its own");
 

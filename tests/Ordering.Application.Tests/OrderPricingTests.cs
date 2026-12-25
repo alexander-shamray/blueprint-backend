@@ -147,7 +147,7 @@ public class OrderPricingTests
 
         quoted.Code.ShouldBe("order.code_unknown");
         quoted.Description.ShouldContain("SPRING");
-        placed.ShouldBe(quoted);
+        placed.ShouldBeEquivalentTo(quoted);
         _orders.Added.ShouldBeEmpty();
     }
 

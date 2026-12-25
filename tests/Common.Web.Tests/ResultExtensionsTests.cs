@@ -66,6 +66,21 @@ public class ResultExtensionsTests
     }
 
     [Fact]
+    public void A_failure_that_turns_on_text_carries_each_under_the_member_it_names()
+    {
+        Error error = Error.Rule("test.rule", "A description written for a person.") with
+        {
+            Texts = [new ErrorText("first", "one"), new ErrorText("second", "two")]
+        };
+
+        ProblemHttpResult problem = Result.Failure(error).ToHttpResult().ShouldBeOfType<ProblemHttpResult>();
+
+        problem.ProblemDetails.Extensions.Keys.ShouldBe(["code", "first", "second"]);
+        problem.ProblemDetails.Extensions["first"].ShouldBe("one");
+        problem.ProblemDetails.Extensions["second"].ShouldBe("two");
+    }
+
+    [Fact]
     public void A_failure_about_no_ids_carries_its_code_alone()
     {
         IResult result = Result.Failure(ErrorOf(ErrorType.Rule)).ToHttpResult();
