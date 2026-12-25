@@ -30,7 +30,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // Named and ordered, since a count passes on a shorter prefix applied twice. The first seven, 16 to 19 and
         // _AddOutboxTraceContext are wiring every service with an outbox has; the rest are its own (§3.2).
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(21);
+        applied.Length.ShouldBe(22);
         applied[0].ShouldEndWith("_InitialCreate");
         applied[1].ShouldEndWith("_AddOutbox");
         applied[2].ShouldEndWith("_AddInbox");
@@ -52,6 +52,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         applied[18].ShouldEndWith("_DropInboxHandledAtIndex");
         applied[19].ShouldEndWith("_IncludeProcessedAtInClaimIndex");
         applied[20].ShouldEndWith("_AddDeliveryDetailsToDeliveryAddresses");
+        applied[21].ShouldEndWith("_AddDeliveryAddressesCustomerIdIndex");
     }
 
     [Fact]
