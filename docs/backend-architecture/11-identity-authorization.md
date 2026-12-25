@@ -1622,6 +1622,10 @@ Rules for each service's consumer:
   The check asks no request that closed, by the time `PersonalDataDeleteClosed`
   stamps on the holder's row, before its data left the owner, less a margin
   for the clocks ([ADR-139](adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)).
+  A holder may also keep one key per erased subject, apart from the audit rows
+  and naming no request, so that a check about anybody else tries only the rows
+  from before the key, as Notifications does for the data its feed brings, with
+  a column of its own on the audit row to tell them ([ADR-390](adr/ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md)).
 - **Report completion.** The privacy service tracks which services have
   responded and escalates on timeout. Silence is not success.
 

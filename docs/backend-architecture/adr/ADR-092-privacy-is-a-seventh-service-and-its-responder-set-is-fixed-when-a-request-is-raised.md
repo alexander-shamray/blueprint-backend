@@ -128,6 +128,11 @@ Receipts is a sixth holder of a customer's data, named `receipts`.
 a signed-in customer raises a request about themselves, with no permission, so a
 staff principal is no longer the only one who may raise one.
 
+**Amended by [ADR-390](ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md).**
+Notifications also keeps one salted hash per erased subject, apart from the
+audit rows and naming no request, so two requests for one person still do not
+link.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
