@@ -148,8 +148,8 @@ had not reported `ShipmentDispatched`.
 **Payment is authorised and stock is gone.** This is the wait §9.6 gives no
 automatic compensation precisely because there is no safe automatic answer — the
 customer's money is held for something that has not shipped. It is not yet
-taken: Payments captures on the despatch, unless a `CapturePayment` asked
-sooner
+taken, unless a `CapturePayment` asked sooner or the channel charges in one
+step ([ADR-387](../backend-architecture/adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)): Payments captures on the despatch
 ([ADR-257](../backend-architecture/adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
 Work it in this order:
@@ -178,8 +178,8 @@ Work it in this order:
    ```
 
    Payments voids the authorisation off the `OrderCancelled` the order then
-   publishes, or refunds what a `CapturePayment` had already taken (ADR-257),
-   so nothing is returned at the provider by hand. **Confirm it; do not
+   publishes, or refunds what was already taken (ADR-257, ADR-387), so nothing
+   is returned at the provider by hand. **Confirm it; do not
    assume it**:
    `GET /api/v1/payments/{orderId}` through the gateway with a
    `payments:admin` token lists the void or the refund in `refunds`. A
@@ -251,7 +251,8 @@ means the command was **never consumed at all**.
 has no automatic compensation: the saga flags the order and finalises, and
 cancels nothing, so the hold stands until a person confirms the order or
 cancels it. Nothing has been captured unless a `CapturePayment` asked
-sooner (ADR-257), and `intent.status` in the admin read says which.
+sooner (ADR-257) or the channel charges in one step (ADR-387), and
+`intent.status` in the admin read says which.
 
 1. **Find the `ConfirmOrder`.** The saga sent it, so it was staged in
    `ordering.OutboxMessage` — MassTransit's table, singular — and never in
@@ -443,8 +444,8 @@ what to *do*, and the row says it.
    `GET /api/v1/payments/{orderId}` through the gateway with a
    `payments:admin` token: a `Void` row in `refunds` means Payments voided it,
    and `intent.status` says whether there was anything to void. An intent
-   that reads `Captured` had its money taken first, on a despatch or by a
-   `CapturePayment` (ADR-257): the cancellation's entry is then of kind
+   that reads `Captured` had its money taken first, on a despatch, by a
+   `CapturePayment` (ADR-257) or in one step (ADR-387): the cancellation's entry is then of kind
    `Refund`, and its `status` says whether the money is back, on its way
    or, as `Failed`, the [`refund_failed`](#refund_failed) section's. One that
    reads `OnDelivery` held nothing and was paid nothing (ADR-271): there is no
