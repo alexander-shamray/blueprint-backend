@@ -3544,6 +3544,25 @@ class StageTests(unittest.TestCase):
 
         self.assertTrue(any("Platform.IntegrationTests ran in no stage" in p for p in problems))
 
+    def test_a_project_whose_integration_half_no_shard_built_is_caught(self) -> None:
+        """Its unit half ran, so the project is in some stage and only its category says what is missing."""
+        project = self.root / "tests" / "Catalog.Domain.Tests"
+        project.mkdir(parents=True)
+        (project / "Collection.cs").write_text(
+            'namespace Catalog.Domain.Tests;\n[Trait("Category", "Integration")]\npublic class Containers;\n',
+            encoding="utf-8")
+        stages = [self.stage("architecture", trx(18, "Catalog.Domain.Tests", ["arch"])),
+                  self.stage("unit", trx(600, "Catalog.Domain.Tests", ["a"])),
+                  self.stage("integration", trx(160, "Platform.IntegrationTests", ["c"]))]
+
+        problems = pipeline_gate.check_stages(stages, self.solution)
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Catalog.Domain.Tests carries the Integration category", problems[0])
+
+        (stages[2] / "1.trx").write_text(trx(1, "Catalog.Domain.Tests", ["d"]), encoding="utf-8")
+        self.assertEqual(pipeline_gate.check_stages(stages, self.solution), [])
+
     def test_a_test_in_two_stages_is_caught(self) -> None:
         """ci.yml claims the filters are "exhaustive and disjoint by
         construction"; this is what makes the second half a check. An overlap

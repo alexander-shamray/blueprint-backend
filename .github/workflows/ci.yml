@@ -1307,13 +1307,28 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - run: dotnet restore Platform.slnx
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: needs.changes.outputs.code != 'false'
+        with:
+          python-version: '3.12'
+
+      # The shard's own test projects and what they reference. Taking the `build`
+      # job's output instead would start each shard after that build, which is no
+      # shorter than this one.
+      - name: Name the shard's projects
+        if: needs.changes.outputs.code != 'false'
+        env:
+          SELECTS: ${{ matrix.selects }}
+        run: python .github/pipeline-gate/leg_projects.py "$SELECTS" artifacts/shard.slnf
+
+      - run: dotnet restore artifacts/shard.slnf
         if: needs.changes.outputs.code != 'false'
 
-      - run: dotnet build Platform.slnx --no-restore -c Release
+      # `build` runs the analysers on this commit; they change no assembly.
+      - run: dotnet build artifacts/shard.slnf --no-restore -c Release -p:RunAnalyzers=false
         if: needs.changes.outputs.code != 'false'
 
-      # A shard runs the whole solution too, so it needs the build job's limit.
+      # A shard starts several test projects at once, so it needs the build job's limit.
       - name: Raise the inotify instance limit
         if: needs.changes.outputs.code != 'false'
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
