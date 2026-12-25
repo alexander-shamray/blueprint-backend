@@ -782,6 +782,39 @@ conditional on the deployment shape:
                     "canonical form (§4.2, ADR-384). The value is deliberately not echoed (§13.4).");
             }
 
+            // Optional, unlike the origins: absent, only the gateway's own two are exposed (ADR-393).
+            IConfigurationSection exposedSection = builder.Configuration.GetSection("Cors:ExposedHeaders");
+            string[] exposed = exposedSection.Get<string[]>() ?? [];
+
+            if (!string.IsNullOrEmpty(exposedSection.Value))
+            {
+                throw new InvalidOperationException(
+                    "'Cors:ExposedHeaders' is one value and not a list, which binds to no entry and would expose " +
+                    "nothing in silence. Give each name an index of its own, from Cors__ExposedHeaders__0 (ADR-393).");
+            }
+
+            // RFC 9110's token characters.
+            static bool IsHeaderName(string name) =>
+                !string.IsNullOrEmpty(name) &&
+                name.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c, StringComparison.Ordinal));
+
+            int[] unusable =
+            [
+                .. exposed
+                    .Select((name, index) => (name, index))
+                    .Where(entry => entry.name == "*" || !IsHeaderName(entry.name))
+                    .Select(entry => entry.index)
+            ];
+
+            if (unusable.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"'Cors:ExposedHeaders' holds no usable header name at index {string.Join(", ", unusable)}. Each " +
+                    "entry is one header's name with no space, comma or colon, and never '*', which a browser reads " +
+                    "as a header of that name beside AllowCredentials (ADR-393). The value is deliberately not " +
+                    "echoed (§13.4).");
+            }
+
             builder.Services
                 .AddCors(o =>
                     o.AddDefaultPolicy(p => p
@@ -789,7 +822,7 @@ conditional on the deployment shape:
                         .AllowAnyHeader()
                         .AllowAnyMethod()
                         // Neither header is CORS-safelisted, so a browser cannot read either without this.
-                        .WithExposedHeaders("Retry-After", CorrelationIdExtensions.Header)
+                        .WithExposedHeaders(["Retry-After", CorrelationIdExtensions.Header, .. exposed])
                         .AllowCredentials()));
         }
 ```
@@ -859,6 +892,13 @@ because it is invalid beside `AllowCredentials`, and ASP.NET Core says so only
 when the policy is built, on a preflight rather than at startup. The three
 refusals stay three guards rather than one condition because they fail for
 different reasons and each message says which.
+
+**`Cors:ExposedHeaders` adds to the two headers the gateway exposes and
+replaces neither**, for a deployment whose own service behind the edge answers
+a browser in a header
+([ADR-393](adr/ADR-393-a-deployment-names-further-response-headers-the-gateway-exposes-to-a-cross-origin-client-3051.md)).
+It is optional, and an entry that is no header name, or is `*`, is refused at
+startup as a malformed origin is.
 
 > **Nothing tests the gateway limiter's place below authentication.**
 > `RateLimitedRouteTests`'

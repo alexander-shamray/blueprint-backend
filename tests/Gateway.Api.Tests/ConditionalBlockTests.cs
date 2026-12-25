@@ -38,6 +38,58 @@ public sealed class ConditionalBlockTests
         exposed.ShouldContain(h => h.Contains(CorrelationIdExtensions.Header, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>ADR-393: a deployment's names join the gateway's own two and replace neither.</summary>
+    [Fact]
+    public async Task Cors_exposes_a_deployments_headers_beside_the_gateways_own()
+    {
+        using CorsWithExposedHeadersFactory factory = new("X-Mine", "X-Other_1");
+        using HttpClient client = factory.CreateClient();
+
+        using HttpRequestMessage request = new(HttpMethod.Get, "/health/live");
+        request.Headers.Add("Origin", CorsFactory.Origin);
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.Headers.GetValues("Access-Control-Expose-Headers")
+            .SelectMany(v => v.Split(',', StringSplitOptions.TrimEntries))
+            .ShouldBe(["Retry-After", CorrelationIdExtensions.Header, "X-Mine", "X-Other_1"]);
+    }
+
+    /// <summary>ADR-393: a value that names no header, and <c>*</c>, which credentials make a literal name.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("*")]
+    [InlineData("X Mine")]
+    [InlineData("X-Mine ")]
+    [InlineData("X-Mine,X-Other")]
+    [InlineData("X-Mine: 1")]
+    [InlineData("X-Mine\r\nSet-Cookie")]
+    [InlineData("X-Miné")]
+    public void Cors_enabled_with_a_value_that_is_not_a_header_name_refuses_to_start(string configured)
+    {
+        using CorsWithExposedHeadersFactory factory = new("X-Fine", configured);
+
+        InvalidOperationException thrown =
+            Should.Throw<InvalidOperationException>(() => _ = factory.Services);
+
+        thrown.Message.ShouldContain("'Cors:ExposedHeaders'");
+        thrown.Message.ShouldContain("index 1.");
+    }
+
+    /// <summary>One value where a list belongs binds to no entry, so it would expose nothing in silence.</summary>
+    [Fact]
+    public void Cors_enabled_with_exposed_headers_that_are_no_list_refuses_to_start()
+    {
+        using CorsWithScalarExposedHeadersFactory factory = new();
+
+        InvalidOperationException thrown =
+            Should.Throw<InvalidOperationException>(() => _ = factory.Services);
+
+        thrown.Message.ShouldContain("'Cors:ExposedHeaders'");
+        thrown.Message.ShouldContain("not a list");
+    }
+
     /// <summary>A preflight carries no token, so CORS answers it before authorization runs (§4.2).</summary>
     [Fact]
     public async Task Cors_answers_a_preflight_for_a_proxied_route_that_requires_a_token()
@@ -262,6 +314,27 @@ public sealed class ConditionalBlockTests
         [
             new("Cors:Enabled", "true"),
             new("Cors:Origins:0", origin)
+        ];
+    }
+
+    private sealed class CorsWithExposedHeadersFactory(string first, string second) : GatewayFactory
+    {
+        protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
+        [
+            new("Cors:Enabled", "true"),
+            new("Cors:Origins:0", CorsFactory.Origin),
+            new("Cors:ExposedHeaders:0", first),
+            new("Cors:ExposedHeaders:1", second)
+        ];
+    }
+
+    private sealed class CorsWithScalarExposedHeadersFactory : GatewayFactory
+    {
+        protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
+        [
+            new("Cors:Enabled", "true"),
+            new("Cors:Origins:0", CorsFactory.Origin),
+            new("Cors:ExposedHeaders", "X-Mine")
         ];
     }
 

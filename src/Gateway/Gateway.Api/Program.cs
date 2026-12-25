@@ -250,6 +250,39 @@ public partial class Program
                     "canonical form (§4.2, ADR-384). The value is deliberately not echoed (§13.4).");
             }
 
+            // Optional, unlike the origins: absent, only the gateway's own two are exposed (ADR-393).
+            IConfigurationSection exposedSection = builder.Configuration.GetSection("Cors:ExposedHeaders");
+            string[] exposed = exposedSection.Get<string[]>() ?? [];
+
+            if (!string.IsNullOrEmpty(exposedSection.Value))
+            {
+                throw new InvalidOperationException(
+                    "'Cors:ExposedHeaders' is one value and not a list, which binds to no entry and would expose " +
+                    "nothing in silence. Give each name an index of its own, from Cors__ExposedHeaders__0 (ADR-393).");
+            }
+
+            // RFC 9110's token characters.
+            static bool IsHeaderName(string name) =>
+                !string.IsNullOrEmpty(name) &&
+                name.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c, StringComparison.Ordinal));
+
+            int[] unusable =
+            [
+                .. exposed
+                    .Select((name, index) => (name, index))
+                    .Where(entry => entry.name == "*" || !IsHeaderName(entry.name))
+                    .Select(entry => entry.index)
+            ];
+
+            if (unusable.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"'Cors:ExposedHeaders' holds no usable header name at index {string.Join(", ", unusable)}. Each " +
+                    "entry is one header's name with no space, comma or colon, and never '*', which a browser reads " +
+                    "as a header of that name beside AllowCredentials (ADR-393). The value is deliberately not " +
+                    "echoed (§13.4).");
+            }
+
             builder.Services
                 .AddCors(o =>
                     o.AddDefaultPolicy(p => p
@@ -257,7 +290,7 @@ public partial class Program
                         .AllowAnyHeader()
                         .AllowAnyMethod()
                         // Neither header is CORS-safelisted, so a browser cannot read either without this.
-                        .WithExposedHeaders("Retry-After", CorrelationIdExtensions.Header)
+                        .WithExposedHeaders(["Retry-After", CorrelationIdExtensions.Header, .. exposed])
                         .AllowCredentials()));
         }
 
