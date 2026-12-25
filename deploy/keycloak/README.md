@@ -106,10 +106,6 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   is not among them: a service account's roles live on its user, which this
   gate does not read, so the token client's own check is the other half
   (ADR-052).
-- **`exchange-api`'s own shape**, on the address reader's terms and only where
-  a realm holds the client, since a deployment that names no ERP creates none
-  ([ADR-368](../../docs/backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)):
-  at most one such client, and `check_import_client` is the list.
 - **Each worker's token is capped at its grant**, in both realm kinds:
   each client `SCOPE_CAPS` names turns full scope off, maps exactly its
   ADR's roles into its own scope, holds no scope that maps a role, and
@@ -164,6 +160,10 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   confidential, service accounts on, no interactive flow, and `commerce-api`
   a default client scope and not an optional one — §11.5's row, and
   `check_bff_client` is the list.
+- **`exchange-api`'s own shape**, on the address reader's terms and only where
+  a realm holds the client, since a deployment that names no ERP creates none
+  ([ADR-368](../../docs/backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)):
+  at most one such client, and `check_import_client` is the list.
 
 - **Only an administrator writes `phoneNumber` or `phoneNumberVerified`**
   ([ADR-270](../../docs/backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)),
