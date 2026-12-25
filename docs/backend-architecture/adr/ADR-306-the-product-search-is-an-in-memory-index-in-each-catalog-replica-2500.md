@@ -93,6 +93,12 @@ index alone; this record's two later parts are that record's.
 `SearchText` reads any string, and a product whose names it cannot spell is
 logged and left out of the index rather than failing the read.
 
+**Amended by
+[ADR-392](ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md)**:
+the index holds a bounded number of each product's words rather than every one,
+a seller lists a bounded number of products, and a product an operator suspended
+is in no index.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

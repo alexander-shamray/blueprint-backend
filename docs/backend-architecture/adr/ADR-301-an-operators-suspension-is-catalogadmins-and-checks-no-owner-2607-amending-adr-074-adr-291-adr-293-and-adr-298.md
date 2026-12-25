@@ -34,6 +34,11 @@ the other. `CatalogPermissions.Admin` keeps the string at the composition root,
 and the handler spells it again as `SetSuspensionHandler.OperatorPermission`,
 since Application cannot reference Api, so a test holds the two equal.
 
+**Amended by
+[ADR-392](ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md)**:
+an operator's suspension also takes the product out of the listing's search
+until it is lifted.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
