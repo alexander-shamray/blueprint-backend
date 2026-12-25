@@ -21,6 +21,10 @@ internal sealed class DeliveryAddressRowConfiguration : IEntityTypeConfiguration
         builder.HasKey(r => r.OrderId);
         builder.Property(r => r.OrderId).ValueGeneratedNever();
 
+        // The erasure seeks its subject here, so its range lock is the subject's keys and the gap to the next, not
+        // every customer's addresses.
+        builder.HasIndex(r => r.CustomerId);
+
         // nvarchar, the default here, so a Kazakh-script address survives.
         builder.Property(r => r.Line1).HasMaxLength(AddressLimits.MaxLineLength).IsRequired();
         builder.Property(r => r.Line2).HasMaxLength(AddressLimits.MaxLineLength);

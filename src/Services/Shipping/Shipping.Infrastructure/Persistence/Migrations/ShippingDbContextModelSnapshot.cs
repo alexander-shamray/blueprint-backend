@@ -379,6 +379,8 @@ namespace Shipping.Infrastructure.Persistence.Migrations
 
                     b.HasKey("OrderId");
 
+                    b.HasIndex("CustomerId");
+
                     b.ToTable("DeliveryAddresses", "shipping", t =>
                         {
                             t.HasCheckConstraint("CK_DeliveryAddresses_Coordinates", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL)");
