@@ -260,7 +260,7 @@ def scope_documents(base: str, realm: str, access_token: str, every_client: list
 
     The admin API answers a mapping per subject and an export lists them per
     role owner, so each answer is regrouped and nothing is dropped (ADR-077);
-    each address reader's and the contact worker's expanded scope is no export's, so it has a key of its own."""
+    each capped client's expanded scope is no export's, so it has a key of its own."""
     admin = f"{base}/admin/realms/{realm}"
     scopes = get(f"{admin}/client-scopes", access_token)
     if not isinstance(scopes, list):

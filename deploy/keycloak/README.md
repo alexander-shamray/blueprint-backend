@@ -106,19 +106,25 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   is not among them: a service account's roles live on its user, which this
   gate does not read, so the token client's own check is the other half
   (ADR-052).
+- **`exchange-api`'s own shape**, on the address reader's terms and only where
+  a realm holds the client, since a deployment that names no ERP creates none
+  ([ADR-368](../../docs/backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)):
+  at most one such client, and `check_import_client` is the list.
 - **Each worker's token is capped at its grant**, in both realm kinds:
-  `shipping-worker` and `notifications-worker` turn full scope off, map
-  exactly ADR-052's role into their own scope, hold no scope that maps a
-  role, and define no role of their own — cited rather than enumerated,
-  because
+  each client `SCOPE_CAPS` names turns full scope off, maps exactly its
+  ADR's roles into its own scope, holds no scope that maps a role, and
+  defines no role of its own — cited rather than enumerated, because
   [ADR-077](../../docs/backend-architecture/adr/ADR-077-a-workers-token-is-capped-by-its-clients-scope-and-the-realm-gate-reads-the-cap.md)
   argues it and `check_scope_cap` is the list. An over-grant on the account
   then reaches no token, which is why the account itself can stay unread.
-  The cap is judged as Keycloak expands it: the mapped role and what it
-  composes equal the set the worker's own check expects, which for the
-  contact worker is `GrantCheckedTokenCache.Grant`, **read out of the
-  declaration** as the lifetime is. A deployed realm that widens what
-  `view-users` composes fails (ADR-088).
+  For `exchange-api`, whose host does not refuse a wider token, the cap is
+  the only control (ADR-368). The suite holds `SCOPE_CAPS` to every
+  service-account client of the shipped export that has a scope mapping.
+  The cap is judged as Keycloak expands it: the mapped roles and what they
+  compose equal the grant, which for the contact worker is
+  `GrantCheckedTokenCache.Grant`, **read out of the declaration** as the
+  lifetime is. A deployed realm that widens what `view-users` composes fails
+  (ADR-088).
 - **Every other client that reads an address is held to `shipping-worker`'s
   terms**, in both realm kinds: the two bullets above and the token writers
   below. It belongs to a service outside the platform, so no list here names
@@ -133,14 +139,14 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   declaration**, as the lifetime is. Every client holding the scope gains
   what it writes, which is why the bullet below can leave the scope out.
 - **Only the `commerce-api` scope names the audience or writes the
-  `permission` claim** on `web-app`, `mobile-app`, `shipping-worker`,
-  `notifications-worker` and `web-bff`: no audience mapper, and no mapper
-  whose claim is `aud` or `permission`, on the client itself or on any other
-  scope it holds (`check_token_writers`, ADR-077, ADR-088). The `roles`
-  scope's audience-resolve mapper still adds each client whose roles the token
-  carries. On the two workers the cap bounds it: for `notifications-worker`
-  that is `realm-management`, an audience no service validates. The other
-  three have no cap and already carry the audience every service validates.
+  `permission` claim** on each client `NAMED_CLIENTS` lists: no audience
+  mapper, and no mapper whose claim is `aud` or `permission`, on the client
+  itself or on any other scope it holds (`check_token_writers`, ADR-077,
+  ADR-088). The `roles` scope's audience-resolve mapper still adds each client
+  whose roles the token carries. On each worker the cap bounds it: for
+  `notifications-worker` that is `realm-management`, an audience no service
+  validates. The clients with no cap already carry the audience every service
+  validates.
   `kc-admin-api`'s mapper on `notifications-worker` is of another type and
   writes the admin API's audience, which no service validates either (ADR-207).
 - **`notifications-worker`'s own shape**, as far as a client object reaches:
