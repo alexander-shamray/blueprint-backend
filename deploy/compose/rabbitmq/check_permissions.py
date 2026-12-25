@@ -35,6 +35,7 @@ broker. It reads text.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
@@ -1151,6 +1152,8 @@ def _opens_string(text: str, start: int) -> bool:
     return i < len(text) and text[i] == '"'
 
 
+# Cached because one run asks for the same files several times, and the suite makes one run per case.
+@functools.cache
 def code_only(text: str, *, keep_strings: bool = True) -> str:
     """The fixture with its comments dropped, and its literals on request.
 
