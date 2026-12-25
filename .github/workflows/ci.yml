@@ -1389,10 +1389,12 @@ jobs:
         run: |
           set -o pipefail
           # A hung test ends at Directory.Build.props' TestHangLimit, not the
-          # job's timeout, and its dump lands in the results directory.
+          # job's timeout, and its dump lands in the results directory. The runner
+          # starts one project per core, four, which left a shard of five to start
+          # one of its longest a minute late; they mostly wait on containers.
           stage() {
             dotnet test --test-modules "artifacts/test-hosts/release/*" --filter "$FILTER" --ignore-exit-code 8 \
-              --coverlet --coverlet-output-format cobertura \
+              --max-parallel-test-modules 6 --coverlet --coverlet-output-format cobertura \
               --report-trx --results-directory ./TestResults/integration
           }
           if stage 2>&1 | tee first-attempt.log; then exit 0; fi
