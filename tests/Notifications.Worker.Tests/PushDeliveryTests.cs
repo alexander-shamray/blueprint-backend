@@ -225,21 +225,30 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
     {
         AnswerMalformed("junk-");
         int cap = new DeviceTokenOptions().MaxPerSubject;
-        (Guid hostile, Notification first) = await OwedAsync("en");
-        Notification second = await OwedAgainAsync(hostile);
-        for (int i = 0; i < cap; i++)
-            await RegisterAsync(hostile, FcmPushProvider.Name, $"{prefix}{i}");
+        (Guid hostile, _) = await OwedAsync("en");
 
-        // Two notices, so the junk answers alone pass the breaker's minimum throughput.
-        await FanOutAsync();
-        for (int i = 0; i < 2 * cap / PushSendWorker.ClaimBatchSize; i++)
+        // Registered afresh for a second notice, as a refusal deletes the rows, so the junk passes the throughput.
+        for (int round = 0; round < 2; round++)
+        {
+            if (round > 0)
+                await OwedAgainAsync(hostile);
+            for (int i = 0; i < cap; i++)
+                await RegisterAsync(hostile, FcmPushProvider.Name, $"{prefix}{round}-{i}");
+            await FanOutAsync();
             await PushPassAsync();
-        FcmSends().Length.ShouldBeGreaterThanOrEqualTo(cap, "the control: the junk reached the provider");
+        }
+
+        FcmSends().Length.ShouldBeGreaterThanOrEqualTo(
+            FcmHop.CircuitBreakerMinimumThroughput,
+            "the control: enough junk reached the provider to open a breaker that counts it");
 
         (Guid customer, Notification notice) = await OwedAsync("en");
         await RegisterAsync(customer, FcmPushProvider.Name, "device-phone");
         await FanOutAsync();
-        await PushPassAsync();
+
+        // One pass more than the junk fills, as a rejected row may fall due again ahead of this one.
+        for (int pass = 0; pass <= 2 * cap / PushSendWorker.ClaimBatchSize; pass++)
+            await PushPassAsync();
 
         _host.Services.GetServices<IPushProvider>().Single(p => p.Platform == FcmPushProvider.Name)
             .Pipeline.IsOpen.ShouldBeFalse();
@@ -506,12 +515,11 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
         return (customer, await fixture.PendingAsync(templateKey, order, channel: ConsentVocabulary.Push));
     }
 
-    private async Task<Notification> OwedAgainAsync(Guid customer)
+    private async Task OwedAgainAsync(Guid customer)
     {
         Guid order = Guid.CreateVersion7();
         await fixture.OrderAsync(order, customer);
-
-        return await fixture.PendingAsync(TemplateKeys.OrderPlaced, order, channel: ConsentVocabulary.Push);
+        await fixture.PendingAsync(TemplateKeys.OrderPlaced, order, channel: ConsentVocabulary.Push);
     }
 
     // The answer FCM documents for a malformed token, which the simulator's files do not script.
