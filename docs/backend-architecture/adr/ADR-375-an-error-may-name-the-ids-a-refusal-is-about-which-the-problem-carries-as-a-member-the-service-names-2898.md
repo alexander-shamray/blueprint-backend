@@ -27,6 +27,11 @@ compares a list by reference, so two errors that name equal ids are not equal.
 The ids are in the answer twice, in `detail` and in the member, both built from
 one list.
 
+**Amended by
+[ADR-385](ADR-385-an-error-may-carry-named-text-which-the-problem-carries-as-members-2994-amending-adr-375.md)**:
+an `Error` may also carry named strings in `Texts`, each written into the
+problem beside `code`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
