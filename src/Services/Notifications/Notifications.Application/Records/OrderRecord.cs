@@ -32,7 +32,7 @@ public sealed class OrderRecord
 
     /// <summary>
     /// The earliest <c>OccurredAt</c> of the Ordering events that wrote this record, so no later than when the
-    /// customer left Ordering; null for a record from before the column, which asks every row (ADR-139).
+    /// customer left Ordering; null for a record from before the column, which counts every request (ADR-139).
     /// </summary>
     public DateTimeOffset? SourcedAt { get; private set; }
 

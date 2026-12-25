@@ -17,4 +17,8 @@ public interface IPersonalDataErasureRepository
     Task<IReadOnlyList<Guid>> RequestsErasingAsync(Guid subjectId, DateTimeOffset sourcedAt, CancellationToken ct);
 
     void Add(PersonalDataErasure erasure);
+
+    /// <summary>Keeps that the subject was erased, so a check need not try this row's hash (ADR-390).</summary>
+    /// <param name="erasure">A row this unit added or read.</param>
+    Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct);
 }

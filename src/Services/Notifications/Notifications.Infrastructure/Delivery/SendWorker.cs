@@ -275,7 +275,7 @@ public sealed class SendWorker(
             return suppressed;
         }
 
-        // The record's earliest event named the customer; a record from before the column asks every row (ADR-139).
+        // The record's earliest event named the customer; one from before the column counts every request (ADR-139).
         DateTimeOffset sourcedAt = order.SourcedAt ?? DateTimeOffset.MinValue;
 
         // Before the owner is asked, so no mailbox is fetched for an erased customer; the intake's own check, or the

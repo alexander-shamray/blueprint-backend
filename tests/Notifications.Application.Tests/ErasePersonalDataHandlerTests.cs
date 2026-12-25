@@ -55,6 +55,7 @@ public class ErasePersonalDataHandlerTests
 
         result.Value.ShouldBe(0);
         _erasures.Added.ShouldHaveSingleItem().Count.ShouldBe(0);
+        _erasures.Keyed.ShouldBe([(Request, Subject)], "a check for this subject no longer tries the row (ADR-390)");
     }
 
     [Fact]
@@ -70,6 +71,7 @@ public class ErasePersonalDataHandlerTests
         _erasures.Added.ShouldBeEmpty("a second row for one request would break the key");
         first.Count.ShouldBe(5);
         first.ErasedAt.ShouldBe(Now);
+        _erasures.Keyed.ShouldBe([(Request, Subject)], "a row from before keys gets one from its reissue (ADR-390)");
     }
 
     private sealed class FakeStore : INotificationsPersonalDataStore
@@ -170,7 +172,15 @@ public class ErasePersonalDataHandlerTests
             CancellationToken ct) =>
             throw new NotSupportedException();
 
+        public List<(Guid Request, Guid Subject)> Keyed { get; } = [];
+
         public void Add(PersonalDataErasure erasure) => Added.Add(erasure);
+
+        public Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct)
+        {
+            Keyed.Add((erasure.Id, subjectId));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

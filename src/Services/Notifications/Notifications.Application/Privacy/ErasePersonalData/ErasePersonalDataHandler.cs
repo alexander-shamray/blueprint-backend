@@ -38,6 +38,8 @@ public sealed class ErasePersonalDataHandler(
             seen.Repeat(count, now);
         }
 
+        await erasures.KeySubjectAsync(seen, command.SubjectId, ct);
+
         // The row's count, not this pass's, so a reissue after a lost send does not report nothing erased (ADR-094).
         return Result.Success(seen.Count);
     }

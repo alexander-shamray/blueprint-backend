@@ -52,8 +52,7 @@ internal static class ContactReader
 
             // An erasure since the intake's check finds this row or is seen here, so it is not written back (ADR-100).
             // Asked without an order's requests and for every row: the read is shared by all the customer's rows
-            // (ADR-101), so it cannot carry one order's instant, and it runs only for a contact that is not fresh, so
-            // asking every row is cheap (ADR-139).
+            // (ADR-101), so it cannot carry one order's instant, and the subject's key answers for them (ADR-390).
             if (await sp.GetRequiredService<IErasedSubjects>().IsErasedAsync(
                 customer,
                 [],
