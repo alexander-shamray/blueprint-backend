@@ -6,28 +6,27 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 
 /**
- * The three send counters of ADR-303, in a store the cluster shares, each under an HMAC of what it counts so no
- * number or address is a key. The store has no atomic increment, so sends in flight together can pass a limit by
- * their number: a cost and abuse bound, not a quota.
+ * The three send counters of ADR-303, in a store the cluster shares, each under an HMAC of what it counts. A count
+ * is the slots taken in its window, each put only if absent, so sends in flight together stay inside the limit.
  */
 final class Limits {
 
-    /** The part of Keycloak's single-use object store this uses, so a test can hand it a map. */
+    /**
+     * The part of Keycloak's single-use object store this uses, so a test can hand it a map. Both act at once,
+     * where the store's own put waits for the request's transaction to commit, after the send.
+     */
     interface Store {
-        Map<String, String> get(String key);
-
-        void put(String key, long lifespanSeconds, Map<String, String> notes);
+        boolean contains(String key);
 
         boolean putIfAbsent(String key, long lifespanSeconds);
     }
 
-    private static final String COUNT = "count";
-    private static final String UNTIL = "until";
+    /** Twice the window, so a node whose clock is behind still finds the slots of the window it counts in. */
+    private static final long SLOT_LIFESPAN = 2 * Settings.WINDOW.toSeconds();
 
     private final Store store;
     private final SecretKey key;
@@ -40,28 +39,24 @@ final class Limits {
     }
 
     /**
-     * Counts one send to the number from the address, or none where any counter is at its limit; true when
-     * counted. Which counter refused is not returned, so no page can say.
+     * Counts one send, or none where a counter is at its limit; true when counted, and never which one refused.
+     * A send that loses a last slot to one in flight keeps those it took: hence the address first, the realm last.
      */
     boolean admit(String number, String address, Settings settings, Instant now) {
+        long window = now.getEpochSecond() / Settings.WINDOW.toSeconds();
         List<Counter> counters = List.of(
-            new Counter("phone-sign-in:n:" + mac("n", number), settings.numberSends()),
-            new Counter("phone-sign-in:a:" + mac("a", address), settings.addressSends()),
-            new Counter("phone-sign-in:r:" + mac("r", ""), settings.realmSends()));
+            new Counter("phone-sign-in:a:" + mac("a", address) + ":" + window, settings.addressSends()),
+            new Counter("phone-sign-in:n:" + mac("n", number) + ":" + window, settings.numberSends()),
+            new Counter("phone-sign-in:r:" + mac("r", "") + ":" + window, settings.realmSends()));
 
-        long epoch = now.getEpochSecond();
         for (Counter counter : counters) {
-            if (count(counter.key(), epoch)[0] >= counter.limit())
+            if (taken(counter.key(), counter.limit()))
                 return false;
         }
 
         for (Counter counter : counters) {
-            long[] current = count(counter.key(), epoch);
-            long until = current[0] == 0 ? epoch + Settings.WINDOW.toSeconds() : current[1];
-            store.put(
-                counter.key(),
-                Math.max(1, until - epoch),
-                Map.of(COUNT, Long.toString(current[0] + 1), UNTIL, Long.toString(until)));
+            if (!takeSlot(counter.key(), firstFree(counter), counter.limit(), SLOT_LIFESPAN))
+                return false;
         }
 
         return true;
@@ -73,33 +68,42 @@ final class Limits {
     }
 
     /**
-     * Takes one of a code's attempts, each a slot put only if absent, which the store does atomically: requests
-     * racing on one session compare no more codes than the limit, as a count in the session would let them.
+     * Takes one of a code's attempts: requests racing on one session compare no more codes than the limit, as a
+     * count in the session would let them.
      */
     boolean takeAttempt(String salt, int attempts, long lifespanSeconds) {
-        for (int slot = 1; slot <= attempts; slot++) {
-            if (store.putIfAbsent("phone-sign-in:t:" + mac("t", salt) + ":" + slot, lifespanSeconds))
+        return takeSlot("phone-sign-in:t:" + mac("t", salt), 1, attempts, lifespanSeconds);
+    }
+
+    private boolean takeSlot(String key, int from, int limit, long lifespanSeconds) {
+        for (int slot = from; slot <= limit; slot++) {
+            if (store.putIfAbsent(key + ":" + slot, lifespanSeconds))
                 return true;
         }
 
         return false;
     }
 
-    /** The count in the window and the window's end; a window past its end counts nothing. */
-    private long[] count(String key, long epoch) {
-        Map<String, String> notes = store.get(key);
-        if (notes == null)
-            return new long[] {0, 0};
-
-        try {
-            long until = Long.parseLong(notes.getOrDefault(UNTIL, "0"));
-            if (until <= epoch)
-                return new long[] {0, 0};
-
-            return new long[] {Long.parseLong(notes.getOrDefault(COUNT, "0")), until};
-        } catch (NumberFormatException e) {
-            return new long[] {0, 0};
+    /**
+     * The first free slot, or the last one, by halving, as a walk would read the realm's hundreds at each send.
+     * Slots are taken in order and none is given back, so every slot below a taken one is taken.
+     */
+    private int firstFree(Counter counter) {
+        int low = 1;
+        int high = counter.limit();
+        while (low < high) {
+            int middle = low + (high - low) / 2;
+            if (taken(counter.key(), middle))
+                low = middle + 1;
+            else
+                high = middle;
         }
+
+        return low;
+    }
+
+    private boolean taken(String key, int slot) {
+        return store.contains(key + ":" + slot);
     }
 
     private String mac(String kind, String value) {

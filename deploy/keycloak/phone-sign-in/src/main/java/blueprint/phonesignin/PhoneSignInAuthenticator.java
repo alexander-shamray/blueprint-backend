@@ -7,7 +7,6 @@ import java.text.MessageFormat;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
@@ -280,13 +279,8 @@ final class PhoneSignInAuthenticator implements Authenticator {
 
         return new Limits(new Limits.Store() {
             @Override
-            public Map<String, String> get(String k) {
-                return objects.get(k);
-            }
-
-            @Override
-            public void put(String k, long lifespanSeconds, Map<String, String> notes) {
-                objects.put(k, lifespanSeconds, notes);
+            public boolean contains(String k) {
+                return objects.contains(k);
             }
 
             @Override
