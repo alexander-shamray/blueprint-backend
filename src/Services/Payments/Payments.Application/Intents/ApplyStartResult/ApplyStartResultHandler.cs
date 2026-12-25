@@ -60,7 +60,7 @@ public sealed class ApplyStartResultHandler(
         OrderId order = command.Payment.Order;
 
         // First, and held to commit, so a cancellation and this answer are applied one after the other (ADR-049).
-        await orders.LockAsync(order, ct);
+        PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
         PaymentIntent intent = await intents.GetAsync(command.Payment, ct)
             ?? throw new InvariantViolationException(
@@ -96,7 +96,11 @@ public sealed class ApplyStartResultHandler(
                 // ADR-387: as the same channel's later report of the capture is applied.
                 case StartResult.Captured taken:
                     if (intent.TakeInOneStep(taken.Reference, now))
+                    {
                         TakenInOneStep(log, order.Value, taken.Reference, null);
+                        OneStepCapture.Check(log, intent, record);
+                    }
+
                     break;
 
                 default:
