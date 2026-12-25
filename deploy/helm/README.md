@@ -219,7 +219,11 @@ payments:
   paymentProvider:
     # §3.2's provider, per cluster. An absolute HTTPS address;
     # `commerce.requireUrl` says what the chart refuses.
-    baseUrl: https://psp.staging.example.com/
+    baseUrl: &psp https://psp.staging.example.com/
+payments-worker:
+  paymentProvider:
+    # The same address, which the reconciliation asks (ADR-252).
+    baseUrl: *psp
 shipping:
   carrier:
     # §3.2's carrier, per cluster. Compose's simulator is never a cluster's.
@@ -353,7 +357,8 @@ The order is the descriptors' `migratedBy` (`deploy/canary/deployables/`):
    hook migrates its schema, and the rollout refuses it at any other revision
    (ADR-122).
 3. `payments-worker` after `payments-api`, at the same tag, for the same
-   reason (ADR-250). It rolls in place and climbs no rung.
+   reason (ADR-250). It rolls in place and climbs no rung. The channels its
+   `sharesValues` names equal `payments-api`'s (ADR-125).
 4. `web-bff-assistant` after `web-bff`, at the same tag: one image on one
    schema (ADR-153), which `web-bff`'s hook migrates, so the two roll in
    lockstep as §15.3's two hosts on one database do (ADR-122). The values its
@@ -394,11 +399,19 @@ the optional `notificationSecretRef`, `notificationSecretPreviousRef`,
 the map is refused, and a flat key reference is ignored.
 `networkPolicy.paymentProvider` opens the port each address dials. A
 channel's name is the host's, but for `__` and a
-`_` at either end, which the chart refuses (ADR-251):
+`_` at either end, which the chart refuses (ADR-251).
+
+**`payments-worker` states the same channels**, because its reconciliation
+asks each payment's own channel and cannot ask one it was not given (ADR-252).
+The rollout refuses either release while the two differ in `baseUrl`,
+`channels`, `defaultChannel` or `apiKeySecretRef` (ADR-125), so a channel
+added, changed or removed is stated in both releases' values, the
+notification references inside the map included; the flat ones are the API's
+alone:
 
 ```yaml
 payments:
-  paymentProvider:
+  paymentProvider: &channels
     defaultChannel: card
     channels:
       card:
@@ -407,7 +420,15 @@ payments:
         notificationSecretRef: { name: card-psp, key: notification-secret }
         returnUrl: https://shop.example.com/return
         locale: en
+payments-worker:
+  paymentProvider: *channels
 ```
+
+A release installed from a chart that shipped no `channels` or
+`defaultChannel` holds neither path, which is not the empty default the
+other would roll with, so the first rollout of either is refused. Stating
+`channels: {}` and `defaultChannel: ""` in the other release's values, where
+it is on the flat form, settles it for both.
 
 A channel collected on delivery is `kind: on-delivery` and its
 `notificationSecretRef`, which is required there, and the chart refuses an
@@ -418,12 +439,14 @@ opens no port, and whatever reports its collections is admitted by
 
 ```yaml
 payments:
-  paymentProvider:
+  paymentProvider: &channels
     defaultChannel: cash
     channels:
       cash:
         kind: on-delivery
         notificationSecretRef: { name: cash-reports, key: notification-secret }
+payments-worker:
+  paymentProvider: *channels
 ```
 
 The secret is a reference, as the provider's key is, and

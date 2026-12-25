@@ -332,7 +332,10 @@ That is why the host accepts two at once.
 one, so neither order of the two changes refuses a delivery. A deployment on
 `paymentProvider.channels` states each channel's two references inside that
 channel's entry, `default` included, and the steps below name the reference
-in that entry; each channel rotates on its own:
+in that entry; each channel rotates on its own. That map is
+`payments-worker`'s too, so steps 1 and 5 change it in both releases, or the
+next rollout of either is refused
+([ADR-125](backend-architecture/adr/ADR-125-a-value-two-releases-are-each-given-is-held-equal-before-either-rolls-1042.md)):
 
 1. Put the old value in the vault under the previous key, leaving the
    current one as it is, state `paymentProvider.notificationSecretPreviousRef`
