@@ -39,7 +39,7 @@ public class RecordOrderAmendedHandlerTests
     }
 
     // One unit: an order with its first payment alone needs no second.
-    private async Task AmendAsync(int revision, decimal total)
+    private async Task AmendAsync(int revision, decimal total, int? supplement = null)
     {
         Result<AmendedReturn?> amended = await new RecordOrderAmendedHandler(
                 _orders,
@@ -49,7 +49,7 @@ public class RecordOrderAmendedHandlerTests
                 new FixedClock(Now),
                 _log)
             .HandleAsync(
-                new RecordOrderAmendedCommand(_order.Value, revision, total, "EUR"),
+                new RecordOrderAmendedCommand(_order.Value, revision, total, "EUR", supplement),
                 TestContext.Current.CancellationToken);
 
         amended.Value.ShouldBeNull();
@@ -155,6 +155,49 @@ public class RecordOrderAmendedHandlerTests
         await AmendAsync(1, 40m);
 
         _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(1m);
+    }
+
+    [Fact]
+    public async Task A_supplement_taken_before_its_amendment_is_applied_is_not_returned_by_another()
+    {
+        // ADR-387: a one-step channel has the supplement's money before Ordering has applied what it pays for.
+        PaymentIntent first = Captured(42.10m);
+        TakenSupplement();
+
+        await AmendAsync(1, 40m);
+
+        RefundRequest refund = _provider.Refunds.ShouldHaveSingleItem();
+        refund.Reference.ShouldBe(first.Reference);
+        refund.Amount.ShouldBe(2.10m);
+    }
+
+    [Fact]
+    public async Task A_supplement_applied_after_a_later_revision_is_settled_against_that_revisions_total()
+    {
+        // Revision 2 came first and could not count the supplement: 42.10 and 5.00 are kept, and 44.10 is due.
+        Captured(42.10m);
+        PaymentIntent supplement = TakenSupplement();
+        await AmendAsync(2, 44.10m);
+        _provider.Refunds.ShouldBeEmpty();
+
+        await AmendAsync(1, 47.10m, supplement: 1);
+        await AmendAsync(1, 47.10m, supplement: 1);
+
+        RefundRequest refund = _provider.Refunds.ShouldHaveSingleItem("a redelivery finds the refund made");
+        refund.Reference.ShouldBe(supplement.Reference);
+        refund.Amount.ShouldBe(3m);
+        _orders.Record!.TotalAmount.ShouldBe(44.10m);
+    }
+
+    private PaymentIntent TakenSupplement()
+    {
+        PaymentIntent supplement = PaymentIntent.Open(
+            new PaymentIntentId(_order, 1), 5m, "EUR", "default", Now.AddMinutes(-5));
+        supplement.TakeInOneStep("psp_2", Now.AddMinutes(-1)).ShouldBeTrue();
+        supplement.ClearDomainEvents();
+        _intents.Seed(supplement);
+        _orders.Record = _orders.Record! with { Supplements = [new PaymentSupplement(1, 5m, "EUR", null)] };
+        return supplement;
     }
 
     [Fact]
