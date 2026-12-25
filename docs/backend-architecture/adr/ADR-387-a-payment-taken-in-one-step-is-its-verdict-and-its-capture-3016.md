@@ -70,8 +70,9 @@ A replica of the release before still leaves a `captured` report `unapplied`,
 or refunds and declines a start, until the rollout ends; the loop applies the
 first later. An intent an older replica refunded without recording it is found
 `Pending`, and a start replayed for it answers `captured` though the money went
-back. Only the simulator does it here, for a scripted amount, so no deployment is
-known to hold one; an adopter whose channel charges in one step stops Payments' consuming endpoints for the rollout, as
+back. Only the simulator charges in one step here, for a scripted amount, so no
+deployment is known to hold one; an adopter whose channel does stops Payments'
+consuming endpoints for the rollout, as
 [ADR-235](ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)'s
 was made.
 
