@@ -56,7 +56,21 @@ public sealed class RecordOrderAmendedHandler(
         // A revision passed changes nothing: delivered late, it would undo the later one. The same one again only
         // finishes the refunds a fault between two units left, which each row's id keeps from being made twice.
         if (record?.Revision > command.Revision)
-            return Done;
+        {
+            // ADR-387: the later total was settled without a supplement already taken, so it is settled again with it;
+            // one still held is taken for no more than that total leaves (ADR-373).
+            PaymentIntent? late = command.Supplement is { } sequence
+                ? await intents.GetAsync(new PaymentIntentId(order, sequence), ct)
+                : null;
+
+            if (late is not { Status: PaymentIntentStatus.Captured } ||
+                record is not { TotalAmount: { } later, Currency: { } currency })
+            {
+                return Done;
+            }
+
+            command = command with { Revision = record.Revision.Value, TotalAmount = later, Currency = currency };
+        }
 
         bool known = record?.Revision == command.Revision;
         if (!known)
@@ -67,7 +81,13 @@ public sealed class RecordOrderAmendedHandler(
         if (record is null or { IsCancelled: true })
             return Done;
 
-        IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
+        // ADR-387: a supplement may be taken before its amendment is applied, and is no part of this total until then.
+        PaymentIntent[] payments =
+        [
+            .. (await intents.ListAsync(order, ct))
+                .Where(i => i.Status != PaymentIntentStatus.Captured || record.Counts(i.Id))
+        ];
+
         if (!payments.Any(i => i.Status == PaymentIntentStatus.Captured))
             return Done;
 
