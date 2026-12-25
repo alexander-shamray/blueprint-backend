@@ -18,7 +18,7 @@ namespace Privacy.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("privacy")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -201,6 +201,12 @@ namespace Privacy.Infrastructure.Persistence.Migrations
                         .HasColumnName("RespondersCsv");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClosedAt")
+                        .HasDatabaseName("IX_ErasureRequests_Closed")
+                        .HasFilter("[ClosedAt] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ClosedAt"), new[] { "SubjectKind", "SubjectHash" });
 
                     b.HasIndex("DueAt")
                         .HasDatabaseName("IX_ErasureRequests_Open")

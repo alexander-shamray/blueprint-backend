@@ -55,7 +55,7 @@ public static class ErasureRequestEndpoints
 
                     return result.ToHttpResult();
                 })
-            // The staff route's reason: the request open for the caller is the answer to a repeat.
+            // The request open for the caller, or closed within RepeatBound, is the answer to a repeat (ADR-389).
             .RetrySafe(RetrySafety.Convergent)
             .WithName("RaiseOwnErasureRequest");
 

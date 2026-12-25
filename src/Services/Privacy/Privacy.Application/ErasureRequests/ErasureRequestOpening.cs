@@ -12,11 +12,21 @@ internal static class ErasureRequestOpening
         TimeProvider clock,
         Guid subjectId,
         SubjectKind kind,
+        TimeSpan? repeatBound,
         CancellationToken ct)
     {
         ErasureRequest? open = await requests.GetUnclosedForSubjectAsync(subjectId, kind, ct);
         if (open is not null)
             return Result.Success(open.Id);
+
+        DateTimeOffset now = clock.GetUtcNow();
+
+        // Asked after the unclosed read, so a request that closes between the two is found by this one (ADR-389).
+        if (repeatBound is { } bound &&
+            await requests.GetIdClosedSinceAsync(subjectId, kind, now - bound, ct) is { } closed)
+        {
+            return Result.Success(closed);
+        }
 
         (IReadOnlyList<string> responders, TimeSpan retentionLimit) = settings.For(kind);
 
@@ -29,7 +39,7 @@ internal static class ErasureRequestOpening
             subjectId,
             responders,
             settings.CompletionSlo,
-            clock.GetUtcNow(),
+            now,
             kind,
             retentionLimit);
 

@@ -54,6 +54,13 @@ internal sealed class ErasureRequestConfiguration : IEntityTypeConfiguration<Era
             .HasDatabaseName("IX_ErasureRequests_Open")
             .HasFilter("[Status] = 'Open'");
 
+        // The repeat bound's read (ADR-389): the requests closed lately, out of a table nothing purges (ADR-095).
+        builder
+            .HasIndex(r => r.ClosedAt)
+            .HasDatabaseName("IX_ErasureRequests_Closed")
+            .HasFilter("[ClosedAt] IS NOT NULL")
+            .IncludeProperties(r => new { r.SubjectKind, r.SubjectHash });
+
         builder.Property(r => r.Version).HasColumnName("RowVersion").IsRowVersion();
 
         // Owned, since an answer means nothing outside its request and is read and written only through it.

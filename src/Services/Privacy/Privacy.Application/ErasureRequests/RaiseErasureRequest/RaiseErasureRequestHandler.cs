@@ -18,6 +18,13 @@ public sealed class RaiseErasureRequestHandler(
             ? SubjectKind.Customer
             : Enum.Parse<SubjectKind>(command.SubjectKind);
 
-        return await ErasureRequestOpening.OpenAsync(requests, options.Value, clock, command.SubjectId, kind, ct);
+        return await ErasureRequestOpening.OpenAsync(
+            requests,
+            options.Value,
+            clock,
+            command.SubjectId,
+            kind,
+            repeatBound: null,
+            ct);
     }
 }
