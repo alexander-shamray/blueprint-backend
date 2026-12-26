@@ -3,7 +3,7 @@ using Common.Contracts.Ordering.V1;
 
 namespace Shipping.Application.Orders.RecordOrderCancelled;
 
-/// <summary>Voids an unbooked shipment or records the request on a booked one; a worker tells the carrier.</summary>
+/// <summary>Voids a shipment no pass has taken, or records the request, which a worker takes to the carrier.</summary>
 public sealed class OrderCancelledHandler(IDispatcher dispatcher) : IIntegrationEventHandler<OrderCancelled>
 {
     public async Task HandleAsync(OrderCancelled integrationEvent, CancellationToken ct) =>
