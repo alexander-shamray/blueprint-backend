@@ -2,8 +2,10 @@ using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Shipping.V1;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Ordering.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
 using static Ordering.Application.Tests.OrderFulfilmentSagaHarness;
@@ -58,6 +60,35 @@ public class OrderFulfilmentSagaNoInstanceTests
             ConsumeFaults<StockReleased>(harness).ShouldAllBe(e => e == null);
 
             (await NotYetSent<CancelOrder>(harness, m => m.OrderId == orphan)).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task A_despatch_after_the_saga_gave_up_waiting_for_one_still_marks_the_order_shipped()
+    {
+        // The parcel left after not_despatched ended the instance, and only this event says so (ADR-401).
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();
+        await using (provider)
+        {
+            var orderId = Guid.CreateVersion7();
+            ISagaStateMachineTestHarness<OrderFulfilmentSaga, OrderFulfilmentState> saga =
+                harness.GetSagaStateMachineHarness<OrderFulfilmentSaga, OrderFulfilmentState>();
+
+            await Publish(harness, SagaContracts.OrderPlaced(orderId, Customer));
+            await Publish(harness, SagaContracts.StockReserved(orderId));
+            await Publish(harness, SagaContracts.PaymentAuthorised(orderId, "psp-ref-late"));
+            await Publish(harness, SagaContracts.OrderConfirmed(orderId, Customer));
+            (await saga.Exists(orderId, x => x.Confirmed)).ShouldNotBeNull();
+
+            await Publish(harness, new DespatchExpired(orderId));
+            (await saga.NotExists(orderId)).ShouldBeNull("the arrange half: the timeout finalised the instance");
+
+            await Publish(harness, SagaContracts.ShipmentDispatched(orderId, "TRACK-LATE"));
+
+            (await Sent<MarkOrderShipped>(harness, m => m.OrderId == orderId && m.TrackingNumber == "TRACK-LATE"))
+                .ShouldBeTrue();
+            ConsumeFaults<ShipmentDispatched>(harness).ShouldAllBe(e => e == null);
+            (await saga.NotExists(orderId)).ShouldBeNull("the despatch starts no new instance");
         }
     }
 

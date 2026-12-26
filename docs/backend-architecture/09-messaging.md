@@ -2488,7 +2488,7 @@ instead, because a wait with no compensating action still needs a bound.
 per event.** The machine keeps MassTransit's default for an event reaching a
 state with no transition for it — the trap below says why — and states, for
 each event, what a missing instance means; these are, in the reference domain,
-the two events whose policy differs
+the three events whose policy differs
 ([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)):
 
 ```csharp
@@ -2500,6 +2500,16 @@ Event(
     {
         x.CorrelateById(m => m.Message.OrderId);
         x.OnMissingInstance(m => m.Fault());
+    });
+
+// Applied with no instance: two timeouts end the saga of an order that may
+// yet be despatched (ADR-401).
+Event(
+    () => ShipmentDispatched,
+    x =>
+    {
+        x.CorrelateById(m => m.Message.OrderId);
+        x.OnMissingInstance(m => m.ExecuteAsync(NoInstanceForDespatch));
     });
 
 // Discarded with no instance only for the arrivals NoInstanceForCancellation
@@ -2515,6 +2525,14 @@ Event(
 ```
 
 ```csharp
+// Sends what the instance would have sent, through the context, so the send
+// is staged in the endpoint's outbox; the order's own state accepts or
+// refuses it.
+private static Task NoInstanceForDespatch(ConsumeContext<ShipmentDispatched> context) =>
+    context.Send(
+        OrderingQueue,
+        new MarkOrderShipped(context.Message.OrderId, context.Message.TrackingNumber));
+
 // An allow-list of two, because the other shape passes every spelling
 // nobody thought of: CancelOrigins.Workflow is the echo, or a picking
 // service's word after the saga raised its row (ADR-394), and a null Origin
@@ -2726,8 +2744,15 @@ decline and timeout branches keep their literals because those transitions
 > order was confirmed, so a saga that has ended left a review row behind
 > ([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 >
-> **What it asks is `Origin`, and that field exists because `Reason` cannot
-> answer.** §11.4's endpoint takes `customer_request` alone
+> **`ShipmentDispatched` is neither discarded nor faulted: it is applied.** The
+> confirmation and despatch timeouts end the saga of an order that is still
+> live, and a parcel that leaves afterwards is a fact nothing else will report.
+> The missing-instance pipe sends the `MarkOrderShipped` the instance would
+> have sent, and the order's own state decides what becomes of it
+> ([ADR-401](adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md)).
+>
+> **What `OrderCancelled` asks is `Origin`, and that field exists because
+> `Reason` cannot answer.** §11.4's endpoint takes `customer_request` alone
 > ([ADR-087](adr/ADR-087-a-caller-cancels-an-order-only-as-a-customer-request.md)),
 > but an event recorded before that rule can pair a caller with a workflow
 > code. The reason is what somebody asserted.
@@ -2925,7 +2950,7 @@ decline and timeout branches keep their literals because those transitions
 > wins, and the fourth is a race it cannot win.** §9.8's retries give a later
 > delivery time to find the instance moved to `Compensating`, so the event is
 > delivered late rather than lost. `Confirmed`'s cancellation branch
-> **finalises**, so by the second delivery there is no instance — and an event
+> **finalises**, so by the second delivery there is no instance — and a release
 > correlating to none is consumed cleanly. **That door is therefore silent
 > rather than loud**: one fault, then a clean ack on the redelivery and a
 > discarded release — one ack rather than a series, because a retry pipeline

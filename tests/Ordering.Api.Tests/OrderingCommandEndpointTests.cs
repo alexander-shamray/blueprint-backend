@@ -7,6 +7,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Receipts.V1;
+using Common.Contracts.Shipping.V1;
 using System.Text.Json;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Outbox;
@@ -295,6 +296,32 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await SendAsync(new MarkOrderShipped(orderId, "TRACK-ENDPOINT-1"));
 
         await EventuallyStatus(orderId, "Shipped", because: "the last transition the saga asks for");
+    }
+
+    [Fact]
+    public async Task A_despatch_that_finds_no_saga_ships_the_order_through_the_endpoints_outbox()
+    {
+        // No OrderPlaced is published, so no instance exists, as after a timeout that finalised it (ADR-401).
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await PublishStockReservedAsync(orderId, Guid.CreateVersion7());
+        await EventuallyStatus(orderId, "AwaitingPayment", because: "the arrange half");
+        await SendAsync(new ConfirmOrder(orderId, "psp-endpoint-late"));
+        await EventuallyStatus(orderId, "Packed", because: "the arrange half");
+
+        Guid despatch = await PublishDespatchedAsync(orderId, "TRACK-LATE");
+
+        await EventuallyStatus(orderId, "Shipped", because: "a parcel that left is a fact the order must hold");
+        await Eventually(
+            () => fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM ordering.InboxState " +
+                "WHERE MessageId = {0} AND LastSequenceNumber IS NOT NULL",
+                despatch),
+            expected: 1,
+            because: "the command was staged in the endpoint's transaction rather than sent past it (ADR-032)");
+        await Eventually(
+            async () => (await fixture.InboxAsync()).Count(r => r.Endpoint == MessagingRegistration.CommandsQueue),
+            expected: 2,
+            because: "the confirmation and the despatch's command, drained before the next reset");
     }
 
     [Fact]
@@ -959,6 +986,33 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         await endpoint.Send(command, c => c.MessageId = messageId, TestContext.Current.CancellationToken);
 
         return messageId;
+    }
+
+    /// <summary>Publishes a despatch as Shipping would; the saga's queue alone consumes it here.</summary>
+    private async Task<Guid> PublishDespatchedAsync(Guid orderId, string tracking)
+    {
+        ShipmentDispatched despatched = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            TrackingNumber = tracking
+        };
+        _published.Add((despatched.MessageId, MessagingRegistration.FulfilmentSagaQueue));
+
+        await fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .Publish(
+                despatched,
+                c =>
+                {
+                    c.MessageId = despatched.MessageId;
+                    c.CorrelationId = despatched.CorrelationId;
+                },
+                TestContext.Current.CancellationToken);
+
+        return despatched.MessageId;
     }
 
     private async Task<IReadOnlyList<InboxMessage>> InboxRowsAsync(Guid messageId, string endpoint) =>
