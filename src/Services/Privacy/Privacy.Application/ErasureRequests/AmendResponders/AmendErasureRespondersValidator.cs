@@ -17,16 +17,24 @@ public sealed class AmendErasureRespondersValidator : AbstractValidator<AmendEra
 
         // A null element is refused before the name check, which would dereference it for a 500 rather than this
         // 400 (§6.4); Must, unlike a child validator, is handed the null.
-        RuleForEach(x => x.Add)
-            .Cascade(CascadeMode.Stop)
-            .NotNull()
-            .Must(ErasureRequest.IsResponderName)
-            .WithMessage("Each name added is a holder's name.");
-        RuleForEach(x => x.Remove)
-            .Cascade(CascadeMode.Stop)
-            .NotNull()
-            .Must(ErasureRequest.IsResponderName)
-            .WithMessage("Each name removed is a holder's name.");
+        this.RuleForList(
+            x => x.Add,
+            ErasureRequest.MaxResponders,
+            $"An amendment adds at most {ErasureRequest.MaxResponders} holders.",
+            each: name => name
+                .Cascade(CascadeMode.Stop)
+                .NotNull()
+                .Must(ErasureRequest.IsResponderName)
+                .WithMessage("Each name added is a holder's name."));
+        this.RuleForList(
+            x => x.Remove,
+            ErasureRequest.MaxResponders,
+            $"An amendment removes at most {ErasureRequest.MaxResponders} holders.",
+            each: name => name
+                .Cascade(CascadeMode.Stop)
+                .NotNull()
+                .Must(ErasureRequest.IsResponderName)
+                .WithMessage("Each name removed is a holder's name."));
         RuleFor(x => x.Reason)
             .Cascade(CascadeMode.Stop)
             .NotEmpty()
