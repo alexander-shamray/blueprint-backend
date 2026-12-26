@@ -1213,10 +1213,11 @@ the pass as before any other; the signal holds one request however many commits
 raise it. After a pass that claimed rows and delivered none, which the
 dispatcher answers `SwitchedPollingWorker.PassStalled` with, or one that threw,
 a wake is not honoured until the next tick, so the backoff above stands and a
-broker that refuses each publish meets about one failing pass a tick, one that
-holds them a pass in each `BrokerPauseSeconds`, as above. A pass whose claim
-came back empty found nothing to fail on and leaves the wake open, so an idle
-outbox delivers its next commit at once. The row stays the guarantee and the
+broker that refuses each publish meets about one failing pass a tick, and one
+that holds them about one in each `BrokerPauseSeconds` plus
+`BrokerDeadline.Limit`, as above. A pass whose claim came back empty found
+nothing to fail on and leaves the wake open, so an idle outbox delivers its next
+commit at once. The row stays the guarantee and the
 wake an optimisation: the tick finds a row another replica staged, one whose
 backoff has run out, a claim whose lease expired and a row a lost signal left
 behind. A host that registers the dispatcher without `AddOutboxWake` does not
