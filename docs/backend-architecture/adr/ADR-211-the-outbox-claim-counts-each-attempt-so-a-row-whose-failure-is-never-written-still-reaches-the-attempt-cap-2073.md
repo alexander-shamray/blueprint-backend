@@ -39,6 +39,10 @@ unchanged, so
 [ADR-024](ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md)'s
 cumulative waits still hold.
 
+**Amended by
+[ADR-397](ADR-397-a-publish-the-broker-holds-is-given-back-uncharged-and-its-lane-paused-3068-amending-adr-211.md)**:
+a row the broker blocked, rather than refused, gives its counted attempt back.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
