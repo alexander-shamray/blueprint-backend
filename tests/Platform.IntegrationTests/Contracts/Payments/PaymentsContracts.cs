@@ -81,7 +81,8 @@ internal sealed class PaymentsContracts : ContractContext
             Amount = 999.98m,
             Currency = "EUR",
             Channel = "wallet",
-            Sequence = 2
+            Sequence = 2,
+            Returning = 120.50m
         },
         [typeof(PaymentCaptureFailed)] = () => new PaymentCaptureFailed
         {
@@ -135,6 +136,9 @@ internal sealed class PaymentsContracts : ContractContext
         // Absent means published before Payments named the channel: nobody can tell which it was.
         "Common.Contracts.Payments.V1.PaymentCaptured.Channel",
         "Common.Contracts.Payments.V1.PaymentRefunded.Channel",
+
+        // Absent means nothing goes back at once with the capture, or the version before, which did not say.
+        "Common.Contracts.Payments.V1.PaymentCaptured.Returning",
 
         // Absent means the sender named no line, whatever its version: the refund is by amount.
         "Common.Contracts.Payments.V1.PaymentRefunded.Lines",

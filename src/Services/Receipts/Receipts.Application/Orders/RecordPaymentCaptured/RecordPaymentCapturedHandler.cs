@@ -15,7 +15,13 @@ public sealed class RecordPaymentCapturedHandler(IOrderRecordRepository orders, 
         DateTimeOffset now = clock.GetUtcNow();
 
         orders.AddReceipts(order.Take(
-            new Capture(command.Reference, command.Amount, command.Currency, command.CapturedAt, command.Channel),
+            new Capture(
+                command.Reference,
+                command.Amount,
+                command.Currency,
+                command.CapturedAt,
+                command.Channel,
+                command.Returning),
             now));
         return Result.Success();
     }

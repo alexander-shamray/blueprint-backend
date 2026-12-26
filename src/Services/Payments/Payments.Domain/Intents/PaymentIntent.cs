@@ -225,19 +225,21 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     }
 
     /// <summary>The authorised money was taken: all of it, or the lower amount the order came to.</summary>
-    /// <remarks>
-    /// ADR-257: only from <see cref="PaymentIntentStatus.Authorised"/>, whoever says so, this service's own capture
-    /// or its provider's report; a capture refused earlier does not stand in the way of the fact.
-    /// </remarks>
-    public bool Capture(decimal amount, DateTimeOffset now)
+    /// <remarks>ADR-257: only from <see cref="PaymentIntentStatus.Authorised"/>, whoever says so, this service's own
+    /// capture or its provider's report; a capture refused earlier does not stand in the way of the fact.</remarks>
+    /// <param name="returning">How much of it a refund the provider did not decline gives back (ADR-399).</param>
+    public bool Capture(decimal amount, DateTimeOffset now, decimal returning = 0m)
     {
         if (amount < 0m || amount > Amount)
             throw new DomainException("A capture takes no less than nothing and no more than was authorised.");
 
+        if (returning < 0m || returning > amount)
+            throw new DomainException("A capture gives back no less than nothing and no more than it takes.");
+
         if (Status != PaymentIntentStatus.Authorised)
             return false;
 
-        Take(amount, now);
+        Take(amount, now, returning);
         return true;
     }
 
@@ -377,12 +379,12 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         return true;
     }
 
-    private void Take(decimal amount, DateTimeOffset now)
+    private void Take(decimal amount, DateTimeOffset now, decimal returning = 0m)
     {
         Status = PaymentIntentStatus.Captured;
         CapturedAmount = amount;
         CapturedAt = now;
-        Raise(new PaymentCapturedDomainEvent(Order, Channel, Reference!, amount, Currency, now, Sequence));
+        Raise(new PaymentCapturedDomainEvent(Order, Channel, Reference!, amount, Currency, now, Sequence, returning));
     }
 
     private void FailCapture(string reason, DateTimeOffset now)

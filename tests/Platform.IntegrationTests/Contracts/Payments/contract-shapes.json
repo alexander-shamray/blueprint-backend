@@ -51,6 +51,7 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "Reference": "required System.String",
+    "Returning": "System.Decimal?",
     "Sequence": "System.Int32?"
   },
   "Common.Contracts.Payments.V1.PaymentDeclined": {

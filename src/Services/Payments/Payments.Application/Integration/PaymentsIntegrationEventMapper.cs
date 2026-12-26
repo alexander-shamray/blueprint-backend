@@ -112,7 +112,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Amount = PaymentAmounts.AtExponent(e.Amount, e.Currency),
         Currency = e.Currency,
         Channel = e.Channel,
-        Sequence = Optional(e.Sequence)
+        Sequence = Optional(e.Sequence),
+        Returning = e.Returning > 0m ? PaymentAmounts.AtExponent(e.Returning, e.Currency) : null
     };
 
     private static PaymentCaptureFailed ToContract(PaymentCaptureFailedDomainEvent e) => new()

@@ -170,18 +170,16 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
 
         if (SaleDueAt is null)
         {
-            if (!SaleStands(out bool netted))
+            if (InsideTheSale() is not { } inside)
                 return due;
 
             SaleDueAt = now;
-            due.Add(Receipt.ForSale(Id, Total!.Value, Currency!, Kept(netted), now));
-
-            if (netted)
-            {
-                foreach (Refund refund in Outstanding())
-                    refund.Settle();
-            }
+            due.Add(Receipt.ForSale(Id, Total!.Value, Currency!, Kept(inside), now));
+            inside.ForEach(r => r.Settle());
         }
+
+        // Of a payment that came after the sale receipt, which never counted what went straight back (ADR-399).
+        ReturnedAtOnce().ForEach(r => r.Settle());
 
         foreach (Refund refund in Outstanding())
         {
@@ -192,41 +190,52 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         return due;
     }
 
-    /// <summary>The order is packed and not cancelled, and what was taken for it is its total (ADR-354).</summary>
-    /// <param name="netted">The refunds so far are what brought a larger sum down to the total.</param>
-    private bool SaleStands(out bool netted)
+    /// <summary>The refunds the sale receipt nets off, once the order is packed, not cancelled and its total is kept
+    /// (ADR-354); null until then.</summary>
+    /// <remarks>ADR-399: what a payment said goes back at once is waited for, so a payment still to come is too.
+    /// </remarks>
+    private List<Refund>? InsideTheSale()
     {
-        netted = false;
-
         if (PackedAt is null || CancelledAt is not null || Total is not > 0m || _captures.Count == 0 ||
             _captures.Exists(c => c.Currency != Currency))
         {
-            return false;
+            return null;
         }
 
         decimal taken = _captures.Sum(c => c.Amount);
-        if (taken == Total)
-            return true;
+        List<Refund> atOnce = ReturnedAtOnce();
+        if (atOnce.Count == _captures.Count(c => c.Returning > 0m) && taken - atOnce.Sum(r => r.Amount) == Total)
+            return atOnce;
 
-        netted = taken - Outstanding().Sum(r => r.Amount) == Total;
-        return netted;
+        List<Refund> all = Outstanding();
+        bool covered = _captures.TrueForAll(
+            c => all.Where(r => r.Reference == c.Reference).Sum(r => r.Amount) >= c.Returning);
+        return covered && taken - all.Sum(r => r.Amount) == Total ? all : null;
     }
+
+    /// <summary>The refund of each payment that said some of it goes back at once, where it came and no receipt has
+    /// counted that much of the payment.</summary>
+    private List<Refund> ReturnedAtOnce() =>
+    [
+        .. _captures
+            .Where(c =>
+                c.Returning > 0m &&
+                _refunds.Where(r => r.Settled && r.Reference == c.Reference).Sum(r => r.Amount) < c.Returning)
+            .Select(c => _refunds.Find(r =>
+                !r.Settled && r.Reference == c.Reference && r.Amount == c.Returning && r.Lines.Count == 0))
+            .OfType<Refund>()
+    ];
 
     /// <summary>What each payment took for the sale, less what a refund inside it gave back.</summary>
-    private List<ReceiptPayment> Kept(bool netted)
-    {
-        List<Refund> inside = netted ? Outstanding() : [];
-
-        return
-        [
-            .. _captures
-                .Select(c => new ReceiptPayment(
-                    c.Reference,
-                    c.Amount - inside.Where(r => r.Reference == c.Reference).Sum(r => r.Amount),
-                    c.Channel))
-                .Where(p => p.Amount > 0m)
-        ];
-    }
+    private List<ReceiptPayment> Kept(List<Refund> inside) =>
+    [
+        .. _captures
+            .Select(c => new ReceiptPayment(
+                c.Reference,
+                c.Amount - inside.Where(r => r.Reference == c.Reference).Sum(r => r.Amount),
+                c.Channel))
+            .Where(p => p.Amount > 0m)
+    ];
 
     // One payment has one channel, so where the refund's event stated none its capture's may.
     private string? ChannelOf(Refund refund) =>

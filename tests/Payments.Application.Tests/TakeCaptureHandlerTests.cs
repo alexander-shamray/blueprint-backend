@@ -44,6 +44,9 @@ public class TakeCaptureHandlerTests
             new TakeCaptureCommand(PaymentIntentId.First(_order), amount, currency),
             TestContext.Current.CancellationToken);
 
+    private static decimal Stated(PaymentIntent intent) =>
+        intent.DomainEvents.OfType<PaymentCapturedDomainEvent>().ShouldHaveSingleItem().Returning;
+
     private PaymentIntent Authorised()
     {
         PaymentIntent intent = PaymentIntent.Authorised(
@@ -123,6 +126,7 @@ public class TakeCaptureHandlerTests
 
         _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
         intent.CapturedAmount.ShouldBe(42.10m);
+        Stated(intent).ShouldBe(2.50m);
         Guid id = RefundRequest.AmendmentRefundId(intent.RefundIdKey, 2);
         _provider.Refunds.ShouldHaveSingleItem()
             .ShouldBe(new RefundRequest(id, "psp_1", 2.50m, "EUR", DeclineReasons.OrderAmended));
@@ -131,6 +135,36 @@ public class TakeCaptureHandlerTests
         refund.DomainEvents.ShouldHaveSingleItem()
             .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "default", "psp_1", 2.50m, "EUR", Now));
         Refund.Refundable(intent, _refunds.Added).ShouldBe(39.60m, "what the capture keeps is the amended total");
+    }
+
+    [Fact]
+    public async Task A_return_the_provider_only_accepts_is_stated_with_the_capture()
+    {
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
+        _provider.PartialCapture = false;
+        _provider.RefundAnswer = new RefundResult.Accepted();
+
+        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+
+        Stated(intent).ShouldBe(2.50m);
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Accepted);
+        intent.NextCheckAt.ShouldNotBeNull("nobody else asks what became of it");
+    }
+
+    [Fact]
+    public async Task A_return_the_provider_declines_is_not_stated_with_the_capture()
+    {
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
+        _provider.PartialCapture = false;
+        _provider.RefundAnswer = new RefundResult.Declined("refund_window_closed");
+
+        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+
+        intent.CapturedAmount.ShouldBe(42.10m);
+        Stated(intent).ShouldBe(0m, "a receipt would wait for money that is not coming back");
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Failed);
     }
 
     [Fact]
@@ -144,6 +178,7 @@ public class TakeCaptureHandlerTests
         (await CaptureAsync()).IsSuccess.ShouldBeTrue();
 
         intent.CapturedAmount.ShouldBe(42.10m);
+        Stated(intent).ShouldBe(0m);
         _provider.Refunds.ShouldBeEmpty();
         _refunds.Added.ShouldBeEmpty();
     }
