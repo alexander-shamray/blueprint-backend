@@ -133,8 +133,10 @@ public class IntegrationHandlerTests
         Dispatched<RecordOrderCancelledCommand>().ShouldBe(new RecordOrderCancelledCommand(_order, OccurredAt));
     }
 
-    [Fact]
-    public async Task A_capture_dispatches_its_record()
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData(20, 20)]
+    public async Task A_capture_dispatches_its_record(int? stated, int returning)
     {
         await new PaymentCapturedHandler(_dispatcher).HandleAsync(
             new PaymentCaptured
@@ -146,12 +148,13 @@ public class IntegrationHandlerTests
                 Reference = "pay-1",
                 Amount = 90m,
                 Currency = "EUR",
-                Channel = "card"
+                Channel = "card",
+                Returning = stated
             },
             CancellationToken.None);
 
         Dispatched<RecordPaymentCapturedCommand>().ShouldBe(
-            new RecordPaymentCapturedCommand(_order, "pay-1", 90m, "EUR", OccurredAt, "card"));
+            new RecordPaymentCapturedCommand(_order, "pay-1", 90m, "EUR", OccurredAt, "card", returning));
     }
 
     [Fact]

@@ -106,6 +106,9 @@ internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderR
                 captures.Property(c => c.Reference).HasMaxLength(PaymentLimits.MaxReferenceLength);
                 captures.Property(c => c.Currency).HasMaxLength(CurrencyLength);
                 captures.Property(c => c.Channel).HasMaxLength(PaymentLimits.MaxChannelNameLength).IsUnicode(false);
+
+                // The default is for a version from before the column, which names it in no insert (§7.4).
+                captures.Property(c => c.Returning).HasDefaultValue(0m);
             });
         builder.Navigation(o => o.Captures).HasField("_captures").UsePropertyAccessMode(PropertyAccessMode.Field);
 

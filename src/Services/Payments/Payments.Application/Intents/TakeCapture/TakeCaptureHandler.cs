@@ -132,11 +132,23 @@ public sealed class TakeCaptureHandler(
             return Ended(CaptureOutcome.Declined);
         }
 
-        if (intent.Capture(taking, now))
+        // Asked for before the capture is recorded, whose event says how much of it is going back (ADR-399).
+        (Refund Refund, RefundResult Answer)? returned = taking > amount
+            ? await ReturnAmendedAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct)
+            : null;
+        decimal returning = returned is { Answer: not RefundResult.Declined } back ? back.Refund.Amount : 0m;
+
+        if (intent.Capture(taking, now, returning))
             Captured(log, order.Value, intent.Reference!, null);
 
-        if (taking > amount)
-            await ReturnAmendedAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct);
+        if (returned is { } asked)
+        {
+            refunds.Add(asked.Refund);
+            RefundAnswers.Record(asked.Refund, asked.Answer, intent, now);
+
+            if (asked.Refund.Status == RefundStatus.Failed)
+                NotReturned(log, order.Value, intent.Reference!, asked.Refund.FailureReason!, null);
+        }
 
         return Ended(CaptureOutcome.Captured);
 
@@ -181,7 +193,8 @@ public sealed class TakeCaptureHandler(
         return kept;
     }
 
-    private async Task ReturnAmendedAsync(
+    /// <summary>Asks for the difference back; null where it cannot be asked for.</summary>
+    private async Task<(Refund Refund, RefundResult Answer)?> ReturnAmendedAsync(
         PaymentIntent captured,
         int revision,
         decimal owed,
@@ -192,7 +205,7 @@ public sealed class TakeCaptureHandler(
         if (!partialRefund)
         {
             NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.PartialUnsupported.Code, null);
-            return;
+            return null;
         }
 
         RefundId id = new(RefundRequest.AmendmentRefundId(captured.RefundIdKey, revision));
@@ -201,7 +214,7 @@ public sealed class TakeCaptureHandler(
         if (await refunds.GetAsync(id, ct) is not null)
         {
             NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.IdInUse.Code, null);
-            return;
+            return null;
         }
 
         Refund refund = Refund.Requested(
@@ -217,10 +230,6 @@ public sealed class TakeCaptureHandler(
             new RefundRequest(id.Value, captured.Reference!, owed, captured.Currency, DeclineReasons.OrderAmended),
             ct);
 
-        refunds.Add(refund);
-        RefundAnswers.Record(refund, answer, captured, now);
-
-        if (refund.Status == RefundStatus.Failed)
-            NotReturned(log, captured.Order.Value, captured.Reference!, refund.FailureReason!, null);
+        return (refund, answer);
     }
 }

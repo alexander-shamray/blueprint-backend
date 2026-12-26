@@ -136,6 +136,23 @@ public sealed class ReceiptsEventEndpointTests(ServiceFixture fixture) : IAsyncL
     }
 
     [Fact]
+    public async Task What_a_payment_gives_back_at_once_is_kept_until_the_supplement_completes_the_sale()
+    {
+        await PublishAsync(Packed(90m));
+        await PublishAsync(Captured(90m) with { Returning = 20m });
+        await PublishAsync(Refunded(20m));
+        (await ReceiptsAsync()).ShouldBe(0);
+
+        await PublishAsync(Captured(20m) with { Reference = "pay-2", Sequence = 1 });
+
+        (await fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM receipts.Receipts WHERE OrderId = {0} AND Kind = 'Sale' AND Amount = 90",
+                _order))
+            .ShouldBe(1);
+        (await ReceiptsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_cancelled_order_has_no_receipt()
     {
         await PublishAsync(Captured(90m));

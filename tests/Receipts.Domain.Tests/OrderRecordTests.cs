@@ -77,6 +77,92 @@ public class OrderRecordTests
     }
 
     [Fact]
+    public void A_payment_that_goes_back_in_part_at_once_leaves_the_sale_to_the_payment_still_to_come()
+    {
+        // The first capture alone is the total, and only 70 of it is kept.
+        Pack(90m).ShouldBeEmpty();
+        Capture(90m, returning: 20m).ShouldBeEmpty("20 of it goes back");
+        Refund(20m).ShouldBeEmpty("70 is kept, and a supplement is still to come");
+
+        Receipt sale = Capture(20m, Supplement).ShouldHaveSingleItem();
+
+        sale.Kind.ShouldBe(ReceiptKind.Sale);
+        sale.Amount.ShouldBe(90m);
+        sale.Payments.ShouldBe([new ReceiptPayment(Payment, 70m), new ReceiptPayment(Supplement, 20m)]);
+        Refund(5m).ShouldHaveSingleItem().Kind.ShouldBe(ReceiptKind.Refund);
+    }
+
+    [Fact]
+    public void Those_events_make_the_one_sale_receipt_due_in_every_order_they_can_come_in()
+    {
+        foreach (int[] turn in Orders([0, 1, 2, 3]))
+        {
+            var order = new OrderRecord(OrderId.New());
+            Func<IReadOnlyList<Receipt>>[] events =
+            [
+                () => order.Pack(Content(90m), At, At),
+                () => order.Take(new Capture(Payment, 90m, "EUR", At, Returning: 20m), At),
+                () => order.Return(new Refund(Guid.CreateVersion7(), Payment, 20m, "EUR", At), At),
+                () => order.Take(new Capture(Supplement, 20m, "EUR", At), At)
+            ];
+
+            foreach (int early in turn[..^1])
+                events[early]().ShouldBeEmpty($"in the order {string.Join(", ", turn)}");
+
+            Receipt sale = events[turn[^1]]().ShouldHaveSingleItem($"in the order {string.Join(", ", turn)}");
+            sale.Kind.ShouldBe(ReceiptKind.Sale);
+            sale.Amount.ShouldBe(90m);
+        }
+    }
+
+    [Fact]
+    public void A_refund_beside_the_one_a_payment_stated_has_a_receipt_of_its_own()
+    {
+        var goodwill = Guid.CreateVersion7();
+        Capture(100m, returning: 10m);
+        Refund(5m, goodwill);
+        Refund(10m);
+
+        IReadOnlyList<Receipt> due = Pack(90m);
+
+        due.Select(r => r.Kind).ShouldBe([ReceiptKind.Sale, ReceiptKind.Refund]);
+        due[0].Amount.ShouldBe(90m);
+        due[1].RefundId.ShouldBe(goodwill);
+    }
+
+    [Fact]
+    public void What_a_payment_stated_may_come_back_in_parts()
+    {
+        Pack(90m);
+        Capture(100m, returning: 10m);
+        Refund(4m).ShouldBeEmpty();
+
+        Refund(6m).ShouldHaveSingleItem().Amount.ShouldBe(90m);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_payment_after_the_sale_that_goes_straight_back_makes_no_receipt_due(bool refundFirst)
+    {
+        Pack(90m);
+        Capture(90m).ShouldHaveSingleItem();
+
+        if (refundFirst)
+        {
+            Refund(20m, reference: Supplement).ShouldBeEmpty();
+            Capture(20m, Supplement, returning: 20m).ShouldBeEmpty();
+        }
+        else
+        {
+            Capture(20m, Supplement, returning: 20m).ShouldBeEmpty();
+            Refund(20m, reference: Supplement).ShouldBeEmpty("the sale never counted it");
+        }
+
+        Refund(20m).ShouldHaveSingleItem().Kind.ShouldBe(ReceiptKind.Refund);
+    }
+
+    [Fact]
     public void Each_refund_after_the_sale_makes_a_receipt_of_its_own_due()
     {
         Pack(90m);
@@ -426,8 +512,13 @@ public class OrderRecordTests
 
     private IReadOnlyList<Receipt> Pack(decimal total) => _order.Pack(Content(total), At, At);
 
-    private IReadOnlyList<Receipt> Capture(decimal amount, string reference = Payment) =>
-        _order.Take(new Capture(reference, amount, "EUR", At), At);
+    private IReadOnlyList<Receipt> Capture(decimal amount, string reference = Payment, decimal returning = 0m) =>
+        _order.Take(new Capture(reference, amount, "EUR", At, Returning: returning), At);
+
+    private static IEnumerable<int[]> Orders(int[] of) =>
+        of.Length == 1
+            ? [of]
+            : of.SelectMany(first => Orders([.. of.Where(i => i != first)]).Select(rest => (int[])[first, .. rest]));
 
     private IReadOnlyList<Receipt> Refund(decimal amount, Guid? id = null, string reference = Payment) =>
         _order.Return(new Refund(id ?? Guid.CreateVersion7(), reference, amount, "EUR", At), At);
