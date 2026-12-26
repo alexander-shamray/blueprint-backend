@@ -157,4 +157,22 @@ public class CommandMapperTests
 
         Should.Throw<ContractMappingException>(() => new AmendOrderMapper().Map(message));
     }
+
+    [Fact]
+    public void An_amendment_with_more_lines_than_an_order_holds_never_becomes_a_command()
+    {
+        // The validator's refusal would be a fault, which the endpoint retries.
+        LineQuantity[] lines =
+            [.. Enumerable.Range(0, OrderLimits.MaxLines + 1).Select(_ => new LineQuantity(Guid.NewGuid(), 1m))];
+        AddedLine[] added =
+            [.. Enumerable.Range(0, OrderLimits.MaxLines + 1).Select(_ => new AddedLine(Guid.NewGuid(), 1m, null))];
+        AmendOrder message = new(Order, Guid.NewGuid(), lines[..OrderLimits.MaxLines])
+        {
+            Added = added[..OrderLimits.MaxLines]
+        };
+
+        Should.NotThrow(() => new AmendOrderMapper().Map(message));
+        Should.Throw<ContractMappingException>(() => new AmendOrderMapper().Map(message with { Lines = lines }));
+        Should.Throw<ContractMappingException>(() => new AmendOrderMapper().Map(message with { Added = added }));
+    }
 }

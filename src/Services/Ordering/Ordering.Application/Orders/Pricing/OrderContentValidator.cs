@@ -20,44 +20,48 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
     {
         // NotEmpty first, since Matches skips null; \z, not $, which matches before a trailing newline (§6.4).
         RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
-        // OrderLimits' bounds, which Web.Bff's quote shares (ADR-045). Cascade(Stop), or on "items": null the
-        // size predicate would dereference the null NotEmpty just rejected (§6.4).
-        RuleFor(x => x.Items)
-            .Cascade(CascadeMode.Stop)
-            .NotEmpty()
-            .Must(items => items.Count <= OrderLimits.MaxLines)
-            .WithMessage($"An order cannot contain more than {OrderLimits.MaxLines} items.")
-            .Must(items => items.All(item => item is not null))
-            .WithMessage("An order cannot contain a null item.");
-        RuleForEach(x => x.Items).ChildRules(item =>
-        {
-            item.RuleFor(i => i.ProductId).NotEmpty();
-            item.RuleFor(i => i.LocationId).NotEqual(Guid.Empty);
+        // OrderLimits' bounds, which Web.Bff's quote shares (ADR-045).
+        RuleFor(x => x.Items).NotEmpty();
+        this.RuleForList(
+            x => x.Items,
+            OrderLimits.MaxLines,
+            $"An order cannot contain more than {OrderLimits.MaxLines} items.",
+            each: items => items.ChildRules(item =>
+            {
+                item.RuleFor(i => i.ProductId).NotEmpty();
+                item.RuleFor(i => i.LocationId).NotEqual(Guid.Empty);
 
-            // Above zero, not one: the smallest quantity is the product's step, which the pricer judges (ADR-311).
-            item
-                .RuleFor(i => i.Quantity)
-                .GreaterThan(0m)
-                .LessThanOrEqualTo(OrderLimits.MaxQuantity);
-        });
+                // Above zero, not one: the smallest quantity is the product's step, which the pricer judges (ADR-311).
+                item
+                    .RuleFor(i => i.Quantity)
+                    .GreaterThan(0m)
+                    .LessThanOrEqualTo(OrderLimits.MaxQuantity);
+            }),
+            whole: () =>
+            {
+                RuleFor(x => x.Items)
+                    .Must(items => items.All(item => item is not null))
+                    .WithMessage("An order cannot contain a null item.");
 
-        // Again over the merged quantity, since Order.AddLine merges a repeated product (ADR-045). Only over lines
-        // in bounds, as a decimal Sum throws past its range before RuleForEach reports (§6.4).
-        RuleFor(x => x.Items)
-            .Must(items => items
-                .GroupBy(i => i.ProductId)
-                .All(product => product.Sum(i => i.Quantity) <= OrderLimits.MaxQuantity))
-            .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
-            .When(x => x.Items is not null
-                && x.Items.All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
+                // Again over the merged quantity, since Order.AddLine merges a repeated product (ADR-045). Only over
+                // lines in bounds, as a decimal Sum throws past its range (§6.4).
+                RuleFor(x => x.Items)
+                    .Must(items => items
+                        .GroupBy(i => i.ProductId)
+                        .All(product => product.Sum(i => i.Quantity) <= OrderLimits.MaxQuantity))
+                    .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
+                    .When(x => x.Items
+                        .All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
 
-        // Order.AddLine refuses it too, but as a fault: a repeated product is one line, from one place (ADR-358).
-        RuleFor(x => x.Items)
-            .Must(items => items
-                .GroupBy(i => i.ProductId)
-                .All(product => product.Select(i => i.LocationId).Distinct().Count() == 1))
-            .WithMessage("An order takes a product from one location.")
-            .When(x => x.Items is not null && x.Items.All(i => i is not null));
+                // Order.AddLine refuses it too, but as a fault: a repeated product is one line, from one place
+                // (ADR-358).
+                RuleFor(x => x.Items)
+                    .Must(items => items
+                        .GroupBy(i => i.ProductId)
+                        .All(product => product.Select(i => i.LocationId).Distinct().Count() == 1))
+                    .WithMessage("An order takes a product from one location.")
+                    .When(x => x.Items.All(i => i is not null));
+            });
 
         // The address as a whole first, or a null member would produce a failure for each of its parts.
         RuleFor(x => x.ShippingAddress).NotNull();
@@ -100,10 +104,11 @@ public abstract class OrderContentValidator<TContent> : AbstractValidator<TConte
                     .WithMessage("A latitude and a longitude are sent together or not at all.");
             });
 
-        RuleFor(x => x.Codes)
-            .Must(codes => codes is null || codes.Count <= MaxCodes)
-            .WithMessage($"An order cannot carry more than {MaxCodes} codes.");
-        RuleForEach(x => x.Codes).NotEmpty().MaximumLength(CodeMaxLength).Must(CustomerText.IsVisible);
+        this.RuleForList(
+            x => x.Codes,
+            MaxCodes,
+            $"An order cannot carry more than {MaxCodes} codes.",
+            each: code => code.NotEmpty().MaximumLength(CodeMaxLength).Must(CustomerText.IsVisible));
 
         // Refused rather than rounded: the customer is charged the tip they typed or is asked again (ADR-067).
         RuleFor(x => x.Tip)

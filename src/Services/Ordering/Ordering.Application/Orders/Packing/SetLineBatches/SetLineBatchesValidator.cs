@@ -1,3 +1,4 @@
+using Common.Application;
 using FluentValidation;
 using Ordering.Domain.Orders;
 
@@ -12,17 +13,18 @@ public sealed class SetLineBatchesValidator : AbstractValidator<SetLineBatchesCo
 
     public SetLineBatchesValidator()
     {
-        RuleFor(x => x.Batches)
-            .Cascade(CascadeMode.Stop)
-            .NotNull()
-            .Must(batches => batches.Count <= MaxBatches)
-            .WithMessage($"A line names at most {MaxBatches} batches.")
-            .Must(batches => batches.All(batch => batch is not null))
-            .WithMessage("A line cannot name a null batch.");
-        RuleForEach(x => x.Batches).ChildRules(batch =>
-        {
-            batch.RuleFor(b => b.Code).NotEmpty().MaximumLength(LineBatch.MaxCodeLength);
-            batch.RuleFor(b => b.Quantity).NotNull();
-        });
+        RuleFor(x => x.Batches).NotNull();
+        this.RuleForList(
+            x => x.Batches,
+            MaxBatches,
+            $"A line names at most {MaxBatches} batches.",
+            each: batches => batches.ChildRules(batch =>
+            {
+                batch.RuleFor(b => b.Code).NotEmpty().MaximumLength(LineBatch.MaxCodeLength);
+                batch.RuleFor(b => b.Quantity).NotNull();
+            }),
+            whole: () => RuleFor(x => x.Batches)
+                .Must(batches => batches.All(batch => batch is not null))
+                .WithMessage("A line cannot name a null batch."));
     }
 }

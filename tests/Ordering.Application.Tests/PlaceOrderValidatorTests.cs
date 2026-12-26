@@ -62,6 +62,19 @@ public class PlaceOrderValidatorTests
         result.Errors.ShouldContain(e => e.PropertyName == nameof(PlaceOrderCommand.Items));
     }
 
+    [Fact]
+    public void A_list_past_its_ceiling_is_one_failure_whatever_it_holds()
+    {
+        PlaceOrderItem[] items =
+            [null!, .. Enumerable.Repeat(new PlaceOrderItem(Guid.Empty, -1, Guid.Empty), OrderLimits.MaxLines)];
+        string[] codes = [.. Enumerable.Repeat("", PlaceOrderValidator.MaxCodes + 1)];
+
+        Validator.Validate(WithItems(1) with { Items = items })
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(PlaceOrderCommand.Items));
+        Validator.Validate(WithItems(1) with { Codes = codes })
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(PlaceOrderCommand.Codes));
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("allow", true)]
