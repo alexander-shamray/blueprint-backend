@@ -159,7 +159,10 @@ Work it in this order:
    whose event never arrived. If so this is a messaging failure and the outbox
    runbooks apply on the *Shipping* side; the customer is fine.
 2. **Is it still shippable?** If stock is physically there, expedite and let the
-   real `ShipmentDispatched` land.
+   real `ShipmentDispatched` land. It finds no saga, and marks the order
+   `Shipped` all the same
+   ([ADR-401](../backend-architecture/adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md)).
+   It does not clear this row: delete it once the order reads `Shipped`.
 3. **If not**, this becomes a cancellation and a customer conversation.
    Neither is automatable from here, which is the whole reason a human was
    paged. Send `CancelOrder`, which is §11.4's endpoint. The order is the
@@ -273,11 +276,14 @@ sooner (ADR-257) or the channel charges in one step (ADR-387), and
    or `Confirmed`, with it on, the command *did* commit and it is the
    `OrderConfirmed` that was lost — the saga has already finalised on the
    timeout, so reconcile forward: the three-day despatch wait was never
-   armed, and Shipping books on the packing, not the confirmation.
+   armed, and Shipping books on the packing, not the confirmation. Nothing
+   will raise `not_despatched` for this order, so watch it until it reads
+   `Shipped`, which its despatch makes it with no saga left
+   ([ADR-401](../backend-architecture/adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md)).
 3. **Redeliver rather than invent.** Replay the `ConfirmOrder` and let the
    aggregate publish its own acknowledgement. Publishing an `OrderConfirmed` by
    hand states a fact the aggregate has not stated, and the customer is told
-   it.
+   it. The order then goes on as step 2 says, with no saga behind it.
 4. **If the order cannot be confirmed**, this is a cancellation and a
    customer conversation, exactly as `not_despatched` step 3.
 
