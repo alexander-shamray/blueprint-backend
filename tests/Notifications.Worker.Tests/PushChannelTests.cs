@@ -255,6 +255,31 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
             .ShouldBe(push.CollapseKey);
     }
 
+    [Theory]
+    [InlineData(5400.9, "5400")]
+    [InlineData(-60, "0")]
+    [InlineData(40 * 86400, "2419200")]
+    public async Task An_fcm_message_lives_on_android_and_the_web_until_the_notice_is_given_up(
+        double secondsLeft,
+        string lifetime)
+    {
+        FakeTimeProvider clock = new(DateTimeOffset.UtcNow);
+        using ServiceProvider provider = PushSettings
+            .Registered(Environments.Development, PushSettings.Both(_simulator.BaseUrl), clock)
+            .BuildServiceProvider();
+        OutboundPush push = PushSettings.To(FcmPushProvider.Name, "device-8") with
+        {
+            GiveUpAt = clock.GetUtcNow() + TimeSpan.FromSeconds(secondsLeft)
+        };
+
+        await provider.GetRequiredService<IPushChannel>().SendAsync(push, Ct);
+
+        using JsonDocument body = JsonDocument.Parse(Requests(FcmPushProvider.Name).ShouldHaveSingleItem().Body!);
+        JsonElement message = body.RootElement.GetProperty("message");
+        message.GetProperty("android").GetProperty("ttl").GetString().ShouldBe($"{lifetime}s");
+        message.GetProperty("webpush").GetProperty("headers").GetProperty("TTL").GetString().ShouldBe(lifetime);
+    }
+
     [Fact]
     public async Task A_push_about_no_order_names_its_topic_alone()
     {
