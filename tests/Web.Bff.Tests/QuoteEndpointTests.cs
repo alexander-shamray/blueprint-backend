@@ -422,6 +422,16 @@ public sealed class QuoteEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public void A_quote_past_the_line_ceiling_is_one_failure_whatever_its_lines_are()
+    {
+        QuoteRequestLine[] lines =
+            [null!, .. Enumerable.Repeat(new QuoteRequestLine(Guid.Empty, -1), OrderLimits.MaxLines)];
+
+        new QuoteRequestValidator().Validate(new QuoteRequest("GBP", lines))
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(QuoteRequest.Lines));
+    }
+
+    [Fact]
     public async Task A_quote_at_the_line_ceiling_is_priced_in_one_hop()
     {
         (Guid ProductId, decimal Quantity)[] lines =
