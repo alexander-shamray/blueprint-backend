@@ -168,6 +168,9 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasColumnName("HeldAmount")
             .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
 
+        // The default is a row older than the column, or one the release beside this inserts: no capture was heard of.
+        builder.Property<bool>("_paymentCaptured").HasColumnName("PaymentCaptured").HasDefaultValue(false);
+
         // A packer's claim, in fields the aggregate alone reads as one; gone once the order is packed (ADR-330).
         builder
             .Property<PackerId?>("_packingClaimedBy")

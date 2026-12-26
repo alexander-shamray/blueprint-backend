@@ -175,6 +175,103 @@ public class OrderSupplementTests
     }
 
     [Fact]
+    public void An_order_lowered_after_its_capture_and_raised_again_asks_for_the_difference()
+    {
+        Order order = AConfirmedOrder();
+        order.RecordCapture();
+        order.HeldAmount.ShouldBe(Money.Of(7.50m, "EUR"), "a capture alone gives nothing back");
+
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+
+        order.HeldAmount.ShouldBe(Money.Of(2.50m, "EUR"), "Payments refunds what the amendment took off");
+        order.NeedsConsent([(order.Lines[0].Id, 3m)], []).ShouldBeTrue();
+        Should.Throw<DomainException>(() => order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 3m)], Now));
+
+        Accepted(order, 3m).SupplementAmount.ShouldBe(5m);
+        order.ApplySupplement(1, Now);
+
+        (order.Total, order.HeldAmount).ShouldBe((Money.Of(7.50m, "EUR"), Money.Of(7.50m, "EUR")));
+    }
+
+    [Fact]
+    public void One_lowered_before_any_capture_is_raised_again_within_what_is_still_held()
+    {
+        Order order = AConfirmedOrder();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+        order.HeldAmount.ShouldBe(Money.Of(7.50m, "EUR"));
+
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 3m)], Now);
+
+        order.Total.ShouldBe(Money.Of(7.50m, "EUR"));
+    }
+
+    [Fact]
+    public void A_capture_heard_of_behind_the_amendment_lowers_the_amount_held_then()
+    {
+        Order order = AConfirmedOrder();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+        order.ClearDomainEvents();
+
+        order.RecordCapture();
+        order.RecordCapture();
+
+        order.HeldAmount.ShouldBe(Money.Of(2.50m, "EUR"));
+        order.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_capture_heard_of_while_a_supplement_is_waited_for_counts_once_that_has_ended()
+    {
+        Order order = AConfirmedOrder();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+        Accepted(order);
+
+        order.RecordCapture();
+        order.HeldAmount.ShouldBe(Money.Of(7.50m, "EUR"), "the supplement was computed from it");
+
+        order.CloseUnpaid(1, Now);
+
+        order.HeldAmount.ShouldBe(Money.Of(2.50m, "EUR"));
+    }
+
+    [Fact]
+    public void A_proposal_put_before_the_capture_was_heard_of_asks_for_the_difference_as_it_is_accepted()
+    {
+        Order order = AConfirmedOrder();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+        order.Propose(Guid.CreateVersion7(), [(order.Lines[0].Id, 3m)], Now, TimeSpan.FromHours(1));
+
+        order.RecordCapture();
+        order.AcceptProposal(order.PendingProposal!.Id, Now, TimeSpan.FromHours(1));
+
+        order.PendingProposal!.SupplementAmount.ShouldBe(5m);
+        order.Total.ShouldBe(Money.Of(2.50m, "EUR"), "nothing is applied unpaid");
+    }
+
+    [Fact]
+    public void A_channel_that_charges_in_one_step_is_heard_of_before_the_confirmation_and_after_the_packing()
+    {
+        Order order = Order.Place(
+            new CustomerId(Guid.CreateVersion7()),
+            Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
+            [new(ProductId.New(), UnitsOfMeasure.Piece, 3m, Money.Of(2.50m, "EUR"), 0m)],
+            "EUR",
+            [],
+            Now);
+        order.ConfirmStock(Now);
+        order.RecordCapture();
+        order.HeldAmount.ShouldBeNull();
+        order.ConfirmPayment(PaymentReference.Of("pay-1"), Now);
+
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 2m)], Now);
+        order.HeldAmount.ShouldBe(Money.Of(5m, "EUR"));
+
+        order.MarkPacked(Now);
+        order.RecordCapture();
+        order.HeldAmount.ShouldBe(Money.Of(5m, "EUR"));
+    }
+
+    [Fact]
     public void Whatever_happens_the_total_is_never_above_the_amount_held()
     {
         Random random = new(2491);
@@ -184,7 +281,7 @@ public class OrderSupplementTests
             Order order = AConfirmedOrder();
             for (int step = 0; step < 20; step++)
             {
-                switch (random.Next(5))
+                switch (random.Next(6))
                 {
                     case 0 when order.PendingProposal is null:
                         decimal loaves = random.Next(1, 9);
@@ -206,6 +303,9 @@ public class OrderSupplementTests
                         break;
                     case 4 when order.PendingProposal is { } pending && random.Next(4) == 0:
                         order.WithdrawProposal(pending.Id, Now);
+                        break;
+                    case 5 when random.Next(4) == 0:
+                        order.RecordCapture();
                         break;
                 }
 
