@@ -547,8 +547,8 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     /// <summary>Payments took one of the order's payments, a supplement's included, so from here on what an amendment
-    /// takes off is given back and is no longer held (ADR-398).</summary>
-    /// <remarks>Convergent, and nothing once the order is packed, since no amendment follows.</remarks>
+    /// takes off is given back and is no longer held.</summary>
+    /// <remarks>Convergent, and nothing once the order is packed, since no amendment follows (ADR-398).</remarks>
     public void RecordCapture()
     {
         if (Status is not (OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment or OrderStatus.Confirmed))
@@ -558,9 +558,9 @@ public sealed class Order : AggregateRoot<OrderId>
         LowerHeld();
     }
 
-    /// <summary>Brings the amount held down to the total where Payments has refunded the rest (ADR-398).</summary>
+    /// <summary>Brings the amount held down to the total where Payments has refunded the rest.</summary>
     /// <remarks>Not before the first amendment, until which nothing is refunded, nor while a supplement is waited for,
-    /// whose amount was computed from the sum held then.</remarks>
+    /// whose amount was computed from the sum held then (ADR-398).</remarks>
     private void LowerHeld()
     {
         if (_paymentCaptured
