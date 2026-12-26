@@ -52,7 +52,7 @@ public class AmendReservationValidatorTests
     {
         ProductId product = ProductId.New();
         ReservationLine[] many =
-            [.. Enumerable.Range(0, OrderLimits.MaxLines + 1).Select(_ => new ReservationLine(ProductId.New(), 1))];
+            [.. Enumerable.Repeat(new ReservationLine(product, -1), OrderLimits.MaxLines + 1)];
 
         _validator
             .TestValidate(new AmendReservationCommand(Guid.CreateVersion7(), 1, []))
@@ -62,7 +62,8 @@ public class AmendReservationValidatorTests
             .ShouldHaveValidationErrorFor(c => c.Lines);
         _validator
             .TestValidate(new AmendReservationCommand(Guid.CreateVersion7(), 1, many))
-            .ShouldHaveValidationErrorFor(c => c.Lines);
+            .ShouldHaveValidationErrorFor(c => c.Lines)
+            .Only();
     }
 
     [Fact]
