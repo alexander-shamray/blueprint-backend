@@ -72,7 +72,8 @@ nothing, and that silence is not the dispatcher's.
   no publish within `BrokerDeadline.Limit`: it is in an alarm, or down with the
   bus retrying inside the publish call. The rows went back uncharged, so this
   outage abandons none of them, and the line repeats about every
-  `OutboxDispatcher.BrokerPauseSeconds` until the broker takes one. Start at
+  `OutboxDispatcher.BrokerPauseSeconds` plus `BrokerDeadline.Limit`, the pause
+  and then the next try, until the broker takes one. Start at
   step 4 below, or at step 5 where the rows going back are `Local` ones: without
   the plugin a scheduled send is held the same way.
 - **`Broker unreachable`**, from MassTransit's `Retrying hh:mm:ss: Broker
