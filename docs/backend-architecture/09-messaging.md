@@ -875,9 +875,9 @@ succeeds or fails on its own.
 > every other service. The lanes can only be alerted on separately (§13.6) if
 > they can actually fail separately.
 
-The dispatcher lives in `Common.Infrastructure.Messaging`, so its three
-statements cannot name a schema — `ordering.` above is what the sample would be
-in a service's own assembly, and there is no such assembly. The schema is a
+The dispatcher lives in `Common.Infrastructure.Messaging`, so its statements
+cannot name a schema — `ordering.` above is what the sample would be in a
+service's own assembly, and there is no such assembly. The schema is a
 registered value instead:
 
 ```csharp
@@ -938,25 +938,25 @@ admits reserved words and a service may legitimately be called `User`, whose
 > which is exactly what the paragraph above refuses.
 
 `OutboxDispatcher` in `Common.Infrastructure.Messaging/Outbox` composes its
-three statements once from the registered table. **No quantity the loop runs on
-is written as a number twice.** `ClaimBatchSize`, `LeaseSeconds`,
-`BackoffBaseSeconds` and `BackoffAttemptCap` are declared on that class beside
-`MaxAttempts` and interpolated into the statements below; `PollInterval`,
-`BrokerConcurrency` and `LocalConcurrency` are declared there too and feed the
-timer and the delivery rather than any statement; and the two that are not the
-dispatcher's belong
-to `OutboxMessage`: the width `LastError` is truncated to, which the fail
-statement names, and `ClaimBuckets`, which the claim's bucket list is built
-from. So this section can cite each by name and stay true when
-one is tuned. The claim selects and leases in one statement, so two replicas
-cannot take the same row, and `READPAST` skips rows another replica holds. It
-counts the attempt too: a row is charged against `MaxAttempts` when it is
-leased, not when its failure is written, so a delivery that kills its replica
-and a fail statement that itself fails still bring the row to the cap
+statements once from the registered table. **No quantity the loop runs on is
+written as a number twice.** `ClaimBatchSize`, `LeaseSeconds`,
+`BackoffBaseSeconds`, `BackoffAttemptCap` and `BrokerPauseSeconds` are declared
+on that class beside `MaxAttempts` and interpolated into the statements below;
+`PollInterval`, `BrokerConcurrency` and `LocalConcurrency` are declared there
+too and feed the timer and the delivery rather than any statement; two belong to
+`OutboxMessage`: the width `LastError` is truncated to, which the fail statement
+names, and `ClaimBuckets`, which the claim's bucket list is built from; and a
+send's deadline is `BrokerDeadline`'s `Limit`. So this section can cite each by
+name and stay true when one is tuned. The claim selects and leases in one
+statement, so two replicas cannot take the same row, and `READPAST` skips rows
+another replica holds. It counts the attempt too: a row is charged against
+`MaxAttempts` when it is leased, not when its failure is written, so a delivery
+that kills its replica and a fail statement that itself fails still bring the
+row to the cap
 ([ADR-211](adr/ADR-211-the-outbox-claim-counts-each-attempt-so-a-row-whose-failure-is-never-written-still-reaches-the-attempt-cap-2073.md)).
 Each of `OutboxMessage.ClaimBuckets` buckets offers its oldest rows from the
-index above, and the claim keeps the oldest of those, so a batch is still
-the table's oldest
+index above, and the claim keeps the oldest of those, so a batch is still the
+table's oldest
 ([ADR-180](adr/ADR-180-the-outbox-key-is-random-and-its-claim-index-is-led-by-a-bucket-1623-supersedes-adr-161s-sequential-key-option.md)):
 
 ```sql
@@ -1042,12 +1042,51 @@ no row: it would otherwise back off, or clear, the lease of the replica now
 delivering it
 ([ADR-217](adr/ADR-217-the-outbox-fail-statement-matches-only-the-lease-its-pass-holds-2186.md)).
 
+**A row the broker would not take is handed back, not failed.** Every send an
+outbox row makes to the broker runs under `BrokerDeadline.Limit`, because a
+broker in a memory or disk alarm neither takes a publish nor refuses it, and a
+publish that never returns would hold the pass, and with it every `Local` row,
+the read models and the cache invalidations they feed. A send that meets the
+limit throws `BrokerBlockedException`, and from then on the pass tries no
+further `Broker` row. Those it claimed and did not deliver go back in one
+statement at the pass's end:
+
+```sql
+UPDATE outbox
+SET
+    Attempts    = outbox.Attempts - 1,
+    LastError   = LEFT(@Error, {OutboxMessage.LastErrorMaxLength}),
+    LockedUntil = DATEADD(second, {BrokerPauseSeconds}, SYSDATETIMEOFFSET())
+FROM {table.QualifiedName} AS outbox
+INNER JOIN OPENJSON(@Ids) WITH (Id BIGINT '$') AS held
+    ON held.Id = outbox.Id
+WHERE outbox.LockedUntil = @Lease;
+```
+
+The attempt the claim counted is taken back, since a blocked broker says nothing
+about the row and a long alarm would otherwise abandon every event staged before
+it. For `BrokerPauseSeconds` after such a pass the timer's passes claim no
+`Broker` row, by one more predicate on the claim above, `candidate.Lane <>
+'Broker'`: a backlog of `Broker` rows older than the `Local` ones would
+otherwise fill each claim. The first pass after the pause claims both lanes
+again, and is what finds the broker back. So while the broker blocks, a `Local`
+row waits at most one deadline in each pause.
+
+**A `Local` handler that sends goes through `BrokerDeadline.SendAsync` too**, or
+it holds the lane the limit is there to free. Its row is handed back the same
+way, at once where the pass or the pause already knows the broker is blocked; in
+the reference domain those are `ProposalTimer` and `SupplementRequest`
+([§9.6](#96-the-order-fulfilment-saga)). A send given up on may still arrive
+when the broker drains. A `Broker` row's then carries the row's `MessageId`, and
+the inbox absorbs it (§9.5); a `Local` handler's is a second message, which its
+receiver answers as the first (§9.6).
+
 The truncation and the column are one decision read twice: `LEFT` writes what
-`LastError` holds, so `OutboxMessage` states the width, the statement above
-interpolates it and `OutboxMessageConfiguration` passes it to
-`HasMaxLength`. A `LEFT` narrower than the column silently shortens the one
-diagnostic an abandoned row carries, and a wider one fails the very update that
-was recording why a delivery failed.
+`LastError` holds, so `OutboxMessage` states the width, the statements above
+interpolate it and `OutboxMessageConfiguration` passes it to `HasMaxLength`. A
+`LEFT` narrower than the column silently shortens the one diagnostic an
+abandoned row carries, and a wider one fails the very update that was recording
+why a delivery failed.
 
 `ProcessBatchAsync` runs the claim-and-deliver pass the timer runs, public so
 tests drive it directly instead of racing the timer (§12.4). The pass hands the
@@ -1055,24 +1094,25 @@ claimed rows to two loops that run side by side: `Broker` rows to
 `Parallel.ForEachAsync`, at most `BrokerConcurrency` in flight
 ([ADR-163](adr/ADR-163-the-outbox-dispatcher-publishes-broker-rows-side-by-side-and-claims-again-at-once-after-a-full-claim-1535-adding-to-adr-131.md)),
 and `Local` rows, grouped by the `CorrelationId` of the command that staged
-them, to another, at most `LocalConcurrency` groups in flight and a group's
-rows one at a time
+them, to another, at most `LocalConcurrency` groups in flight and a group's rows
+one at a time
 ([ADR-181](adr/ADR-181-the-outbox-dispatcher-projects-local-rows-of-different-commands-side-by-side-1646-supersedes-adr-163s-serial-local-lane.md)).
-A publish is a round trip that waits on nothing else, so publishes overlap.
-Two projections writing one read table at once can deadlock, which is why
+A publish is a round trip that waits on nothing else, so publishes overlap. Two
+projections writing one read table at once can deadlock, which is why
 `ProjectionInvoker` runs one event's handlers in sequence; the projection
 writers on a table number the replicas times `LocalConcurrency` all the same,
 since replicas already overlapped their projections without one, a deadlock
 victim is a failed delivery that backs off like any other, and a command's own
-rows, which most often write one read row, still take turns. The loops share
-the pass, so the next claim waits for its `Local` rows: under a load past the
-knee the `Broker` rows not yet claimed wait in the outbox behind them, measured
-and kept, because a claim for each lane did not shorten the drain
+rows, which most often write one read row, still take turns. The loops share the
+pass, so the next claim waits for its `Local` rows: under a load past the knee
+the `Broker` rows not yet claimed wait in the outbox behind them, measured and
+kept, because a claim for each lane did not shorten the drain
 ([ADR-165](adr/ADR-165-the-outbox-lanes-keep-one-claim-splitting-them-freeing-the-broker-lane-but-not-the-drain-1559-adding-to-adr-164.md)),
 and did not once a `Local` delivery was shorter
 ([ADR-168](adr/ADR-168-the-outbox-lanes-keep-one-claim-after-adr-166-as-well-1570-adding-to-adr-165-and-adr-166.md)).
-Both loops deliver a row the same way, and that
-per-row body is the design:
+Both loops deliver a row the same way, and that per-row body is the design, less
+what hands a row back as above: a check that leaves a `Broker` row untried once
+the broker has held a send, and a `catch` for `BrokerBlockedException`:
 
 ```csharp
 long start = _clock.GetTimestamp();
@@ -1085,7 +1125,7 @@ try
     // whole batch hands the next row a half-mutated tracker.
     await using AsyncServiceScope delivery = _scopes.CreateAsyncScope();
 
-    await DeliverAsync(delivery.ServiceProvider, message, ct);
+    await DeliverAsync(delivery.ServiceProvider, message, _clock, ct);
     delivered.Enqueue(message.Id);
     _metrics.OutboxDelivered(lane, "delivered", _clock.GetElapsedTime(start));
 }
@@ -1130,23 +1170,25 @@ catch (Exception ex) when (!ct.IsCancellationRequested)
 }
 ```
 
-The loops only collect the ids they delivered. The pass runs them
-inside a `try` whose `finally` issues the completion statement above over
-them, under `CancellationToken.None`: a stop that cancels the pass part-way
-still completes every row the pass delivered, so a graceful shutdown
-redelivers nothing that per-row completion would not have. A completion
-statement that throws is logged as `BookkeepingFailed` and the pass ends as
-it would have without it, normally or on the exception a delivery raised:
-its rows stay leased and are claimed again when the lease ends, and the
-failed write never reads as a failed claim.
+The loops only collect the ids they delivered, and those they hand back. The
+pass runs them inside a `try` whose `finally` issues the completion statement
+and the hand-back above over them, under `CancellationToken.None`: a stop that
+cancels the pass part-way still completes every row the pass delivered, so a
+graceful shutdown redelivers nothing that per-row completion would not have. One
+of the two that throws is logged as `BookkeepingFailed` and the pass ends as it
+would have without it, normally or on the exception a delivery raised: its rows
+stay leased and are claimed again when the lease ends, and the failed write
+never reads as a failed claim.
 
-**Each row a pass delivers or fails is timed, by lane and outcome**, on
-§13.3's `outbox.delivery.duration`, through `TimeProvider` as §13.3 times a
-request; `lane` is the row's when it is `Broker` or `Local` and `unknown`
-otherwise. Its delivered count is the dispatcher's drain rate, which the
-pending count's net change cannot give while new rows still arrive, and a
-failure is timed before its fail statement, whose wait is the shared
-connection's queue rather than the row's delivery.
+**Each row a pass delivers or fails is timed, by lane and outcome**, on §13.3's
+`outbox.delivery.duration`, through `TimeProvider` as §13.3 times a request;
+`lane` is the row's when it is `Broker` or `Local` and `unknown` otherwise. Its
+delivered count is the dispatcher's drain rate, which the pending count's net
+change cannot give while new rows still arrive, and a failure is timed before
+its fail statement, whose wait is the shared connection's queue rather than the
+row's delivery. A send that met its deadline counts as a failure there, and so
+does a `Local` row whose send was refused at once; a `Broker` row handed back
+untried is not timed.
 
 **A full claim starts the next pass at once.** A claim that came back holding
 `ClaimBatchSize` rows says more are waiting, so when such a pass delivered at
@@ -1164,19 +1206,19 @@ fallback.** `OutboxCommitInterceptor`, which `AddOutboxWake` puts on the
 service's context, raises the host's `OutboxSignal` once a transaction that
 staged an `OutboxMessage` has committed, or once the save has where none was
 open, and raises nothing on a rollback. The loop waits for the signal or the
-`PollInterval` tick, whichever comes first, and reads the operator switch
-before the pass as before any other; the signal holds one request however many
-commits raise it. After a pass that claimed rows and delivered none, which the
-dispatcher answers `SwitchedPollingWorker.PassStalled` with, or one that
-threw, a wake is not honoured until the next tick, so the backoff above stands
-and a broker that is down meets about one failing pass a tick. A pass whose
-claim came back empty found nothing to fail on and leaves the wake open, so an
-idle outbox delivers its next commit at once. The row stays the guarantee and
-the wake an optimisation: the tick finds a row another replica staged, one
-whose backoff has run out, a claim whose lease expired and a row a lost signal
-left behind.
-A host that registers the dispatcher without `AddOutboxWake` does not start,
-since the dispatcher is not built without the signal, and
+`PollInterval` tick, whichever comes first, and reads the operator switch before
+the pass as before any other; the signal holds one request however many commits
+raise it. After a pass that claimed rows and delivered none, which the
+dispatcher answers `SwitchedPollingWorker.PassStalled` with, or one that threw,
+a wake is not honoured until the next tick, so the backoff above stands and a
+broker that refuses each publish meets about one failing pass a tick, one that
+holds them a pass in each `BrokerPauseSeconds`, as above. A pass whose claim
+came back empty found nothing to fail on and leaves the wake open, so an idle
+outbox delivers its next commit at once. The row stays the guarantee and the
+wake an optimisation: the tick finds a row another replica staged, one whose
+backoff has run out, a claim whose lease expired and a row a lost signal left
+behind. A host that registers the dispatcher without `AddOutboxWake` does not
+start, since the dispatcher is not built without the signal, and
 `OutboxWakeValidator` refuses a context that does not carry the interceptor
 ([ADR-228](adr/ADR-228-a-commit-that-stages-an-outbox-row-wakes-the-dispatcher-and-the-tick-is-its-fallback-adding-to-adr-163-and-adr-131.md)).
 
@@ -1278,7 +1320,9 @@ Consequences of the per-row design worth stating explicitly:
   `LastError` populated, or still `NULL` where no attempt lived to write one
   (ADR-211), which is exactly what the abandoned-row alert (§13.6) detects and
   what `outbox-abandoned.md` tells the operator to read. Replaying it is a
-  matter of resetting `Attempts` to zero.
+  matter of resetting `Attempts` to zero. A row handed back to a blocked broker
+  is charged nothing, so it never gets there on the broker's account: its lane's
+  stall alert (§13.6) is what reports it.
 - **The retention purge must delete only rows with `ProcessedAt IS NOT NULL`.**
   Purging on age alone would silently destroy the abandoned rows that the alert
   exists to surface.
@@ -3406,11 +3450,12 @@ cannot arrive. The ADR carries the measurement.
 **Outside a saga, schedule from the `Local` lane.** A command handler that
 called `IMessageScheduler` would send before its transaction commits, and a
 rollback would leave a timer for something that never happened. An
-`IProjectionHandler` on the domain event runs after the commit and is retried
-as any outbox row is, up to `OutboxDispatcher.MaxAttempts` (§9.4), past which
-the timer is not armed until an operator replays the row. It may arm a timer
-twice, and the handler that timer reaches changes nothing the second time. In
-the reference domain that is `ProposalTimer`
+`IProjectionHandler` on the domain event runs after the commit and is retried as
+any outbox row is, up to `OutboxDispatcher.MaxAttempts` (§9.4), past which the
+timer is not armed until an operator replays the row; an attempt the broker
+held, as one without the plugin does, is not counted. It may arm a timer twice,
+and the handler that timer reaches changes nothing the second time. In the
+reference domain that is `ProposalTimer`
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
 and `SupplementRequest`, which sends a command after its timer for the same
 reason

@@ -4,6 +4,13 @@ namespace Common.TestSupport;
 public sealed class HeldClock : TimeProvider
 {
     private readonly List<Action> _timers = [];
+    private long _advanced;
+
+    public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _advanced);
+
+    /// <summary>Moves the elapsed time on without firing a timer, so a wait read from it is the test's too.</summary>
+    public void Advance(TimeSpan by) =>
+        Interlocked.Add(ref _advanced, (long)(by.TotalSeconds * TimestampFrequency));
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
