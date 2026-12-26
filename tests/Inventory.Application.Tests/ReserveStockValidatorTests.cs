@@ -61,11 +61,12 @@ public class ReserveStockValidatorTests
     public void More_lines_than_an_order_can_carry_are_refused()
     {
         ReservationLine[] lines =
-            [.. Enumerable.Range(0, OrderLimits.MaxLines + 1).Select(_ => new ReservationLine(ProductId.New(), 1))];
+            [.. Enumerable.Repeat(new ReservationLine(ProductId.New(), 0), OrderLimits.MaxLines + 1)];
 
         _validator
             .TestValidate(new ReserveStockCommand(Guid.CreateVersion7(), lines))
-            .ShouldHaveValidationErrorFor(c => c.Lines);
+            .ShouldHaveValidationErrorFor(c => c.Lines)
+            .Only();
     }
 
     [Fact]
