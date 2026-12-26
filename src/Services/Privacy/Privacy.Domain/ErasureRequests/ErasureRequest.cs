@@ -16,6 +16,9 @@ public sealed class ErasureRequest : AggregateRoot<Guid>
     /// <summary>The width of the column the whole set is joined into, which the set may not outgrow.</summary>
     public const int MaxRespondersLength = 400;
 
+    /// <summary>The most names that width holds: one character each, and a comma between them.</summary>
+    public const int MaxResponders = (MaxRespondersLength + 1) / 2;
+
     /// <summary>The longest reason an amendment may give.</summary>
     public const int MaxReasonLength = 400;
 
