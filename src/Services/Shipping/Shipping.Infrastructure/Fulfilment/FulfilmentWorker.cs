@@ -244,6 +244,19 @@ public sealed class FulfilmentWorker(
         IDeliveryAddressStore store = sp.GetRequiredService<IDeliveryAddressStore>();
         DeliveryAddress? address = await store.GetAsync(order, ct);
 
+        // The address is saved before the booking is sent, so a cancelled row without one sent nothing.
+        if (address is null && work.CancellationRequestedAt is not null)
+        {
+            CommitOutcome unsent = await CommitPendingAsync(
+                sp,
+                id,
+                work.LockedUntil,
+                (shipment, now) => shipment.VoidUnsent(now),
+                ct);
+
+            return unsent.Moved;
+        }
+
         if (address is null)
         {
             AddressLookup lookup = await sp.GetRequiredService<IDeliveryAddressSource>().GetAsync(order, ct);

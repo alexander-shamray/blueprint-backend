@@ -101,6 +101,48 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_booking_whose_answer_was_lost_is_learned_and_withdrawn_after_the_order_is_cancelled()
+    {
+        Guid order = await PackAsync("050000");
+
+        using (ServiceFixture.CarrierAnswers(_carrier, FulfilmentSteps.BookingPath, 503, method: "POST"))
+            (await PassAsync()).ShouldBe(0, "the answer to the booking never arrives");
+
+        await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
+        (await _steps.StatusAsync(order)).ShouldBe("Pending", "the carrier may hold a booking nobody has recorded");
+
+        await _steps.ClearBackoffAsync(order);
+        (await PassAsync()).ShouldBe(1, "the repeated key learns the reference");
+        (await _steps.StatusAsync(order)).ShouldBe("Booked");
+
+        (await PassAsync()).ShouldBe(1, "the claim takes a booked row whose cancellation was requested");
+
+        (await _steps.StatusAsync(order)).ShouldBe("Voided");
+        Keys(FulfilmentSteps.BookingPath).Distinct().ShouldHaveSingleItem()
+            .ShouldBe($"book:{await _steps.ShipmentIdAsync(order)}");
+        string reference = await _steps.ReferenceAsync(order);
+        Keys($"{FulfilmentSteps.BookingPath}/{reference}/cancel").ShouldHaveSingleItem()
+            .ShouldBe($"cancel:{await _steps.ShipmentIdAsync(order)}");
+    }
+
+    [Fact]
+    public async Task A_cancelled_shipment_whose_address_was_never_read_is_voided_without_asking_anybody()
+    {
+        Guid order = await PackAsync("050000");
+        _fixture.Ordering.Fail(StatusCode.Unavailable);
+        (await PassAsync()).ShouldBe(0, "the owner's outage fails the row before anything is sent");
+        int asked = _fixture.Ordering.Calls.Count(called => called == order);
+
+        await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
+        await _steps.ClearBackoffAsync(order);
+        (await PassAsync()).ShouldBe(1);
+
+        (await _steps.StatusAsync(order)).ShouldBe("Voided");
+        _fixture.Ordering.Calls.Count(called => called == order).ShouldBe(asked);
+        FulfilmentSteps.BookingCalls(_carrier).ShouldBe(0, "no address was saved, so no booking was sent");
+    }
+
+    [Fact]
     public async Task Two_passes_overlapping_claim_one_row_once()
     {
         Guid order = await PackAsync("050000");
@@ -160,6 +202,13 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
             line => line.StartsWith(typeof(CarrierUnavailableException).FullName!, StringComparison.Ordinal),
             "a capture that dropped the carrier's exception would search none of what held the address");
     }
+
+    private string[] Keys(string path) =>
+    [
+        .. _carrier.LogEntries
+            .Where(e => e.RequestMessage!.Path == path)
+            .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
+    ];
 
     private Task<int> PassAsync() =>
         _host.Services

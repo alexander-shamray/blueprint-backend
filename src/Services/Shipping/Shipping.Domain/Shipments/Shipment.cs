@@ -44,6 +44,12 @@ public sealed class Shipment : AggregateRoot<ShipmentId>
 
     public DateTimeOffset? NextPollAt { get; private set; }
 
+    /// <summary>Whether a pass has taken this pending shipment, so the carrier may hold its booking.</summary>
+    /// <remarks>A claim sets the lease and its backoff trades that for a count, so one of the two outlives every pass
+    /// that did not finish the row, a crashed one's included (ADR-052).</remarks>
+    public bool MayHoldUnansweredBooking =>
+        Status == ShipmentStatus.Pending && (LockedUntil is not null || Attempts > 0);
+
     public IReadOnlyList<TrackingEvent> TrackingEvents => _trackingEvents.AsReadOnly();
 
     // EF Core materialisation only (§5.4).
@@ -94,20 +100,33 @@ public sealed class Shipment : AggregateRoot<ShipmentId>
         return true;
     }
 
-    /// <summary>Voids a pending shipment; on a booked one it records the request, and the carrier decides.</summary>
+    /// <summary>Voids a shipment no pass has taken; on any other live one it records the request.</summary>
+    /// <remarks>A pending one stays claimable, so a pass repeats the booking's key and learns what the carrier holds
+    /// (ADR-052); a booked one is the carrier's to decide.</remarks>
     public bool Cancel(DateTimeOffset now)
     {
-        if (Status == ShipmentStatus.Pending)
+        if (Status == ShipmentStatus.Pending && !MayHoldUnansweredBooking)
         {
             Status = ShipmentStatus.Voided;
             TerminalAt = now;
             return true;
         }
 
-        if (Status != ShipmentStatus.Booked || CancellationRequestedAt is not null)
+        if (Status is not (ShipmentStatus.Pending or ShipmentStatus.Booked) || CancellationRequestedAt is not null)
             return false;
 
         CancellationRequestedAt = now;
+        return true;
+    }
+
+    /// <summary>Voids a pending shipment whose cancellation was requested and whose booking was never sent.</summary>
+    public bool VoidUnsent(DateTimeOffset now)
+    {
+        if (Status != ShipmentStatus.Pending || CancellationRequestedAt is null)
+            return false;
+
+        Status = ShipmentStatus.Voided;
+        TerminalAt = now;
         return true;
     }
 
@@ -118,12 +137,8 @@ public sealed class Shipment : AggregateRoot<ShipmentId>
     /// </summary>
     public bool KeepUnreturnedBooking(string carrierReference, string trackingNumber, DateTimeOffset now)
     {
-        if (Status is not (ShipmentStatus.Voided or ShipmentStatus.Unfulfillable) ||
-            CarrierReference is not null ||
-            CancellationRequestedAt is not null)
-        {
+        if (Status is not (ShipmentStatus.Voided or ShipmentStatus.Unfulfillable) || CarrierReference is not null)
             return false;
-        }
 
         Require(carrierReference, ShipmentLimits.MaxCarrierReferenceLength, "the carrier's reference");
         Require(trackingNumber, ShipmentLimits.MaxTrackingNumberLength, "a tracking number");
@@ -131,7 +146,7 @@ public sealed class Shipment : AggregateRoot<ShipmentId>
         Status = ShipmentStatus.Booked;
         CarrierReference = carrierReference;
         TrackingNumber = trackingNumber;
-        CancellationRequestedAt = TerminalAt ?? now;
+        CancellationRequestedAt ??= TerminalAt ?? now;
         TerminalAt = null;
         UnfulfillableReason = null;
         NextPollAt = now;
