@@ -294,6 +294,8 @@ vocabulary, which `.github/issue-form-gate/` reads from this section:
   or comments on the open one, unless one rerun of its failed jobs passes
   or a newer run of it is the one heard
   ([ADR-210](backend-architecture/adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)),
+  which for a failed publish is one that published the same
+  ([ADR-396](backend-architecture/adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)),
   and each issue it files is a record on the *Red main tracker*
   ([ADR-342](backend-architecture/adr/ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)).
   `main-red-retry.yml`, which a harness sync brings, tries an open one again and
