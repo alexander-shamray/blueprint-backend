@@ -60,6 +60,10 @@ outside service learns the outcome from the events its grant names.
 > refused. Neither picking command is expected on `ordering-commands` even so,
 > since nothing sends one there.
 
+**Amended by
+[ADR-394](ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)**:
+the queue takes `CancelUnfilledOrder` beside the two.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
