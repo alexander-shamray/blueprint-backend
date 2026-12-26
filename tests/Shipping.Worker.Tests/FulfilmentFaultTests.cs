@@ -160,7 +160,7 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
 
         (await _steps.ReasonAsync(order)).ShouldBe(FulfilmentWorker.GaveUpReason);
         FulfilmentSteps.BookingCalls(_carrier).ShouldBe(calls, "past the age the carrier may have forgotten the key");
-        await ShouldNameTheUnknownBookingAsync(order, "the order's review names no booking, so only the log leads to it");
+        await ShouldNameTheUnknownBookingAsync(order, "the order's review names no booking");
     }
 
     [Fact]
