@@ -14,14 +14,14 @@ public sealed class SetGalleryValidator : AbstractValidator<SetGalleryCommand>
         RuleFor(x => x.ProductId).NotEmpty();
 
         // Keys and never URLs, bounded as the publish's is; whose each one is, is the handler's (§10.8).
-        RuleFor(x => x.ImageKeys)
-            .NotNull()
-            .Must(keys => keys is null || keys.Count <= Product.MaxGalleryImages)
-            .WithMessage($"'{{PropertyName}}' must hold at most {Product.MaxGalleryImages} images.")
-            .Must(keys => keys is null || keys.Distinct(StringComparer.Ordinal).Count() == keys.Count)
-            .WithMessage("'{PropertyName}' must name each image once.");
-        RuleForEach(x => x.ImageKeys)
-            .NotEmpty()
-            .MaximumLength(ProductImageKeys.LongestDestinationKeyLength);
+        RuleFor(x => x.ImageKeys).NotNull();
+        this.RuleForList(
+            x => x.ImageKeys,
+            Product.MaxGalleryImages,
+            $"'{{PropertyName}}' must hold at most {Product.MaxGalleryImages} images.",
+            each: key => key.NotEmpty().MaximumLength(ProductImageKeys.LongestDestinationKeyLength),
+            whole: () => RuleFor(x => x.ImageKeys)
+                .Must(keys => keys!.Distinct(StringComparer.Ordinal).Count() == keys!.Count)
+                .WithMessage("'{PropertyName}' must name each image once."));
     }
 }

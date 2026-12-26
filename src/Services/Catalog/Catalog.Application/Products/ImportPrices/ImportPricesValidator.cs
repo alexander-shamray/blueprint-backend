@@ -1,4 +1,5 @@
 using Catalog.Application.Products.Imports;
+using Common.Application;
 using FluentValidation;
 
 namespace Catalog.Application.Products.ImportPrices;
@@ -10,14 +11,15 @@ public sealed class ImportPricesValidator : AbstractValidator<ImportPricesComman
     {
         RuleFor(c => c.SellerId).NotEmpty();
         RuleFor(c => c.Records).NotNull();
-        RuleFor(c => c.Records)
-            .Must(records => records is null || records.Count <= ImportBatch.MaxRecords)
-            .WithMessage($"A call holds at most {ImportBatch.MaxRecords} records.");
-        RuleForEach(c => c.Records).NotNull().ChildRules(record =>
-        {
-            record.RuleFor(r => r.ExternalId).NotNull();
-            record.RuleFor(r => r.Amount).NotNull();
-            record.RuleFor(r => r.Currency).NotNull();
-        });
+        this.RuleForList(
+            c => c.Records,
+            ImportBatch.MaxRecords,
+            $"A call holds at most {ImportBatch.MaxRecords} records.",
+            each: records => records.NotNull().ChildRules(record =>
+            {
+                record.RuleFor(r => r.ExternalId).NotNull();
+                record.RuleFor(r => r.Amount).NotNull();
+                record.RuleFor(r => r.Currency).NotNull();
+            }));
     }
 }
