@@ -42,7 +42,7 @@ graph LR
     ORD -->|ReserveStock<br/>ReleaseStock| INV
     INV -->|StockReserved / Failed<br/>StockReleased<br/>StockMoveFailed| ORD
     ORD -->|AuthorisePayment<br/>OrderPlaced| PAY
-    PAY -->|PaymentAuthorised / Declined| ORD
+    PAY -->|PaymentAuthorised / Declined<br/>PaymentCaptured| ORD
     ORD -->|OrderConfirmed<br/>OrderPacked<br/>OrderCancelled| SHP
     SHP -->|ShipmentDispatched| ORD
     ORD -->|order events<br/>RegularPurchasesRunningOut| NOT
@@ -253,7 +253,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `OrderPlaced`, `OrderAmended`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -1267,7 +1267,7 @@ Each queue name is held once, as a constant, in the owning service's
 
 | Service | Command queue | Event queues it declares |
 |---|---|---|
-| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-supplement-events`, `ordering-stock-moves`, `ordering-privacy` |
+| Ordering | `ordering-commands`, `ordering-picking-commands` | `ordering-catalog-events`, `ordering-product-names`, `ordering-product-identifiers`, `ordering-stock-events`, `ordering-fulfilment-saga`, `ordering-proposal-timers`, `ordering-supplement-events`, `ordering-stock-moves`, `ordering-payment-captures`, `ordering-privacy` |
 | Inventory | `inventory-commands` | `inventory-events` |
 | Payments | `payments-commands` | `payments-events`, `payments-amendment-events`, `payments-privacy` |
 | Shipping | | `shipping-events`, `shipping-packing-events`, `shipping-privacy` |
@@ -1304,9 +1304,12 @@ an amendment is put to the customer
 and again when one they accepted waits for its payment.
 `ordering-supplement-events` carries Payments' two verdicts on that payment
 ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)),
-and `ordering-stock-moves` Inventory's `StockMoveFailed`, which puts a line back
+`ordering-stock-moves` Inventory's `StockMoveFailed`, which puts a line back
 where it is held
-([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)).
+([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)),
+and `ordering-payment-captures` Payments' `PaymentCaptured`, after which the
+amount held follows the total down
+([ADR-398](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
 Shipping reads `OrderPacked` on `shipping-packing-events` alone, a queue no
 release before ADR-314's reads.
 
@@ -1364,7 +1367,9 @@ The money is taken on the despatch, and not by the saga. Payments consumes
 `ShipmentDispatched` on `payments-events` and captures the order's total,
 and accepts `CapturePayment` on `payments-commands` from a caller that
 takes less; the saga sends none. `PaymentCaptured` is its report, which the
-BFF's projection keeps. A capture the provider refuses for good is
+BFF's projection keeps and Ordering marks the order by
+([ADR-398](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
+A capture the provider refuses for good is
 `PaymentCaptureFailed`, which Ordering consumes on `ordering-commands` and
 raises as a `capture_failed` review, since the instance finalised on that
 same despatch. A cancellation that finds the money taken refunds it
@@ -1421,7 +1426,9 @@ alone
 `SupplementRequest`, in `Ordering.Infrastructure/Messaging`, sends the command
 when a customer accepts a proposal above the amount held, which Ordering makes
 only where `OrderAmendmentOptions.SupplementaryPayments` is on
-([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
+([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)),
+or one a capture's report put above it since
+([ADR-398](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,
