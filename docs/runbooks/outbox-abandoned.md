@@ -84,15 +84,16 @@ WHERE ProcessedAt IS NULL
 ORDER BY OccurredAt;
 ```
 
-`LastError` is the first 2000 characters of the exception from the last
-attempt whose failure the dispatcher's fail statement wrote. The claim counts
-each attempt before delivering it
+`LastError` is the first 2000 characters of the exception from the last failure
+or hand-back the dispatcher wrote; one naming `BrokerBlockedException` is a
+hand-back, which cost the row no attempt. The claim counts each attempt before
+delivering it
 ([ADR-211](../backend-architecture/adr/ADR-211-the-outbox-claim-counts-each-attempt-so-a-row-whose-failure-is-never-written-still-reaches-the-attempt-cap-2073.md)),
 so a row whose attempts ended in a replica dying mid-delivery, or in a fail
-statement that itself failed, reaches the cap with that text older than its
-last attempt, or with none: the service's logs, its `BookkeepingFailed` lines
-and its restarts, then say what happened. `TraceParent` ties the row back to
-the request that produced it, so the original trace and logs are reachable
+statement that itself failed, reaches the cap with that text older than its last
+attempt, or with none: the service's logs, its `BookkeepingFailed` lines and its
+restarts, then say what happened. `TraceParent` ties the row back to the request
+that produced it, so the original trace and logs are reachable
 ([§9.4](../backend-architecture/09-messaging.md)); its second field is the trace
 id. `CorrelationId` is never the request's: on a `Broker` row it is the event's
 own, and on a `Local` row a value the rows of one command share.
@@ -111,11 +112,13 @@ Work out which of three things happened.
 
 ### The message is fine and the world was broken
 
-A broker that was unreachable for longer than the backoff took to exhaust —
+A broker that refused publishes for longer than the backoff took to exhaust —
 ten attempts with `POWER(2, min(n, 8)) * 5` seconds after a failure with `n`
-attempts before it is a little over forty minutes to the cap. This is the
-commonest cause and the easiest: the payload is valid, the destination is now
-up, and a replay is correct.
+attempts before it is a little over forty minutes to the cap. One that only
+blocked them, in an alarm or down behind the bus's own retry, costs a row no
+attempt ([§9.4](../backend-architecture/09-messaging.md)). This is the commonest
+cause and the easiest: the payload is valid, the destination is now up, and a
+replay is correct.
 
 ### The message is malformed
 

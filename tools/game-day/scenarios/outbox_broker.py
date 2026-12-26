@@ -32,12 +32,16 @@ def first_step(world: harness.World) -> tuple[bool, str]:
         return False, f"the log says the dispatcher cannot reach SQL Server: {claim[0].strip()}"
     if message:
         return True, message[0].strip() + note
-    # With the broker stopped MassTransit's publish retries inside the call, so the dispatcher never
-    # reaches its own failure log; the runbook's second branch for that is MassTransit's own line.
+    # With the broker stopped MassTransit's publish retries inside the call until the dispatcher's
+    # deadline (§9.4); its own line comes before MassTransit's, which says nothing of the dispatcher.
+    blocked = world.logs.search(LOG_SERVICE, "Outbox publish blocked", world.since_cause())
+    if blocked:
+        return True, blocked[0].strip() + note
     unreachable = world.logs.search(LOG_SERVICE, "Broker unreachable", world.since_cause())
     if unreachable:
         return True, unreachable[0].strip() + note
-    return False, "neither an `Outbox message … on lane Broker failed` line nor a `Broker unreachable` one"
+    return False, ("neither an `Outbox message … on lane Broker failed` line, an `Outbox publish blocked` one "
+                   "nor a `Broker unreachable` one")
 
 
 def restore(world: harness.World) -> None:
