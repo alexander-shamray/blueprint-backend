@@ -181,6 +181,18 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
             await seed.ExecuteNonQueryAsync(ct);
         }
 
+        // Statistics taken over a few rows are refreshed only after 500 changes, more than this seeds, so without this
+        // a plan may compile on those an earlier test left and walk an ordering's index with a lookup a row.
+        await using (SqlCommand refresh = new(
+            """
+            UPDATE STATISTICS catalog.Products;
+            UPDATE STATISTICS catalog.Categories;
+            UPDATE STATISTICS catalog.StockLevels;
+            """,
+            connection,
+            transaction))
+            await refresh.ExecuteNonQueryAsync(ct);
+
         // A middle row, so the cursor's page has rows on both sides of it; the seller's, and in the subtree too.
         (DateTimeOffset PublishedAt, string Name, Guid Id)? after = null;
         if (afterCursor)
