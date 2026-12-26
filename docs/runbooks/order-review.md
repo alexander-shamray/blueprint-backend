@@ -246,7 +246,8 @@ on — returns `order.not_awaiting_payment`, which is an `Error.Rule`;
 `CommandConsumer` acks it, counts a domain rejection and logs it, and nothing
 reaches an error queue. The cancellation that caused it reaches the saga on its
 own `OrderCancelled` and moves it to `Compensating`. So a `not_confirmed` row
-means the command was **never consumed at all**.
+means the command was **never consumed**, or that the `OrderConfirmed` it
+published never reached the saga; step 2 tells the two apart.
 
 **Payment is authorised and stock is held.** Like `not_despatched`, this wait
 has no automatic compensation: the saga flags the order and finalises, and
