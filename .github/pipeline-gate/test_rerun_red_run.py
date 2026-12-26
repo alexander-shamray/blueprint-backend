@@ -5,12 +5,14 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import subprocess
 import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
 
+import pipeline_gate
 import read_cancelled_run
 import rerun_red_run
 
@@ -21,6 +23,9 @@ JOBS = [
     {"name": "integration (ordering)", "conclusion": "failure", "steps": ["Run the shard"]},
     {"name": "images", "conclusion": "cancelled", "steps": []},
 ]
+IMAGE_LEG = "publish-images (ordering, ordering-api, src/Services/Ordering/Ordering.Api/Dockerfile)"
+RED_IMAGE = {"name": IMAGE_LEG, "conclusion": "failure", "steps": ["Push ordering-api"]}
+RED_PACKAGES = {"name": "publish-packages", "conclusion": "failure", "steps": ["Push the building blocks"]}
 TRACKER = [{"number": 9, "title": "Main is red"}, {"number": 1406, "title": "Flaky tests tracker"}]
 ENV = {"WORKFLOW_ID": "42", "WORKFLOW": "CI", "HEAD_SHA": "abc123", "RUN_URL": "https://run/7", "CONCLUSION": "failure"}
 
@@ -36,6 +41,7 @@ class Rerun(unittest.TestCase):
         self.calls: list[tuple[str, ...]] = []
         self.attempts = [("1", "completed", "failure"), ("2", "in_progress", ""), ("2", "completed", "success")]
         self.answers: dict[str, object] = {}
+        self.jobs = JOBS
         self.now = 0.0
         self.out = io.StringIO()
 
@@ -45,7 +51,7 @@ class Rerun(unittest.TestCase):
             if key in " ".join(arguments):
                 return answer(*arguments) if callable(answer) else str(answer)
         if arguments[:2] == ("api", "--paginate") and "/attempts/1/jobs" in arguments[2]:
-            return "".join(json.dumps({**job, "steps": job["steps"]}) + "\n" for job in JOBS)
+            return "".join(json.dumps({**job, "steps": job["steps"]}) + "\n" for job in self.jobs)
         if arguments[0] == "api" and arguments[1] == f"repos/{REPO}/actions/runs/{RUN}":
             return "\t".join(self.attempts.pop(0) if len(self.attempts) > 1 else self.attempts[0]) + "\n"
         if arguments[:2] == ("issue", "list"):
@@ -128,6 +134,68 @@ class Rerun(unittest.TestCase):
         self.assertEqual(outputs, {"second": "superseded", "conclusion": "", "why": ""})
         self.assertFalse(any(call[:2] == ("run", "rerun") for call in self.calls))
         self.assertEqual(self.commented(), [])
+
+    def newer(self, **runs: list[dict] | None) -> None:
+        """Newer runs `r8`, `r9`, each with the jobs that passed in it, None for one that cannot be read."""
+        ids = [name[1:] for name in runs]
+        self.answers["/workflows/42/runs"] = "\n".join(ids) + "\n"
+        for run_id, jobs in zip(ids, runs.values()):
+            self.answers[f"/runs/{run_id}/jobs"] = (
+                refused if jobs is None else "".join(json.dumps(job) + "\n" for job in jobs))
+
+    def test_a_red_publish_no_newer_run_repeated_is_rerun_and_filed_if_red_again(self) -> None:
+        for red in (RED_IMAGE, RED_PACKAGES):
+            name = red["name"]
+            for case, runs in {
+                "no such job": {"r8": [{"name": "build", "pushes": []}]},
+                "its push skipped": {"r8": [{"name": name, "pushes": ["skipped"]}]},
+                "one push of two skipped": {"r8": [{"name": name, "pushes": ["success", "skipped"]}]},
+                "no push step": {"r8": [{"name": name, "pushes": []}]},
+                "another leg pushed": {"r8": [{"name": "publish-images (bff)", "pushes": ["success"]}]},
+                "jobs unread": {"r8": None},
+            }.items():
+                with self.subTest(job=name, case=case):
+                    self.setUp()
+                    self.jobs = [*JOBS, red]
+                    self.attempts = [("2", "completed", "failure")]
+                    self.newer(**runs)
+
+                    outputs = self.run_it()
+
+                    self.assertEqual(outputs["second"], "red")
+                    self.assertIn(f"`{name}`", outputs["why"])
+                    self.assertIn(("run", "rerun", RUN, "--failed", "-R", REPO), self.calls)
+
+    def test_a_red_publish_a_newer_run_published_stands_down(self) -> None:
+        self.jobs = [*JOBS, RED_IMAGE, RED_PACKAGES]
+        self.newer(r9=[{"name": IMAGE_LEG, "pushes": ["success"]}], r8=None,
+                   r10=[{"name": "publish-packages", "pushes": ["success", "success"]}])
+
+        self.assertEqual(self.run_it()["second"], "superseded")
+        self.assertFalse(any(call[:2] == ("run", "rerun") for call in self.calls))
+
+    def test_one_leg_left_unpublished_beside_one_published_is_rerun(self) -> None:
+        self.jobs = [RED_IMAGE, RED_PACKAGES]
+        self.newer(r8=[{"name": IMAGE_LEG, "pushes": ["success"]}])
+
+        self.assertEqual(self.run_it()["second"], "passed")
+        self.assertIn("rerun: publish-packages", self.out.getvalue())
+
+    def test_a_red_run_that_published_all_it_owed_reads_no_newer_runs_jobs(self) -> None:
+        self.newer(r8=None)
+
+        self.assertEqual(self.run_it()["second"], "superseded")
+        self.assertFalse(any("/runs/8/jobs" in " ".join(call) for call in self.calls))
+
+    def test_unreadable_jobs_beside_a_newer_run_file_and_rerun_nothing(self) -> None:
+        self.answers["/attempts/1/jobs"] = refused
+        self.newer(r8=[])
+
+        outputs = self.run_it()
+
+        self.assertEqual(outputs["second"], "unread")
+        self.assertIn("unpublished could not be read", outputs["why"])
+        self.assertFalse(any(call[:2] == ("run", "rerun") for call in self.calls))
 
     def test_newer_runs_that_cannot_be_read_file_at_once_and_rerun_nothing(self) -> None:
         self.answers["/workflows/42/runs"] = refused
@@ -232,6 +300,33 @@ class TheShippedWorkflow(unittest.TestCase):
         workflow = (root / ".github" / "workflows" / "main-red.yml").read_text(encoding="utf-8")
 
         self.assertIn(f"python3 {here.relative_to(root).as_posix()} ", workflow)
+
+    def test_every_job_a_push_to_main_publishes_from_is_named_as_the_rerun_looks_for_it(self) -> None:
+        # A publishing job or step under another name would be dropped beside a newer run again.
+        workflows = Path(rerun_red_run.__file__).resolve().parents[1] / "workflows"
+        pushes = re.compile(r"docker push|nuget push")
+        # These give a digest the job has already pushed a second tag (ADR-396).
+        retags = ("Move the main tag of ", "Tag ${{ matrix.image }} with ")
+        publishing = []
+        for path in sorted(workflows.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            if not pipeline_gate.runs_on_main_push(text):
+                continue
+            for job, lines in pipeline_gate.read_jobs(text).items():
+                if not pushes.search("\n".join(lines)):
+                    continue
+                publishing.append(job)
+                with self.subTest(workflow=path.name, job=job):
+                    self.assertTrue(job.startswith(rerun_red_run.PUBLISHING_JOB))
+                    self.assertFalse([line for line in lines if line.startswith("    name:")])
+                    named = [step.get("name", "") for step in pipeline_gate.read_job_steps(text, job)
+                             if pushes.search(step.get("run", ""))]
+                    pushing = [name for name in named if not name.startswith(retags)]
+                    self.assertTrue(pushing)
+                    self.assertEqual([name for name in pushing
+                                      if not name.startswith(rerun_red_run.PUBLISHING_STEP)], [])
+
+        self.assertEqual(publishing, ["publish-images", "publish-packages"])
 
 
 if __name__ == "__main__":
