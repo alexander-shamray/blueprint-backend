@@ -50,6 +50,34 @@ public class PaymentIntentCaptureTests
     }
 
     [Fact]
+    public void A_capture_raises_what_goes_back_at_once_beside_what_was_taken()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = Authorised(order);
+
+        intent.Capture(42.10m, Later, returning: 2.50m).ShouldBeTrue();
+
+        intent.CapturedAmount.ShouldBe(42.10m);
+        intent.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBe(
+                new PaymentCapturedDomainEvent(
+                    order, "wallet", "psp_1", 42.10m, "EUR", Later, Returning: 2.50m));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(41)]
+    public void A_capture_gives_back_nothing_below_zero_or_above_what_it_takes(int returning)
+    {
+        PaymentIntent intent = Authorised();
+
+        Should.Throw<DomainException>(() => intent.Capture(40m, Later, returning));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
+    }
+
+    [Fact]
     public void A_second_capture_changes_nothing_and_raises_nothing()
     {
         PaymentIntent intent = Authorised();

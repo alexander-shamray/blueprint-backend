@@ -146,6 +146,10 @@ public sealed record PaymentCaptured : IIntegrationEvent
 
     /// <summary>Which supplement of the order it is; absent for the order's first payment (ADR-372).</summary>
     public int? Sequence { get; init; }
+
+    /// <summary>How much of <see cref="Amount"/> goes back at once, by a refund whose own
+    /// <see cref="PaymentRefunded"/> follows; absent where none does (ADR-399).</summary>
+    public decimal? Returning { get; init; }
 }
 
 /// <summary>A capture was refused for good; Ordering consumes it and raises a review (ADR-257).</summary>

@@ -152,6 +152,21 @@ public class PaymentsIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_capture_states_what_goes_back_at_once_only_where_something_does()
+    {
+        var capture = new PaymentCapturedDomainEvent(OrderId.New(), "default", "psp_1", 42.10m, "EUR", Raised);
+
+        PaymentCaptured[] contracts =
+        [
+            .. Mapper().Map([capture, capture with { Returning = 2.5000m }]).Cast<PaymentCaptured>()
+        ];
+
+        contracts[0].Returning.ShouldBeNull();
+        contracts[1].Returning.ShouldBe(2.50m);
+        contracts[1].Returning!.Value.Scale.ShouldBe((byte)2, "ADR-067: an amount travels at its currency's exponent");
+    }
+
+    [Fact]
     public void A_capture_reaches_its_contract_with_what_was_taken_at_the_currencys_exponent()
     {
         OrderId order = OrderId.New();

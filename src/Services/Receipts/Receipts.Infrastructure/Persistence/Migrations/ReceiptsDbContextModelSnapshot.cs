@@ -415,6 +415,12 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                                 .HasMaxLength(3)
                                 .HasColumnType("nvarchar(3)");
 
+                            b1.Property<decimal>("Returning")
+                                .ValueGeneratedOnAdd()
+                                .HasPrecision(19, 4)
+                                .HasColumnType("decimal(19,4)")
+                                .HasDefaultValue(0m);
+
                             b1.HasKey("OrderId", "Reference");
 
                             b1.ToTable("OrderCaptures", "receipts");
