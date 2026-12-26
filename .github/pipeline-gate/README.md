@@ -54,7 +54,10 @@ and waits for the second
 ([ADR-210](../../docs/backend-architecture/adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)),
 reading a cancelled one with the first; beside a newer run it does so only for
 a publish that run did not repeat
-([ADR-396](../../docs/backend-architecture/adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)).
+([ADR-396](../../docs/backend-architecture/adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)),
+one skipped behind a failure included, by the list `ci.yml`'s `changes` job
+keeps of the filters its push matched
+([ADR-400](../../docs/backend-architecture/adr/ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md)).
 
 `leg_projects.py` lives beside it too: each integration shard restores and
 builds the solution filter it writes, the test projects holding a class the

@@ -109,9 +109,10 @@ jobs rerun once and noted on the flaky tests tracker, and is filed unless the
 second attempt passes or a newer run replaced it; one whose newer runs cannot
 be read is filed at once
 ([ADR-210](adr/ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)).
-For a failed publish, a newer run stands in only where it published the same
-image or package
-([ADR-396](adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)).
+For a publish that failed, or was skipped behind another failed job, a newer run
+stands in only where it published the same image or package
+([ADR-396](adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md),
+[ADR-400](adr/ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md)).
 While that issue is open, `.github/workflows/main-red-retry.yml`, which a
 harness sync brings, tries the failed jobs again within a bound and closes the
 issue on a green try, unless a red run no push started stands; any other close,
