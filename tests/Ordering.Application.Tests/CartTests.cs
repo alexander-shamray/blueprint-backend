@@ -426,8 +426,8 @@ public class CartTests
         terms.Validate(new SetCartTermsCommand("EUR", ["two\nlines"])).IsValid.ShouldBeFalse();
         terms.Validate(new SetCartTermsCommand("EUR", [null!])).IsValid.ShouldBeFalse();
         terms.Validate(
-                new SetCartTermsCommand("EUR", [.. Enumerable.Repeat("A", PlaceOrderValidator.MaxCodes + 1)]))
-            .IsValid.ShouldBeFalse();
+                new SetCartTermsCommand("EUR", [.. Enumerable.Repeat("", PlaceOrderValidator.MaxCodes + 1)]))
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(SetCartTermsCommand.Codes));
         terms.Validate(new SetCartTermsCommand("EUR", null, home with { Country = "KAZ" })).IsValid.ShouldBeFalse();
         terms.Validate(new SetCartTermsCommand("EUR", null, home with { City = " " })).IsValid.ShouldBeFalse();
         terms.Validate(new SetCartTermsCommand("EUR", null, home with { PostalCode = null! }))

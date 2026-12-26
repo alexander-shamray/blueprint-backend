@@ -107,6 +107,10 @@ public sealed class AmendOrderMapper : ICommandMessageMapper<AmendOrder, AmendOr
         if (message.AmendmentId == Guid.Empty)
             throw new ContractMappingException($"An empty amendment id on {nameof(AmendOrder)}.");
 
+        // More than an order holds, which the validator would refuse as a fault the endpoint retries.
+        if (message.Lines.Count > OrderLimits.MaxLines || message.Added?.Count > OrderLimits.MaxLines)
+            throw new ContractMappingException($"Over {OrderLimits.MaxLines} lines on {nameof(AmendOrder)}.");
+
         // Refused here, since reading a null line's members would throw a fault the endpoint retries.
         if (message.Lines.Any(l => l is null) || message.Added?.Any(l => l is null) is true)
             throw new ContractMappingException($"A null line on {nameof(AmendOrder)}.");
