@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -27,10 +28,14 @@ internal sealed class FcmPushProvider : IPushProvider
     // The message FCM's error reference shows for a malformed token, the one mark of an answer naming no field.
     private const string MalformedAnswer = "The registration token is not a valid FCM registration token";
 
+    // The longest lifetime FCM takes; a notice's give-up age may be far longer.
+    private static readonly TimeSpan LongestLifetime = TimeSpan.FromDays(28);
+
     private readonly FcmOptions _options;
     private readonly IHttpClientFactory _clients;
     private readonly FcmAccessTokens _tokens;
     private readonly PushMetrics _metrics;
+    private readonly TimeProvider _clock;
 
     public FcmPushProvider(
         IOptions<FcmOptions> options,
@@ -43,6 +48,7 @@ internal sealed class FcmPushProvider : IPushProvider
         _clients = clients;
         _tokens = tokens;
         _metrics = metrics;
+        _clock = clock;
         Pipeline = new PushPipeline(Name, FcmHop.Budget, metrics, clock);
     }
 
@@ -113,17 +119,28 @@ internal sealed class FcmPushProvider : IPushProvider
         }
     }
 
-    private static JsonObject Message(OutboundPush push) => new()
+    // Sent no lifetime, Google keeps a push up to four weeks, long past the instant its notice is given up.
+    private JsonObject Message(OutboundPush push)
     {
-        ["message"] = new JsonObject
+        double left = (push.GiveUpAt - _clock.GetUtcNow()).TotalSeconds;
+        string lifetime = ((long)Math.Clamp(left, 0, LongestLifetime.TotalSeconds))
+            .ToString(CultureInfo.InvariantCulture);
+
+        return new()
         {
-            ["token"] = push.Token,
-            ["notification"] = new JsonObject { ["title"] = push.Title, ["body"] = push.Body },
-            ["data"] = PushAttempts.Link(push),
-            ["android"] = new JsonObject { ["collapse_key"] = push.CollapseKey },
-            ["webpush"] = new JsonObject { ["headers"] = new JsonObject { ["Topic"] = push.CollapseKey } }
-        }
-    };
+            ["message"] = new JsonObject
+            {
+                ["token"] = push.Token,
+                ["notification"] = new JsonObject { ["title"] = push.Title, ["body"] = push.Body },
+                ["data"] = PushAttempts.Link(push),
+                ["android"] = new JsonObject { ["collapse_key"] = push.CollapseKey, ["ttl"] = $"{lifetime}s" },
+                ["webpush"] = new JsonObject
+                {
+                    ["headers"] = new JsonObject { ["Topic"] = push.CollapseKey, ["TTL"] = lifetime }
+                }
+            }
+        };
+    }
 
     // FCM's errorCode decides, and the status only where none is given; INVALID_ARGUMENT is a fault unless the answer
     // says it is the token's, as FCM gives it for a malformed message as well (ADR-388).
