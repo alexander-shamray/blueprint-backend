@@ -15,6 +15,7 @@ import deps_run as deps
 import dispatch_board as db
 import dispatch_run as dr
 from review_helpers import SCRIPTS, temp_root
+from test_awake import FakeKernel32
 
 NOW = datetime(2026, 12, 4, 1, 0, tzinfo=timezone.utc)
 RUN = "20261204-010000"
@@ -271,42 +272,6 @@ class ThePreflight(unittest.TestCase):
                          deps.preflight(missing))
 
 
-class FakeKernel32:
-
-    def __init__(self):
-        self.asked = []
-
-    def SetThreadExecutionState(self, flags):
-        self.asked.append(flags)
-        return 0x80000000
-
-
-class TheMachineIsHeldAwake(unittest.TestCase):
-
-    def test_awake_sets_and_clears_the_request(self):
-        kernel32 = FakeKernel32()
-        with deps.Awake(kernel32):
-            self.assertEqual([0x80000001], kernel32.asked)
-        self.assertEqual([0x80000001, 0x80000000], kernel32.asked)
-
-    def test_the_request_is_cleared_when_the_night_raises(self):
-        kernel32 = FakeKernel32()
-        with self.assertRaises(RuntimeError):
-            with deps.Awake(kernel32):
-                raise RuntimeError("the night failed")
-        self.assertEqual([0x80000001, 0x80000000], kernel32.asked)
-
-    def test_off_windows_it_asks_nothing(self):
-        with mock.patch.object(deps.os, "name", "posix"):
-            with deps.Awake() as held:
-                self.assertIsNone(held.kernel32)
-
-    @unittest.skipUnless(deps.os.name == "nt", "the real call is Windows's")
-    def test_the_real_call_is_accepted(self):
-        with deps.Awake() as held:
-            self.assertIsNotNone(held.kernel32)
-
-
 class TheChain(unittest.TestCase):
 
     def test_chain_runs_each_checkout_in_order_and_past_a_failure(self):
@@ -442,6 +407,8 @@ class FakeTools:
         self.listings, self.red, self.main, self.held = list(listings), list(red), main or {}, hold
         self.log, self.writes, self.owns, self.results = [], [], {}, {}
         self.files, self.filed, self.reads = {}, [], []
+        # What `main` turns to once a pull request merges, by its number: its open red issues and its checks.
+        self.turns = {}
 
     def hold(self):
         if isinstance(self.held, BaseException):
@@ -481,6 +448,8 @@ class FakeTools:
         return self.main
 
     def main_red(self):
+        if isinstance(self.red, BaseException):
+            raise self.red
         return self.red
 
     def own(self, number, oid):
@@ -493,6 +462,7 @@ class FakeTools:
         return self.results.get((kind, number), (0, ""))
 
     def merge(self, number, oid):
+        self.red, self.main = self.turns.get(number, (self.red, self.main))
         return self._write("merge", number, oid)
 
     def rebase(self, number, oid):
@@ -819,6 +789,57 @@ class OnePass(unittest.TestCase):
         self.assertEqual([("rebase", 8, OID)], tools.writes)
         self.assertEqual((7, "report", "main is red (main is red: #90 build): nothing merges onto it"),
                          facts(events)[0])
+
+    def test_a_main_its_own_merge_turned_red_stops_the_next_merge(self):
+        tools = FakeTools([pr(7), pr(8)], [pr(8)])
+        tools.turns[7] = (["main is red: #90 build"], {})
+        events = self.go(tools)
+        self.assertEqual([("merge", 7, OID)], tools.writes)
+        self.assertEqual([(7, "merge", "merged"),
+                          (8, "report", "main is red (main is red: #90 build): nothing merges onto it")], facts(events))
+
+    def test_a_merge_gh_called_failed_may_have_landed_so_main_is_read_again(self):
+        tools = FakeTools([pr(7), pr(8)], [pr(8)])
+        tools.turns[7] = (["main is red: #90 build"], {})
+        tools.results[("merge", 7)] = (1, "HTTP 502")
+        self.go(tools)
+        self.assertEqual([("merge", 7, OID)], tools.writes)
+
+    def test_a_main_unread_after_a_merge_merges_nothing_more(self):
+        tools = FakeTools([pr(7), pr(8)], [pr(8)])
+        tools.turns[7] = (deps.Unread("main-red-open.sh exited 2"), {})
+        events = self.go(tools)
+        self.assertEqual([("merge", 7, OID)], tools.writes)
+        self.assertEqual([(7, "merge", "merged"), (None, "report", "main-red-open.sh exited 2")], facts(events))
+
+    def after_a_merge(self, main, before="build", listed="failure"):
+        """What a pass does with a red head already rerun, beside a merge that leaves `main` with these checks."""
+        repaired, state = [], night_state()
+        state["deps"]["rerun"].append(OTHER)
+        first = pr(8, oid=OTHER, checks=(("build", listed),))
+        tools = FakeTools([pr(7), first], [red(8, oid=OTHER)], main={before: "success"})
+        tools.turns[7] = ([], main)
+        deps.one_pass(state, tools, lambda run_pass, reds: repaired.extend(row["number"] for row in reds), False)
+        self.assertEqual(2, tools.log.count("main-checks"))
+        return repaired, facts(state["deps"]["events"])[1:]
+
+    def test_a_red_head_after_a_merge_waits_for_main_s_new_run_not_repaired(self):
+        waits = [(8, "wait", "red, and one of its failed checks is not settled on main")]
+        # A check gone from `main` is one the new commit's run has not listed yet.
+        for main in ({"build": "pending"}, {"lint": "success"}, {}):
+            with self.subTest(main=main):
+                self.assertEqual(([], waits), self.after_a_merge(main))
+
+    def test_a_head_whose_rerun_fails_only_after_the_merge_waits_too(self):
+        waits = [(8, "wait", "red, and one of its failed checks is not settled on main")]
+        self.assertEqual(([], waits), self.after_a_merge({}, listed="pending"))
+
+    def test_a_red_head_after_a_merge_is_judged_by_main_s_new_checks(self):
+        self.assertEqual(([8], []), self.after_a_merge({"build": "success"}))
+        self.assertEqual(([], [(8, "report", "red on main too: build")]), self.after_a_merge({"build": "failure"}))
+
+    def test_a_failed_check_main_showed_at_neither_reading_is_the_bump_s_own(self):
+        self.assertEqual(([8], []), self.after_a_merge({}, before="lint"))
 
     def test_a_refused_merge_is_read_again_not_retried_blind(self):
         tools = FakeTools([pr(7), pr(8)])
