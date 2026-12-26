@@ -133,10 +133,16 @@ internal sealed class FcmPushProvider : IPushProvider
                 ["token"] = push.Token,
                 ["notification"] = new JsonObject { ["title"] = push.Title, ["body"] = push.Body },
                 ["data"] = PushAttempts.Link(push),
-                ["android"] = new JsonObject { ["collapse_key"] = push.CollapseKey, ["ttl"] = $"{lifetime}s" },
+                ["android"] = new JsonObject
+                {
+                    ["collapse_key"] = push.CollapseKey,
+                    ["ttl"] = $"{lifetime}s",
+                    ["notification"] = new JsonObject { ["tag"] = push.CollapseKey }
+                },
                 ["webpush"] = new JsonObject
                 {
-                    ["headers"] = new JsonObject { ["Topic"] = push.CollapseKey, ["TTL"] = lifetime }
+                    ["headers"] = new JsonObject { ["Topic"] = push.CollapseKey, ["TTL"] = lifetime },
+                    ["notification"] = new JsonObject { ["tag"] = push.CollapseKey }
                 }
             }
         };
