@@ -11,9 +11,10 @@ ADR-210 has it for a run with no newer one. A newer run whose job of that name
 has not finished, or whose jobs cannot be read, pays nothing. Where the first
 attempt's own jobs cannot be read beside a newer run, it is filed at once and
 not rerun. A publishing job or step added to a workflow a push to `main` runs
-keeps those two names, and `test_rerun_red_run.py` holds the workflows to it. A
-step that gives an image already pushed a second tag publishes nothing new and
-keeps a name of its own; the test names each.
+keeps those two names, and `test_rerun_red_run.py` holds each `docker push` and
+`nuget push` there to it; a job that publishes by another command is added to
+what that test looks for. A step that gives an image already pushed a second tag
+publishes nothing new and keeps a name of its own; the test names each.
 **Why.** ADR-210 stands down because the newer run tests a later head, which
 answers for a red test and not for a red publish. `publish-images` and
 `publish-packages` are path-filtered, so a newer run that touched another
