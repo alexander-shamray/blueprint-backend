@@ -34,7 +34,8 @@ internal sealed class FulfilmentClaims(IDbConnectionFactory connections, IOption
         SET LockedUntil = DATEADD(second, @LeaseSeconds, SYSDATETIMEOFFSET())
         OUTPUT inserted.Id, inserted.OrderId, inserted.Status, inserted.CarrierReference, inserted.CreatedAt,
             inserted.CancellationRequestedAt, inserted.TraceParent, inserted.TraceState, inserted.LockedUntil,
-            inserted.ErasedUnder;
+            inserted.ErasedUnder,
+            CAST(IIF(deleted.LockedUntil IS NOT NULL OR deleted.Attempts > 0, 1, 0) AS bit) AS TakenBefore;
         """;
 
     // The dispatcher's ladder, read from its constants so the two cannot drift; the lease drops with it. No
