@@ -527,6 +527,15 @@ class Scenarios(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("neither", detail)
 
+    def test_broker_first_step_names_the_dispatchers_blocked_line_before_masstransits(self):
+        from scenarios import outbox_broker
+        blocked = "Outbox publish blocked: the broker took no message in 10 s"
+        line = "Retrying 00:00:34: Broker unreachable: ordering-svc"
+        ok, detail = outbox_broker.first_step(self.world(loki=[line, blocked])[0])
+        self.assertTrue(ok)
+        self.assertIn("Outbox publish blocked", detail)
+        self.assertFalse(outbox_broker.first_step(self.world(loki=[blocked, "Outbox claim failed; retrying"])[0])[0])
+
     def test_projection_renames_the_table_and_restore_is_guarded_so_it_is_safe_twice(self):
         from scenarios import projection_lag
         world, calls = self.world()
@@ -566,6 +575,7 @@ class Scenarios(unittest.TestCase):
     def test_the_log_patterns_are_the_dispatchers_own_templates(self):
         source = dispatcher_source()
         self.assertIn("Outbox claim failed; retrying next tick.", source)
+        self.assertIn("Outbox publish blocked: ", source)
         self.assertTrue(re.search(r"Outbox message \{MessageId\} on lane \{Lane\} failed, attempt \{Attempt\} of \{Max\}",
                                   source))
 

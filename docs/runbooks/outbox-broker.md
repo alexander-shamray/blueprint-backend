@@ -58,29 +58,32 @@ OpenTelemetry alone
 nothing, and that silence is not the dispatcher's.
 
 ```logql
-{service_name="<the alert's service_name>"} |~ "Outbox claim failed|Outbox (fail|complete) statement failed|Outbox message|Broker unreachable"
+{service_name="<the alert's service_name>"} |~ "Outbox claim failed|Outbox (fail|complete|hand-back) statement failed|Outbox message|Outbox publish blocked|Broker unreachable"
 ```
 
-- **`Outbox claim failed`**, or **`Outbox fail statement failed`** or
-  **`Outbox complete statement failed`** — the dispatcher cannot reach *SQL
-  Server*, to claim, or to record a delivery or a failure. This is a
-  database incident wearing an outbox costume; readiness should be red too
+- **`Outbox claim failed`**, or an **`Outbox … statement failed`** naming
+  `fail`, `complete` or `hand-back` — the dispatcher cannot reach *SQL Server*,
+  to claim, or to record what became of a row. This is a database incident
+  wearing an outbox costume; readiness should be red too
   ([§13.5](../backend-architecture/13-observability.md)).
 - **`Outbox message … failed, attempt N of 10`** — the dispatcher is running and
   delivery is failing. Continue below.
+- **`Outbox publish blocked`** — the dispatcher is running and the broker took
+  no publish within `BrokerDeadline.Limit`: it is in an alarm, or down with the
+  bus retrying inside the publish call. The rows went back uncharged, so this
+  outage abandons none of them, and the line repeats about every
+  `OutboxDispatcher.BrokerPauseSeconds` until the broker takes one. Start at
+  step 4 below, or at step 5 where the rows going back are `Local` ones: without
+  the plugin a scheduled send is held the same way.
 - **`Broker unreachable`**, from MassTransit's `Retrying hh:mm:ss: Broker
-  unreachable: <host>` — the broker is down, and the dispatcher is probably
-  blocked in the publish. The retry happens inside the publish call, so while
-  the broker is stopped the dispatcher never reaches its own `attempt N of 10`
-  line, and this one stands in for it. The bus logs it whether or not the
-  dispatcher is running, so once the broker is back, if no `Outbox message`
-  line follows and the lane does not drain, check the pod and the registration
-  as under silence. Continue below.
-- **Silence**, none of the three — the dispatcher is not running at all. Check
-  the pod is up and that `AddHostedService<OutboxDispatcher>()` survived the
-  last change to the service's `Add<Prefix>Infrastructure`; a registration
-  nothing resolves at startup fails quietly, and the service reports ready
-  regardless.
+  unreachable: <host>` — the broker is down. The bus logs it whether or not the
+  dispatcher is running; a running one adds `Outbox publish blocked`, so this
+  line alone for longer than a minute means the pod and the registration want
+  checking, as under silence. Continue below.
+- **Silence**, none of these — the dispatcher is not running at all. Check the
+  pod is up and that `AddHostedService<OutboxDispatcher>()` survived the last
+  change to the service's `Add<Prefix>Infrastructure`; a registration nothing
+  resolves at startup fails quietly, and the service reports ready regardless.
 
 ## Check RabbitMQ, in this order
 
@@ -129,7 +132,8 @@ api 'connections?columns=user,state'
    messages are**: go and find out what was dropped. If it rejects, drain the
    consumer rather than raising the limit.
 4. **Memory or disk alarm?** The `nodes` call reports both. An alarmed node
-   blocks publishers, which looks like a hang rather than an error.
+   blocks publishers, which looks like a hang rather than an error, and reaches
+   the log as `Outbox publish blocked`. Local rows go on meanwhile.
 5. **The delayed-exchange plugin.** ADR-021 schedules saga timeouts on it, which
    is why §14.1's RabbitMQ image is built rather than pulled. A broker that came
    back without the plugin accepts ordinary publishes and fails scheduled ones.
@@ -137,9 +141,10 @@ api 'connections?columns=user,state'
 ## While it is stopped
 
 Nothing needs replaying by hand. The dispatcher polls twice a second, and every
-row is retried until it is delivered or hits the attempt cap; §9.5's inbox
-filter makes redelivery safe on the consumer side, so a burst after recovery is
-not a hazard.
+row is retried until it is delivered or hits the attempt cap, which a blocked
+publish does not count towards
+([§9.4](../backend-architecture/09-messaging.md)); §9.5's inbox filter makes
+redelivery safe on the consumer side, so a burst after recovery is not a hazard.
 
 **What recovery does *not* promise is order.** The claim takes `TOP (100) …
 ORDER BY OccurredAt` with `READPAST`, so each replica leases its own batch and
@@ -162,22 +167,24 @@ max by (service_name) (outbox_pending_count{lane="Broker"})
 ```
 
 The age gauge should drop to near zero within a minute or two of the backlog
-draining — **except for the rows the outage itself failed.** Each failure
-pushes a row's `LockedUntil` out along §9.4's backoff ladder
-(`OutboxDispatcher.BackoffBaseSeconds`, doubling up to
+draining — **except for the rows the outage itself failed.** A row handed back
+from a blocked publish waits only `OutboxDispatcher.BrokerPauseSeconds`, its
+`Attempts` unchanged and its `LastError` naming `BrokerBlockedException`. A
+failure, a publish the broker refused, pushes a row's `LockedUntil` out along
+§9.4's backoff ladder (`OutboxDispatcher.BackoffBaseSeconds`, doubling up to
 `OutboxDispatcher.BackoffAttemptCap`), and the claim skips a row until that
-passes. So after a long outage the oldest rows sit out their backoff while
-newer ones drain, and the age gauge — the oldest unprocessed row, waiting or
-not — holds for up to the ladder's longest step with nothing wrong. A count
-that falls while the **age does not** is therefore not yet a poison message.
-Read the old rows twice, a backoff step apart: a row in backoff keeps its
-`Attempts` until its `LockedUntil` passes, then is delivered and leaves. A row
-whose `Attempts` rise and whose `LastError` is rewritten after the broker came
-back is failing on its own — a poison message, and
-[`outbox-abandoned.md`](outbox-abandoned.md) once it hits the cap. Its
-`LockedUntil` will be in the future too, since every failure sets the next
-step, so that column never tells the two apart; only `Attempts` and
-`LastError` compared across the two reads do. Read it now rather than waiting:
+passes. So after a long outage the oldest rows sit out their backoff while newer
+ones drain, and the age gauge — the oldest unprocessed row, waiting or not —
+holds for up to the ladder's longest step with nothing wrong. A count that falls
+while the **age does not** is therefore not yet a poison message. Read the old
+rows twice, a backoff step apart: a row in backoff keeps its `Attempts` until
+its `LockedUntil` passes, then is delivered and leaves. A row whose `Attempts`
+rise and whose `LastError` is rewritten after the broker came back is failing on
+its own — a poison message, and [`outbox-abandoned.md`](outbox-abandoned.md)
+once it hits the cap. Its `LockedUntil` will be in the future too, since every
+failure sets the next step, so that column never tells the two apart; only
+`Attempts` and `LastError` compared across the two reads do. Read it now rather
+than waiting:
 
 ```sql
 SELECT TOP 10
