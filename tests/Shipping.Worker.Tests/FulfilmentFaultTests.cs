@@ -1,9 +1,11 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Common.Domain;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shipping.Application.Carrier;
 using Shipping.Domain.Shipments;
 using Shipping.Infrastructure.Carrier;
@@ -140,6 +142,47 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
         (await _steps.StatusAsync(order)).ShouldBe("Voided");
         _fixture.Ordering.Calls.Count(called => called == order).ShouldBe(asked);
         FulfilmentSteps.BookingCalls(_carrier).ShouldBe(0, "no address was saved, so no booking was sent");
+        await ShouldNameTheUnknownBookingAsync(order, "an erasure may have deleted an address a booking had carried");
+    }
+
+    [Fact]
+    public async Task A_cancelled_shipment_past_its_give_up_age_names_the_booking_the_carrier_may_hold()
+    {
+        Guid order = await PackAsync("SIM-DOWN");
+        (await PassAsync()).ShouldBe(0);
+        await _steps.PublishAsync(FulfilmentSteps.Cancelled(order));
+        int calls = FulfilmentSteps.BookingCalls(_carrier);
+
+        TimeSpan age = _host.Services.GetRequiredService<IOptions<FulfilmentOptions>>().Value.GiveUpAge!.Value;
+        await _steps.AgeAsync(order, age + TimeSpan.FromMinutes(1));
+        await _steps.ClearBackoffAsync(order);
+        (await PassAsync()).ShouldBe(1);
+
+        (await _steps.ReasonAsync(order)).ShouldBe(FulfilmentWorker.GaveUpReason);
+        FulfilmentSteps.BookingCalls(_carrier).ShouldBe(calls, "past the age the carrier may have forgotten the key");
+        await ShouldNameTheUnknownBookingAsync(order, "the order's review names no booking, so only the log leads to it");
+    }
+
+    [Fact]
+    public async Task A_stored_address_whose_subject_was_erased_names_the_booking_an_earlier_pass_may_have_sent()
+    {
+        Guid order = await PackAsync("SIM-DOWN");
+        (await PassAsync()).ShouldBe(0);
+        Guid subject = _fixture.Ordering.Addresses[order].CustomerId;
+        Guid request = Guid.CreateVersion7();
+        await _fixture.ExecuteAsync(
+            """
+            INSERT INTO shipping.PersonalDataErasures (RequestId, SubjectHash, Count, ErasedAt)
+            VALUES ({0}, {1}, 0, SYSDATETIMEOFFSET());
+            """,
+            request,
+            PersonalDataErasure.HashSubject(request, subject));
+
+        await _steps.ClearBackoffAsync(order);
+        (await PassAsync()).ShouldBe(1);
+
+        (await _steps.StatusAsync(order)).ShouldBe("Unfulfillable");
+        await ShouldNameTheUnknownBookingAsync(order, "the first pass sent a booking and heard nothing");
     }
 
     [Fact]
@@ -201,6 +244,14 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
         captured.ShouldContain(
             line => line.StartsWith(typeof(CarrierUnavailableException).FullName!, StringComparison.Ordinal),
             "a capture that dropped the carrier's exception would search none of what held the address");
+    }
+
+    private async Task ShouldNameTheUnknownBookingAsync(Guid order, string because)
+    {
+        string named = $"Shipment {await _steps.ShipmentIdAsync(order)} on order {order} was ended without";
+        _host.CapturedLogs.Everything.ShouldContain(
+            line => line.StartsWith(named, StringComparison.Ordinal),
+            because);
     }
 
     private string[] Keys(string path) =>

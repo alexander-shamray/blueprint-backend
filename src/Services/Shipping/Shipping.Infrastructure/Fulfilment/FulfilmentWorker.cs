@@ -106,6 +106,13 @@ public sealed class FulfilmentWorker(
             "Shipment {ShipmentId} on order {OrderId} was voided during its booking, and carrier booking " +
             "{CarrierReference} was not handed back yet; it is kept as booked with its cancellation requested.");
 
+    private static readonly Action<ILogger, Guid, Guid, Exception?> BookingUnknown =
+        LoggerMessage.Define<Guid, Guid>(
+            LogLevel.Warning,
+            new EventId(10, nameof(BookingUnknown)),
+            "Shipment {ShipmentId} on order {OrderId} was ended without the carrier's answer to a booking an earlier " +
+            "pass may have sent; look for one at the carrier and cancel it there.");
+
     public override string SwitchName => Name;
 
     protected override TimeSpan PassInterval => pacing.Value.FulfilmentTick;
@@ -238,13 +245,19 @@ public sealed class FulfilmentWorker(
             if (abandoned.Moved)
                 GaveUp(log, work.Id, work.OrderId, giveUpAge, null);
 
+            // The review a cancelled order raises names no booking (ADR-054), so this line is what leads to one.
+            if (abandoned.Moved && work.CancellationRequestedAt is not null)
+                BookingUnknown(log, work.Id, work.OrderId, null);
+
             return abandoned.Moved;
         }
 
         IDeliveryAddressStore store = sp.GetRequiredService<IDeliveryAddressStore>();
         DeliveryAddress? address = await store.GetAsync(order, ct);
+        bool stored = address is not null;
 
-        // The address is saved before the booking is sent, so a cancelled row without one sent nothing.
+        // Without the address no key can be repeated, and none is asked for on a cancelled order's account. Ordinarily
+        // none was ever saved and so nothing sent, but an erasure may have deleted one a booking had carried.
         if (address is null && work.CancellationRequestedAt is not null)
         {
             CommitOutcome unsent = await CommitPendingAsync(
@@ -253,6 +266,9 @@ public sealed class FulfilmentWorker(
                 work.LockedUntil,
                 (shipment, now) => shipment.VoidUnsent(now),
                 ct);
+
+            if (unsent.Moved)
+                BookingUnknown(log, work.Id, work.OrderId, null);
 
             return unsent.Moved;
         }
@@ -307,6 +323,9 @@ public sealed class FulfilmentWorker(
                 work.LockedUntil,
                 (shipment, now) => shipment.MarkUnfulfillable(EndWaitingShipmentHandler.Reason, now),
                 ct);
+
+            if (erased.Moved && stored)
+                BookingUnknown(log, work.Id, work.OrderId, null);
 
             return erased.Moved;
         }
