@@ -19,12 +19,12 @@ public sealed class AssistantHeldMemoryTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // The elements that cost the most nodes a character, up to what the route admits.
+    // The elements that cost the most nodes a character.
     [Theory]
     [InlineData("""{"":0}""")]
     [InlineData("{}")]
     [InlineData("0")]
-    public async Task A_conversation_opened_with_the_most_the_route_admits_holds_little_more_than_text(string filler)
+    public async Task The_largest_client_tools_and_host_options_are_held_as_little_more_than_their_text(string filler)
     {
         int perCustomer = new AssistantOptions().MaxConversations;
         string opening = Opening(filler);
