@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Common.Assistant;
 using Common.Assistant.Protocol;
@@ -260,6 +261,65 @@ public sealed class AssistantEndpointTests
         open.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await open.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")
             .TryGetProperty("clientTools", out _).ShouldBeTrue();
+    }
+
+    // Each tool is inside its own limits, so only the conversation's total refuses them.
+    [Fact]
+    public async Task Client_tools_too_big_together_are_a_400_keyed_by_client_tools_and_the_same_tools_fewer_open()
+    {
+        await using AssistantFactory factory = new();
+        using HttpClient client = As(factory, _customer);
+        int fits = AssistantEndpoints.MaxClientToolsLength / AssistantEndpoints.ToolLimits.Schema - 1;
+        object Body(int count) => new
+        {
+            client = new { name = "web", version = "1.0.0" },
+            locale = "en-GB",
+            catalogue = Array.Empty<object>(),
+            clientTools = Enumerable.Range(0, count).Select(i => new
+            {
+                name = $"open_page_{i}",
+                title = "Open",
+                description = "Opens a page.",
+                inputSchema = new { description = new string('x', AssistantEndpoints.ToolLimits.Schema - 18) },
+                annotations = new
+                {
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+                }
+            })
+        };
+
+        HttpResponseMessage inside = await client.PostAsJsonAsync("/v1/assistant/conversations", Body(fits), Ct);
+        HttpResponseMessage past = await client.PostAsJsonAsync("/v1/assistant/conversations", Body(fits + 1), Ct);
+
+        inside.StatusCode.ShouldBe(HttpStatusCode.OK);
+        past.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await past.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")
+            .TryGetProperty("clientTools", out _).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("""{"a":1,"a":2}""")]
+    [InlineData("""{"a":"\ud800"}""")]
+    public async Task Host_options_no_reader_could_read_back_are_a_400_keyed_by_host_options(string hostOptions)
+    {
+        await using AssistantFactory factory = new();
+        using HttpClient client = As(factory, _customer);
+        using StringContent body = new(
+            $$"""
+            {"client":{"name":"web","version":"1.0.0"},"locale":"en-GB","catalogue":[],"clientTools":[],
+             "hostOptions":{{hostOptions}}}
+            """,
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage open = await client.PostAsync("/v1/assistant/conversations", body, Ct);
+
+        open.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await open.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")
+            .TryGetProperty("hostOptions", out _).ShouldBeTrue();
     }
 
     [Theory]

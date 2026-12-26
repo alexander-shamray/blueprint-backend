@@ -39,6 +39,12 @@ public static class AssistantEndpoints
     /// <summary>The longest client tool title, description and serialised input schema, in characters.</summary>
     public static readonly (int Title, int Description, int Schema) ToolLimits = (128, 1_000, 4_096);
 
+    /// <summary>
+    /// The characters a conversation's client tools come to together, every name, title, description and serialised
+    /// schema, since the conversation holds them for its life (ADR-395).
+    /// </summary>
+    public const int MaxClientToolsLength = 32 * 1024;
+
     /// <summary>The longest serialised turn context and host options, in characters.</summary>
     public const int MaxObjectLength = 4_096;
 
@@ -72,6 +78,8 @@ public static class AssistantEndpoints
 
     // The protocol's own options, so a client's mirror reads the shape the golden files pin (ADR-149).
     private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web);
+
+    private static readonly JsonDocumentOptions Unique = new() { AllowDuplicateProperties = false };
 
     public static void MapAssistantEndpoints(this WebApplication app)
     {
@@ -366,11 +374,17 @@ public static class AssistantEndpoints
 
         (int title, int description, int schema) = ToolLimits;
 
-        return request.ClientTools.Any(t => HasControl(t.Name) || Over(t.Title, title) ||
+        if (request.ClientTools.Any(t => HasControl(t.Name) || Over(t.Title, title) ||
             Over(t.Description, description) ||
-            t.InputSchema.ToJsonString().Length > schema || JsonHasControl(t.InputSchema))
-            ? ("clientTools",
-                "A client tool's name is on one line, and its title, description and input schema short, on one line.")
+            BadJson(t.InputSchema, schema)))
+        {
+            return ("clientTools",
+                "A client tool's name is on one line, and its title, description and input schema short, on one line.");
+        }
+
+        return request.ClientTools.Sum(t => t.Name.Length + t.Title.Length + t.Description.Length +
+            t.InputSchema.ToJsonString().Length) > MaxClientToolsLength
+            ? ("clientTools", $"The client tools come to at most {MaxClientToolsLength} characters together.")
             : null;
     }
 
@@ -383,19 +397,39 @@ public static class AssistantEndpoints
         string.IsNullOrWhiteSpace(locale) || locale.Length > MaxLocaleLength || HasControl(locale);
 
     // An optional object a client sends: short once serialised, and holding no control character in a name or value.
-    private static bool BadObject(JsonObject? node) =>
-        node is not null && (node.ToJsonString().Length > MaxObjectLength || JsonHasControl(node));
+    private static bool BadObject(JsonObject? node) => node is not null && BadJson(node, MaxObjectLength);
 
     private static string ObjectWhy(string field) =>
-        $"{field} is an object of at most {MaxObjectLength} characters, each name and value on one line.";
+        $"{field} is an object of at most {MaxObjectLength} characters, each name once and each value on one line.";
+
+    // Read from a parse of its own: walking the request's node would build its whole tree, which a conversation then
+    // holds (ADR-395). A name sent twice and an unpaired surrogate throw, here and at any later reader.
+    private static bool BadJson(JsonObject node, int limit)
+    {
+        try
+        {
+            string text = node.ToJsonString();
+
+            if (text.Length > limit)
+                return true;
+
+            using JsonDocument parsed = JsonDocument.Parse(text, Unique);
+
+            return JsonHasControl(parsed.RootElement);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return true;
+        }
+    }
 
     // The serialised JSON escapes a line break, but the provider's model reads the string it stands for: a schema's
     // description and a context's value are free text, so every name and string value meets the other fields' rule.
-    private static bool JsonHasControl(JsonNode? node) => node switch
+    private static bool JsonHasControl(JsonElement value) => value.ValueKind switch
     {
-        JsonObject o => o.Any(p => HasControl(p.Key) || JsonHasControl(p.Value)),
-        JsonArray a => a.Any(JsonHasControl),
-        JsonValue v => v.TryGetValue(out string? s) && HasControl(s),
+        JsonValueKind.Object => value.EnumerateObject().Any(p => HasControl(p.Name) || JsonHasControl(p.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Any(JsonHasControl),
+        JsonValueKind.String => HasControl(value.GetString()!),
         _ => false
     };
 
