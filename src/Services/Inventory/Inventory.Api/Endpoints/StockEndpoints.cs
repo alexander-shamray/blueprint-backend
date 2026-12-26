@@ -45,5 +45,5 @@ public static class StockEndpoints
     }
 }
 
-// int? for the reason SetOnHandCommand gives: `{}` must be a 400, not a reset.
-public sealed record SetOnHandRequest(int? OnHand, Guid? LocationId = null);
+// decimal? for the reason SetOnHandCommand gives: `{}` must be a 400, not a reset.
+public sealed record SetOnHandRequest(decimal? OnHand, Guid? LocationId = null);

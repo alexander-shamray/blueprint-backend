@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentValidation.TestHelper;
 using Inventory.Application.Stock.SetOnHand;
 using Xunit;
@@ -14,6 +15,27 @@ public class SetOnHandValidatorTests
         _validator
             .TestValidate(new SetOnHandCommand(Guid.CreateVersion7(), -1))
             .ShouldHaveValidationErrorFor(c => c.OnHand);
+    }
+
+    [Theory]
+    [InlineData("12.5", true)]
+    [InlineData("0.001", true)]
+    [InlineData("12.5000", true)]
+    [InlineData("0.0001", false)]
+    [InlineData("12.3456", false)]
+    [InlineData("1000000000", true)]
+    [InlineData("1000000000.001", false)]
+    public void A_count_is_held_to_three_places_and_the_largest_a_batch_takes(string count, bool accepted)
+    {
+        decimal onHand = decimal.Parse(count, CultureInfo.InvariantCulture);
+
+        TestValidationResult<SetOnHandCommand> result =
+            _validator.TestValidate(new SetOnHandCommand(Guid.CreateVersion7(), onHand));
+
+        if (accepted)
+            result.ShouldNotHaveAnyValidationErrors();
+        else
+            result.ShouldHaveValidationErrorFor(c => c.OnHand);
     }
 
     [Fact]
