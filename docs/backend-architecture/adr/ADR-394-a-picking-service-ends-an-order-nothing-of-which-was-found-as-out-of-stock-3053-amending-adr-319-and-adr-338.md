@@ -26,8 +26,8 @@ mistake in its quantities would then end the order, where today it is refused.
 The reason is one that exists because it is the fact: the goods were not
 there. A code of its own would have reached a buyer as a bare `cancelled` until
 the BFF knew it and as the generic phrase until each deployment's templates
-did. The origin is the workflow's because both of those readers take any other
-for the customer's own cancellation.
+did. The origin is the workflow's because the BFF shows a cancellation of any
+other as the customer's own, a bare `cancelled` whatever its reason.
 **Consequences.** An account granted the queue may now end any confirmed order
 that is not yet packed, and not only change it; the lines are not checked, so
 its word that nothing was found is taken as it is. `orders.cancelled` counts

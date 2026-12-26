@@ -886,7 +886,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
         EnsureStatus(OrderStatus.Confirmed);
         EnsureNoPendingProposal();
-        // The workflow's origin, or its buyer would not be told the reason (ADR-394).
+        // The workflow's origin, or its buyer would read a bare cancelled (E.6.10, ADR-394).
         Cancel(CancellationReason.OutOfStock, CancellationOrigin.Workflow, now);
     }
 
