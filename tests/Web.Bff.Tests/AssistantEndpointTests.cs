@@ -689,6 +689,15 @@ public sealed class AssistantEndpointTests
         (await second.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString()
             .ShouldBe(AssistantEndpoints.RateLimitedCode);
         another.StatusCode.ShouldBe(HttpStatusCode.OK, "the partition is the subject");
+
+        // What a browser's event source sends, and no problem writer serves.
+        client.DefaultRequestHeaders.Add("Accept", "text/event-stream");
+        using HttpResponseMessage streamOnly = await client.GetAsync(
+            $"/v1/assistant/conversations/{id}/events",
+            HttpCompletionOption.ResponseHeadersRead,
+            Ct);
+
+        streamOnly.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]

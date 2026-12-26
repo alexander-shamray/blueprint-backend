@@ -119,7 +119,8 @@ public partial class Program
                 IProblemDetailsService problems = context.HttpContext.RequestServices
                     .GetRequiredService<IProblemDetailsService>();
 
-                await problems.WriteAsync(new ProblemDetailsContext
+                // Try, so a caller that accepts no problem body still gets the 429 and its header (§10.3).
+                await problems.TryWriteAsync(new ProblemDetailsContext
                 {
                     HttpContext = context.HttpContext,
                     ProblemDetails =

@@ -24,9 +24,10 @@ public sealed class OrderStreamPolicy : IRateLimiterPolicy<Guid>
     {
         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
 
+        // Try, so a caller that accepts no problem body still gets the 429 (§10.3).
         await context.HttpContext.RequestServices
             .GetRequiredService<IProblemDetailsService>()
-            .WriteAsync(new ProblemDetailsContext
+            .TryWriteAsync(new ProblemDetailsContext
             {
                 HttpContext = context.HttpContext,
                 ProblemDetails =

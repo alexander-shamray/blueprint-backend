@@ -58,6 +58,25 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
         body.RootElement.GetProperty("correlationId").GetString().ShouldNotBeNullOrWhiteSpace();
     }
 
+    /// <summary>A caller that accepts no problem body keeps the 429 and its header (§10.3).</summary>
+    [Fact]
+    public async Task A_refusal_of_a_caller_that_accepts_only_an_event_stream_is_still_a_429_with_its_retry_after()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Accept", "text/event-stream");
+
+        for (int i = 0; i < PermitLimit; i++)
+            (await client.GetAsync(PublicRoute, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpResponseMessage rejected = await client.GetAsync(PublicRoute, ct);
+
+        rejected.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        rejected.Headers.RetryAfter.ShouldNotBeNull();
+    }
+
     /// <summary>Opening a visitor's cart has a count of its own, and no spelling of its path escapes it (ADR-350).
     /// </summary>
     [Fact]
