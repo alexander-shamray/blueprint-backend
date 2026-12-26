@@ -407,6 +407,7 @@ decision looks wrong.
 | **ADR-398** | [Ordering lowers the amount held to the total once a payment is captured (#3073), amending ADR-322 and ADR-379](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md) |
 | **ADR-399** | [A capture says how much of it goes back at once, and a sale receipt waits for it (#3074), amending ADR-354](adr/ADR-399-a-capture-says-how-much-of-it-goes-back-at-once-and-a-sale-receipt-waits-for-it-3074-amending-adr-354.md) |
 | **ADR-400** | [A skipped publish is owed by the filters its push matched (#3102), amending ADR-396](adr/ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md) |
+| **ADR-401** | [A despatch that finds no saga still ships its order (#3004)](adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md) |
 
 ---
 
