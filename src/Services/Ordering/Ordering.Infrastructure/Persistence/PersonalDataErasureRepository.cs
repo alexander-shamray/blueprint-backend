@@ -72,10 +72,16 @@ internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPer
         CancellationToken ct)
     {
         DateTimeOffset since = PersonalDataErasure.AskedSince(sourcedAt);
-
-        var rows = await db.PersonalDataErasures
+        IQueryable<PersonalDataErasure> asked = db.PersonalDataErasures
             .AsNoTracking()
-            .Where(e => e.ClosedAt == null || e.ClosedAt > since)
+            .Where(e => e.ClosedAt == null || e.ClosedAt > since);
+
+        // No key, so no keyed row is this subject's. The caller's lock keeps an erasure of them from committing between
+        // the two reads.
+        if (!await IsKeyedAsync(ErasedSubjectKeyRow.KeyOf(subjectId), ct))
+            asked = asked.Where(e => !EF.Property<bool>(e, SubjectKeyedConfiguration.SubjectKeyed));
+
+        var rows = await asked
             .Select(e => new { RequestId = e.Id, e.SubjectHash })
             .ToListAsync(ct);
 
@@ -84,4 +90,18 @@ internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPer
     }
 
     public void Add(PersonalDataErasure erasure) => db.Add(erasure);
+
+    // Read and then added: the subject's lock keeps two requests for one subject from both finding it absent.
+    public async Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct)
+    {
+        string key = ErasedSubjectKeyRow.KeyOf(subjectId);
+
+        if (!await IsKeyedAsync(key, ct))
+            db.Add(new ErasedSubjectKeyRow { SubjectKey = key });
+
+        db.Entry(erasure).Property<bool>(SubjectKeyedConfiguration.SubjectKeyed).CurrentValue = true;
+    }
+
+    private Task<bool> IsKeyedAsync(string key, CancellationToken ct) =>
+        db.Set<ErasedSubjectKeyRow>().AnyAsync(r => r.SubjectKey == key, ct);
 }

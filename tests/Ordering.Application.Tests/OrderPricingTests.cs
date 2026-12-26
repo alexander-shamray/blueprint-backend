@@ -455,5 +455,8 @@ public class OrderPricingTests
             CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
 
         public void Add(PersonalDataErasure erasure) => throw new NotSupportedException();
+
+        public Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 }

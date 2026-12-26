@@ -569,5 +569,8 @@ public class CartTests
         public Task<bool> IsClosedAsync(Guid requestId, CancellationToken ct) => throw new NotSupportedException();
 
         public void Add(PersonalDataErasure erasure) => throw new NotSupportedException();
+
+        public Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 }

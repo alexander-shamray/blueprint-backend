@@ -46,6 +46,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(64)")
                         .IsFixedLength();
 
+                    b.Property<bool>("SubjectKeyed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -58,6 +63,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClosedAt");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ClosedAt"), new[] { "SubjectHash" });
+
+                    b.HasIndex(new[] { "ClosedAt" }, "IX_PersonalDataErasures_Unkeyed")
+                        .HasFilter("[SubjectKeyed] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "ClosedAt" }, "IX_PersonalDataErasures_Unkeyed"), new[] { "SubjectHash" });
 
                     b.ToTable("PersonalDataErasures", "ordering");
                 });
@@ -1005,6 +1015,19 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CurrentState", "StateEnteredAt"), new[] { "StartedAt" });
 
                     b.ToTable("OrderFulfilmentStates", "ordering");
+                });
+
+            modelBuilder.Entity("Ordering.Infrastructure.Persistence.ErasedSubjectKeyRow", b =>
+                {
+                    b.Property<string>("SubjectKey")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.HasKey("SubjectKey");
+
+                    b.ToTable("ErasedSubjectKeys", "ordering");
                 });
 
             modelBuilder.Entity("Ordering.Infrastructure.Persistence.OrderCountedFact", b =>

@@ -77,9 +77,9 @@ row of a request id, a salted hash, a count, when it erased and, once Privacy's
 close reaches the holder, when its request closed
 ([ADR-092](backend-architecture/adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md),
 [ADR-139](backend-architecture/adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)),
-Notifications' `ErasedSubjectKeys`, one salted hash per erased subject, with no
-request and no time, kept for ever as the audit rows are, which say there
-whether their subject has one
+Notifications' and Ordering's `ErasedSubjectKeys`, one salted hash per erased
+subject, with no request and no time, under a salt of each one's own, kept for
+ever as the audit rows are, which say there whether their subject has one
 ([ADR-390](backend-architecture/adr/ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md)),
 Privacy's `ErasureCompletions`, a holder's name, a count, a time and the date a
 worker's holder keeps its last record until, per request, kept for ever with its

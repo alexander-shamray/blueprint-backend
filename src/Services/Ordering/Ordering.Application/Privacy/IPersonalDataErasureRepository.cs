@@ -21,8 +21,13 @@ public interface IPersonalDataErasureRepository
     /// (ADR-099).</summary>
     /// <param name="sourcedAt">No later than the order took the data from its owner; a request that closed well
     /// before it is not listed (ADR-139).</param>
-    /// <remarks>The hash is salted by its request (ADR-092), so each row is tried in turn.</remarks>
+    /// <remarks>Asked under the subject's lock. Tries each row a key does not rule out (ADR-092, ADR-390).</remarks>
     Task<IReadOnlyList<Guid>> RequestsErasingAsync(Guid subjectId, DateTimeOffset sourcedAt, CancellationToken ct);
 
     void Add(PersonalDataErasure erasure);
+
+    /// <summary>Keeps that the subject was erased, so a check about anybody else need not try this row's hash
+    /// (ADR-390).</summary>
+    /// <param name="erasure">A row this unit added or read, under <see cref="LockSubjectAsync"/>.</param>
+    Task KeySubjectAsync(PersonalDataErasure erasure, Guid subjectId, CancellationToken ct);
 }
