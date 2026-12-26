@@ -666,6 +666,65 @@ public sealed class AssistantSessionTests
         session.Running.ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_turn_that_goes_on_inside_its_cancel_does_not_deadlock_a_store_waiting_for_the_session(
+        bool dispose)
+    {
+        TaskCompletionSource called = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource cancelling = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Its continuations run where it is answered, so the cancel itself runs the turn on to the store's lock.
+        TaskCompletionSource<ToolOutcome> answer = new();
+        Task<ToolOutcome> AnswerOnCancel(CancellationToken ct)
+        {
+            ct.Register(() =>
+            {
+                cancelling.SetResult();
+                answer.SetResult(new ToolOutcome(true, "answered as it was cancelled"));
+            });
+            called.SetResult();
+
+            return answer.Task;
+        }
+
+        ScriptedTools tools = new(("stack_status", (_, _, ct) => AnswerOnCancel(ct)));
+        ScriptedProvider provider = new ScriptedProvider()
+            .Round(new ToolCall("c1", "stack_status", []), new RoundEnd(ProviderStop.Done))
+            .Round((_, ct) => ScriptedProvider.Hang("Look", new TaskCompletionSource(), ct));
+        using HeldClock time = new();
+        TaskCompletionSource<TurnSummary> learnt = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using AssistantCore core = new(
+            provider,
+            [tools],
+            ToolPolicy.ReadOnly,
+            new PlantedRedactor(),
+            "Host rules.",
+            new AssistantLimits { MaxConversations = 1 },
+            time,
+            learnt.SetResult);
+        AssistantSession session = Open(core);
+        TimeSpan bound = TimeSpan.FromSeconds(10);
+        CancellationToken stop = TestContext.Current.CancellationToken;
+
+        session.TryStart(Given.Turn("status")).ShouldBeTrue();
+        await called.Task.WaitAsync(bound, stop);
+        // Nothing says the turn has parked on the answer. One cancelled before it has goes on by itself, which passes.
+        await Task.Delay(100, stop);
+
+        // The open holds the store's lock at the clock, and asks for the session's once let go.
+        Task held = time.HoldNextRead();
+        Task<AssistantSession?> opening = Task.Run(() => core.Open(Operator, Given.Open()), stop);
+        await held.WaitAsync(bound, stop);
+        Task ending = Task.Run(dispose ? session.Dispose : session.Cancel, stop);
+        await cancelling.Task.WaitAsync(bound, stop);
+        time.Release();
+
+        (await opening.WaitAsync(bound, stop)).ShouldBeNull("the one conversation's turn is still running");
+        await ending.WaitAsync(bound, stop);
+        (await learnt.Task.WaitAsync(bound, stop)).Reason.ShouldBe(TurnEndReason.Cancelled);
+    }
+
     [Fact]
     public async Task A_client_call_waiting_when_the_turn_is_cancelled_ends_failed_and_the_read_holds_it_until_then()
     {
@@ -1209,6 +1268,36 @@ public sealed class AssistantSessionTests
             trigger is null || text.Contains(trigger, StringComparison.Ordinal)
                 ? throw new InvalidOperationException($"could not redact: {text}")
                 : text;
+    }
+
+    /// <summary>A clock that keeps one reader waiting, and with it whatever lock that reader holds.</summary>
+    private sealed class HeldClock : FakeTimeProvider, IDisposable
+    {
+        private readonly ManualResetEventSlim released = new();
+        private TaskCompletionSource? next;
+
+        public Task HoldNextRead()
+        {
+            TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref next, reached);
+
+            return reached.Task;
+        }
+
+        public void Release() => released.Set();
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            if (Interlocked.Exchange(ref next, null) is { } reached)
+            {
+                reached.SetResult();
+                released.Wait();
+            }
+
+            return base.GetUtcNow();
+        }
+
+        public void Dispose() => released.Dispose();
     }
 
     private static async Task<T> NextOf<T>(AssistantSession session)
