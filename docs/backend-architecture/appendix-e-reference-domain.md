@@ -253,7 +253,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `OrderPlaced`, `OrderAmended`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -1188,7 +1188,7 @@ namespace per owning service and version, and every event is an
 
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
-| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `FlagOrderForReview` |
+| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `AuthorisePayment`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
@@ -1280,12 +1280,13 @@ Each queue name is held once, as a constant, in the owning service's
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
-commands the saga sends to its own service to the third. `MarkOrderPacked` and
-`AmendOrder` come from a picking service and never from the saga, on
-`ordering-picking-commands`, which takes nothing else because an account
-outside the platform may be granted it
-([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md));
-staff who pack send neither, over HTTP instead
+commands the saga sends to its own service to the third. `MarkOrderPacked`,
+`AmendOrder` and `CancelUnfilledOrder` come from a picking service and never
+from the saga, on `ordering-picking-commands`, which takes nothing else because
+an account outside the platform may be granted it
+([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md),
+[ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md));
+staff who pack send none of them, and ask for the first two over HTTP instead
 ([E.6.16](#e616-the-packing-workspace))
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
 [ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
@@ -1979,10 +1980,12 @@ absent origin is no evidence that the platform refused anything, and
 inventing a refusal is the harmful direction of a wrong guess.
 
 The two collapses are the platform's distinctions rather than the buyer's:
-stock that was never there and stock that did not answer in time are both
-`out_of_stock`, and an authorisation declined and one that timed out are both
-`declined`. A payment provider's own decline reasons never travel — they are
-its codes and an open set (ADR-049) — so they stop at the service that owns
+stock that was never there, stock that did not answer in time and stock a
+picking service did not find
+([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md))
+are all `out_of_stock`, and an authorisation declined and one that timed out
+are both `declined`. A payment provider's own decline reasons never travel —
+they are its codes and an open set (ADR-049) — so they stop at the service that owns
 them.
 
 **Neither the saga's states nor `OrderStatus` reaches the client**, and the
@@ -2582,7 +2585,8 @@ that the search takes a barcode. What follows is the wire contract.
 The gateway's route and every endpoint ask for `orders:fulfil`.
 
 **The claim binds these routes and no other sender.** A picking service sends
-`AmendOrder` and `MarkOrderPacked` to `ordering-picking-commands`
+`AmendOrder`, `MarkOrderPacked` and `CancelUnfilledOrder` to
+`ordering-picking-commands`
 ([E.5.2](#e52-the-queues-and-broker-identities)) and claims nothing first: it
 has no subject to hold a claim with, and its command passes over one a packer
 holds. ADR-330 decides that, and that an adopter running both divides the

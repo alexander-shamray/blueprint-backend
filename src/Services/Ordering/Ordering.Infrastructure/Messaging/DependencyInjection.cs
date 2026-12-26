@@ -20,12 +20,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
+using Ordering.Application.Orders.CancelUnfilledOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Infrastructure.Persistence;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
+using CancelUnfilledOrder = Common.Contracts.Ordering.V2.CancelUnfilledOrder;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 
 namespace Ordering.Infrastructure.Messaging;
@@ -151,9 +153,10 @@ public static class DependencyInjection
             x.AddConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>();
             x.AddConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>();
 
-            // A picking service's, never the saga's (ADR-314, ADR-338).
+            // A picking service's, never the saga's (ADR-314, ADR-338, ADR-394).
             x.AddConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>();
             x.AddConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>();
+            x.AddConsumer<CommandConsumer<CancelUnfilledOrder, CancelUnfilledOrderCommand>>();
 
             // This service's own timer, which no row of §3.2's names (ADR-335).
             x.AddConsumer<ProposalExpiredConsumer>();
@@ -284,6 +287,7 @@ public static class DependencyInjection
                         // An outside service may send whatever is bound here (ADR-338).
                         e.ConfigureConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<AmendOrder, AmendOrderCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<CancelUnfilledOrder, CancelUnfilledOrderCommand>>(context);
                     });
 
                 cfg.ReceiveEndpoint(

@@ -5,12 +5,14 @@ using Common.Domain;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
+using Ordering.Application.Orders.CancelUnfilledOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Domain.Orders;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
+using CancelUnfilledOrder = Common.Contracts.Ordering.V2.CancelUnfilledOrder;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 
 namespace Ordering.Infrastructure.Messaging;
@@ -83,6 +85,13 @@ public sealed class MarkOrderPackedMapper
 {
     public MarkOrderPackedCommand Map(MarkOrderPacked message) =>
         new(message.OrderId, CommandOrigin.System);
+}
+
+/// <inheritdoc cref="CancelOrderMapper"/>
+public sealed class CancelUnfilledOrderMapper
+    : ICommandMessageMapper<CancelUnfilledOrder, CancelUnfilledOrderCommand>
+{
+    public CancelUnfilledOrderCommand Map(CancelUnfilledOrder message) => new(message.OrderId);
 }
 
 /// <inheritdoc cref="CancelOrderMapper"/>

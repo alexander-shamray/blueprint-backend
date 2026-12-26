@@ -7,6 +7,7 @@ using Common.Contracts.Receipts.V1;
 using Common.Infrastructure.Messaging;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
+using Ordering.Application.Orders.CancelUnfilledOrder;
 using Ordering.Application.Orders.ConfirmOrder;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
@@ -14,6 +15,7 @@ using Ordering.Application.Orders.MarkOrderShipped;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Persistence;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
+using CancelUnfilledOrder = Common.Contracts.Ordering.V2.CancelUnfilledOrder;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
 using System.Data;
 using MassTransit;
@@ -182,6 +184,7 @@ public class MessagingRegistrationTests
                 typeof(CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>),
                 typeof(CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>),
                 typeof(CommandConsumer<AmendOrder, AmendOrderCommand>),
+                typeof(CommandConsumer<CancelUnfilledOrder, CancelUnfilledOrderCommand>),
 
                 // ADR-335: a proposal's own timer, which no service sends this one, so §3.2 names it nowhere.
                 typeof(ProposalExpiredConsumer)
