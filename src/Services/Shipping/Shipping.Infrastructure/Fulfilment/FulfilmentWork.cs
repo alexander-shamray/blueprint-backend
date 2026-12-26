@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Shipping.Infrastructure.Fulfilment;
 
 /// <summary>One leased row, with the two instants the give-up age is measured from (ADR-054).</summary>
-/// <remarks>The trace pair is the write that asked for this pass, restored as its parent (§9.4). <c>TakenBefore</c> is
-/// <see cref="Shipping.Domain.Shipments.Shipment.MayHoldUnansweredBooking"/> as it stood before this claim.</remarks>
+/// <remarks>The trace pair is the write that asked for this pass, restored as its parent (§9.4). <c>TakenBefore</c>
+/// says an earlier pass took the row and did not finish it.</remarks>
 public sealed record FulfilmentWork(
     Guid Id,
     Guid OrderId,
