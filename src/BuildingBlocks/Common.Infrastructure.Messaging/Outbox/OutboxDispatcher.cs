@@ -45,6 +45,11 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
     /// <inheritdoc cref="BackoffBaseSeconds"/>
     public const int BackoffAttemptCap = 8;
 
+    /// <summary>How long the timer's passes leave Broker rows unclaimed, and a handed-back row stays leased, once
+    /// the broker held a send past <see cref="BrokerDeadline.Limit"/>.</summary>
+    /// <remarks>Short enough that a probe and its deadline stay inside §13.6's Local threshold.</remarks>
+    public const int BrokerPauseSeconds = 15;
+
     /// <summary>The tick a pass falls back on when no commit of this process wakes one (ADR-228), which §13.7's
     /// <c>projection.lag</c> target leaves room for.</summary>
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
@@ -73,6 +78,13 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             new EventId(3, nameof(BookkeepingFailed)),
             "Outbox {Statement} statement failed; its rows stay leased until the lease ends and are claimed again.");
 
+    private static readonly Action<ILogger, double, int, int, Exception?> PublishBlocked =
+        LoggerMessage.Define<double, int, int>(
+            LogLevel.Error,
+            new EventId(4, nameof(PublishBlocked)),
+            "Outbox publish blocked: the broker took no message in {Limit} s; {Rows} rows handed back uncharged and " +
+            "Broker rows paused for {Pause} s.");
+
     private readonly IServiceScopeFactory _scopes;
     private readonly MessagingMetrics _metrics;
     private readonly TimeProvider _clock;
@@ -81,12 +93,15 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
 
     // Composed once from the registered table, which is why these are fields, not consts.
     private readonly string _claimSql;
+    private readonly string _claimLocalSql;
     private readonly string _completeSql;
     private readonly string _failSql;
+    private readonly string _handBackSql;
 
     // Written by the timer's pass alone, never by ProcessBatchAsync, which tests run side by side.
     private bool _passFilled;
     private bool _passStalled;
+    private long? _blockedAt;
 
     public OutboxDispatcher(
         IServiceScopeFactory scopes,
@@ -109,7 +124,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         // Selects, leases and counts the attempt in one statement, so two replicas cannot take the same row and a
         // row whose fail statement never ran still nears the cap (ADR-211). Each bucket offers its oldest rows and
         // the claim keeps the oldest of those, so the batch is the table's oldest (ADR-180).
-        _claimSql =
+        string ClaimOf(string lanes) =>
             $"""
             WITH claimable AS (
                 SELECT TOP ({ClaimBatchSize}) oldest.Id
@@ -120,7 +135,7 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
                     WHERE candidate.{OutboxMessage.ClaimBucketColumn} = bucket.Number
                         AND candidate.ProcessedAt IS NULL
                         AND candidate.Attempts < @MaxAttempts
-                        AND (candidate.LockedUntil IS NULL OR candidate.LockedUntil < SYSDATETIMEOFFSET())
+                        AND (candidate.LockedUntil IS NULL OR candidate.LockedUntil < SYSDATETIMEOFFSET()){lanes}
                     ORDER BY candidate.OccurredAt
                 ) AS oldest
                 ORDER BY oldest.OccurredAt
@@ -145,6 +160,11 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             INNER JOIN claimable
                 ON claimable.Id = outbox.Id;
             """;
+
+        _claimSql = ClaimOf("");
+
+        // While the broker blocks, so its backlog cannot fill the claim ahead of the Local rows (§9.4).
+        _claimLocalSql = ClaimOf($" AND candidate.Lane <> '{nameof(OutboxLane.Broker)}'");
 
         // One statement per pass, since each commit takes a latch and a log flush (ADR-161).
         _completeSql =
@@ -176,6 +196,21 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             WHERE Id = @Id
                 AND LockedUntil = @Lease;
             """;
+
+        // Takes back the attempt the claim counted, as a blocked broker says nothing about the row, and would bring
+        // every row to the cap in one long block; under this pass's lease only, as the fail statement is (ADR-217).
+        _handBackSql =
+            $"""
+            UPDATE outbox
+            SET
+                Attempts    = outbox.Attempts - 1,
+                LastError   = LEFT(@Error, {OutboxMessage.LastErrorMaxLength}),
+                LockedUntil = DATEADD(second, {BrokerPauseSeconds}, SYSDATETIMEOFFSET())
+            FROM {table.QualifiedName} AS outbox
+            INNER JOIN OPENJSON(@Ids) WITH (Id BIGINT '$') AS held
+                ON held.Id = outbox.Id
+            WHERE outbox.LockedUntil = @Lease;
+            """;
     }
 
     public override string SwitchName => Name;
@@ -195,7 +230,13 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         _passFilled = false;
         _passStalled = false;
 
-        (int claimed, int delivered) = await PassAsync(stoppingToken);
+        bool paused = _blockedAt is long at && _clock.GetElapsedTime(at).TotalSeconds < BrokerPauseSeconds;
+
+        (int claimed, int delivered, bool blocked) = await PassAsync(paused, stoppingToken);
+
+        // Not renewed by a paused pass, which sends nothing and so learns nothing of the broker.
+        if (!paused)
+            _blockedAt = blocked ? _clock.GetTimestamp() : null;
 
         // A full claim says more rows wait; one that delivered nothing waits the poll out as its backoff (ADR-163).
         _passFilled = claimed == ClaimBatchSize && delivered > 0;
@@ -208,9 +249,10 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
     protected override void OnPassFailed(Exception exception) => ClaimFailed(_log, exception);
 
     /// <summary>One claim-and-deliver pass, public so tests drive it rather than race a timer (§12.4).</summary>
-    public async Task<int> ProcessBatchAsync(CancellationToken ct) => (await PassAsync(ct)).Delivered;
+    public async Task<int> ProcessBatchAsync(CancellationToken ct) =>
+        (await PassAsync(paused: false, ct)).Delivered;
 
-    private async Task<(int Claimed, int Delivered)> PassAsync(CancellationToken ct)
+    private async Task<(int Claimed, int Delivered, bool Blocked)> PassAsync(bool paused, CancellationToken ct)
     {
         // The claim's scope holds only the connection, which outlives the per-row delivery scopes.
         await using AsyncServiceScope claimScope = _scopes.CreateAsyncScope();
@@ -222,48 +264,76 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         List<OutboxClaim> claimed =
         [
             .. await connection.QueryAsync<OutboxClaim>(
-                new CommandDefinition(_claimSql, new { MaxAttempts }, cancellationToken: ct))
+                new CommandDefinition(
+                    paused ? _claimLocalSql : _claimSql,
+                    new { MaxAttempts },
+                    cancellationToken: ct))
         ];
 
-        ConcurrentQueue<long> delivered = new();
+        // The rows share the claim's connection, which runs one command at a time, so their fail statements queue.
+        using SemaphoreSlim writes = new(1, 1);
+        Pass pass = new(connection, writes, new BrokerBlock(paused));
+        BrokerDeadline.Watch(pass.Block);
 
         try
         {
-            await DeliverAllAsync(connection, claimed, delivered, ct);
+            await DeliverAllAsync(pass, claimed, ct);
         }
         finally
         {
             // Under no token, so a stopped pass still completes the rows it delivered (ADR-161).
-            if (!delivered.IsEmpty)
+            if (!pass.Delivered.IsEmpty)
             {
-                // Caught, so a failed write is never reported as a failed claim, nor replaces a delivery's exception.
-                try
-                {
-                    await connection.ExecuteAsync(
-                        new CommandDefinition(
-                            _completeSql,
-                            new { Ids = JsonSerializer.Serialize(delivered) },
-                            cancellationToken: CancellationToken.None));
-                }
-                catch (Exception write)
-                {
-                    BookkeepingFailed(_log, "complete", write);
-                }
+                await WriteAsync(
+                    connection, "complete", _completeSql, new { Ids = JsonSerializer.Serialize(pass.Delivered) });
             }
+
+            if (!pass.HandedBack.IsEmpty)
+                await HandBackAsync(pass, claimed[0].Lease, paused);
         }
 
-        return (claimed.Count, delivered.Count);
+        return (claimed.Count, pass.Delivered.Count, pass.Block.Raised);
     }
 
-    private async Task DeliverAllAsync(
-        IDbConnection connection,
-        List<OutboxClaim> claimed,
-        ConcurrentQueue<long> delivered,
-        CancellationToken ct)
+    private async Task HandBackAsync(Pass pass, DateTimeOffset lease, bool paused)
     {
-        // The rows share the claim's connection, which runs one command at a time, so their fail statements queue.
-        using SemaphoreSlim writes = new(1, 1);
+        // A paused pass hands back the Local rows that send; the pass that met the block has said so.
+        if (!paused)
+        {
+            PublishBlocked(
+                _log, BrokerDeadline.Limit.TotalSeconds, pass.HandedBack.Count, BrokerPauseSeconds, pass.Blocked);
+        }
 
+        // One lease for all, as one claim statement reads the engine's clock once.
+        await WriteAsync(
+            pass.Connection,
+            "hand-back",
+            _handBackSql,
+            new
+            {
+                Ids = JsonSerializer.Serialize(pass.HandedBack),
+                Lease = lease,
+                Error = pass.Blocked?.ToString() ?? ""
+            });
+    }
+
+    /// <summary>One of the pass's closing writes, caught so that it is never reported as a failed claim, nor
+    /// replaces a delivery's exception.</summary>
+    private async Task WriteAsync(IDbConnection connection, string statement, string sql, object parameters)
+    {
+        try
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition(sql, parameters, cancellationToken: CancellationToken.None));
+        }
+        catch (Exception write)
+        {
+            BookkeepingFailed(_log, statement, write);
+        }
+    }
+
+    private async Task DeliverAllAsync(Pass pass, List<OutboxClaim> claimed, CancellationToken ct)
+    {
         ParallelOptions broker = new() { MaxDegreeOfParallelism = BrokerConcurrency, CancellationToken = ct };
         // No token here: with one, a stop after the last command's last row would throw though every row was
         // delivered; each row's own delivery still stops on the token (ADR-181).
@@ -275,33 +345,30 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             Parallel.ForEachAsync(
                 claimed.Where(IsBroker),
                 broker,
-                async (message, _) => await DeliverOneAsync(connection, writes, message, delivered, ct)),
+                async (message, _) => await DeliverOneAsync(pass, message, ct)),
             Parallel.ForEachAsync(
                 claimed.Where(m => !IsBroker(m)).GroupBy(m => m.CorrelationId),
                 local,
-                async (command, _) => await DeliverSeriallyAsync(connection, writes, [.. command], delivered, ct)));
+                async (command, _) => await DeliverSeriallyAsync(pass, [.. command], ct)));
     }
 
     private static bool IsBroker(OutboxClaim message) => message.Lane == nameof(OutboxLane.Broker);
 
-    private async Task DeliverSeriallyAsync(
-        IDbConnection connection,
-        SemaphoreSlim writes,
-        List<OutboxClaim> rows,
-        ConcurrentQueue<long> delivered,
-        CancellationToken ct)
+    private async Task DeliverSeriallyAsync(Pass pass, List<OutboxClaim> rows, CancellationToken ct)
     {
         foreach (OutboxClaim message in rows)
-            await DeliverOneAsync(connection, writes, message, delivered, ct);
+            await DeliverOneAsync(pass, message, ct);
     }
 
-    private async Task DeliverOneAsync(
-        IDbConnection connection,
-        SemaphoreSlim writes,
-        OutboxClaim message,
-        ConcurrentQueue<long> delivered,
-        CancellationToken ct)
+    private async Task DeliverOneAsync(Pass pass, OutboxClaim message, CancellationToken ct)
     {
+        // Not tried once the pass knows the broker is blocked, or every eight rows would wait out a deadline.
+        if (pass.Block.Raised && IsBroker(message))
+        {
+            pass.HandedBack.Enqueue(message.Id);
+            return;
+        }
+
         // A child of the trace that staged the row, so MassTransit's publish, and the consumer it propagates to,
         // join that trace rather than starting one here (§9.4). A row with no context starts its own.
         ActivityContext staging = new StagedTrace(message.TraceParent, message.TraceState).ToParent();
@@ -317,9 +384,18 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             // A scope per row, so a handler that throws cannot hand the next row its half-mutated state.
             await using AsyncServiceScope delivery = _scopes.CreateAsyncScope();
 
-            await DeliverAsync(delivery.ServiceProvider, message, ct);
-            delivered.Enqueue(message.Id);
+            await DeliverAsync(delivery.ServiceProvider, message, _clock, ct);
+            pass.Delivered.Enqueue(message.Id);
             _metrics.OutboxDelivered(lane, "delivered", _clock.GetElapsedTime(start));
+        }
+        catch (BrokerBlockedException ex)
+        {
+            span?.SetStatus(ActivityStatusCode.Error);
+            _metrics.OutboxDelivered(lane, "failed", _clock.GetElapsedTime(start));
+
+            // Logged once for the pass, not here for each row, and never as an attempt, which it does not cost.
+            pass.Blocked ??= ex;
+            pass.HandedBack.Enqueue(message.Id);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -332,11 +408,11 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             DeliveryFailed(_log, message.MessageId, message.Lane, message.Attempts, MaxAttempts, ex);
 
             // One bad message does not affect the rest; the token, not the type, decides a stop (§9.4).
-            await writes.WaitAsync(ct);
+            await pass.Writes.WaitAsync(ct);
 
             try
             {
-                await connection.ExecuteAsync(
+                await pass.Connection.ExecuteAsync(
                     new CommandDefinition(
                         _failSql,
                         new { message.Id, message.Lease, Error = ex.ToString() },
@@ -348,12 +424,16 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             }
             finally
             {
-                writes.Release();
+                pass.Writes.Release();
             }
         }
     }
 
-    private static async Task DeliverAsync(IServiceProvider sp, OutboxClaim message, CancellationToken ct)
+    private static async Task DeliverAsync(
+        IServiceProvider sp,
+        OutboxClaim message,
+        TimeProvider clock,
+        CancellationToken ct)
     {
         // Through the map, not Type.GetType, so a name survives an assembly version bump (§9.4).
         Type type = sp.GetRequiredService<MessageTypeMap>().Resolve(message.MessageType);
@@ -375,14 +455,19 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
                     "would put a domain event on the bus (§5.5).");
             }
 
-            await sp.GetRequiredService<IPublishEndpoint>().Publish(
-                payload,
-                type,
-                c =>
-                {
-                    c.MessageId = message.MessageId;
-                    c.CorrelationId = message.CorrelationId;
-                },
+            IPublishEndpoint bus = sp.GetRequiredService<IPublishEndpoint>();
+
+            await BrokerDeadline.SendAsync(
+                token => bus.Publish(
+                    payload,
+                    type,
+                    c =>
+                    {
+                        c.MessageId = message.MessageId;
+                        c.CorrelationId = message.CorrelationId;
+                    },
+                    token),
+                clock,
                 ct);
             return;
         }
@@ -406,5 +491,28 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         }
 
         await ProjectionInvoker.InvokeAllAsync(sp, payload, type, message.OccurredAt, ct);
+    }
+
+    /// <summary>What one pass's rows share while they are delivered side by side.</summary>
+    private sealed class Pass(IDbConnection connection, SemaphoreSlim writes, BrokerBlock block)
+    {
+        private volatile BrokerBlockedException? _blocked;
+
+        public IDbConnection Connection => connection;
+
+        public SemaphoreSlim Writes => writes;
+
+        public BrokerBlock Block => block;
+
+        public ConcurrentQueue<long> Delivered { get; } = new();
+
+        public ConcurrentQueue<long> HandedBack { get; } = new();
+
+        /// <summary>The send that met the deadline, for the log line and the rows' <c>LastError</c>.</summary>
+        public BrokerBlockedException? Blocked
+        {
+            get => _blocked;
+            set => _blocked = value;
+        }
     }
 }
