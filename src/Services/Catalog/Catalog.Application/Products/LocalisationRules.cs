@@ -33,7 +33,7 @@ internal static class LocalisationRules
 
     public static void Localisations<T>(
         AbstractValidator<T> validator,
-        Expression<Func<T, IEnumerable<LocalisationInput>?>> localisations) =>
+        Expression<Func<T, IReadOnlyList<LocalisationInput>?>> localisations) =>
         Localisations(
             validator,
             localisations,
@@ -45,7 +45,7 @@ internal static class LocalisationRules
 
     public static void Localisations<T, TInput>(
         AbstractValidator<T> validator,
-        Expression<Func<T, IEnumerable<TInput>?>> localisations,
+        Expression<Func<T, IReadOnlyList<TInput>?>> localisations,
         Expression<Func<TInput, string>> locale,
         Expression<Func<TInput, string>> name,
         int maxLocalisations,
@@ -55,17 +55,11 @@ internal static class LocalisationRules
     {
         Func<TInput, string> localeOf = locale.Compile();
 
-        validator
-            .RuleFor(localisations)
-            .Must(values => values is null || values.Count() <= maxLocalisations)
-            .WithMessage($"'{{PropertyName}}' must hold at most {maxLocalisations} localisations.")
-            .Must(values => HaveDistinctLocales(values, localeOf))
-            .WithMessage("'{PropertyName}' must name each locale once.");
-
-        validator
-            .RuleForEach(localisations)
-            .NotNull()
-            .ChildRules(localisation =>
+        validator.RuleForList(
+            localisations,
+            maxLocalisations,
+            $"'{{PropertyName}}' must hold at most {maxLocalisations} localisations.",
+            each: values => values.NotNull().ChildRules(localisation =>
             {
                 localisation
                     .RuleFor(locale)
@@ -81,7 +75,11 @@ internal static class LocalisationRules
                     .Must(PublishProductValidator.BeVisibleText)
                     .WithMessage("'{PropertyName}' must not contain control, format, line-break or broken characters.");
                 others?.Invoke(localisation);
-            });
+            }),
+            whole: () => validator
+                .RuleFor(localisations)
+                .Must(values => HaveDistinctLocales(values, localeOf))
+                .WithMessage("'{PropertyName}' must name each locale once."));
     }
 
     // A missing element or locale is the element rules' failure, so it is left out here.

@@ -37,8 +37,8 @@ public class SetGalleryValidatorTests
         string key = Key();
 
         Validator
-            .Validate(Valid([.. Enumerable.Range(0, Product.MaxGalleryImages + 1).Select(_ => Key())]))
-            .IsValid.ShouldBeFalse();
+            .Validate(Valid([.. Enumerable.Repeat("", Product.MaxGalleryImages + 1)]))
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(SetGalleryCommand.ImageKeys));
         Validator.Validate(Valid(key, key)).IsValid.ShouldBeFalse();
         Validator.Validate(Valid("")).IsValid.ShouldBeFalse();
         Validator

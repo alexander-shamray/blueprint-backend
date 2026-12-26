@@ -23,6 +23,7 @@ internal static class IdentifierRules
         Expression<Func<T, IReadOnlyList<string>?>> barcodes) =>
         validator
             .RuleFor(barcodes)
+            .Cascade(CascadeMode.Stop)
             .Must(values => values is null || HasRoomFor(values))
             .WithMessage($"'{{PropertyName}}' must hold at most {Product.MaxBarcodes} barcodes.")
             .Must(values => values is null || values.All(IsBarcode))

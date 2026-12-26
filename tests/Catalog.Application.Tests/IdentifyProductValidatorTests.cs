@@ -82,6 +82,17 @@ public class IdentifyProductValidatorTests
         Validator.Validate(command).Errors.ShouldContain(e => e.PropertyName == field);
     }
 
+    [Fact]
+    public void Barcodes_over_their_cap_are_not_read_one_by_one()
+    {
+        IdentifyProductCommand command = Valid() with
+        {
+            Barcodes = [.. Enumerable.Repeat("", Product.MaxBarcodes + 1)]
+        };
+
+        Validator.Validate(command).Errors.ShouldHaveSingleItem().ErrorMessage.ShouldContain("at most");
+    }
+
     public static TheoryData<string, SetShelfLifeMarginCommand> InvalidMargin() => new()
     {
         { "CommandId", Margin() with { CommandId = Guid.Empty } },
