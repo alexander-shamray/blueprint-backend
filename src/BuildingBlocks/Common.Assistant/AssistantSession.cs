@@ -182,10 +182,14 @@ public sealed class AssistantSession : IDisposable
     /// <summary>Ends the running turn, if any; a provider stream in flight is cancelled.</summary>
     public void Cancel()
     {
+        CancellationTokenSource? running;
+
         lock (gate)
         {
-            turn?.Cancel();
+            running = turn;
         }
+
+        CancelTurn(running);
     }
 
     public ConversationView View()
@@ -214,13 +218,30 @@ public sealed class AssistantSession : IDisposable
     /// </summary>
     public void Dispose()
     {
+        CancellationTokenSource? running;
+
         lock (gate)
         {
             closed = true;
-            turn?.Cancel();
+            running = turn;
         }
 
+        CancelTurn(running);
         log.Close();
+    }
+
+    // Called holding no lock: a cancel runs what waits on the token inside itself, and the turn may go on from there
+    // to the store's lock, which is taken before a session's.
+    private static void CancelTurn(CancellationTokenSource? running)
+    {
+        try
+        {
+            running?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The turn ended by itself since it was read.
+        }
     }
 
     /// <summary>Forgets the conversation as <see cref="Dispose"/> does, unless a turn is running.</summary>
