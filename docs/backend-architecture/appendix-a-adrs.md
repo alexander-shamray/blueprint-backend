@@ -403,6 +403,7 @@ decision looks wrong.
 | **ADR-394** | [A picking service ends an order nothing of which was found, as out of stock (#3053), amending ADR-319 and ADR-338](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md) |
 | **ADR-395** | [What a conversation is opened with counts towards its caller's history budget and is held as text, and its client tools are bounded together (#3013), amending ADR-208](adr/ADR-395-what-a-conversation-is-opened-with-counts-towards-its-callers-history-budget-and-is-held-as-text-3013-amending-adr-208.md) |
 | **ADR-396** | [A red publish is rerun beside a newer run that did not publish the same (#3080), amending ADR-210](adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md) |
+| **ADR-397** | [A publish the broker holds is given back uncharged and its lane paused (#3068), amending ADR-211](adr/ADR-397-a-publish-the-broker-holds-is-given-back-uncharged-and-its-lane-paused-3068-amending-adr-211.md) |
 
 ---
 
