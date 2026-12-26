@@ -86,8 +86,7 @@ public class CategoryValidatorTests
             .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations[0].Name");
         Localised(german, german).Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations");
         Localised(
-                [.. Enumerable.Range(0, Category.MaxLocalisations + 1)
-                    .Select(n => new CategoryLocalisationInput($"a{(char)('a' + n)}", "Licht"))])
+                [null!, .. Enumerable.Repeat(new CategoryLocalisationInput("DE", ""), Category.MaxLocalisations)])
             .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("Localisations");
     }
 

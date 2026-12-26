@@ -41,7 +41,7 @@ public class ImportValidatorTests
     {
         { "SellerId", Of(Lamp) with { SellerId = Guid.Empty } },
         { "Records", Of(Lamp) with { Records = null } },
-        { "Records", Of([.. Enumerable.Repeat(Lamp, 501)]) },
+        { "Records", Of([null!, .. Enumerable.Repeat(Lamp with { Unit = null }, 500)]) },
         { "Records[0]", Of([(ProductRecord)null!]) },
         { "Records[0].ExternalId", Of(Lamp with { ExternalId = null! }) },
         { "Records[0].AccountingName", Of(Lamp with { AccountingName = null }) },
@@ -60,7 +60,7 @@ public class ImportValidatorTests
     {
         { "SellerId", Of(Price) with { SellerId = Guid.Empty } },
         { "Records", Of(Price) with { Records = null } },
-        { "Records", Of([.. Enumerable.Repeat(Price, 501)]) },
+        { "Records", Of([null!, .. Enumerable.Repeat(Price with { Amount = null }, 500)]) },
         { "Records[0]", Of([(PriceRecord)null!]) },
         { "Records[0].ExternalId", Of(Price with { ExternalId = null! }) },
         { "Records[0].Amount", Of(Price with { Amount = null }) },
