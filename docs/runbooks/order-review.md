@@ -403,8 +403,10 @@ the cancellation itself told it to release. **Expect the reservation to be free
 on both**, and treat the `Confirmed` path's missing `ReleaseStock` as one fewer
 message rather than as stock still held.
 
-**Only one of the two is necessarily a customer cancelling**, and this paragraph
-said both were. `cancelled_after_confirmation` always follows an
+**Only one of the two necessarily follows somebody cancelling the order**: a
+customer, or a picking service that found nothing of it
+([ADR-394](../backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
+`cancelled_after_confirmation` always follows an
 `OrderCancelled` — arriving at the saga in `Confirmed` directly or in
 `AwaitingConfirmation` on the way to `Compensating`, or, on the despatch
 branches #143 added, arriving at *Inventory* and coming back as the
@@ -526,7 +528,8 @@ saga state table and off Shipping:
 - **`Confirmed`, on the cancellation itself.** The branch cancels nothing and
   finalises, so the state row is gone by design and nothing is stuck.
 - **`Compensating`, on an `OrderConfirmed` landing there** — a customer
-  cancelling while `ConfirmOrder` was in flight, with the confirmation arriving
+  cancelling while `ConfirmOrder` was in flight, or a picking service ending the
+  order as soon as it was confirmed, with the confirmation reaching the saga
   afterwards. The branch does not finalise, and the instance stays until the
   stock half settles: `StockReleased`, or the ten-minute `ReleaseTimeout`. If
   an instance is there, the "deal with the saga before the money" rule above
