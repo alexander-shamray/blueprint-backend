@@ -61,6 +61,9 @@
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.CancelUnfilledOrder": {
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Ordering.V2.ConfirmedCharge": {
     "Amount": "required System.Decimal",
     "DiscountAmount": "required System.Decimal",

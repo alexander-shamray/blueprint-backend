@@ -1,3 +1,4 @@
+using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Domain;
@@ -56,6 +57,23 @@ public sealed class OutsidePickingTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task It_ends_an_order_nothing_of_which_was_found()
+    {
+        (Guid orderId, _) = await SeedConfirmedOrderAsync();
+
+        await RunAsync(async picking => await HandledAsync(await SendAsync(picking, new CancelUnfilledOrder(orderId))));
+
+        (await StatusAsync(orderId)).ShouldBe(nameof(OrderStatus.Cancelled));
+        string cancelled = (await fixture.OutboxAsync())
+            .Where(r => r.Lane == OutboxLane.Broker &&
+                r.MessageType.Contains(nameof(OrderCancelled), StringComparison.Ordinal))
+            .ShouldHaveSingleItem()
+            .Payload;
+        cancelled.ShouldContain($"\"Reason\":\"{CancelReasons.OutOfStock}\"");
+        cancelled.ShouldContain($"\"Origin\":\"{CancelOrigins.Workflow}\"", Case.Sensitive, "its buyer is told why");
+    }
+
+    [Fact]
     public async Task A_command_of_the_sagas_sent_to_its_queue_is_parked_unread()
     {
         (Guid orderId, _) = await SeedConfirmedOrderAsync();
@@ -73,14 +91,18 @@ public sealed class OutsidePickingTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_queue_takes_the_two_picking_commands_and_no_other_message()
+    public async Task The_queue_takes_the_picking_commands_and_no_other_message()
     {
         string[] sources = await fixture.BindingsAsync(MessagingRegistration.PickingCommandsQueue);
 
         sources
             .Where(source => source.Contains(':', StringComparison.Ordinal))
             .ShouldBe(
-                ["Common.Contracts.Ordering.V2:AmendOrder", "Common.Contracts.Ordering.V2:MarkOrderPacked"],
+                [
+                    "Common.Contracts.Ordering.V2:AmendOrder",
+                    "Common.Contracts.Ordering.V2:CancelUnfilledOrder",
+                    "Common.Contracts.Ordering.V2:MarkOrderPacked"
+                ],
                 ignoreOrder: true,
                 "an outside account writes here, so whatever the endpoint takes an outside service may send");
     }

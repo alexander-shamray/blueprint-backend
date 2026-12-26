@@ -79,10 +79,12 @@ its `outside.txt` lists as consumed by an adopter's service and no row
 Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)), every command
 Ordering's `OrderFulfilmentSaga` sends lands on the queue of the service that
 owns the decision; the column also holds commands others send, such as
-`MarkOrderPacked` and `AmendOrder`, which a picking service sends, as
+`MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder`, which a picking
+service sends, as
 [E.5](appendix-e-reference-domain.md#e5-9-messaging-and-the-sagas) says
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
-[ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)).
+[ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md),
+[ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 `CancelOrder` and `ConfirmOrder` route back to Ordering itself — the saga
 coordinates, the aggregate decides (§9.6).
 

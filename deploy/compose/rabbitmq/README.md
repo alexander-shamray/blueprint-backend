@@ -41,7 +41,7 @@ are.
    | Consumes a platform event | The event's exchange in `configure` and `read`, and its `Fault--…--` in `read`. The example consumes version 2 of `OrderConfirmed`. Name each event you consume in full, never a whole namespace, and in both versions while it has two |
    | Publishes events of its own | `Loyalty\\.` in all three, `Common\\.Contracts:IIntegrationEvent$` in `configure` and `write`, and `Fault--Loyalty\\.` in `read` |
    | Answers erasure requests | `privacy-completions$` and the two `PersonalDataDelete…` events, as in [`outside-responder.json`](outside-responder.json), which is this part alone |
-   | Amends and packs orders | `ordering-picking-commands$` in `configure` and `write`, never in `read`, as in [`outside-picking.json`](outside-picking.json), which is this part alone |
+   | Amends, packs and ends orders | `ordering-picking-commands$` in `configure` and `write`, never in `read`, as in [`outside-picking.json`](outside-picking.json), which is this part alone |
    | Consumes another outside service's event | What a platform event takes, on the event's full name, as `Rewards\\.Contracts\\.V1:PointsEarned$`, never a group or a whole namespace. Each verb of such a grant is one `^(...)` with no wildcard, class or lookaround. The check needs that service's file beside yours ([ADR-376](../../../docs/backend-architecture/adr/ADR-376-an-outside-account-may-read-another-outside-services-events-2890.md)) |
 
    Spell each verb in names, `^`, `$`, `|`, groups and `\\.`, every branch
@@ -163,9 +163,13 @@ confirmed and every amendment is refused.
 
 3. **Send to `exchange:ordering-picking-commands`**: `AmendOrder` where what was
    packed differs from the order, under an `AmendmentId` of your own that a
-   retry repeats, and `MarkOrderPacked` once the content is final. A line you
-   take from another location is its `LineQuantity` with that `LocationId`; if
-   it comes back, offer a replacement. A `queue:`
+   retry repeats, and `MarkOrderPacked` once the content is final. Where nothing
+   of the order was found, send `CancelUnfilledOrder` instead, since an
+   amendment that leaves every line at zero is refused; `OrderCancelled` with
+   the reason `out_of_stock` is its answer
+   ([ADR-394](../../../docs/backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
+   A line you take from another location is its `LineQuantity` with that
+   `LocationId`; if it comes back, offer a replacement. A `queue:`
    address is refused, since it binds Ordering's queue, and so is every other
    queue of Ordering's. Any other message sent there is parked unread.
 

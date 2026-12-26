@@ -602,6 +602,24 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
     }
 
     [Fact]
+    [UnrecordedRedelivery(typeof(CancelUnfilledOrder))]
+    public async Task An_unfilled_orders_end_redelivered_without_its_inbox_row_stages_no_second_OrderCancelled()
+    {
+        (Guid orderId, _) = await SeedConfirmedOrderAsync();
+
+        CancelUnfilledOrder unfilled = new(orderId);
+        Guid messageId = await SendAsync(unfilled);
+        await EventuallyStatus(orderId, "Cancelled", because: "the first run must land");
+        int staged = await StagedAsync("OrderCancelled");
+        staged.ShouldBeGreaterThan(0, "the first run staged the cancellation");
+
+        await RedeliverUnrecordedAsync(unfilled, messageId);
+
+        (await StatusAsync(orderId)).ShouldBe("Cancelled");
+        (await StagedAsync("OrderCancelled")).ShouldBe(staged, "a cancelled order raises nothing for the repeat");
+    }
+
+    [Fact]
     [UnrecordedRedelivery(typeof(CancelOrder))]
     public async Task A_cancellation_redelivered_without_its_inbox_row_stages_no_second_OrderCancelled()
     {
@@ -914,10 +932,12 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
                 TestContext.Current.CancellationToken);
     }
 
-    /// <summary>The queue a command's sender addresses: a picking service's two have one of their own (ADR-338).
+    /// <summary>The queue a command's sender addresses: a picking service's have one of their own (ADR-338).
     /// </summary>
     private static string QueueOf<T>() =>
-        typeof(T) == typeof(AmendOrder) || typeof(T) == typeof(MarkOrderPacked)
+        typeof(T) == typeof(AmendOrder) ||
+        typeof(T) == typeof(MarkOrderPacked) ||
+        typeof(T) == typeof(CancelUnfilledOrder)
             ? MessagingRegistration.PickingCommandsQueue
             : MessagingRegistration.CommandsQueue;
 

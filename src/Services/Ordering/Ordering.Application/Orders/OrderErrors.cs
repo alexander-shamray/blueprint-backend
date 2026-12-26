@@ -47,6 +47,10 @@ public static class OrderErrors
     public static readonly Error NotAmendable =
         Error.Rule("order.not_amendable", "Only a confirmed order can be amended.");
 
+    /// <summary>Its content is final, so a picking service no longer says what was found of it (ADR-394).</summary>
+    public static readonly Error NotUnfilled =
+        Error.Rule("order.not_unfilled", "Only a confirmed order can be cancelled as unfilled.");
+
     /// <summary>An unknown or repeated line, a quantity off its unit, every line at zero, a total above the amount
     /// held (ADR-319), or a product the customer refused at checkout (ADR-334).</summary>
     public static Error AmendmentRefused(string why) => Error.Rule("order.amendment_refused", why);
