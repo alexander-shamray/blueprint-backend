@@ -3,7 +3,9 @@ name: GHCR prune
 # What is kept, and why nothing here deletes until it is opted in: ADR-199.
 on:
   schedule:
-    - cron: '23 */6 * * *'
+    # Every two hours is what lets ADR-391's cap outpace the pushes. A run spends about 700 of the 1,000 requests an
+    # hour the repository's job tokens share, so an hourly schedule would risk spending them.
+    - cron: '23 */2 * * *'
   workflow_dispatch:
     inputs:
       delete:
