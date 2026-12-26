@@ -254,7 +254,6 @@ public sealed class FulfilmentWorker(
 
         IDeliveryAddressStore store = sp.GetRequiredService<IDeliveryAddressStore>();
         DeliveryAddress? address = await store.GetAsync(order, ct);
-        bool stored = address is not null;
 
         // Without the address no key can be repeated, and none is asked for on a cancelled order's account. Ordinarily
         // none was ever saved and so nothing sent, but an erasure may have deleted one a booking had carried.
@@ -286,6 +285,9 @@ public sealed class FulfilmentWorker(
                     work.LockedUntil,
                     (shipment, now) => shipment.MarkUnfulfillable("no_such_order", now),
                     ct);
+
+                if (unfulfillable.Moved && work.TakenBefore)
+                    BookingUnknown(log, work.Id, work.OrderId, null);
 
                 return unfulfillable.Moved;
             }
@@ -324,7 +326,7 @@ public sealed class FulfilmentWorker(
                 (shipment, now) => shipment.MarkUnfulfillable(EndWaitingShipmentHandler.Reason, now),
                 ct);
 
-            if (erased.Moved && stored)
+            if (erased.Moved && work.TakenBefore)
                 BookingUnknown(log, work.Id, work.OrderId, null);
 
             return erased.Moved;

@@ -163,8 +163,32 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
         await ShouldNameTheUnknownBookingAsync(order, "the order's review names no booking");
     }
 
-    [Fact]
-    public async Task A_stored_address_whose_subject_was_erased_names_the_booking_an_earlier_pass_may_have_sent()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_order_its_owner_no_longer_answers_names_a_booking_only_if_an_earlier_pass_took_it(bool taken)
+    {
+        Guid order = await PackAsync("SIM-DOWN");
+        if (taken)
+            (await PassAsync()).ShouldBe(0);
+
+        // What an erasure leaves when it lands after the booking: no address here, and none at the owner.
+        await DeleteAddressAsync(order);
+        _fixture.Ordering.Addresses.TryRemove(order, out _);
+        await _steps.ClearBackoffAsync(order);
+        (await PassAsync()).ShouldBe(1);
+
+        (await _steps.ReasonAsync(order)).ShouldBe("no_such_order");
+        if (taken)
+            await ShouldNameTheUnknownBookingAsync(order, "the first pass sent a booking and heard nothing");
+        else
+            _host.CapturedLogs.Everything.ShouldNotContain(line => line.Contains("was ended without"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_erased_subjects_shipment_names_the_booking_an_earlier_pass_may_have_sent(bool stored)
     {
         Guid order = await PackAsync("SIM-DOWN");
         (await PassAsync()).ShouldBe(0);
@@ -177,6 +201,8 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
             """,
             request,
             PersonalDataErasure.HashSubject(request, subject));
+        if (!stored)
+            await DeleteAddressAsync(order);
 
         await _steps.ClearBackoffAsync(order);
         (await PassAsync()).ShouldBe(1);
@@ -245,6 +271,9 @@ public sealed class FulfilmentFaultTests : IAsyncLifetime
             line => line.StartsWith(typeof(CarrierUnavailableException).FullName!, StringComparison.Ordinal),
             "a capture that dropped the carrier's exception would search none of what held the address");
     }
+
+    private Task DeleteAddressAsync(Guid order) =>
+        _fixture.ExecuteAsync("DELETE FROM shipping.DeliveryAddresses WHERE OrderId = {0};", order);
 
     private async Task ShouldNameTheUnknownBookingAsync(Guid order, string because)
     {
