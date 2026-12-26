@@ -2685,8 +2685,8 @@ an amendment that leaves the line less than that drops them, as does the line's
 move to another location or back.
 
 A write that succeeds is a 204. An amendment with no `amendmentId`, no `lines`,
-a `null` line or product, either with no `quantity`, or a line with an empty
-`locationId` is
+more `lines` or more `added` than `OrderLimits.MaxLines`, a `null` line or
+product, either with no `quantity`, or a line with an empty `locationId` is
 [§10.5](10-api-gateway.md)'s validation 400, and so are `batches` left out, more
 of them than `SetLineBatchesValidator.MaxBatches`, a `null` one, or one with no
 `quantity` or with a `code` that is blank or longer than
