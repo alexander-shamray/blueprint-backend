@@ -19,6 +19,15 @@ public class ShipmentTests
         return shipment;
     }
 
+    // Set by reflection, since the claim and its backoff write both columns in raw SQL and no member does.
+    private static Shipment TakenByAPass(string mark)
+    {
+        Shipment shipment = Pending();
+        object value = mark == nameof(Shipment.Attempts) ? 1 : Now.AddSeconds(-1);
+        typeof(Shipment).GetProperty(mark)!.SetValue(shipment, value);
+        return shipment;
+    }
+
     [Fact]
     public void A_confirmed_order_creates_a_pending_shipment_and_raises_nothing()
     {
@@ -68,6 +77,52 @@ public class ShipmentTests
         booked.Status.ShouldBe(ShipmentStatus.Booked, "the parcel may already be moving");
         booked.CancellationRequestedAt.ShouldBe(Now);
         booked.TerminalAt.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(nameof(Shipment.LockedUntil))]
+    [InlineData(nameof(Shipment.Attempts))]
+    public void A_cancellation_of_a_pending_shipment_a_pass_has_taken_is_requested_and_the_row_stays_claimable(
+        string mark)
+    {
+        Shipment shipment = TakenByAPass(mark);
+
+        shipment.Cancel(Now).ShouldBeTrue();
+
+        shipment.Status.ShouldBe(ShipmentStatus.Pending, "the carrier may hold a booking whose answer was lost");
+        shipment.CancellationRequestedAt.ShouldBe(Now);
+        shipment.TerminalAt.ShouldBeNull();
+        shipment.Cancel(Now.AddMinutes(1)).ShouldBeFalse("a second cancellation is superseded");
+        shipment.CancellationRequestedAt.ShouldBe(Now);
+    }
+
+    [Fact]
+    public void A_booking_learned_after_the_cancellation_is_booked_with_its_cancellation_requested()
+    {
+        Shipment shipment = TakenByAPass(nameof(Shipment.Attempts));
+        shipment.Cancel(Now).ShouldBeTrue();
+
+        shipment.Book("car_1", "TRK1", Now.AddMinutes(1)).ShouldBeTrue();
+
+        shipment.Status.ShouldBe(ShipmentStatus.Booked);
+        shipment.CancellationRequestedAt.ShouldBe(Now, "the claim then asks the carrier to cancel it");
+    }
+
+    [Fact]
+    public void Only_a_pending_shipment_whose_cancellation_was_requested_is_voided_as_never_sent()
+    {
+        Shipment cancelled = TakenByAPass(nameof(Shipment.Attempts));
+        cancelled.Cancel(Now).ShouldBeTrue();
+
+        cancelled.VoidUnsent(Now.AddMinutes(1)).ShouldBeTrue();
+
+        cancelled.Status.ShouldBe(ShipmentStatus.Voided);
+        cancelled.TerminalAt.ShouldBe(Now.AddMinutes(1));
+
+        Pending().VoidUnsent(Now).ShouldBeFalse("nobody cancelled it");
+        Shipment booked = Booked();
+        booked.Cancel(Now).ShouldBeTrue();
+        booked.VoidUnsent(Now).ShouldBeFalse("the carrier holds a booking");
     }
 
     [Fact]
@@ -197,6 +252,19 @@ public class ShipmentTests
         shipment.UnfulfillableReason.ShouldBeNull("a booked row is not unfulfillable");
         shipment.TerminalAt.ShouldBeNull();
         shipment.NextAttemptAt.ShouldBe(Now.AddMinutes(1), "due from the keep, when the claim could first take it");
+    }
+
+    [Fact]
+    public void A_booking_kept_on_a_cancelled_row_an_erasure_then_ended_keeps_the_first_cancellation()
+    {
+        Shipment shipment = TakenByAPass(nameof(Shipment.LockedUntil));
+        shipment.Cancel(Now).ShouldBeTrue();
+        shipment.MarkUnfulfillable("personal_data_erased", Now.AddMinutes(1)).ShouldBeTrue();
+
+        shipment.KeepUnreturnedBooking("car_1", "TRK1", Now.AddMinutes(2)).ShouldBeTrue();
+
+        shipment.Status.ShouldBe(ShipmentStatus.Booked);
+        shipment.CancellationRequestedAt.ShouldBe(Now);
     }
 
     [Fact]
