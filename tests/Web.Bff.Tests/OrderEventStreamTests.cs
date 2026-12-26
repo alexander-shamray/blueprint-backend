@@ -257,6 +257,11 @@ public sealed class OrderEventStreamTests(BffServiceFixture fixture) : IAsyncLif
             using HttpResponseMessage past = await OpenAsync(client, order);
             using HttpResponseMessage another = await OpenAsync(other, others);
 
+            // What a browser's event source sends, and no problem writer serves.
+            client.DefaultRequestHeaders.Add("Accept", "text/event-stream");
+            using HttpResponseMessage streamOnly = await OpenAsync(client, order);
+
+            streamOnly.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
             held.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK);
             past.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
             past.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");

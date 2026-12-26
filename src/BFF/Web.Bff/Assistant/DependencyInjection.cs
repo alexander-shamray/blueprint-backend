@@ -94,9 +94,10 @@ public static class DependencyInjection
                 bool stream = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()
                     ?.PolicyName == AssistantEndpoints.StreamPolicy;
 
+                // Try, so a caller that accepts no problem body still gets the 429 (§10.3).
                 await context.HttpContext.RequestServices
                     .GetRequiredService<IProblemDetailsService>()
-                    .WriteAsync(new ProblemDetailsContext
+                    .TryWriteAsync(new ProblemDetailsContext
                     {
                         HttpContext = context.HttpContext,
                         ProblemDetails =
