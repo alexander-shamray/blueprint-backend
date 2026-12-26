@@ -359,14 +359,14 @@ public sealed class FulfilmentWorker(
         }
         catch (Exception ex)
         {
-            // The row backs off without the reference, and the cancel consumer may void it before a rebooking.
+            // The row backs off without the reference, and an erasure may end it before a rebooking.
             BookingUncommitted(log, work.Id, work.OrderId, booked.Reference, ex);
             throw;
         }
 
         // The reloaded row decides, not the move: a refused move also comes back when the strategy repeated a
-        // commit whose acknowledgement was lost (§6.3), and that row holds this booking. A row the cancel consumer
-        // voided or an erasure ended is not that row, and the booking on it is handed back.
+        // commit whose acknowledgement was lost (§6.3), and that row holds this booking. A row ended meanwhile
+        // is not that row, and the booking on it is handed back.
         if (committed.Status is ShipmentStatus.Booked)
             return true;
 
@@ -435,7 +435,7 @@ public sealed class FulfilmentWorker(
     }
 
     /// <summary>
-    /// A Pending row's commit, made once more when the cancel consumer voided it or an erasure ended it between
+    /// A Pending row's commit, made once more when a cancellation or an erasure wrote it between
     /// reload and save, since the strategy does not retry a conflict and each writes the row once.
     /// </summary>
     private static async Task<CommitOutcome> CommitPendingAsync(
