@@ -1,4 +1,4 @@
-"""Rerun a red first attempt of a push run on main once, and say how the second attempt ended (ADR-210).
+"""Rerun a red first attempt of a push run on main once, and say how the second attempt ended (ADR-210, ADR-396).
 
 Usage: rerun_red_run.py <owner/repo> <run-id>; it writes `second`, `conclusion` and `why` to `$GITHUB_OUTPUT`
 and exits 0 whatever the rerun did, as `main-red.yml`'s `file` job files every `second` but `passed`,
@@ -27,11 +27,18 @@ _PASSED = ("success", "skipped", "neutral")
 _JOBS = ('.jobs[] | {name, conclusion, steps: [(.steps // [])[]'
          ' | select(.conclusion | IN("failure", "cancelled", "timed_out")) | .name]} | @json')
 
+# What ci.yml's jobs and steps that push an image or a package are named by; the suite holds it to that.
+PUBLISHING_JOB = "publish-"
+PUBLISHING_STEP = "Push "
+# Each job that passed a JSON line, with how each of its publishing steps ended.
+_PUBLISHED = ('.jobs[] | select(.conclusion == "success") | {name, pushes: [(.steps // [])[]'
+              f' | select(.name | startswith("{PUBLISHING_STEP}")) | .conclusion]}} | @json')
+
 Gh = Callable[..., str]
 
 
-def read_failed(gh: Gh, repo: str, run_id: str) -> str:
-    """Each job of the first attempt that did not pass, and its steps that did not, a Markdown line each.
+def read_failed(gh: Gh, repo: str, run_id: str) -> list[dict] | None:
+    """Each job of the first attempt that did not pass, None when they cannot be read.
 
     Read before the rerun, which makes a second attempt the run's latest.
     """
@@ -40,13 +47,39 @@ def read_failed(gh: Gh, repo: str, run_id: str) -> str:
                    "--jq", _JOBS).splitlines()
         jobs = [json.loads(line) for line in lines if line.strip()]
     except (subprocess.CalledProcessError, ValueError):
-        return UNREAD
-    failed = [
+        return None
+    return [job for job in jobs if job["conclusion"] not in _PASSED]
+
+
+def describe(jobs: list[dict] | None) -> str:
+    """Each failed job and its steps that did not pass, a Markdown line each."""
+    return "\n".join(
         f"- `{job['name']}` ({job['conclusion']}): "
         + (", ".join(f"`{step}`" for step in job["steps"]) or "no step failed")
-        for job in jobs if job["conclusion"] not in _PASSED
-    ]
-    return "\n".join(failed) or UNREAD
+        for job in jobs or ()
+    ) or UNREAD
+
+
+def unpublished(gh: Gh, repo: str, jobs: list[dict], newer: list[str]) -> list[str]:
+    """The failed publishing jobs that no newer run published in place of this one (ADR-396).
+
+    A publishing job is path-filtered, so a newer run may skip it, or pass it with its push skipped. A newer
+    run whose jobs cannot be read published nothing that is known.
+    """
+    owed = [job["name"] for job in jobs if job["name"].startswith(PUBLISHING_JOB)]
+    for run_id in newer:
+        if not owed:
+            break
+        try:
+            lines = gh("api", "--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
+                       "--jq", _PUBLISHED).splitlines()
+            passed = [json.loads(line) for line in lines if line.strip()]
+        except (subprocess.CalledProcessError, ValueError):
+            continue
+        done = {job["name"] for job in passed
+                if job["pushes"] and all(push == "success" for push in job["pushes"])}
+        owed = [name for name in owed if name not in done]
+    return owed
 
 
 def comment_on_tracker(gh: Gh, repo: str, body: str) -> None:
@@ -120,15 +153,23 @@ def judge_second(gh: Gh, repo: str, run_id: str, conclusion: str) -> tuple[str, 
 def rerun(gh: Gh, repo: str, run_id: str, env: Mapping[str, str],
           sleep: Callable[[float], None], clock: Callable[[], float]) -> dict[str, str]:
     deadline = clock() + DEADLINE_MINUTES * 60
-    failed = read_failed(gh, repo, run_id)
+    jobs = read_failed(gh, repo, run_id)
+    failed = describe(jobs)
     newer = newer_runs(gh, repo, run_id, env.get("WORKFLOW_ID", ""))
     if newer is None:
         return {"second": "unread", "conclusion": "",
                 "why": "Whether a newer run of it on main exists could not be read, and a rerun beside one "
                        f"could cancel it, so its failed jobs were not rerun.\n\n{failed}"}
     if newer:
-        print(f"a newer push run on main ({newer.split()[0]}) is the one heard, so this one is not rerun")
-        return {"second": "superseded", "conclusion": "", "why": ""}
+        if jobs is None:
+            return {"second": "unread", "conclusion": "",
+                    "why": "A newer run of it on main exists, but whether this one left an image or a package "
+                           f"unpublished could not be read, so its failed jobs were not rerun.\n\n{failed}"}
+        owed = unpublished(gh, repo, jobs, newer.split())
+        if not owed:
+            print(f"a newer push run on main ({newer.split()[0]}) is the one heard, so this one is not rerun")
+            return {"second": "superseded", "conclusion": "", "why": ""}
+        print(f"no newer push run on main published what these did not, so this one is rerun: {', '.join(owed)}")
     try:
         gh("run", "rerun", run_id, "--failed", "-R", repo)
     except subprocess.CalledProcessError:
