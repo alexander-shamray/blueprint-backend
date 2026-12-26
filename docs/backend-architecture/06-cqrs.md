@@ -948,35 +948,39 @@ command id, the substitution policy and the cart version:
 
 ```csharp
 RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
-RuleFor(x => x.Items)
-    .Cascade(CascadeMode.Stop)
-    .NotEmpty()
-    .Must(items => items.Count <= OrderLimits.MaxLines)
-    .WithMessage($"An order cannot contain more than {OrderLimits.MaxLines} items.")
-    .Must(items => items.All(item => item is not null))
-    .WithMessage("An order cannot contain a null item.");
-RuleForEach(x => x.Items).ChildRules(item =>
-{
-    item.RuleFor(i => i.ProductId).NotEmpty();
-    item.RuleFor(i => i.LocationId).NotEqual(Guid.Empty);
-    item
-        .RuleFor(i => i.Quantity)
-        .GreaterThan(0m)
-        .LessThanOrEqualTo(OrderLimits.MaxQuantity);
-});
-RuleFor(x => x.Items)
-    .Must(items => items
-        .GroupBy(i => i.ProductId)
-        .All(product => product.Sum(i => i.Quantity) <= OrderLimits.MaxQuantity))
-    .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
-    .When(x => x.Items is not null
-        && x.Items.All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
-RuleFor(x => x.Items)
-    .Must(items => items
-        .GroupBy(i => i.ProductId)
-        .All(product => product.Select(i => i.LocationId).Distinct().Count() == 1))
-    .WithMessage("An order takes a product from one location.")
-    .When(x => x.Items is not null && x.Items.All(i => i is not null));
+RuleFor(x => x.Items).NotEmpty();
+this.RuleForList(
+    x => x.Items,
+    OrderLimits.MaxLines,
+    $"An order cannot contain more than {OrderLimits.MaxLines} items.",
+    each: items => items.ChildRules(item =>
+    {
+        item.RuleFor(i => i.ProductId).NotEmpty();
+        item.RuleFor(i => i.LocationId).NotEqual(Guid.Empty);
+        item
+            .RuleFor(i => i.Quantity)
+            .GreaterThan(0m)
+            .LessThanOrEqualTo(OrderLimits.MaxQuantity);
+    }),
+    whole: () =>
+    {
+        RuleFor(x => x.Items)
+            .Must(items => items.All(item => item is not null))
+            .WithMessage("An order cannot contain a null item.");
+        RuleFor(x => x.Items)
+            .Must(items => items
+                .GroupBy(i => i.ProductId)
+                .All(product => product.Sum(i => i.Quantity) <= OrderLimits.MaxQuantity))
+            .WithMessage($"An order cannot contain more than {OrderLimits.MaxQuantity} of one product.")
+            .When(x => x.Items
+                .All(i => i is not null && i.Quantity > 0 && i.Quantity <= OrderLimits.MaxQuantity));
+        RuleFor(x => x.Items)
+            .Must(items => items
+                .GroupBy(i => i.ProductId)
+                .All(product => product.Select(i => i.LocationId).Distinct().Count() == 1))
+            .WithMessage("An order takes a product from one location.")
+            .When(x => x.Items.All(i => i is not null));
+    });
 ```
 
 - **`NotEmpty` before `Matches`**, because `Matches` alone skips null, and a
@@ -994,20 +998,26 @@ RuleFor(x => x.Items)
   product ids into one SQL parameter each and adds `@Currency` beside them;
   SQL Server's limit is 2100, so an unbounded list turns a well-formed request
   into a 500 rather than a 400.
-- **`Cascade(Stop)` is load-bearing** rather than tidiness: FluentValidation
-  runs every validator in a rule by default, so on an explicit `"items": null`
-  the `NotEmpty` records its failure and the size predicate then dereferences
-  the null it just rejected.
-- **A null element has a rule of its own**, because `RuleForEach` skips one and
-  `OrderPricer` would dereference it for a 500 rather than this 400. It
-  follows the size predicate in the same chain, so it only runs on a list that
-  is not null.
+- **A list is judged only within its cap.** `RuleForList`, in
+  `Common.Application`, is the one way a validator runs a rule on each element:
+  `each` holds the rules on an element and `whole` those that read every
+  element, and both run only on a list that is present and no longer than the
+  maximum. A cap in a rule beside a bare `RuleForEach` bounds nothing, because
+  FluentValidation runs every rule: the list over it would still cost a failure
+  per element. A test refuses a `RuleForEach` anywhere else. A list judged by
+  one predicate alone needs no helper, but checks its cap before it reads an
+  element.
+- **`NotEmpty` stands beside it**, because `RuleForList` passes a missing list:
+  whether a list may be missing is the validator's to say, and an explicit
+  `"items": null` is then this one failure.
+- **A null element has a rule of its own**, because `ChildRules` skips one and
+  `OrderPricer` would dereference it for a 500 rather than this 400.
 - **The quantity is bounded again over the merged lines**, because the
   per-item rule is not a bound on the order: a repeated product is legitimate
   and `Order.AddLine` merges the lines, so two items at the ceiling would place
   an order for twice it (ADR-045). It sums only items already in bounds,
-  because a `decimal` sum past its range throws, and this rule runs before
-  `RuleForEach` reports either item.
+  because a `decimal` sum past its range throws, and an item out of bounds
+  does not stop this rule.
 - **A repeated product names one location or none throughout**, because the
   merged line is filled from one place, and `Order.AddLine` refuses a second
   only as a fault
