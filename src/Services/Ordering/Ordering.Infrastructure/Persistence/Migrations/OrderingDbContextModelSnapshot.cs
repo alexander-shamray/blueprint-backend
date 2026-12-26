@@ -646,6 +646,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("PackingClaimedBy");
 
+                    b.Property<bool>("_paymentCaptured")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("PaymentCaptured");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "ShippingAddress", "Ordering.Domain.Orders.Order.ShippingAddress#Address", b1 =>
                         {
                             b1.IsRequired();

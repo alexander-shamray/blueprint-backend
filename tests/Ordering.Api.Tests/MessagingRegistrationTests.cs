@@ -157,6 +157,9 @@ public class MessagingRegistrationTests
                 // ADR-381: Inventory's report of a line it could not hold where an amendment put it.
                 typeof(IntegrationEventConsumer<StockMoveFailed>),
 
+                // ADR-398: money taken, after which an amendment's difference is no longer held.
+                typeof(IntegrationEventConsumer<PaymentCaptured>),
+
                 // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
                 typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
                 typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>),
