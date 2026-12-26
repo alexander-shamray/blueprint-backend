@@ -4621,9 +4621,104 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(1, module.staging_runs("for f in a; do cp stage/* notes/; done"))
-        self.assertEqual(3, module.staging_runs('git clone r stage && cp stage/* "$(pwd)" > out.txt'))
+        self.assertEqual(2, module.staging_runs('git clone r stage && cp stage/* "$(pwd)" > out.txt'))
+        self.assertEqual(3, module.staging_runs('git clone r stage && cp stage/* "$(git clone r x)" > out.txt'))
         self.assertFalse(module.lands_trees("cp", ["-v", "stage", "notes/"]))
         self.assertTrue(module.lands_trees("cp", ["-pR", "stage", "notes/"]))
+
+    def stage_and_hook(self):
+        os.makedirs(os.path.join(self.root, "stage", "sub"))
+        with open(os.path.join(self.root, "stage", "a.md"), "w", encoding="utf-8"):
+            pass
+        return self.hook_denying()
+
+    def test_a_run_that_cannot_fill_the_directory_first_does_not_refuse_the_copy(self):
+        # 123 refusals in nineteen days were for a run after the copy, or a substitution or run that writes nothing.
+        self.admitted("cp stage/* notes/ && (cd notes && npm ci --ignore-scripts)", "cp stage/* notes/ && git status --short",
+                      "cp stage/* notes/; git clone r stage", "cp stage/* notes/ && npm test 2>&1 | tail -3",
+                      "cp stage/* notes/; npm run dev & sleep 2", "bash <<'EOF'\ncp stage/* notes/\nEOF",
+                      'echo "at $(pwd)"; cp stage/* notes/', "echo $((1+2)); cp stage/* notes/",
+                      "echo 'a $(git clone r stage)'; cp stage/* notes/", "d=$(mktemp --directory); cp stage/* notes/",
+                      "set -e; cp -r stage notes/x", "set -euo pipefail; git diff HEAD@{1}; cp stage/* notes/",
+                      "sleep 1; ls | sort -u; git -C docs log --oneline -3; cp stage/* notes/",
+                      # A name in an argument assigns nothing.
+                      'echo "HOME=$HOME"; cp stage/* notes/', "grep -n GIT_DIR= docs/a.md; cp stage/* notes/",
+                      "git --no-pager log -3; sort -t, -k2 docs/a.md; cp stage/* notes/",
+                      # A compound command opened after the copy is one command of its list.
+                      "cp stage/* notes/ && (cd notes && npm ci) 2>&1 | tail -3",
+                      "cp stage/* notes/; if (true); then npm test; fi | tail -3",
+                      "cp stage/* notes/; case $x in a) npm test;; esac | tail -3",
+                      "for i in 1 2; do echo $i; done; cp stage/* notes/; for f in a; do npm test; done",
+                      # A loop holds only the runs between its opener and its `done`.
+                      "for i in 1 2; do echo $i; done; cp stage/* notes/", "cp stage/* notes/; for i in 1 2; do npm test; done",
+                      hook=self.stage_and_hook())
+
+    def test_a_run_after_the_copy_that_may_start_before_it_ends_still_refuses_it(self):
+        hook = self.stage_and_hook()
+        for command in ("cp stage/* notes/ & git clone r stage", "cp stage/* notes/ | git clone r stage",
+                        "cp stage/* notes/ && true & git clone r stage", "{ cp stage/* notes/; } | git clone r stage",
+                        "(sleep 5; cp stage/* notes/) & git clone r stage", "! (cp stage/* notes/) | git clone r stage",
+                        "if true; then cp stage/* notes/; fi | git clone r stage", "coproc cp stage/* notes/; git clone r stage",
+                        # A function's body runs where it is called, and a loop's again after what follows the copy.
+                        "f() { cp stage/* notes/; }; git clone r stage; f", "f() ( cp stage/* notes/ ); git clone r stage; f",
+                        "f ( ) { cp stage/* notes/; }; git clone r stage; f",
+                        "function f { cp stage/* notes/; }; git clone r stage; f",
+                        "for i in 1 2; do cp stage/* notes/; git clone r stage; done",
+                        "for i in 1 2; { cp stage/* notes/; git clone r stage; }",
+                        "for i in 1; do cp stage/* notes/; for j in 1; { true; }; done | git clone r stage",
+                        "if x; then cp stage/* notes/; if y; then true; fi; fi | git clone r stage",
+                        "cp stage/* notes/ && { true; true; } & git clone r stage",
+                        "time while cp stage/* notes/; do git clone r stage; done",
+                        "time -p -- while cp stage/* notes/; do git clone r stage; done",
+                        # An end this reader does not see leaves what follows it unknown.
+                        "{ cp stage/* notes/; case x in esac; } | git clone r stage",
+                        "while (cp stage/* notes/; case x in esac); do git clone r stage; done",
+                        "{ cp stage/* notes/; case x in esac; } | git clone r stage; case y in y) ;; esac",
+                        "{ { cp stage/* notes/; case x in esac; } | git clone r stage; case y in y) ;; esac; }; esac",
+                        "(cp stage/* notes/; case x in esac) | git clone r stage; case y in y) ;; esac",
+                        "(cp stage/* notes/; case x in esac) | git clone r stage\nesac",
+                        "(cp stage/* notes/; case x in\nesac) | git clone r stage",
+                        "{ cp stage/* notes/; -- esac; } | git clone r stage",
+                        "(cp stage/* notes/; case x\nin esac) | git clone r stage\nesac",
+                        "{ cp stage/* notes/; case x in esac } | git clone r stage",
+                        "if x; then cp stage/* notes/; case x in esac fi | git clone r stage",
+                        "(cp stage/* notes/; -- case x time) | git clone r stage\nesac",
+                        "(cp stage/* notes/; time -p -p case x) | git clone r stage\nesac",
+                        "time -p -- for i in 1 2; { cp stage/* notes/; git clone r stage; }",
+                        "time -p -- select i in 1 2; { cp stage/* notes/; git clone r stage; }",
+                        "time -p for i in 1 2; do cp stage/* notes/; git clone r stage; done",
+                        "for i in 1 2; do case $i in 1) ;; done) cp stage/* notes/;; esac; git clone r stage; done",
+                        "for i in 1 2; do if x; then cp stage/* notes/; fi; git clone r stage; done",
+                        "while ( (cp stage/* notes/) ); do git clone r stage; done",
+                        "for ((i=0;i<2;i++)) { cp stage/* notes/; git clone r stage; }",
+                        "while cp stage/* notes/; do git clone r stage; done",
+                        "while (cp stage/* notes/); do git clone r stage; done",
+                        "for i in 1 done; do case $i in done) ;; esac; cp stage/* notes/; git clone r stage; done"):
+            with self.subTest(command=command):
+                self.assertIn("before any of this line does", self.assertRefused(command, hook=hook))
+
+    def test_a_substitution_or_reader_that_may_write_still_refuses_the_copy(self):
+        hook = self.stage_and_hook()
+        for first in ("$(echo git) clone r stage", '"$(echo git)" clone r stage', "x=$(git clone r stage)",
+                      "echo `git clone r stage`", "echo $(( $(git clone r stage) ))", "echo $((git clone r stage) )",
+                      "cat <(git clone r stage)", "cat < <(git clone r stage)", 'echo "$(echo "$(git clone r stage)")"',
+                      "cat <<EOF\n$(git clone r stage)\nEOF\ntrue", "git $(echo clone) r stage", "git $VERB r stage",
+                      # `(...)` is arithmetic in `$((...))` alone.
+                      "echo `(git clone r stage)`", "cat <((git clone r stage))",
+                      "echo $((git clone r stage)) `(git clone r stage)`",
+                      "sort a$OPT", "git diff HEAD$OPT", "git diff -{-output=stage/mise.toml,-stat}",
+                      # `set -a` exports the program the next assignment names to a git that reads.
+                      "set -a", "set -eao pipefail", "set -o allexport", "set $OPT", "GIT_EXTERNAL_DIFF=x; git diff",
+                      "HOME=x; git diff", "PS4='$(git clone r stage)'; set -x",
+                      "git -C {stage,pull,origin} status", "git -C $OPT status",
+                      "git diff --output=stage/mise.toml", "git diff --outpu stage/mise.toml", "git diff $OPT",
+                      "git -c diff.external=x diff", "GIT_EXTERNAL_DIFF=x git diff", "sort -o stage/mise.toml a",
+                      "sort -uostage/mise.toml a", "sort --compress-program=x a", "set -e > stage/mise.toml",
+                      # Bash's `*` then matches a `.python-version` the listing leaves out.
+                      "shopt -s dotglob"):
+            with self.subTest(first=first):
+                self.assertIsNotNone(self.assertRefused(f"{first}; cp stage/* notes/", hook=hook))
+        self.assertRefused('cp stage/* "$(git clone r stage; echo notes)"', hook=hook)
 
     def test_a_file_named_whole_beside_a_staging_run_is_moved_as_before(self):
         # The 2026-11-22..12-06 replay's `git mv a.cs b.cs && git mv c.cs d.cs` and `mv x.tmp y && ...`: a regular
