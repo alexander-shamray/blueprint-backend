@@ -211,12 +211,15 @@ def task_list(root) -> Path:
     return board.task_list(root)
 
 
-def preflight(run_command) -> list[str]:
-    """What stops a night before its first pass: each of `gh` and `claude` that does not answer."""
+def preflight(run_command, wait=lambda: False) -> list[str]:
+    """What stops a night before its first pass: each of `gh` and `claude` that does not answer. One GitHub's hourly
+    limit refused is asked again after each `wait()`, until that says there is no time left."""
     problems = []
     for argv, meaning in PREFLIGHT:
         try:
             code = run_command(list(argv))
+            while code == gh_limit.CODE and wait():
+                code = run_command(list(argv))
         except Refusal as error:
             problems.append(f"`{' '.join(argv)}`: {error}")
             continue
@@ -229,8 +232,8 @@ def preflight(run_command) -> list[str]:
 
 def chain(checkouts: list[str], run_child, kernel32=None) -> int:
     """One night a checkout, in order and past a failure, under one power request; the highest exit. Each checkout's
-    CHAIN names the chain until it ends: a night records its pid only after its preflight, so a reader between two
-    nights would otherwise find nothing holding the machine."""
+    CHAIN names the chain until it ends: a night records its pid only after its preflight, or as it first
+    waits there, so a reader between two nights would otherwise find nothing holding the machine."""
     worst, mark = 0, {"pid": os.getpid(), "at": time.time()}
     marks = [_mark(checkout, mark) for checkout in checkouts]
     try:
@@ -1256,7 +1259,8 @@ class Repairs:
         state, issue = record.get("state"), record.get("issue")
         record["prs"] = sorted({*record.get("prs", []), *(pr["number"] for pr in prs)})
         why = record.get("why") or ""
-        told = {"limit": ("wait", why), runs.YIELDED: (LEAVE, why),
+        # A pass that finds `limit` finds a repair this night did not resume, and never will.
+        told = {"limit": (LEAVE, why), runs.YIELDED: (LEAVE, why),
                 "failed": ("report", f"repair failed (#{issue}): {why}")}
         for pr in prs:
             if state in ACTIVE:
@@ -1359,7 +1363,7 @@ class Repairs:
             return LEAVE, f"prepared, and #{issue} asks the owner"
         if state == "repaired":
             return LEAVE, f"landed by #{issue}"
-        return {"limit": "wait", runs.YIELDED: LEAVE}.get(state, "report"), f"#{issue}: {why}"
+        return LEAVE if state in ("limit", runs.YIELDED) else "report", f"#{issue}: {why}"
 
     def _filed(self, run_pass, word, number, found, issues, ledger):
         """Causes an issue already names: fixed, so each pull request is asked once to rebase; another's to repair;
@@ -1759,9 +1763,19 @@ class Repairs:
             return mine
         code, out, err = self._board("resume", run)
         if code:
-            self.notes.setdefault("repair_notes", []).append(
-                f"night {run} was not resumed: {_last_line(err or out)}")
+            why = f"night {run} was not resumed: {_last_line(err or out)}"
+            self.notes.setdefault("repair_notes", []).append(why)
+            for cause in mine:
+                # Not `verify`: a claimed merge is asked about again without a `resume`.
+                if self.records[cause].get("state") in ("running", "waiting"):
+                    self.records[cause].update(state="limit", why=why)
             return mine
+        if run != self.run and not self.halted():
+            # It ended that night, and `run` and `wait` would still refuse this one's relaunch by it.
+            try:
+                (runs.run_dir(self.root, run) / "STOP").unlink(missing_ok=True)
+            except OSError as error:
+                self.notes.setdefault("repair_notes", []).append(f"night {run}'s stop file was not removed: {error}")
         saved = (state.get("deps") or {}).get("repairs") or {}
         named = set()
         for line in out.splitlines():
@@ -2034,9 +2048,10 @@ def _fresh(path):
 
 def night(root, args, run_command, clock, tools, sleep, kernel32) -> int:
     """Preflight, then this checkout's night, the one left unreported or a new one, and its report at every end."""
-    problems = preflight(run_command)
     if args.dry_run:
-        return _dry_run(tools, problems)
+        return _dry_run(tools, preflight(run_command))
+    # Before anything waits: worked out past the cutoff, a time of day is tomorrow's.
+    until = args.until or cutoff_after(clock(), args.cutoff)
     run = open_deps_run(root) or start_night(root, args.pairs, clock())
     directory = runs.run_dir(root, run)
     state = runs.load_state(directory)
@@ -2050,6 +2065,29 @@ def night(root, args, run_command, clock, tools, sleep, kernel32) -> int:
     # What an earlier attempt at this run noted about itself is not true of this one.
     for stale in ("beside", "unknown", "ended", "repair_notes"):
         notes.pop(stale, None)
+    # Printed before the first wait, for a caller whose task is stopped: run again after the cutoff with a time of
+    # day, the night would read it as tomorrow's.
+    print(f"night {run} --until {until.isoformat()}", flush=True)
+
+    def wait():
+        if clock() >= until or (directory / "STOP").exists():
+            return False
+        # Saved, as a pass is: the pid and the file's age are how a second night tells this one is alive.
+        save_notes(directory, notes)
+        sleep(PASS_SECONDS * gh_limit.pace())
+        return True
+    with Awake(kernel32):
+        problems = _night(root, args, run, notes, until, preflight(run_command, wait), clock, tools, sleep)
+    # Before the report, which ends the run: the conductor and the chain read it from a reported night alone.
+    notes = runs.load_state(directory)["deps"]
+    notes["stood"] = stood_before(root, run)
+    save_notes(directory, notes)
+    print(write_report(root, run, [] if problems else usage_lines(root, run, tools)), flush=True)
+    return 3 if problems else 0
+
+
+def _night(root, args, run, notes, until, problems, clock, tools, sleep) -> list[str]:
+    """The passes of a night whose preflight found no problem, and its notes either way; the problems."""
     tasks, closed = None, None
     if not problems:
         try:
@@ -2060,25 +2098,15 @@ def night(root, args, run_command, clock, tools, sleep, kernel32) -> int:
             closed = UNTOLD
     # A resumed run keeps the heads it asked about and starts its count of unread passes again.
     notes.update(problems=problems, unread=0)
-    save_notes(directory, notes)
+    save_notes(runs.run_dir(root, run), notes)
     if not problems:
         # The dispatcher is the task list's one writer while its run is open, and a resumed repair writes it.
         opened = notes.get("beside")
         earlier = [] if closed or opened else unfinished_nights(root)
         repair = Repairs(root, run, tools, tasks, args.pairs, closed, earlier,
                          lambda: dispatch_open(root, tasks), opened)
-        until = args.until or cutoff_after(clock(), args.cutoff)
-        # Printed before the first pass, for a caller whose task is stopped: run again after the cutoff with a time of
-        # day, the night would read it as tomorrow's.
-        print(f"night {run} --until {until.isoformat()}", flush=True)
-        with Awake(kernel32):
-            night_loop(root, run, tools, repair, until, clock, sleep)
-    # Before the report, which ends the run: the conductor and the chain read it from a reported night alone.
-    notes = runs.load_state(directory)["deps"]
-    notes["stood"] = stood_before(root, run)
-    save_notes(directory, notes)
-    print(write_report(root, run, [] if problems else usage_lines(root, run, tools)), flush=True)
-    return 3 if problems else 0
+        night_loop(root, run, tools, repair, until, clock, sleep)
+    return problems
 
 
 def main(argv=None, run_command=None, clock=None, run_child=None, kernel32=None, tools=None, sleep=None,
