@@ -94,9 +94,10 @@ rather than a duplication.** Concretely, in the reference domain ([E.1.1](append
 stops it, and it is in that cell because the saga does not send every
 cancellation: [§11.4](11-identity-authorization.md)'s customer endpoint and a
 picking service's `CancelUnfilledOrder` cancel the aggregate directly, which the
-saga can only learn about by subscribing to the fact the aggregate publishes. Its absence here was the same
-gap as its absence from the state machine — a workflow that went on reserving
-stock and authorising payment for an order the customer had cancelled (§9.6).
+saga can only learn about by subscribing to the fact the aggregate publishes.
+Its absence here was the same gap as its absence from the state machine — a
+workflow that went on reserving stock and authorising payment for an order the
+customer had cancelled (§9.6).
 
 **`OrderConfirmed` is in the cell for a different reason from the other two,
 and the difference is worth having.** It is not a second origin: it is the
