@@ -475,7 +475,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     /// <remarks>Throws what <c>Fault()</c> would, so the error queue reads as for PaymentAuthorised (§9.6).</remarks>
     private static Task NoInstanceForCancellation(ConsumeContext<OrderCancelled> context)
     {
-        // Allow-list: absent is V1's permanent tolerance (§9.2), and workflow is this service's own echo.
+        // Allow-list: absent is V1's permanent tolerance (§9.2), and workflow is this service's own echo, or a
+        // picking service's word on an order whose saga has already raised its row (ADR-394).
         if (context.Message.Origin is null or CancelOrigins.Workflow)
             return Task.CompletedTask;
 

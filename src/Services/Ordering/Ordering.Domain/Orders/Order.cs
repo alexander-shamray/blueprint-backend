@@ -875,6 +875,21 @@ public sealed class Order : AggregateRoot<OrderId>
         Raise(new OrderCancelledDomainEvent(Id, CustomerId, reason, origin, ErasedUnder, now));
     }
 
+    /// <summary>Ends an order nothing of which was found, while <see cref="Amend"/> could still change it (ADR-394).
+    /// </summary>
+    /// <remarks>Convergent, so a repeated command, or one behind another cancellation, changes nothing (ADR-394).
+    /// </remarks>
+    public void CancelUnfilled(DateTimeOffset now)
+    {
+        if (Status is OrderStatus.Cancelled)
+            return;
+
+        EnsureStatus(OrderStatus.Confirmed);
+        EnsureNoPendingProposal();
+        // The workflow's origin, or its buyer would not be told the reason (ADR-394).
+        Cancel(CancellationReason.OutOfStock, CancellationOrigin.Workflow, now);
+    }
+
     private void EnsureStatus(OrderStatus expected)
     {
         if (Status != expected)

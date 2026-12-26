@@ -21,6 +21,7 @@ public sealed record FlagOrderForReview(Guid OrderId, string Reason);
 /// <remarks>Static, so §12.6's contract suite, which asks for concrete types, never reaches it.</remarks>
 public static class CancelReasons
 {
+    /// <summary>Not reserved, or reserved and then not found when it was picked (ADR-394).</summary>
     public const string OutOfStock = "out_of_stock";
 
     public const string StockTimeout = "stock_timeout";
@@ -33,13 +34,13 @@ public static class CancelReasons
     public const string CustomerRequest = "customer_request";
 }
 
-/// <summary>Who asked for a cancellation, as a partition: §9.6's saga asks only whether it caused one.</summary>
+/// <summary>Who asked for a cancellation, as a partition: a principal, or the platform (§9.6).</summary>
 public static class CancelOrigins
 {
     /// <summary>§11.4's endpoint, with a principal behind it.</summary>
     public const string User = "user";
 
-    /// <summary>§9.6's saga compensating, with no principal.</summary>
+    /// <summary>§9.6's saga compensating, or a picking service that found nothing (ADR-394); no principal.</summary>
     public const string Workflow = "workflow";
 }
 

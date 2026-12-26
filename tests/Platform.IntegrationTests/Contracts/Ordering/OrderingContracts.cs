@@ -163,6 +163,7 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21") { HeldAmount = 687.49m },
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
+        [typeof(CancelUnfilledOrder)] = () => new CancelUnfilledOrder(Order),
         [typeof(AmendOrder)] = () => new AmendOrder(
             Order,
             Amendment,
@@ -283,6 +284,7 @@ internal sealed class OrderingContracts : ContractContext
         typeof(ConfirmOrder),
         typeof(MarkOrderShipped),
         typeof(MarkOrderPacked),
+        typeof(CancelUnfilledOrder),
         typeof(AmendOrder),
         typeof(FlagOrderForReview)
     ];
@@ -314,6 +316,7 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(MarkOrderShipped), "OrderId"),
         (typeof(MarkOrderShipped), "TrackingNumber"),
         (typeof(MarkOrderPacked), "OrderId"),
+        (typeof(CancelUnfilledOrder), "OrderId"),
         (typeof(AmendOrder), "OrderId"),
         (typeof(AmendOrder), "AmendmentId"),
         (typeof(AmendOrder), "Lines"),

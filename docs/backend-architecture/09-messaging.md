@@ -1630,11 +1630,12 @@ cfg.ReceiveEndpoint(
 grant names the queue and not the message.
 
 Here, in the reference domain, a picking service outside the platform may send
-`MarkOrderPacked` and `AmendOrder` and must never send `ConfirmOrder`, so
-Ordering takes those two on a second command endpoint,
+`MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder` and must never send
+`ConfirmOrder`, so Ordering takes those three on a second command endpoint,
 `ordering-picking-commands`, declared the same way
 ([Appendix E.5.2](appendix-e-reference-domain.md#e52-the-queues-and-broker-identities),
-[ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)).
+[ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md),
+[ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 
 Here, in the reference domain, Inventory and Payments declare
 `inventory-commands` and
@@ -2355,12 +2356,11 @@ public static class CancelReasons
     public const string CustomerRequest = "customer_request";
 }
 
-// Who asked for a cancellation, as a partition: the saga asks only whether
-// it caused one.
+// Who asked for a cancellation, as a partition: a principal, or the platform.
 public static class CancelOrigins
 {
     public const string User = "user";           // §11.4's endpoint
-    public const string Workflow = "workflow";   // §9.6's saga compensating
+    public const string Workflow = "workflow";   // §9.6's saga, or a picking service (ADR-394)
 }
 
 // A string: PaymentReference is Ordering's value object, and the
@@ -2469,7 +2469,8 @@ Event(
 
 ```csharp
 // An allow-list of two, because the other shape passes every spelling
-// nobody thought of: CancelOrigins.Workflow is the echo, and a null Origin
+// nobody thought of: CancelOrigins.Workflow is the echo, or a picking
+// service's word after the saga raised its row (ADR-394), and a null Origin
 // is an instance publishing from before the field existed — permanent for
 // this contract version (§9.2). It throws what Fault() would have thrown,
 // so the error-queue entry reads identically to PaymentAuthorised's.
@@ -3412,11 +3413,12 @@ reason
 
 The saga sends its own service four commands and the Accepts column of
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-lists those four, `MarkOrderPacked` and `AmendOrder`, which a picking service
-sends and the saga never does
+lists those four, `MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder`,
+which a picking service sends and the saga never does
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
 [ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md),
-[ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md))
+[ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md),
+[ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md))
 — none of which advances the order out of `AwaitingStock`.
 §5.4's
 `Order.ConfirmStock` is that transition: `ConfirmOrder` arrives after payment,
