@@ -81,8 +81,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
     private decimal? _heldAmount;
 
-    /// <summary>What Payments authorised for the order, each supplement applied included, which an amendment is judged
-    /// against (ADR-315, ADR-379).</summary>
+    /// <summary>What Payments authorised for the order, each supplement applied included, less what an amendment gave
+    /// back after a capture; an amendment is judged against it (ADR-315, ADR-379, ADR-398).</summary>
     /// <remarks>Null until confirmed; a confirmation older than the column was for the authorisation amount (ADR-311).
     /// </remarks>
     public Money? HeldAmount =>
@@ -90,6 +90,9 @@ public sealed class Order : AggregateRoot<OrderId>
         : Status is OrderStatus.Confirmed or OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered
             ? AuthorisationAmount
             : null;
+
+    // Payments has taken money for the order, so it gives back what an amendment takes off (ADR-398).
+    private bool _paymentCaptured;
 
     /// <summary>Zero until an amendment changes the order, then one above the last (ADR-319, ADR-334).</summary>
     public int Revision { get; private set; }
@@ -543,6 +546,31 @@ public sealed class Order : AggregateRoot<OrderId>
             Close(proposal, ProposalState.Unpaid, now);
     }
 
+    /// <summary>Payments took one of the order's payments, a supplement's included, so from here on what an amendment
+    /// takes off is given back and is no longer held (ADR-398).</summary>
+    /// <remarks>Convergent, and nothing once the order is packed, since no amendment follows.</remarks>
+    public void RecordCapture()
+    {
+        if (Status is not (OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment or OrderStatus.Confirmed))
+            return;
+
+        _paymentCaptured = true;
+        LowerHeld();
+    }
+
+    /// <summary>Brings the amount held down to the total where Payments has refunded the rest (ADR-398).</summary>
+    /// <remarks>Not before the first amendment, until which nothing is refunded, nor while a supplement is waited for,
+    /// whose amount was computed from the sum held then.</remarks>
+    private void LowerHeld()
+    {
+        if (_paymentCaptured
+            && Status is OrderStatus.Confirmed
+            && Revision > 0
+            && PendingProposal is not { State: ProposalState.AwaitingPayment }
+            && Total.Amount < HeldAmount!.Value.Amount)
+            _heldAmount = Total.Amount;
+    }
+
     private AmendmentProposal? AwaitingSupplement(int sequence) =>
         PendingProposal is { State: ProposalState.AwaitingPayment } proposal && proposal.SupplementSequence == sequence
             ? proposal
@@ -573,6 +601,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private void Close(AmendmentProposal proposal, ProposalState outcome, DateTimeOffset now)
     {
         proposal.Close(outcome, now);
+        LowerHeld();
         Raise(new OrderAmendmentClosedDomainEvent(Id, proposal.Id, outcome, now, proposal.SupplementSequence));
     }
 
@@ -787,6 +816,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private void Revise(DateTimeOffset now, int? supplement = null)
     {
         Revision++;
+        LowerHeld();
         Raise(
             new OrderAmendedDomainEvent(
                 Id,

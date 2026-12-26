@@ -119,6 +119,40 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
         (await EndedAsync(order)).Proposals.ShouldHaveSingleItem().State.ShouldBe(ProposalState.Unpaid);
     }
 
+    [Fact]
+    public async Task An_order_lowered_after_its_capture_holds_only_what_is_left_of_it()
+    {
+        (Order order, Guid proposal) = await SeedAsync();
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            Order lowered = (await scope.ServiceProvider
+                .GetRequiredService<IOrderRepository>()
+                .GetAsync(order.Id, TestContext.Current.CancellationToken))!;
+            lowered.WithdrawProposal(new ProposalId(proposal), DateTimeOffset.UtcNow);
+            lowered.Amend(Guid.CreateVersion7(), [(lowered.Lines[0].Id, 1m)], DateTimeOffset.UtcNow);
+            lowered.ClearDomainEvents();
+            await scope.ServiceProvider
+                .GetRequiredService<OrderingDbContext>()
+                .SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await PublishAsync(order, new PaymentCaptured
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order.Id.Value,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = order.Id.Value,
+            Reference = "pay-1",
+            Amount = 7.50m,
+            Currency = "EUR"
+        });
+
+        await UntilAsync(
+            async () => (await ReadAsync(order)).HeldAmount!.Value.Amount == 2.50m,
+            $"the amount held was not lowered; {MessagingRegistration.CapturesQueue} heard nothing");
+        (await ShowAsync(order)).HeldAmount.ShouldBe(2.50m, "the packer's screen judges an amendment by it");
+    }
+
     // Three loaves at 2.50, so 7.50 is held, and five of them proposed.
     private async Task<(Order Order, Guid Proposal)> SeedAsync(bool accepted = false)
     {
