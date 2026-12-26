@@ -40,6 +40,45 @@ public sealed class StockEndpointsTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_weighed_count_keeps_its_fraction()
+    {
+        using HttpClient client = Admin();
+        var product = Guid.CreateVersion7();
+
+        HttpResponseMessage put = await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 12.5m },
+            TestContext.Current.CancellationToken);
+
+        put.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.GetFromJsonAsync<StockDto>(
+            $"/v1/inventory/stock/{product}",
+            TestContext.Current.CancellationToken))!.Available.ShouldBe(12.5m);
+    }
+
+    [Fact]
+    public async Task A_count_finer_than_a_thousandth_is_400_and_changes_nothing()
+    {
+        using HttpClient client = Admin();
+        var product = Guid.CreateVersion7();
+        await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 4 },
+            TestContext.Current.CancellationToken);
+
+        HttpResponseMessage put = await client.PutAsJsonAsync(
+            $"/v1/inventory/stock/{product}",
+            new { onHand = 12.3456m },
+            TestContext.Current.CancellationToken);
+
+        put.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await put.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("OnHand");
+        (await client.GetFromJsonAsync<StockDto>(
+            $"/v1/inventory/stock/{product}",
+            TestContext.Current.CancellationToken))!.Available.ShouldBe(4);
+    }
+
+    [Fact]
     public async Task A_stock_take_below_the_reserved_count_is_refused_with_422()
     {
         using HttpClient client = Admin();

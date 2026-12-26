@@ -15,7 +15,7 @@ public sealed class SetOnHandHandler(IStockLedger ledger, IStockItemRepository i
     {
         var product = new ProductId(command.ProductId);
 
-        int onHand = command.OnHand ??
+        decimal onHand = command.OnHand ??
             throw new InvalidOperationException(
                 "SetOnHandCommand reached the handler with no count; the validator refuses that (§6.4).");
 
