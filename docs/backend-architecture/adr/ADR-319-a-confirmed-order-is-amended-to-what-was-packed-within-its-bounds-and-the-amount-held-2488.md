@@ -71,6 +71,11 @@ applied once they accept it.
 an amendment moves a line's discount with its quantity and leaves the order's
 charges as they are, and both are in the total it is judged on.
 
+**Amended by
+[ADR-394](ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)**:
+a picking service that found nothing of an order ends it with
+`CancelUnfilledOrder`, and an amendment to zero is refused as before.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

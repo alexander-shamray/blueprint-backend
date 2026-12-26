@@ -1,7 +1,7 @@
 namespace Ordering.Domain.Orders;
 
 /// <summary>Who asked for a cancellation, beside <see cref="CancellationReason"/>, which says why.</summary>
-/// <remarks>Recorded, not enforced: §11.4 accepts any reason, so only this tells §9.6 who asked.</remarks>
+/// <remarks>Recorded, not enforced: a reason is only what somebody asserted, so this tells §9.6 who asked.</remarks>
 public enum CancellationOrigin
 {
     /// <summary>A request with a principal behind it, through §11.4's endpoint.</summary>

@@ -2662,8 +2662,8 @@ decline and timeout branches keep their literals because those transitions
 > cleanly — no transition, no fault, no error-queue entry, so §13.6's
 > threshold-at-zero alert never sees it. Measured rather than read.
 >
-> **The default is right for an arrival this service can prove is its own
-> echo, and for nothing else — and "prove" has to be mechanical.** A
+> **The default is right for an arrival this service can prove asks nothing
+> more of the saga — and "prove" has to be mechanical.** A
 > cancellation the saga caused is echoed by the aggregate, and reaches a
 > deleted instance whenever the `CancelOrder` that caused it also finalised;
 > since `Compensating`'s stock exits finalise only once the payment half is
@@ -2674,16 +2674,20 @@ decline and timeout branches keep their literals because those transitions
 > service produces it — so it takes `OnMissingInstance(m => m.Fault())` and
 > reaches
 > the error queue instead. `OrderCancelled` is the one in between: **some** of
-> its arrivals are the echo and some are not, so it takes neither and asks.
+> its arrivals are the echo and some are not, so it takes neither and asks. A
+> picking service's, which has the echo's origin, is discarded with it: the
+> order was confirmed, so a saga that has ended left a review row behind
+> ([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 >
 > **What it asks is `Origin`, and that field exists because `Reason` cannot
 > answer.** §11.4's endpoint takes `customer_request` alone
 > ([ADR-087](adr/ADR-087-a-caller-cancels-an-order-only-as-a-customer-request.md)),
 > but an event recorded before that rule can pair a caller with a workflow
 > code. The reason is what somebody asserted.
-> `OrderCancelled.Origin` is a `CancelOrigins` code written as a literal from
-> `CommandOrigin` at the handler — never bound from a request, which is what
-> keeps it from being a value a caller can claim — and §9.2 makes a new
+> `OrderCancelled.Origin` is a `CancelOrigins` code written as a literal, from
+> `CommandOrigin` in `CancelOrderHandler` or by `Order.CancelUnfilled` itself —
+> never bound from a request, which is what keeps it from being a value a caller
+> can claim — and §9.2 makes a new
 > **optional** field additive, so it is not a V2. A customer's
 > `OrderCancelled` overtaking its own `OrderPlaced` therefore faults, and
 > §9.8's retries give the placement still in flight time to land and create
@@ -2699,9 +2703,10 @@ decline and timeout branches keep their literals because those transitions
 > for a payload old enough to predate the field.
 >
 > **What faulting buys past the race is the case nothing else reports.** A
-> cancellation arriving after the saga finalised down a `FlagOrderForReview`
-> branch also faults, and that is not noise: the order is already in front of a
-> person, and "the customer then cancelled it" is the next thing they need.
+> customer's cancellation arriving after the saga finalised down a
+> `FlagOrderForReview` branch also faults, and that is not noise: the order is
+> already in front of a person, and "the customer then cancelled it" is the next
+> thing they need.
 > `docs/runbooks/error-queue.md` works both arrivals through one procedure,
 > because the exception raised is the `SagaException` `Fault()` would have
 > raised.
@@ -2730,8 +2735,8 @@ decline and timeout branches keep their literals because those transitions
 > unreachable in `Compensating` leaves every other assertion in the file
 > green.
 
-> **A cancellation has two origins and the saga sees both.** The saga's own
-> `CancelOrder` is sent on the branches that cancel the order —
+> **A cancellation has more than one source and the saga sees each.** The
+> saga's own `CancelOrder` is sent on the branches that cancel the order —
 > `AwaitingStock`'s exits finalise with it, and `Compensating`'s stock exits
 > send it while the instance outlives the send until the payment half is
 > settled (ADR-025).
@@ -2740,7 +2745,9 @@ decline and timeout branches keep their literals because those transitions
 > machine would go on reserving stock and authorising a card for an order the
 > customer had already cancelled, and the loud half of that failure
 > (`ConfirmOrder` refused by the aggregate) would arrive **after** the money
-> moved.
+> moved. A picking service's `CancelUnfilledOrder` cancels the aggregate the
+> same way, once the order is confirmed
+> ([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 >
 > What each state does is a different answer to one question — what has
 > already been spent:
@@ -3353,8 +3360,8 @@ saga's state by the time the saga takes to consume the same event:
 | Saga `currentState` | Buyer status at rest | Ahead of the saga, until it consumes the event |
 |---|---|---|
 | `AwaitingStock`, `AwaitingPayment` | `placed` | `cancelled`, on a customer's `OrderCancelled` |
-| `AwaitingConfirmation` | `placed` | `confirmed` on `OrderConfirmed`; `dispatched` on `ShipmentDispatched`; `cancelled` on `OrderCancelled` |
-| `Confirmed` | `confirmed` | `dispatched` on `ShipmentDispatched`; `cancelled` on `OrderCancelled` |
+| `AwaitingConfirmation` | `placed` | `confirmed` on `OrderConfirmed`; `dispatched` on `ShipmentDispatched`; `cancelled` on a customer's `OrderCancelled`, `out_of_stock` on a picking service's |
+| `Confirmed` | `confirmed` | `dispatched` on `ShipmentDispatched`; `cancelled` on a customer's `OrderCancelled`, `out_of_stock` on a picking service's |
 | `Compensating` | `placed` or `confirmed` | `cancelled`, `out_of_stock` or `declined` by `cancelReason` as [E.6.10](appendix-e-reference-domain.md#e610-the-buyers-order-read) maps it, once the `OrderCancelled` is projected |
 | *no row* | `dispatched`, `delivered` or a cancellation; `placed` for an order the saga has yet to consume | `confirmed` beside an escalation: a despatch timeout or a cancellation after confirmation finalises the saga and leaves a review row for a person; a confirmation timeout does the same with `placed` or `confirmed`, by whether the BFF absorbed `OrderConfirmed` |
 

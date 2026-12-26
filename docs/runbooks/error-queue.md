@@ -373,8 +373,11 @@ Then:
 #### `OrderCancelled` — a cancellation with no workflow to stop
 
 Something cancelled the order and no saga instance existed to hear it. Only
-the arrivals this service can prove are its own are discarded: the saga's echo,
-which carries an `Origin` of `workflow`, and an absent `Origin`, which is a
+two arrivals are discarded: an `Origin` of `workflow`, which is the saga's echo
+or a picking service's `CancelUnfilledOrder` for an order that already has its
+row in `ordering.OrderReviews`
+([ADR-394](../backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)),
+and an absent `Origin`, which is a
 rolling deploy publishing from before the field existed. **Everything else
 faults, so `user` is the EXPECTED value here rather than the only possible
 one** — the branch is an allow-list, and a blank, a malformed field or a

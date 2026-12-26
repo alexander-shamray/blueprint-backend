@@ -168,6 +168,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   ([Appendix E.6.16](backend-architecture/appendix-e-reference-domain.md#e616-the-packing-workspace),
   [ADR-314](backend-architecture/adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
   [ADR-330](backend-architecture/adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)).
+- A picking service, the platform's or an adopter's own, that amends, packs or
+  ends an order through a queue of its own
+  ([ADR-338](backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md),
+  [ADR-394](backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 - Payment notifications authenticated by their channel and applied once
   ([ADR-234](backend-architecture/adr/ADR-234-a-payment-provider-is-a-named-channel-behind-one-port-and-the-neutral-protocol-is-versioned-adding-to-adr-055.md),
   [ADR-241](backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).

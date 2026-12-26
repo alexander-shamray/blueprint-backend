@@ -91,10 +91,10 @@ coordinates, the aggregate decides (§9.6).
 **Ordering subscribes to three of its own events, and every entry is the saga
 rather than a duplication.** Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
 `OrderPlaced` starts the workflow. `OrderCancelled`
-stops it, and it is in that cell because the *other* origin of a cancellation is
-not a command at all: [§11.4](11-identity-authorization.md)'s customer endpoint
-cancels the aggregate directly, which the saga can only learn about by
-subscribing to the fact the aggregate publishes. Its absence here was the same
+stops it, and it is in that cell because the saga does not send every
+cancellation: [§11.4](11-identity-authorization.md)'s customer endpoint and a
+picking service's `CancelUnfilledOrder` cancel the aggregate directly, which the
+saga can only learn about by subscribing to the fact the aggregate publishes. Its absence here was the same
 gap as its absence from the state machine — a workflow that went on reserving
 stock and authorising payment for an order the customer had cancelled (§9.6).
 

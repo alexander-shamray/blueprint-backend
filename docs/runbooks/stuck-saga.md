@@ -433,7 +433,10 @@ arriving after the workflow ended — an authorisation with no instance means
 money moved on an order this saga cancelled. `OrderCancelled` is answered by a
 branch rather than by a default
 ([#123](https://github.com/alexander-shamray/blueprint-backend/issues/123)):
-the saga's own echo — an `Origin` of `workflow` — is discarded, and so is an
+an `Origin` of `workflow` — the saga's own echo, or a picking service's
+cancellation
+([ADR-394](../backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md))
+— is discarded, and so is an
 absent `Origin`, which is a rolling deploy publishing from before the field
 existed. **Every other origin faults**, and `user` is the one that matters: a
 cancellation somebody asked for, arriving at a saga that is not there. Both

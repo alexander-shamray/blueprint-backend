@@ -1985,8 +1985,8 @@ picking service did not find
 ([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md))
 are all `out_of_stock`, and an authorisation declined and one that timed out
 are both `declined`. A payment provider's own decline reasons never travel —
-they are its codes and an open set (ADR-049) — so they stop at the service that owns
-them.
+they are its codes and an open set (ADR-049) — so they stop at the service that
+owns them.
 
 **Neither the saga's states nor `OrderStatus` reaches the client**, and the
 two do not agree with one another in any case (§9.6, §5.4). `AwaitingStock`
