@@ -1,3 +1,4 @@
+using Common.Application;
 using FluentValidation;
 
 namespace Inventory.Application.Stock.ImportStock;
@@ -18,19 +19,21 @@ public sealed class ImportStockValidator : AbstractValidator<ImportStockCommand>
             .WithMessage($"'{{PropertyName}}' must be one of: {string.Join(", ", Enum.GetNames<ImportKind>())}.");
 
         RuleFor(c => c.Records).NotNull();
-        RuleFor(c => c.Records)
-            .Must(records => records is null || records.Count <= ImportStockCommand.MaxRecords)
-            .WithMessage($"A page holds at most {ImportStockCommand.MaxRecords} records.");
-        RuleForEach(c => c.Records).NotNull().ChildRules(record =>
-        {
-            record.RuleFor(r => r.ProductId).NotEmpty();
-            record.RuleFor(r => r.OnHand).NotNull();
-        });
+        this.RuleForList(
+            c => c.Records,
+            ImportStockCommand.MaxRecords,
+            $"A page holds at most {ImportStockCommand.MaxRecords} records.",
+            each: records => records.NotNull().ChildRules(record =>
+            {
+                record.RuleFor(r => r.ProductId).NotEmpty();
+                record.RuleFor(r => r.OnHand).NotNull();
+            }));
 
-        RuleFor(c => c.SettledOrderIds)
-            .Must(orders => orders is null || orders.Count <= ImportStockCommand.MaxSettledOrders)
-            .WithMessage($"A read settles at most {ImportStockCommand.MaxSettledOrders} orders.");
-        RuleForEach(c => c.SettledOrderIds).NotEmpty();
+        this.RuleForList(
+            c => c.SettledOrderIds,
+            ImportStockCommand.MaxSettledOrders,
+            $"A read settles at most {ImportStockCommand.MaxSettledOrders} orders.",
+            each: order => order.NotEmpty());
 
         // An earlier page that settled would show a sold unit as available until the page with its batch arrived.
         RuleFor(c => c.SettledOrderIds)

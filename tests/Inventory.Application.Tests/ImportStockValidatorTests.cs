@@ -76,21 +76,23 @@ public class ImportStockValidatorTests
     [Fact]
     public void A_page_over_either_bound_is_refused()
     {
-        StockRecord record = new(Guid.CreateVersion7(), "A", 1);
+        StockRecord record = new(Guid.Empty, "A", null);
 
         _validator
             .TestValidate(Final() with { Records = [.. Enumerable.Repeat(record, ImportStockCommand.MaxRecords + 1)] })
-            .ShouldHaveValidationErrorFor(c => c.Records);
+            .ShouldHaveValidationErrorFor(c => c.Records)
+            .Only();
         _validator
             .TestValidate(
                 Final() with
                 {
                     SettledOrderIds =
                     [
-                        .. Enumerable.Repeat(Guid.CreateVersion7(), ImportStockCommand.MaxSettledOrders + 1)
+                        .. Enumerable.Repeat(Guid.Empty, ImportStockCommand.MaxSettledOrders + 1)
                     ]
                 })
-            .ShouldHaveValidationErrorFor(c => c.SettledOrderIds);
+            .ShouldHaveValidationErrorFor(c => c.SettledOrderIds)
+            .Only();
     }
 
     [Fact]
