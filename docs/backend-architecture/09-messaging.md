@@ -1065,7 +1065,9 @@ WHERE outbox.LockedUntil = @Lease;
 
 The attempt the claim counted is taken back, since a blocked broker says nothing
 about the row and a long alarm would otherwise abandon every event staged before
-it. For `BrokerPauseSeconds` after such a pass the timer's passes claim no
+it
+([ADR-397](adr/ADR-397-a-publish-the-broker-holds-is-given-back-uncharged-and-its-lane-paused-3068-amending-adr-211.md)).
+For `BrokerPauseSeconds` after such a pass the timer's passes claim no
 `Broker` row, by one more predicate on the claim above, `candidate.Lane <>
 'Broker'`: a backlog of `Broker` rows older than the `Local` ones would
 otherwise fill each claim. The first pass after the pause claims both lanes
