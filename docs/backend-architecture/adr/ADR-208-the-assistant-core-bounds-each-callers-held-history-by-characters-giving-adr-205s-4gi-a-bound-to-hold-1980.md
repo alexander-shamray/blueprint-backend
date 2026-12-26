@@ -64,6 +64,11 @@ what a tool shows the client is counted too, as the conversation read holds it
 again. The tool that makes it bounds it per call, not
 `AssistantLimits.MaxToolResultChars`. This record is otherwise unchanged.
 
+**Amended by
+[ADR-395](ADR-395-what-a-conversation-is-opened-with-counts-towards-its-callers-history-budget-and-is-held-as-text-3013-amending-adr-208.md)**:
+what a conversation is opened with is counted too, from the open, which makes
+room as a turn does. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

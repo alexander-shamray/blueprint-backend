@@ -38,10 +38,11 @@ ports:
   - name: http
     containerPort: 8080
 
-# ADR-208: 256 callers x CallerHistoryChars as UTF-16 bounds history at
-# about 0.95 GiB, beside each conversation's last turn past its last check.
-# The runtime caps its heap at 75% of the limit (ADR-205), 3 GiB, and the rest
-# is left for what the count leaves out. Not measured.
+# 256 callers x CallerHistoryChars as UTF-16 bounds what conversations hold at
+# about 0.95 GiB, beside each one's last turn past its last check (ADR-208) and
+# opens made while a caller's others run (ADR-395). The runtime caps its heap
+# at 75% of the limit (ADR-205), 3 GiB, and the rest is left for what the count
+# leaves out. Not measured.
 resources:
   requests: { cpu: 100m, memory: 512Mi }
   limits:   { memory: 4Gi }
