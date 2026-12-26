@@ -40,6 +40,11 @@ each rerun. A publishing job **skipped** because a job before it failed is not a
 red publish, and is still dropped beside a newer run. Reading the newer runs
 costs one API call or two for each, and only when a publishing job is red.
 
+**Amended by
+[ADR-400](ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md)**:
+a publishing job skipped because a job before it failed is owed too, for the
+path filters its push matched.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
