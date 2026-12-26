@@ -253,6 +253,10 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
         message.GetProperty("android").GetProperty("collapse_key").GetString().ShouldBe(push.CollapseKey);
         message.GetProperty("webpush").GetProperty("headers").GetProperty("Topic").GetString()
             .ShouldBe(push.CollapseKey);
+        message.GetProperty("android").GetProperty("notification").GetProperty("tag").GetString()
+            .ShouldBe(push.CollapseKey);
+        message.GetProperty("webpush").GetProperty("notification").GetProperty("tag").GetString()
+            .ShouldBe(push.CollapseKey);
     }
 
     [Theory]
