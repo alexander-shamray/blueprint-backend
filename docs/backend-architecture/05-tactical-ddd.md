@@ -205,14 +205,17 @@ public sealed class Order : AggregateRoot<OrderId>
             ? Money.Of(amount, _currency)
             : Sum(line => line.UpperAmount);
 
-    // What the payments authorised, each supplement applied included, which an
-    // amendment is judged against (ADR-315, ADR-379).
+    // What the payments authorised, each supplement applied included, less what
+    // an amendment gave back after a capture; an amendment is judged against it
+    // (ADR-315, ADR-379, ADR-398).
     private decimal? _heldAmount;
     public Money? HeldAmount =>
         _heldAmount is { } held ? Money.Of(held, _currency)
         : Status is OrderStatus.Confirmed or OrderStatus.Packed or OrderStatus.Shipped or OrderStatus.Delivered
             ? AuthorisationAmount
             : null;
+
+    private bool _paymentCaptured;
 
     // Zero until an amendment changes the order, then one above the last; the
     // amendments applied or put to the customer, by id, so a repeat however
@@ -572,6 +575,30 @@ public sealed class Order : AggregateRoot<OrderId>
         Apply(proposal.Lines, now, sequence);
     }
 
+    // A payment was taken, so what an amendment takes off is given back and is
+    // held no longer: a later raise asks for it again (ADR-398).
+    public void RecordCapture()
+    {
+        if (Status is not (OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment or OrderStatus.Confirmed))
+            return;
+
+        _paymentCaptured = true;
+        LowerHeld();
+    }
+
+    // Not before the first amendment, until which nothing is given back, nor
+    // while a supplement computed from the sum held is waited for; a proposal's
+    // close runs it again.
+    private void LowerHeld()
+    {
+        if (_paymentCaptured
+            && Status is OrderStatus.Confirmed
+            && Revision > 0
+            && PendingProposal is not { State: ProposalState.AwaitingPayment }
+            && Total.Amount < HeldAmount!.Value.Amount)
+            _heldAmount = Total.Amount;
+    }
+
     // CloseUnpaid ends one whose payment was declined or late, and leaves any
     // other. DeclineProposal closes the open one and WithdrawProposal the pending
     // one, and each throws where there is none; ExpireProposal, the answer's
@@ -596,6 +623,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private void Revise(DateTimeOffset now, int? supplement = null)
     {
         Revision++;
+        LowerHeld();
         Raise(
             new OrderAmendedDomainEvent(
                 Id,

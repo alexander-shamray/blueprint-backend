@@ -99,6 +99,16 @@ the whole of it. An amendment at the revision the record has reached is run
 again, to finish the refunds a fault left; one it has passed leaves the total
 alone, and still makes the supplement it names part of the order.
 
+**Amended by
+[ADR-398](ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)**:
+the case is not left to the log line alone. Once Ordering has heard of a
+capture, the amount it holds follows the total down, so a raise after that is
+not applied unpaid: it asks the customer for the difference, or is refused where
+the deployment asks for no supplements. "A higher amended total after capture is money not collected until a
+person acts on the log line" holds only for the cases ADR-398 leaves, and
+[the order review runbook](../../runbooks/order-review.md#capture_failed) says
+what that person does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

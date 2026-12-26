@@ -70,6 +70,13 @@ summaries are. The migration down marks what waits, and what went unpaid, as
 expired, so Payments is not told of the first and its operator's read is what
 shows the money held.
 
+**Amended by
+[ADR-398](ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)**:
+the amount held is no longer only raised. Once a payment is captured and the
+order has been amended, it follows the total down, since Payments refunds what
+comes off. A proposal put within the amount held may be above it by the time it
+is accepted, and then asks for a supplement, the switch off or not.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
