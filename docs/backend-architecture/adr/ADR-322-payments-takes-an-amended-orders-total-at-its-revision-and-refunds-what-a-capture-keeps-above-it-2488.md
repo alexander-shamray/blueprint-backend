@@ -102,10 +102,12 @@ alone, and still makes the supplement it names part of the order.
 **Amended by
 [ADR-398](ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)**:
 the case is not left to the log line alone. Once Ordering has heard of a
-capture, the amount it holds follows the total down, so a raise after that is
-not applied unpaid: it asks the customer for the difference, or is refused where
-the deployment asks for no supplements. "A higher amended total after capture is money not collected until a
-person acts on the log line" holds only for the cases ADR-398 leaves, and
+capture, the amount it holds follows an amendment's total down, so a later raise
+above that is not applied unpaid: it asks the customer for the difference, or is
+refused where the deployment asks for no supplements. "A higher amended total
+after capture is money not collected until a person acts on the log line" holds
+only for the cases ADR-398 leaves, a capture for less than was held among them,
+and
 [the order review runbook](../../runbooks/order-review.md#capture_failed) says
 what that person does.
 
