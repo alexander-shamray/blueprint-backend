@@ -62,6 +62,11 @@ once the issue is filed, `main-red-retry.yml` tries the failed jobs again,
 within the bound ADR-356 gives, and closes the issue on a green try, but for the
 case its note gives. The one rerun before the filing is otherwise unchanged.
 
+**Amended by
+[ADR-396](ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)**:
+a red run that failed to publish an image or a package no longer stands down for
+a newer run that did not publish the same one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
