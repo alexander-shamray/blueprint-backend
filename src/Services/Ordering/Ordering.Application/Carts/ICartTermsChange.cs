@@ -1,3 +1,4 @@
+using Common.Application;
 using FluentValidation;
 using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Application.Orders.Pricing;
@@ -24,13 +25,14 @@ public abstract class CartTermsChangeValidator<TChange> : AbstractValidator<TCha
     {
         RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
 
-        RuleFor(x => x.Codes)
-            .Must(codes => codes is null || codes.Count <= PlaceOrderValidator.MaxCodes)
-            .WithMessage($"A cart cannot carry more than {PlaceOrderValidator.MaxCodes} codes.");
-        RuleForEach(x => x.Codes)
-            .NotEmpty()
-            .MaximumLength(PlaceOrderValidator.CodeMaxLength)
-            .Must(CustomerText.IsVisible);
+        this.RuleForList(
+            x => x.Codes,
+            PlaceOrderValidator.MaxCodes,
+            $"A cart cannot carry more than {PlaceOrderValidator.MaxCodes} codes.",
+            each: code => code
+                .NotEmpty()
+                .MaximumLength(PlaceOrderValidator.CodeMaxLength)
+                .Must(CustomerText.IsVisible));
 
         When(
             x => x.Destination is not null,

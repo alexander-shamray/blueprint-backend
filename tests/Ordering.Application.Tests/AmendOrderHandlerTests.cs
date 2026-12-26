@@ -277,6 +277,25 @@ public class AmendOrderHandlerTests
     }
 
     [Fact]
+    public void More_lines_or_products_than_an_order_holds_are_one_failure_whatever_they_are()
+    {
+        AmendOrderValidator validator = new();
+        AmendOrderCommand nothing = new(Guid.CreateVersion7(), Guid.CreateVersion7(), [], CommandOrigin.User);
+        AmendedQuantity[] lines =
+            [null!, .. Enumerable.Repeat(new AmendedQuantity(Guid.Empty, null), OrderLimits.MaxLines)];
+        AddedProduct[] added = [null!, .. Enumerable.Repeat(new AddedProduct(Guid.Empty, null), OrderLimits.MaxLines)];
+
+        validator.Validate(nothing with { Lines = lines })
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(AmendOrderCommand.Lines));
+        validator.Validate(nothing with { Added = added })
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe(nameof(AmendOrderCommand.Added));
+
+        AmendedQuantity[] full =
+            [.. Enumerable.Repeat(new AmendedQuantity(Guid.CreateVersion7(), 1m), OrderLimits.MaxLines)];
+        validator.Validate(nothing with { Lines = full }).IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task An_added_product_takes_its_name_and_the_rate_the_table_has_now()
     {
         Order order = Confirmed();
