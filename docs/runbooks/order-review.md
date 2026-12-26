@@ -1278,13 +1278,13 @@ or a picking service that found nothing of the order
 ([ADR-394](../backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
 A spike of the first is a product or pricing signal rather than a dependency,
 with no service to fix; one of the second, whose orders were cancelled as
-`out_of_stock`, points at the stock counts or at the picking service. Look at what confirmed
-orders are being cancelled *for* before treating it as an incident. **That holds for every state that raises
-it** — the `Compensating` one is reached only through `AwaitingConfirmation`'s
-cancellation branch, and the despatch branches raise it only for an instance
-that observed a cancellation, which is the same event reaching Inventory
-instead of the saga. In each the extra ingredient is a race rather than a
-fault.
+`out_of_stock`, points at the stock counts or at the picking service. Look at
+what confirmed orders are being cancelled *for* before treating it as an
+incident. **That holds for every state that raises it** — the `Compensating` one
+is reached only through `AwaitingConfirmation`'s cancellation branch, and the
+despatch branches raise it only for an instance that observed a cancellation,
+which is the same event reaching Inventory instead of the saga. In each the
+extra ingredient is a race rather than a fault.
 
 **`payment_authorised_during_compensation` follows BOTH rules, and this section
 used to file it with the customer-driven one.** It is raised when an
