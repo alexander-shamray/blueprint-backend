@@ -1046,6 +1046,23 @@ The difference is a refund a person makes, asked for as step 2 of
 ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)),
 and no sale receipt is due until the refund settles.
 
+**An amended total above what was captured raises no row either.** `Payments.Api`
+logs an error, *Order {OrderId} was amended at revision {Revision} to {Total},
+above the {Kept} its payments keep: amended_above_capture.* The money was taken
+before the order was amended, nothing asks the provider for the rest, and the
+goods may leave for `{Kept}`. Ordering applies no such amendment once it has
+heard of the capture: it asks the customer for the difference, or refuses the
+amendment where supplements are off. The line is left for the cases that miss
+that, such as an amendment made while the capture was still on its way to
+Ordering
+([ADR-398](../backend-architecture/adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
+Read `GET /api/v1/payments/{orderId}` with `payments:admin`: `capturedAmount`
+of the payment and of each of `supplements`, less `refunds`, is what is kept,
+and a later amendment may have closed the gap. If it has not, and the order is
+not packed, amend it down to what was paid; otherwise collect the difference
+another way, or decide not to pursue it, and keep the record outside, since
+Payments takes no second payment for an amount already applied.
+
 **More than one of these for a channel in a day is a fault in the
 integration**: authorisations are expiring before despatch, or the channel
 is refusing captures it should take. Raise it with whoever owns the
