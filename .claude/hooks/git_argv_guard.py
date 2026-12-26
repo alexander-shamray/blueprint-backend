@@ -9,6 +9,7 @@ import functools
 import glob
 import json
 import os
+import posixpath
 import re
 import shlex
 import sys
@@ -420,9 +421,7 @@ def moved_file(value, tail, path, cwd=None, whole=False):
     A relative value is from `cwd`. `whole` counts the directories holding it, short of the first
     that also holds the home and of the filesystem's root, as a move, a copy or a link puts them whole.
     """
-    if os.name == "nt":
-        value = DRIVE_SPELLING.sub(lambda match: match.group(1) + ":" + (
-            os.sep if match.end() == len(value) else ""), value)
+    value = windows_spelling(value)
     if not (os.path.isabs(value) or value.startswith(("/", "\\"))):
         value = os.path.join(cwd or os.getcwd(), value)
     target = os.path.normpath(os.path.join(os.path.abspath(value), *tail))
@@ -1213,8 +1212,9 @@ def _quoting(command, quotes=True, data=(), start=0):
                 # space separates nothing.
                 yield index, "", False
                 yield index + 1, "", True
+                # Bash removes a continuation whole, so a `#` after one begins a word where it would have before it.
+                at_word_start = at_word_start and command[index + 1] == "\n"
                 index += 2
-                at_word_start = False
                 dollar = False
                 continue
             elif char == "'" and quotes:
@@ -1239,6 +1239,32 @@ def _quoting(command, quotes=True, data=(), start=0):
         pending = False
         dollar = char == "$" and not (single or double or comment)
         index += 1
+
+
+# What can make a newline after it no end of its line.
+QUOTING = re.compile(r"[\\'\"]")
+LINE_ENDS = {}
+
+
+def _line_end(command, start):
+    """The newline that ends the line `start` stands on unquoted, past any quoted or continued over, or -1.
+
+    Each newline passed is remembered with the answer, so many heredocs on one continued line cost one scan.
+    """
+    newline = command.find("\n", start)
+    if newline == -1 or not QUOTING.search(command, start, newline):
+        return newline
+    if (command, newline) not in LINE_ENDS:
+        passed, end = [], -1
+        # `_quoting` tells a continuation from the backslash that ends a comment, which continues nothing.
+        for index, state, escaped in _quoting(command, start=start):
+            if command[index] == "\n":
+                passed.append(index)
+                if not state and not escaped:
+                    end = index
+                    break
+        LINE_ENDS.update(dict.fromkeys(((command, index) for index in passed), end))
+    return LINE_ENDS[command, newline]
 
 
 def _opened_body(command, index, pending):
@@ -1272,7 +1298,7 @@ def _opened_body(command, index, pending):
     # A body begins on the next line: everything between the introducer
     # and that newline is still command line, as the push in
     # `cat <<'A' ; git push origin +HEAD:main` is.
-    newline = command.find("\n", intro_end)
+    newline = _line_end(command, intro_end)
     if newline == -1:
         # An introducer with no line after it opens no body at all.
         return None
@@ -1903,28 +1929,55 @@ def join_continuations(command, quotes=True):
     return "".join(out)
 
 
+def carry_lines(command, data=(), end="\n"):
+    """`command`, character for character, with each newline bash reads past turned into a space, and others into `end`.
+
+    A line goes on after `|`, `|&`, `||`, `&&`, `(` and a `{` where a command stands, past blank lines, comments and
+    the `data` spans, as `_quoting` takes them. The `{` of `echo {` is a word, and `>|` and `>&` take a target.
+    """
+    out = list(command)
+    # Whether a newline here is read past, whether a command may start here, and the operator character just read.
+    carries, starts, mark = False, True, ""
+    for index, state, escaped in _quoting(command, data=data):
+        char = command[index]
+        if state in ("data", "comment"):
+            if carries:
+                out[index] = " "
+            continue
+        if not state and (char == "\\" and command[index + 1:index + 2] == "\n" or escaped and char == "\n"):
+            if carries:
+                out[index] = " "
+            continue
+        if state or escaped:
+            carries, starts, mark = False, False, ""
+        elif char == "\n":
+            out[index] = " " if carries else end
+            starts, mark = True, ""
+        elif char in " \t":
+            mark = ""
+        elif char == "|":
+            carries = starts = mark != ">"
+            mark = char if carries else ""
+        elif char == "&":
+            carries, starts = mark in ("&", "|"), mark not in ("<", ">")
+            mark = char if starts and not carries else ""
+        elif char in "(;":
+            carries, starts, mark = char == "(", True, ""
+        elif char in "<>":
+            carries, starts, mark = False, False, char
+        else:
+            carries = starts = char == "{" and starts and command[index + 1:index + 2] in (" ", "\t", "\n")
+            mark = ""
+    return "".join(out)
+
+
 def separate_lines(command):
-    """`command` with every unquoted newline turned into a `;`.
+    """`command` with every unquoted newline that ends a command turned into a `;`.
     `shlex` reads a newline as whitespace, so every line of a script would join
     the run before it and a push after an `echo` line would be exempt as data.
-    A newline in quotes, or after a backslash, is not a separator.
+    A newline in quotes, or after a backslash, is not a separator, nor is one `carry_lines` reads past.
     """
-    out, escaped = [], None
-    for index, in_quotes, in_comment in shell_positions(command):
-        char = command[index]
-        if index == escaped:
-            out.append(char)
-            escaped = None
-            continue
-        if char == "\\" and not in_quotes and not in_comment:
-            escaped = index + 1
-            out.append(char)
-            continue
-        if char == "\n" and not in_quotes and not in_comment:
-            out.append(";")
-        else:
-            out.append(char)
-    return "".join(out)
+    return carry_lines(command, end=";")
 
 
 # Redirection operators, longest first so that `>>` is never read as a `>`
@@ -2474,13 +2527,14 @@ def _neighbour(command, index, step, ordinary):
     return command[cursor] if cursor < len(command) and ordinary[cursor] else ""
 
 
-def forwards_to_evaluator(command, position, ordinary):
+def forwards_to_evaluator(command, position, ordinary, whole):
     """Whether the run at `position` writes into a shell later in its pipeline.
     A heredoc's bytes go downstream: `cat <<'EOF' | bash` runs the body. `||`
     ends the walk and a `)` is stepped over. An issue helper's shell reads them
-    as data after what `helper_prefix_inert` admits, as its own heredoc does."""
+    as data after what `helper_prefix_inert` admits, as its own heredoc does. `whole` is `command` before
+    `carry_lines`: with a body blanked and its opener left, the prefix's later lines would read as that body."""
     first, index = _run_bounds(command, position, ordinary)
-    prefix = command[:first]
+    prefix = whole[:first]
     while index < len(command):
         while index < len(command) and (
                 command[index] in " 	"
@@ -2499,13 +2553,13 @@ def forwards_to_evaluator(command, position, ordinary):
     return False
 
 
-def _helper_reads_stdin_as_data(command, start):
+def _helper_reads_stdin_as_data(command, start, whole):
     """Whether the run at `start` is a shell handed an issue helper as its script file.
 
     A shell handed a file reads stdin as data. Only this literal shape, after what `helper_prefix_inert` admits: an
     assignment, a wrapper or another `cd` before it runs the text or moves the path."""
     return (ISSUE_HELPER_RUN.match(command, RESERVED_PREFIX.match(command, start).end()) is not None
-            and helper_prefix_inert(command[:start]))
+            and helper_prefix_inert(whole[:start]))
 
 
 # The builtins and reserved words that can change what `bash` or an issue helper's path resolves to in a later run: they
@@ -2604,13 +2658,13 @@ def helper_prefix_inert(prefix):
     return not defines_function(tokens) and runs_inert(command_runs(tokens), prefix)
 
 
-def _consumes_as_script(command, position, ordinary):
+def _consumes_as_script(command, position, ordinary, whole):
     """Whether the script at `position` is executed by its own run or a later
-    one in the same pipeline."""
+    one in the same pipeline, `command` being `whole` as `carry_lines` reads it."""
     start, end = _run_bounds(command, position, ordinary)
     return ((reads_stdin_as_script(_run_words(command, start, end, ordinary))
-             and not _helper_reads_stdin_as_data(command, start))
-            or forwards_to_evaluator(command, position, ordinary))
+             and not _helper_reads_stdin_as_data(command, start, whole))
+            or forwards_to_evaluator(command, position, ordinary, whole))
 
 
 def pipeline_groups(tokens):
@@ -2695,8 +2749,10 @@ def stdin_scripts(command):
     # body is `bash`'s, though the last introducer before it is `<<B`.
     # `heredoc_spans` names each span's own opener, so a `<<` it did not read as
     # one, a shift or an undecodable delimiter, holds no place here.
+    # The reader may stand on a line after the body: `cat <<'EOF' |`, the body, `bash`.
+    lines = carry_lines(command, [(start, end) for start, end, _ in spans])
     for (start, end, _expands), opener in zip(spans, openers):
-        if _consumes_as_script(command, opener, ordinary):
+        if _consumes_as_script(lines, opener, ordinary, command):
             yield command[start:end]
 
     index = 0
@@ -2704,7 +2760,7 @@ def stdin_scripts(command):
         if not (ordinary[index] and command.startswith("<<<", index)):
             index += 1
             continue
-        consumed = _consumes_as_script(command, index, ordinary)
+        consumed = _consumes_as_script(lines, index, ordinary, command)
         cursor = index + 3
         while cursor < len(command) and command[cursor] in " \t":
             cursor += 1
@@ -3377,6 +3433,48 @@ WORKTREE_BELOW = re.compile(r"(?i)^\.claude[\\/]worktrees[\\/][^\\/]+[\\/](.*)$"
 
 # Bash on Windows spells `C:\x` as `/c/x`, which `abspath` reads as `C:\c\x`.
 DRIVE_SPELLING = re.compile(r"^/([A-Za-z])(?=/|$)")
+# Its `/tmp` is a mount of its own, whose case it folds.
+TMP_SPELLING = re.compile(r"(?i)^/tmp(?=/|$)")
+# Any other `/name` is in Git's own install, not on the current drive as `abspath` reads it. The root itself and a glob
+# or brace of its names stay judged as the drive's root, so `rm -rf /*` is refused.
+GIT_BASH_ONLY = re.compile(r"^/[^/\\*?\[{]+(?=/|$)")
+
+
+@functools.lru_cache(maxsize=None)
+def git_bash_tmp():
+    """The directory Git Bash mounts as `/tmp`: the user's temp directory as the registry names it.
+
+    `tempfile.gettempdir()` alone would name an executor's private scratch, since `dispatch_run.py` moves `TEMP`; the
+    mount is made once for the user and does not follow it. It answers only where the registry names none.
+    """
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ) as handle:
+            for name in ("TMP", "TEMP"):
+                try:
+                    value = winreg.QueryValueEx(handle, name)[0]
+                except OSError:
+                    continue
+                if isinstance(value, str) and value.strip():
+                    return winreg.ExpandEnvironmentStrings(value.strip())
+    except (ImportError, OSError):
+        pass
+    return tempfile.gettempdir()
+
+
+def windows_spelling(path):
+    """`path` with Git Bash's `/c` or `/tmp` ahead of it spelled as Windows does; any other, and off Windows, as is."""
+    if os.name != "nt":
+        return path
+    # Before a mount is read, as Git Bash does, a backslash separating too: `/usr/../*` is the root's. Two separators
+    # open a share, which keeps its spelling.
+    if re.match(r"/(?![/\\])", path):
+        path = posixpath.normpath(path.replace("\\", "/"))
+    if TMP_SPELLING.match(path):
+        return git_bash_tmp() + path[len("/tmp"):]
+    # `abspath("C:")` is that drive's working directory, not the drive.
+    return DRIVE_SPELLING.sub(lambda match: match.group(1) + ":" + (os.sep if match.end() == len(path) else ""), path)
+
 
 # What each verb writes: `destination` the last operand or a `-t` value, `every`
 # each operand, `in-place` the files under `-i`, and `of` the `of=` operand.
@@ -3653,10 +3751,7 @@ def written_path(word, cwd, command):
         literal = expanded_target(literal, command, word)
         if literal is None:
             return None
-    if os.name == "nt":
-        # `abspath("C:")` is that drive's working directory, not the drive.
-        literal = DRIVE_SPELLING.sub(lambda match: match.group(1) + ":" + (
-            os.sep if match.end() == len(literal) else ""), literal)
+    literal = windows_spelling(literal)
     if not (os.path.isabs(literal) or literal.startswith(("/", "\\"))):
         if cwd is None:
             return None
@@ -3664,6 +3759,8 @@ def written_path(word, cwd, command):
     if elsewhere(literal):
         # As spelled: `abspath` puts the cwd's drive before `\??\`, which Windows reads as the share all the same.
         return os.path.normpath(literal)
+    if os.name == "nt" and GIT_BASH_ONLY.match(literal):
+        return None
     return os.path.normpath(os.path.abspath(literal))
 
 
@@ -3710,12 +3807,13 @@ def beneath(path, root):
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
-def scratch_checkout(path):
+def scratch_checkout(path, roots=()):
     """Whether `path` is in a checkout under the temp root the session is not in.
 
-    A mutation proof copies into one, and this target's denies are not about it.
+    A mutation proof copies into one, and this target's denies are not about it. `roots` are temp roots beside this
+    process's own.
     """
-    if not beneath(path, real_path(tempfile.gettempdir())):
+    if not any(beneath(path, real_path(root)) for root in (tempfile.gettempdir(), *roots)):
         return False
     session = checkout_of(os.path.abspath(EVENT_CWD or os.getcwd()))
     return session is None or not beneath(path, real_path(session))
@@ -3738,10 +3836,11 @@ def file_now(word, cwd, command):
 def scratch_landing(path):
     """Whether absolute `path`, resolved, is a `scratch_checkout` place, where a staged read is skipped.
 
-    A guard starts below the temp root outside the session's checkout only once the session stands there, so a version
-    file another run on the line lands there is an accepted residual; what is on disk when the hook runs is still read.
+    What another run on the line lands there is an accepted residual (docs/harness-boundaries.md, *The edit-target
+    guard*). Git Bash's `/tmp` counts too, being above an executor's own temp directory.
     """
-    return path is not None and not elsewhere(path) and scratch_checkout(real_path(path))
+    return path is not None and not elsewhere(path) and scratch_checkout(
+        real_path(path), (git_bash_tmp(),) if os.name == "nt" else ())
 
 
 # `dispatch_run.py` sets it in each `/dispatch` executor's environment; set at all is the test, as the task list's.
@@ -4150,12 +4249,16 @@ def landings(destination, sources, into, cwd, command):
     names = []
     for source in sources:
         spelled = (target_literal(source) or "").rstrip("/\\")
+        if "$" in spelled:
+            spelled = (expanded_target(spelled, command, source) or spelled).rstrip("/\\")
         last = re.split(r"[\\/]", spelled)[-1]
         found = written_path(source, cwd, command)
-        if last in ("", ".", "..") or found is None or any(
+        # A source in Git's own install is no place to judge, and lands under the name it spells all the same.
+        named = os.name == "nt" and "$" not in spelled and GIT_BASH_ONLY.match(windows_spelling(spelled))
+        if last in ("", ".", "..") or (found is None and not named) or any(
                 mark in spelled for mark in "*?[{"):
             return [None]
-        names.append(os.path.basename(found))
+        names.append(os.path.basename(found) if found else last)
     return names or [None]
 
 
