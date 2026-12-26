@@ -400,6 +400,7 @@ decision looks wrong.
 | **ADR-391** | [The prune shares its cap among the packages and fails when it falls behind (#3002), amending ADR-199 and ADR-307](adr/ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md) |
 | **ADR-392** | [A product gives the search index a bounded number of words and a seller lists a bounded number of products (#3009), amending ADR-293, ADR-301, ADR-306 and ADR-312](adr/ADR-392-a-product-gives-the-search-index-a-bounded-number-of-words-and-a-seller-lists-a-bounded-number-of-products-3009.md) |
 | **ADR-393** | [A deployment names further response headers the gateway exposes to a cross-origin client (#3051)](adr/ADR-393-a-deployment-names-further-response-headers-the-gateway-exposes-to-a-cross-origin-client-3051.md) |
+| **ADR-394** | [A picking service ends an order nothing of which was found, as out of stock (#3053), amending ADR-319 and ADR-338](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md) |
 
 ---
 

@@ -133,7 +133,7 @@ are.
    ([ADR-191](../../../docs/backend-architecture/adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)).
 
 The account publishes no platform event, and sends no platform command but
-`PersonalDataDeleteCompleted`, its answer to an erasure request, and the two
+`PersonalDataDeleteCompleted`, its answer to an erasure request, and the
 commands [a picking service](#amend-and-pack-an-order) sends. It reads no queue
 of the platform's. The check also refuses it a write on another outside
 service's events, and a read of one the part above does not name.
@@ -177,7 +177,7 @@ Nothing answers a command, and a refused one is only logged and counted by
 Ordering. Take the events above as the answer, and treat their absence as a
 refusal to look into.
 
-The account may amend and pack any order, one a packer holds in the packing
+The account may amend, pack and end any order, one a packer holds in the packing
 workspace included. Where you run both, divide the orders between them
 ([ADR-330](../../../docs/backend-architecture/adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)).
 

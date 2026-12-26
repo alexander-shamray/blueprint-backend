@@ -1271,9 +1271,12 @@ the rows.
 
 `cancelled_after_confirmation` is the one that does **not** follow that rule:
 every path to it starts with an `OrderCancelled`, so its upstream is customers,
-a spike is a product or pricing signal rather than a dependency, and there is
-no service to fix. Look at what confirmed orders are being cancelled *for*
-before treating it as an incident. **That holds for every state that raises
+or a picking service that found nothing of the order
+([ADR-394](../backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
+A spike of the first is a product or pricing signal rather than a dependency,
+with no service to fix; one of the second, whose orders were cancelled as
+`out_of_stock`, points at the stock counts or at the picking service. Look at what confirmed
+orders are being cancelled *for* before treating it as an incident. **That holds for every state that raises
 it** — the `Compensating` one is reached only through `AwaitingConfirmation`'s
 cancellation branch, and the despatch branches raise it only for an instance
 that observed a cancellation, which is the same event reaching Inventory
