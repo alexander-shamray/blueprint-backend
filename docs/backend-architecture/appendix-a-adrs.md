@@ -404,6 +404,7 @@ decision looks wrong.
 | **ADR-395** | [What a conversation is opened with counts towards its caller's history budget and is held as text, and its client tools are bounded together (#3013), amending ADR-208](adr/ADR-395-what-a-conversation-is-opened-with-counts-towards-its-callers-history-budget-and-is-held-as-text-3013-amending-adr-208.md) |
 | **ADR-396** | [A red publish is rerun beside a newer run that did not publish the same (#3080), amending ADR-210](adr/ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md) |
 | **ADR-397** | [A publish the broker holds is given back uncharged and its lane paused (#3068), amending ADR-211](adr/ADR-397-a-publish-the-broker-holds-is-given-back-uncharged-and-its-lane-paused-3068-amending-adr-211.md) |
+| **ADR-398** | [Ordering lowers the amount held to the total once a payment is captured (#3073), amending ADR-322 and ADR-379](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md) |
 
 ---
 
