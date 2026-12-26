@@ -36,9 +36,9 @@ env:
   # registry refuses an upper-case name, and nothing here lower-cases it:
   # github.repository keeps the case it was registered in.
   REGISTRY: ghcr.io/${{ github.repository }}
-  # Every artefact here is read by a later job of its own run or by a person
-  # looking at a recent one (ADR-199), and an SBOM a signed image needs is in
-  # its attestation (ADR-109).
+  # Every artefact here is read by a later job of its own run, by main-red.yml
+  # as soon as that run is red (ADR-400) or by a person looking at a recent one
+  # (ADR-199), and an SBOM a signed image needs is in its attestation (ADR-109).
   ARTIFACT_RETENTION_DAYS: 14
   # The suffix of the one version ADR-263's packages and ADR-279's rules share.
   SET_SUFFIX: ${{ github.event_name == 'push' && format('main.{0}', github.run_number) || 'local' }}
@@ -905,6 +905,25 @@ jobs:
               # ProtocolDocumentTests, SmsProtocolDocumentTests, CarrierProtocolDocumentTests and the carrier's
               # and the SMS provider's conformance suites read these (ADR-234, ADR-270, ADR-275).
               - 'docs/protocols/**'
+
+      # A publishing job skipped behind a red one does not say what it would
+      # have pushed, so main-red.yml's rerun reads it here (ADR-400). A list that
+      # is not there is read as every publish owed, so losing it fails nothing.
+      - name: Write down the filters this push matched
+        if: github.event_name == 'push'
+        env:
+          MATCHED: ${{ steps.changes.outputs.changes }}
+        run: printf '%s' "$MATCHED" > changed-filters.json
+
+      - name: Keep the filters this push matched
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          name: changed-filters
+          path: changed-filters.json
+          if-no-files-found: error
 
   # What IDE0055 cannot read — the byte-order mark and the final newline —
   # over every C# file but generated code; docs/style-guide.md

@@ -1,4 +1,4 @@
-"""Rerun a red first attempt of a push run on main once, and say how the second attempt ended (ADR-210, ADR-396).
+"""Rerun a red first attempt of a push run on main once, unless a newer run stands in (ADR-210, ADR-396, ADR-400).
 
 Usage: rerun_red_run.py <owner/repo> <run-id>; it writes `second`, `conclusion` and `why` to `$GITHUB_OUTPUT`
 and exits 0 whatever the rerun did, as `main-red.yml`'s `file` job files every `second` but `passed`,
@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
+import pipeline_gate
 import read_cancelled_run
 
 TRACKER = "Flaky tests tracker"
@@ -30,25 +34,30 @@ _JOBS = ('.jobs[] | {name, conclusion, steps: [(.steps // [])[]'
 # What ci.yml's jobs and steps that push an image or a package are named by; the suite holds it to that.
 PUBLISHING_JOB = "publish-"
 PUBLISHING_STEP = "Push "
-# Each job that passed a JSON line, with how each of its publishing steps ended.
-_PUBLISHED = ('.jobs[] | select(.conclusion == "success") | {name, pushes: [(.steps // [])[]'
+# Each publishing job a JSON line, with how it and each of its publishing steps ended.
+_PUBLISHED = (f'.jobs[] | select(.name | startswith("{PUBLISHING_JOB}"))'
+              ' | {name, conclusion, pushes: [(.steps // [])[]'
               f' | select(.name | startswith("{PUBLISHING_STEP}")) | .conclusion]}} | @json')
+
+IMAGES = "publish-images"
+PACKAGES = "publish-packages"
+# The artifact ci.yml's `changes` job keeps the names of the path filters a push matched in.
+MATCHED = "changed-filters"
 
 Gh = Callable[..., str]
 
 
-def read_failed(gh: Gh, repo: str, run_id: str) -> list[dict] | None:
-    """Each job of the first attempt that did not pass, None when they cannot be read.
+def read_first(gh: Gh, repo: str, run_id: str) -> list[dict] | None:
+    """Each job of the first attempt, None when they cannot be read.
 
     Read before the rerun, which makes a second attempt the run's latest.
     """
     try:
         lines = gh("api", "--paginate", f"repos/{repo}/actions/runs/{run_id}/attempts/1/jobs?per_page=100",
                    "--jq", _JOBS).splitlines()
-        jobs = [json.loads(line) for line in lines if line.strip()]
+        return [json.loads(line) for line in lines if line.strip()]
     except (subprocess.CalledProcessError, ValueError):
         return None
-    return [job for job in jobs if job["conclusion"] not in _PASSED]
 
 
 def describe(jobs: list[dict] | None) -> str:
@@ -56,29 +65,75 @@ def describe(jobs: list[dict] | None) -> str:
     return "\n".join(
         f"- `{job['name']}` ({job['conclusion']}): "
         + (", ".join(f"`{step}`" for step in job["steps"]) or "no step failed")
-        for job in jobs or ()
+        for job in jobs or () if job["conclusion"] not in _PASSED
     ) or UNREAD
 
 
-def unpublished(gh: Gh, repo: str, jobs: list[dict], newer: list[str]) -> list[str]:
-    """The failed publishing jobs that no newer run published in place of this one (ADR-396).
+def publishing_filters(workflow_text: str) -> dict[str, set[str]]:
+    """The path filters that decide what each publishing job of ci.yml pushes."""
+    condition = pipeline_gate.read_job_condition(workflow_text, PACKAGES) or ""
+    return {
+        IMAGES: {name for name, _ in pipeline_gate.read_image_matrix(workflow_text)},
+        PACKAGES: set(re.findall(r"needs\.changes\.outputs\.([a-z-]+) == 'true'", condition)),
+    }
+
+
+def matched_filters(gh: Gh, repo: str, run_id: str) -> set[str] | None:
+    """The path filters the run's push matched, None when it kept no list of them that can be read."""
+    with tempfile.TemporaryDirectory() as directory:
+        try:
+            gh("run", "download", run_id, "-R", repo, "-n", MATCHED, "-D", directory)
+            return set(json.loads((Path(directory) / f"{MATCHED}.json").read_text(encoding="utf-8")))
+        except (subprocess.CalledProcessError, ValueError, OSError):
+            return None
+
+
+def owed_publishes(gh: Gh, repo: str, run_id: str, jobs: list[dict]) -> list[str]:
+    """The publishing jobs that pushed nothing they should have, by name, or by what their legs' names open with.
+
+    `publish-packages` skipped behind a failure reads as when its filters skip it, and `publish-images` skipped
+    whole names no leg, so the filters the push matched say what was due (ADR-400). Unread, a job is owed whole.
+    """
+    unpushed = {job["name"]: job["conclusion"] for job in jobs
+                if job["name"].startswith(PUBLISHING_JOB) and job["conclusion"] not in ("success", "neutral")}
+    if IMAGES not in unpushed and unpushed.get(PACKAGES) != "skipped":
+        return list(unpushed)
+    filters = publishing_filters(pipeline_gate.WORKFLOW.read_text(encoding="utf-8"))
+    matched = matched_filters(gh, repo, run_id)
+    owed = []
+    for name, conclusion in unpushed.items():
+        if matched is not None and name == IMAGES:
+            owed += [f"{name} ({leg}" for leg in sorted(filters[name] & matched)]
+        elif matched is None or conclusion != "skipped" or filters[PACKAGES] & matched:
+            owed.append(name)
+    return owed
+
+
+def pays(name: str, jobs: list[dict]) -> bool:
+    """Whether a run's publishing jobs include every push `name` stands for, each of them passed."""
+    legs = [job for job in jobs if job["name"] == name or job["name"].startswith(f"{name}, ")]
+    return bool(legs) and all(
+        job["conclusion"] == "success" and job["pushes"] and all(push == "success" for push in job["pushes"])
+        for job in legs)
+
+
+def unpublished(gh: Gh, repo: str, run_id: str, jobs: list[dict], newer: list[str]) -> list[str]:
+    """The publishes this run owes that no newer run made in its place (ADR-396).
 
     A publishing job is path-filtered, so a newer run may skip it, or pass it with its push skipped. A newer
     run whose jobs cannot be read published nothing that is known.
     """
-    owed = [job["name"] for job in jobs if job["name"].startswith(PUBLISHING_JOB)]
-    for run_id in newer:
+    owed = owed_publishes(gh, repo, run_id, jobs)
+    for newer_id in newer:
         if not owed:
             break
         try:
-            lines = gh("api", "--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
+            lines = gh("api", "--paginate", f"repos/{repo}/actions/runs/{newer_id}/jobs?per_page=100",
                        "--jq", _PUBLISHED).splitlines()
-            passed = [json.loads(line) for line in lines if line.strip()]
+            published = [json.loads(line) for line in lines if line.strip()]
         except (subprocess.CalledProcessError, ValueError):
             continue
-        done = {job["name"] for job in passed
-                if job["pushes"] and all(push == "success" for push in job["pushes"])}
-        owed = [name for name in owed if name not in done]
+        owed = [name for name in owed if not pays(name, published)]
     return owed
 
 
@@ -153,7 +208,7 @@ def judge_second(gh: Gh, repo: str, run_id: str, conclusion: str) -> tuple[str, 
 def rerun(gh: Gh, repo: str, run_id: str, env: Mapping[str, str],
           sleep: Callable[[float], None], clock: Callable[[], float]) -> dict[str, str]:
     deadline = clock() + DEADLINE_MINUTES * 60
-    jobs = read_failed(gh, repo, run_id)
+    jobs = read_first(gh, repo, run_id)
     failed = describe(jobs)
     newer = newer_runs(gh, repo, run_id, env.get("WORKFLOW_ID", ""))
     if newer is None:
@@ -165,7 +220,7 @@ def rerun(gh: Gh, repo: str, run_id: str, env: Mapping[str, str],
             return {"second": "unread", "conclusion": "",
                     "why": "A newer run of it on main exists, but whether this one left an image or a package "
                            f"unpublished could not be read, so its failed jobs were not rerun.\n\n{failed}"}
-        owed = unpublished(gh, repo, jobs, newer.split())
+        owed = unpublished(gh, repo, run_id, jobs, newer.split())
         if not owed:
             print(f"a newer push run on main ({newer.split()[0]}) is the one heard, so this one is not rerun")
             return {"second": "superseded", "conclusion": "", "why": ""}

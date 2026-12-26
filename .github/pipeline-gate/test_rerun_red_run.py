@@ -26,6 +26,8 @@ JOBS = [
 IMAGE_LEG = "publish-images (ordering, ordering-api, src/Services/Ordering/Ordering.Api/Dockerfile)"
 RED_IMAGE = {"name": IMAGE_LEG, "conclusion": "failure", "steps": ["Push ordering-api"]}
 RED_PACKAGES = {"name": "publish-packages", "conclusion": "failure", "steps": ["Push the building blocks"]}
+SKIPPED_IMAGES = {"name": "publish-images", "conclusion": "skipped", "steps": []}
+SKIPPED_PACKAGES = {"name": "publish-packages", "conclusion": "skipped", "steps": []}
 TRACKER = [{"number": 9, "title": "Main is red"}, {"number": 1406, "title": "Flaky tests tracker"}]
 ENV = {"WORKFLOW_ID": "42", "WORKFLOW": "CI", "HEAD_SHA": "abc123", "RUN_URL": "https://run/7", "CONCLUSION": "failure"}
 
@@ -42,6 +44,7 @@ class Rerun(unittest.TestCase):
         self.attempts = [("1", "completed", "failure"), ("2", "in_progress", ""), ("2", "completed", "success")]
         self.answers: dict[str, object] = {}
         self.jobs = JOBS
+        self.matched: str | None = None
         self.now = 0.0
         self.out = io.StringIO()
 
@@ -56,6 +59,12 @@ class Rerun(unittest.TestCase):
             return "\t".join(self.attempts.pop(0) if len(self.attempts) > 1 else self.attempts[0]) + "\n"
         if arguments[:2] == ("issue", "list"):
             return json.dumps(TRACKER)
+        if arguments[:2] == ("run", "download"):
+            if self.matched is None:
+                refused(*arguments)
+            directory = Path(arguments[arguments.index("-D") + 1])
+            artifact = arguments[arguments.index("-n") + 1]
+            (directory / f"{artifact}.json").write_text(self.matched, encoding="utf-8")
         return ""
 
     def sleep(self, seconds: float) -> None:
@@ -136,12 +145,13 @@ class Rerun(unittest.TestCase):
         self.assertEqual(self.commented(), [])
 
     def newer(self, **runs: list[dict] | None) -> None:
-        """Newer runs `r8`, `r9`, each with the jobs that passed in it, None for one that cannot be read."""
+        """Newer runs `r8`, `r9`, each with its jobs, passed unless they say, None for one that cannot be read."""
         ids = [name[1:] for name in runs]
         self.answers["/workflows/42/runs"] = "\n".join(ids) + "\n"
         for run_id, jobs in zip(ids, runs.values()):
             self.answers[f"/runs/{run_id}/jobs"] = (
-                refused if jobs is None else "".join(json.dumps(job) + "\n" for job in jobs))
+                refused if jobs is None else "".join(
+                    json.dumps({"conclusion": "success", **job}) + "\n" for job in jobs))
 
     def test_a_red_publish_no_newer_run_repeated_is_rerun_and_filed_if_red_again(self) -> None:
         for red in (RED_IMAGE, RED_PACKAGES):
@@ -151,6 +161,7 @@ class Rerun(unittest.TestCase):
                 "its push skipped": {"r8": [{"name": name, "pushes": ["skipped"]}]},
                 "one push of two skipped": {"r8": [{"name": name, "pushes": ["success", "skipped"]}]},
                 "no push step": {"r8": [{"name": name, "pushes": []}]},
+                "pushed and then red": {"r8": [{"name": name, "conclusion": "failure", "pushes": ["success"]}]},
                 "another leg pushed": {"r8": [{"name": "publish-images (bff)", "pushes": ["success"]}]},
                 "jobs unread": {"r8": None},
             }.items():
@@ -180,6 +191,60 @@ class Rerun(unittest.TestCase):
 
         self.assertEqual(self.run_it()["second"], "passed")
         self.assertIn("rerun: publish-packages", self.out.getvalue())
+
+    def test_a_publish_skipped_behind_a_red_job_is_owed_for_the_filters_the_push_matched(self) -> None:
+        api, migrator = (f"publish-images (ordering, ordering-{image}, src/D...)" for image in ("api", "migrator"))
+        ordering = [{"name": api, "pushes": ["success"]}, {"name": migrator, "pushes": ["success"]}]
+        half = [ordering[0], {"name": migrator, "pushes": ["skipped"]}]
+        running = [ordering[0], {"name": migrator, "conclusion": None, "pushes": []}]
+        carrier = [{"name": "publish-images (carrier-conformance, x, y)", "pushes": ["success"]}]
+        packages = [{"name": "publish-packages", "pushes": ["success"]}]
+        for case, matched, newer, second in (
+            ("no newer image job", ["ordering"], [], "passed"),
+            ("the newer one skipped too", ["ordering"], [{**SKIPPED_IMAGES, "pushes": []}], "passed"),
+            ("one leg of the filter not pushed", ["ordering"], half, "passed"),
+            ("one leg still running", ["ordering"], running, "passed"),
+            ("a filter whose name ends another's", ["conformance"], carrier, "passed"),
+            ("one filter of two", ["catalog", "ordering"], ordering, "passed"),
+            ("a package", ["building-blocks", "ordering"], ordering, "passed"),
+            ("every leg pushed", ["ordering"], ordering, "superseded"),
+            ("the packages pushed", ["assistant"], packages, "superseded"),
+            ("filters that publish nothing", ["code", "deploy", "guard"], [], "superseded"),
+            ("no filter", [], [], "superseded"),
+        ):
+            with self.subTest(case=case):
+                self.setUp()
+                self.jobs = [*JOBS, SKIPPED_IMAGES, SKIPPED_PACKAGES]
+                self.matched = json.dumps(matched)
+                self.newer(r8=newer)
+
+                self.assertEqual(self.run_it()["second"], second)
+                self.assertEqual(("run", "rerun", RUN, "--failed", "-R", REPO) in self.calls, second == "passed")
+
+    def test_a_failed_package_publish_is_owed_whatever_the_filters_say(self) -> None:
+        self.jobs = [*JOBS, RED_PACKAGES]
+        self.matched = "[]"
+        self.newer(r8=[])
+
+        self.assertEqual(self.run_it()["second"], "passed")
+
+    def test_a_skipped_publish_whose_filters_cannot_be_read_is_owed_whole(self) -> None:
+        for matched in (None, ""):
+            with self.subTest(matched=matched):
+                self.setUp()
+                self.jobs = [*JOBS, SKIPPED_IMAGES]
+                self.matched = matched
+                self.newer(r8=[{"name": IMAGE_LEG, "pushes": ["success"]}])
+
+                self.assertEqual(self.run_it()["second"], "passed")
+                self.assertIn("rerun: publish-images\n", self.out.getvalue())
+
+    def test_a_skipped_publish_is_not_described_as_failed(self) -> None:
+        self.jobs = [*JOBS, SKIPPED_IMAGES]
+
+        self.run_it()
+
+        self.assertNotIn("publish-images", self.commented()[0][-1])
 
     def test_a_red_run_that_published_all_it_owed_reads_no_newer_runs_jobs(self) -> None:
         self.newer(r8=None)
@@ -326,7 +391,39 @@ class TheShippedWorkflow(unittest.TestCase):
                     self.assertEqual([name for name in pushing
                                       if not name.startswith(rerun_red_run.PUBLISHING_STEP)], [])
 
-        self.assertEqual(publishing, ["publish-images", "publish-packages"])
+        self.assertEqual(publishing, [rerun_red_run.IMAGES, rerun_red_run.PACKAGES])
+
+    def test_the_filters_each_publishing_job_reads_are_all_found(self) -> None:
+        text = pipeline_gate.WORKFLOW.read_text(encoding="utf-8")
+        read = rerun_red_run.publishing_filters(text)
+        steps = "\n".join(pipeline_gate.read_jobs(text)[rerun_red_run.PACKAGES])
+
+        self.assertEqual(read[rerun_red_run.PACKAGES],
+                         set(re.findall(r"if: needs\.changes\.outputs\.([a-z-]+) == 'true'", steps)))
+        self.assertLessEqual({"ordering", "building-blocks"}, read[rerun_red_run.IMAGES])
+        for name, filters in read.items():
+            with self.subTest(job=name):
+                self.assertLessEqual(filters, set(pipeline_gate.read_filters_by_name(text)))
+
+    def test_a_leg_of_the_image_matrix_is_named_by_its_filter_first(self) -> None:
+        # GitHub names a leg by its matrix values in order, and a filter owes the legs whose names open with it.
+        lines = pipeline_gate.read_jobs(pipeline_gate.WORKFLOW.read_text(encoding="utf-8"))["images"]
+        legs = lines[next(index for index, line in enumerate(lines) if line.strip() == "include:"):]
+        first = [line.split()[1] for line in legs if line.startswith("          - ")]
+
+        self.assertTrue(first)
+        self.assertEqual(set(first), {"filter:"})
+
+    def test_a_push_keeps_the_filters_it_matched_where_the_rerun_reads_them(self) -> None:
+        steps = pipeline_gate.read_job_steps(pipeline_gate.WORKFLOW.read_text(encoding="utf-8"), "changes")
+        [write] = [step for step in steps if "$MATCHED" in step.get("run", "")]
+        [keep] = [step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")]
+
+        self.assertEqual(write["env"].strip(), "MATCHED: ${{ steps.changes.outputs.changes }}")
+        self.assertIn(f"> {rerun_red_run.MATCHED}.json", write["run"])
+        self.assertEqual((keep["name"], keep["path"]),
+                         (rerun_red_run.MATCHED, f"{rerun_red_run.MATCHED}.json"))
+        self.assertEqual({write["if"], keep["if"]}, {"github.event_name == 'push'"})
 
 
 if __name__ == "__main__":
