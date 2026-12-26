@@ -1050,11 +1050,11 @@ and no sale receipt is due until the refund settles.
 logs an error, *Order {OrderId} was amended at revision {Revision} to {Total},
 above the {Kept} its payments keep: amended_above_capture.* The money was taken
 before the order was amended, nothing asks the provider for the rest, and the
-goods may leave for `{Kept}`. Ordering applies no such amendment once it has
-heard of the capture: it asks the customer for the difference, or refuses the
-amendment where supplements are off. The line is left for the cases that miss
-that, such as an amendment made while the capture was still on its way to
-Ordering
+goods may leave for `{Kept}`. Where Ordering has heard of the capture and an
+amendment has since taken something off, it asks the customer for the difference
+of a later raise, or refuses it where supplements are off. The line is left for
+the cases that miss that, such as an amendment made while the capture was still
+on its way to Ordering, or a capture for less than was held
 ([ADR-398](../backend-architecture/adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
 Read `GET /api/v1/payments/{orderId}` with `payments:admin`: `capturedAmount`
 of the payment and of each of `supplements`, less `refunds`, is what is kept,

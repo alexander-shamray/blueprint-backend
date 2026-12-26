@@ -45,8 +45,12 @@ supplement on a proposal the capture's report overtook. The gap is narrowed and
 not closed: an amendment applied before the capture's report arrives is judged
 against the old amount, an order captured before this release carries no mark,
 and a replica of the earlier release amends without lowering while the two run
-together. In each Payments still logs the line and a person collects the
-difference.
+together. A capture for less than was held is a fourth case: the mark carries no
+sum, so until an amendment lowers the amount the order is judged against the
+whole hold, and a raise within it is applied above what was taken. In each
+Payments still logs the line and a person collects the difference. Carrying the
+captured sum was left out, because the amount held is one number over the first
+payment and every supplement applied, and bounding it needs each payment's own.
 
 ---
 
