@@ -42,7 +42,9 @@ run is the first cancelled run on `main` after it merges.
 [ADR-210](ADR-210-a-red-first-attempt-of-a-push-run-on-main-is-rerun-once-and-files-only-when-the-second-attempt-is-red-too-2018-amending-adr-155.md)**:
 a run read as red here, a job at its time limit included, is no longer filed
 when a newer push run of its workflow on `main` exists; the newer run is the
-one heard. How a cancelled run is read is otherwise unchanged.
+one heard, but for a publish the newer run did not repeat, as
+[ADR-396](ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)
+has it. How a cancelled run is read is otherwise unchanged.
 
 **Amended by
 [ADR-342](ADR-342-what-a-pull-requests-own-run-skipped-runs-on-its-merge-commit-before-it-lands-2706.md)**:
