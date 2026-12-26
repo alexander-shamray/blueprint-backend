@@ -31,7 +31,8 @@ public sealed class AssistantSession : IDisposable
     private bool closed;
     private CancellationTokenSource? turn;
     private string locale;
-    private JsonObject hostOptions;
+    // As text, since a parsed object the host has read holds a node for every member (ADR-395).
+    private byte[] hostOptions;
     private Usage total = Usage.None;
     private long contextTokens;
     private long held;
@@ -50,7 +51,10 @@ public sealed class AssistantSession : IDisposable
         this.registry = registry;
         catalogue = opened.Catalogue;
         locale = opened.Locale;
-        hostOptions = opened.HostOptions ?? [];
+        hostOptions = JsonSerializer.SerializeToUtf8Bytes(opened.HostOptions ?? []);
+        held = registry.ClientChars
+            + catalogue.Sum(e => (long)e.Id.Length + e.Label.Length + e.Where.Length + e.Help.Length)
+            + hostOptions.Length;
         log = new EventLog(core.Limits.EventRing);
         LastActive = core.Time.GetUtcNow();
     }
@@ -128,8 +132,13 @@ public sealed class AssistantSession : IDisposable
                 UserMessage message = new(
                     core.Redactor.Redact(Prompt.Turn(request.Text, request.Context, turnLocale), Caller));
 
+                byte[] turnOptions = request.HostOptions is { } sent
+                    ? JsonSerializer.SerializeToUtf8Bytes(sent)
+                    : hostOptions;
+
                 locale = turnLocale;
-                hostOptions = request.HostOptions ?? hostOptions;
+                Interlocked.Add(ref held, turnOptions.Length - hostOptions.Length);
+                hostOptions = turnOptions;
                 items.Add(new OperatorItem(request.Text));
                 Interlocked.Add(ref held, request.Text.Length);
                 Append(message);
@@ -540,7 +549,7 @@ public sealed class AssistantSession : IDisposable
 
         lock (gate)
         {
-            context = new ToolContext(Caller, Id, hostOptions);
+            context = new ToolContext(Caller, Id, JsonNode.Parse(hostOptions)!.AsObject());
         }
 
         try

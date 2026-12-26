@@ -36,6 +36,7 @@ internal sealed class ConversationStore(AssistantLimits limits, TimeProvider tim
 
             AssistantSession session = create(RandomNumberGenerator.GetHexString(32, lowercase: true));
             own[session.Id] = session;
+            MakeRoom(own, session);
 
             return session;
         }
@@ -91,29 +92,7 @@ internal sealed class ConversationStore(AssistantLimits limits, TimeProvider tim
                 return keep.Held;
             }
 
-            long held = own.Values.Sum(s => s.Held);
-
-            // A conversation at the budget alone is refused whatever else goes, so the others stay.
-            if (keep.Held >= limits.CallerHistoryChars)
-            {
-                return Math.Max(held, keep.Held);
-            }
-
-            foreach (AssistantSession oldest in own.Values.Where(s => s != keep).OrderBy(s => s.LastActive).ToList())
-            {
-                if (held < limits.CallerHistoryChars)
-                {
-                    break;
-                }
-
-                if (oldest.TryForget())
-                {
-                    own.Remove(oldest.Id);
-                    held -= oldest.Held;
-                }
-            }
-
-            return own.ContainsKey(keep.Id) ? held : held + keep.Held;
+            return MakeRoom(own, keep);
         }
     }
 
@@ -149,6 +128,33 @@ internal sealed class ConversationStore(AssistantLimits limits, TimeProvider tim
                 byCaller.Remove(callerId);
             }
         }
+    }
+
+    private long MakeRoom(Dictionary<string, AssistantSession> own, AssistantSession keep)
+    {
+        long held = own.Values.Sum(s => s.Held);
+
+        // A conversation at the budget alone is refused whatever else goes, so the others stay.
+        if (keep.Held >= limits.CallerHistoryChars)
+        {
+            return Math.Max(held, keep.Held);
+        }
+
+        foreach (AssistantSession oldest in own.Values.Where(s => s != keep).OrderBy(s => s.LastActive).ToList())
+        {
+            if (held < limits.CallerHistoryChars)
+            {
+                break;
+            }
+
+            if (oldest.TryForget())
+            {
+                own.Remove(oldest.Id);
+                held -= oldest.Held;
+            }
+        }
+
+        return own.ContainsKey(keep.Id) ? held : held + keep.Held;
     }
 
     // TryForget checks a session is idle and closes it in one hold of its lock, so a turn that starts between the

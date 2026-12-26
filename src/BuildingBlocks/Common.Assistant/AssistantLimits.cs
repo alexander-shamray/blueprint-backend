@@ -36,9 +36,9 @@ public sealed record AssistantLimits
     public int MaxCallers { get; init; } = 64;
 
     /// <summary>
-    /// The characters a caller's conversations hold together: each message as sent, and the caller's text, replies and
-    /// shown results again for the conversation read. A turn or round that would start past it forgets the caller's
-    /// least recently used idle conversation, or ends with <c>budget</c> (ADR-208).
+    /// The characters a caller's conversations hold together: what each was opened with, each message as sent, and the
+    /// caller's text, replies and shown results again for the conversation read. An open, turn or round past it forgets
+    /// the caller's least recently used idle conversations; a turn still past it ends with <c>budget</c> (ADR-395).
     /// </summary>
     public long CallerHistoryChars { get; init; } = 2_000_000;
 

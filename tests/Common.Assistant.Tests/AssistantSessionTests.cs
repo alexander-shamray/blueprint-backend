@@ -567,6 +567,86 @@ public sealed class AssistantSessionTests
     }
 
     [Fact]
+    public async Task What_a_conversation_was_opened_with_counts_towards_what_it_holds_and_new_host_options_replace_it()
+    {
+        ToolDescriptor tool = Given.ReadOnly("open_screen", ToolSide.Client) with
+        {
+            InputSchema = new JsonObject { ["description"] = new string('s', 1000) },
+        };
+        OpenConversation request = new(
+            new ClientInfo("test", "1"),
+            "en-US",
+            [new CatalogueEntry("logs", "Logs", "/logs", new string('h', 500))],
+            [tool],
+            new JsonObject { ["identity"] = new string('o', 300) });
+        ScriptedProvider provider = new ScriptedProvider()
+            .Round(new TextDelta("Hi."), new RoundEnd(ProviderStop.Done))
+            .Round(new TextDelta("Hi."), new RoundEnd(ProviderStop.Done));
+        AssistantCore core = Core(provider);
+        AssistantSession session = core.Open(Operator, request).ShouldNotBeNull();
+        AssistantSession control = core.Open(Operator, request).ShouldNotBeNull();
+
+        session.Held.ShouldBe(
+            "logs".Length + "Logs".Length + "/logs".Length + 500
+            + tool.Name.Length + tool.Title.Length + tool.Description.Length + tool.InputSchema.ToJsonString().Length
+            + request.HostOptions!.ToJsonString().Length);
+
+        session.TryStart(Given.Turn("hello") with { HostOptions = new JsonObject { ["identity"] = "x" } });
+        await Given.UntilEnded(session);
+        control.TryStart(Given.Turn("hello"));
+        await Given.UntilEnded(control);
+        (control.Held - session.Held).ShouldBe(299, "the new host options replace the old in the count");
+    }
+
+    [Fact]
+    public async Task A_client_tools_schema_reaches_the_provider_as_the_client_sent_it_on_every_round()
+    {
+        const string Schema = """{"type":"object","properties":{"path":{"type":"string","enum":["logs","traces"]}}}""";
+        ToolDescriptor tool = Given.ReadOnly("open_screen", ToolSide.Client) with
+        {
+            InputSchema = JsonNode.Parse(Schema)!.AsObject(),
+        };
+        ScriptedProvider provider = new ScriptedProvider()
+            .Round(new TextDelta("One."), new RoundEnd(ProviderStop.Done))
+            .Round(new TextDelta("Two."), new RoundEnd(ProviderStop.Done));
+        AssistantSession session = Open(Core(provider), clientTools: tool);
+
+        session.TryStart(Given.Turn("one"));
+        await Given.UntilEnded(session);
+        // What the client's object becomes after the open is not what the conversation holds.
+        tool.InputSchema.Clear();
+        long after = session.View().LastEventId;
+        session.TryStart(Given.Turn("two"));
+        await Given.UntilEnded(session, after);
+
+        provider.Requests.Count.ShouldBe(2);
+        provider.Requests.ShouldAllBe(r => r.Tools.Single().InputSchema.ToJsonString() == Schema);
+        provider.Requests.ShouldAllBe(r => r.Tools.Single().Description == tool.Description);
+    }
+
+    [Fact]
+    public void Opens_past_the_history_budget_forget_the_callers_least_recently_used_idle_conversation()
+    {
+        FakeTimeProvider time = new();
+        AssistantCore core = Core(new ScriptedProvider(), new AssistantLimits { CallerHistoryChars = 3000 }, time);
+        ToolDescriptor tool = Given.ReadOnly("open_screen", ToolSide.Client) with
+        {
+            InputSchema = new JsonObject { ["description"] = new string('s', 1200) },
+        };
+
+        AssistantSession first = Open(core, clientTools: tool);
+        time.Advance(TimeSpan.FromMinutes(1));
+        AssistantSession second = Open(core, clientTools: tool);
+        time.Advance(TimeSpan.FromMinutes(1));
+        core.Find(Operator, first.Id).ShouldBeSameAs(first, "the two together are inside the budget");
+        AssistantSession third = Open(core, clientTools: tool);
+
+        core.Find(Operator, first.Id).ShouldBeNull();
+        core.Find(Operator, second.Id).ShouldBeSameAs(second);
+        core.Find(Operator, third.Id).ShouldBeSameAs(third);
+    }
+
+    [Fact]
     public async Task Cancel_ends_a_turn_mid_stream_with_cancelled_and_keeps_the_text_it_had()
     {
         TaskCompletionSource started = new();
