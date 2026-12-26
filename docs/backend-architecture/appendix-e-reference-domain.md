@@ -1405,6 +1405,9 @@ A refund may name the order's lines it is for, which Payments passes on in
 `PaymentRefunded` and holds to no order, and that event and `PaymentCaptured`
 name the payment's channel
 ([ADR-361](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md)).
+A capture some of which goes back at once says how much, and Receipts' sale
+receipt waits for that refund
+([ADR-399](adr/ADR-399-a-capture-says-how-much-of-it-goes-back-at-once-and-a-sale-receipt-waits-for-it-3074-amending-adr-354.md)).
 
 An order may have a second payment and more, each a supplement its customer
 agreed to in accepting a proposal, and numbered from one. Payments reads

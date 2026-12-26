@@ -97,6 +97,10 @@ receipt failed is flagged for review.
 `receipts.Orders` holds the order's customer, so this service holds a customer
 id after all, erases it when asked, and has an endpoint, the customer's read.
 
+**Amended by [ADR-399](ADR-399-a-capture-says-how-much-of-it-goes-back-at-once-and-a-sale-receipt-waits-for-it-3074-amending-adr-354.md)**:
+a capture says how much of it goes back at once, and the sale receipt waits for
+that refund.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
