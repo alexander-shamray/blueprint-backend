@@ -94,8 +94,16 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
 
         Event(() => PaymentDeclined, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => StockReleased, x => x.CorrelateById(m => m.Message.OrderId));
-        Event(() => ShipmentDispatched, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => OrderConfirmed, x => x.CorrelateById(m => m.Message.OrderId));
+
+        // Applied with no instance: two timeouts end the saga of an order that may yet be despatched (ADR-401).
+        Event(
+            () => ShipmentDispatched,
+            x =>
+            {
+                x.CorrelateById(m => m.Message.OrderId);
+                x.OnMissingInstance(m => m.ExecuteAsync(NoInstanceForDespatch));
+            });
 
         // Discarded with no instance only for the arrivals NoInstanceForCancellation allows, faulted otherwise (§9.6).
         Event(
@@ -470,6 +478,14 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                 ctx => new FlagOrderForReview(
                     ctx.Saga.OrderId,
                     ReviewReasons.CancelledAfterConfirmation));
+
+    /// <summary>Sends what the instance would have sent, and leaves the order's own state to accept or refuse
+    /// it.</summary>
+    /// <remarks>Through the context, so the send is staged in the endpoint's outbox (ADR-032).</remarks>
+    private static Task NoInstanceForDespatch(ConsumeContext<ShipmentDispatched> context) =>
+        context.Send(
+            OrderingQueue,
+            new MarkOrderShipped(context.Message.OrderId, context.Message.TrackingNumber));
 
     /// <summary>Returns for the two arrivals this service can account for and throws for every other.</summary>
     /// <remarks>Throws what <c>Fault()</c> would, so the error queue reads as for PaymentAuthorised (§9.6).</remarks>
