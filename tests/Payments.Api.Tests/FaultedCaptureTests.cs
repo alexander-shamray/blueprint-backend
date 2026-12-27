@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Contracts.Shipping.V1;
 using Common.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,7 @@ using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
 using Payments.Application.Refunds.AskSavedRefund;
+using Payments.Application.Refunds.RefundPayment;
 using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
@@ -222,8 +224,45 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
         (await RefundsAsync(order)).ShouldBe("0:42.10:Succeeded");
     }
 
+    [Fact]
+    public async Task A_cancellations_refund_left_unanswered_holds_its_amount_and_goes_back_whole_on_the_retry()
+    {
+        Guid order = await SeedAsync("psp_fault_q", total: 42.10m, revision: null);
+        await ReportCapturedAsync("psp_fault_q", 4210);
+        RefuseARefundOnce(order);
+        await Should.ThrowAsync<PaymentMismatchException>(() => CancelAsync(order));
+        (await RefundsAsync(order)).ShouldBe("0:42.10:Accepted");
+
+        (await RefundAsync(order, 10m)).Error.ShouldBe(RefundErrors.AboveRefundable, "the saved row holds it all");
+        await CancelAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:42.10:Succeeded");
+        RefundCalls().Distinct().ShouldHaveSingleItem("the retry repeats the id and the amount");
+        RefundCalls().Count.ShouldBe(2);
+    }
+
+    /// <summary>A person's refund, through the host's own pipeline.</summary>
+    private async Task<Result> RefundAsync(Guid order, decimal amount)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        return await scope.ServiceProvider
+            .GetRequiredService<IDispatcher>()
+            .SendAsync(new RefundPaymentCommand(order, Guid.CreateVersion7(), amount, "EUR", "goodwill"), Ct);
+    }
+
     /// <summary>A despatch whose capture was saved and whose refund the provider refused once.</summary>
     private async Task FaultAtTheRefundAsync(Guid order)
+    {
+        RefuseARefundOnce(order);
+
+        await Should.ThrowAsync<PaymentMismatchException>(() => DespatchAsync(order));
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM payments.PaymentIntents WHERE OrderId = {0} AND Status = 'Captured'",
+            order)).ShouldBeGreaterThan(0);
+    }
+
+    private void RefuseARefundOnce(Guid order)
     {
         // Once: the scenario's next state matches no mapping here, so the simulator's own answers after it.
         fixture.Provider
@@ -232,11 +271,6 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
             .InScenario($"fault-{order}")
             .WillSetStateTo("faulted")
             .RespondWith(Response.Create().WithStatusCode(409));
-
-        await Should.ThrowAsync<PaymentMismatchException>(() => DespatchAsync(order));
-        (await fixture.ScalarAsync<int>(
-            "SELECT Value = COUNT(*) FROM payments.PaymentIntents WHERE OrderId = {0} AND Status = 'Captured'",
-            order)).ShouldBeGreaterThan(0);
     }
 
     private async Task ReportCapturedAsync(string reference, long amountMinor)
@@ -305,10 +339,18 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
     private async Task CancelAsync(Guid order)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-        RecordOrderCancelledCommand cancelled = new(order, DateTimeOffset.UtcNow);
 
-        (await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(cancelled, Ct))
-            .IsSuccess.ShouldBeTrue();
+        await new OrderCancelledHandler(scope.ServiceProvider.GetRequiredService<IDispatcher>()).HandleAsync(
+            new OrderCancelled
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order,
+                CustomerId = Guid.CreateVersion7(),
+                Reason = CancelReasons.CustomerRequest
+            },
+            Ct);
     }
 
     private int Calls(string suffix) =>

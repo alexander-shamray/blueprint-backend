@@ -16,7 +16,7 @@ public sealed class OrderCancelledHandler(IDispatcher dispatcher) : IIntegration
         foreach (int sequence in recorded.Value)
             await dispatcher.SendAsync(first with { Sequence = sequence }, ct);
 
-        // The cancellation returned the rest, so a refund saved before it still has to be asked for (ADR-406).
+        // The refunds the units above saved, and any an earlier message saved and did not ask for (ADR-406).
         await SavedRefunds.AskAsync(dispatcher, integrationEvent.OrderId, ct);
     }
 }
