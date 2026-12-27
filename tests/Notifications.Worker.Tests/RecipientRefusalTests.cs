@@ -41,7 +41,9 @@ public sealed class RecipientRefusalTests
         SmtpMailChannel.RefusesTheMailbox(Recipient(450, "4.1.1 Try again later")).ShouldBeFalse();
         SmtpMailChannel
             .RefusesTheMailbox(new SmtpCommandException(
-                SmtpErrorCode.SenderNotAccepted, SmtpStatusCode.MailboxUnavailable, "5.1.1 Sender unknown"))
+                SmtpErrorCode.SenderNotAccepted,
+                SmtpStatusCode.MailboxUnavailable,
+                "5.1.1 Sender unknown"))
             .ShouldBeFalse();
     }
 

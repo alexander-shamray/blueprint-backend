@@ -147,7 +147,11 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         ActivityTraceId opening = await InTraceAsync(db =>
         {
             PaymentIntent opened = PaymentIntent.Open(
-                PaymentIntentId.First(new OrderId(order)), 42.10m, "EUR", "default", Due);
+                PaymentIntentId.First(new OrderId(order)),
+                42.10m,
+                "EUR",
+                "default",
+                Due);
             opened.RequireAction("psp_1", new PaymentAction(PaymentAction.Display, "CODE", Now.AddMinutes(5)), Due);
             db.Add(opened);
             return Task.CompletedTask;
@@ -531,7 +535,10 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         Guid order = Guid.NewGuid();
         await SeedAsync("Unreturned", "psp_r_1", Due, order: order);
         Guid refund = await RefundAsync(
-            order, "psp_r_1", "Accepted", Payments.Application.Provider.RefundRequest.OneStepRefundId(order));
+            order,
+            "psp_r_1",
+            "Accepted",
+            Payments.Application.Provider.RefundRequest.OneStepRefundId(order));
         Reads("psp_r_1", refund, "succeeded");
         await using Factory worker = Worker();
 
@@ -678,7 +685,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         Guid unasked = await SeedAsync("Cancelled", "psp_r_2", old);
         Guid forgotten = await RefundAsync(unasked, "psp_r_2", "Accepted", requestedAt: old);
         await fixture.ExecuteAsync(
-            "UPDATE payments.PaymentIntents SET NextCheckAt = NULL WHERE OrderId = {0};", unasked);
+            "UPDATE payments.PaymentIntents SET NextCheckAt = NULL WHERE OrderId = {0};",
+            unasked);
 
         Guid young = await SeedAsync("Captured", "psp_r_3", old);
         await RefundAsync(young, "psp_r_3", "Accepted", requestedAt: old.AddMinutes(2));
@@ -737,15 +745,20 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         Overdue(Collections, worker).ShouldBe([4]);
 
         await fixture.ExecuteAsync(
-            "UPDATE payments.PaymentIntents SET Status = 'Captured' WHERE OrderId = {0};", collected);
+            "UPDATE payments.PaymentIntents SET Status = 'Captured' WHERE OrderId = {0};",
+            collected);
         Overdue(Collections, worker).ShouldBe([3]);
 
         await fixture.ExecuteAsync(
-            "UPDATE payments.PaymentIntents SET CaptureFailedAt = {1} WHERE OrderId = {0};", refused, Now);
+            "UPDATE payments.PaymentIntents SET CaptureFailedAt = {1} WHERE OrderId = {0};",
+            refused,
+            Now);
         Overdue(Collections, worker).ShouldBe([2], "a reported refusal has its review (ADR-271)");
 
         await fixture.ExecuteAsync(
-            "UPDATE payments.PaymentOrders SET CancelledAt = {1} WHERE OrderId = {0};", cancelled, Now);
+            "UPDATE payments.PaymentOrders SET CancelledAt = {1} WHERE OrderId = {0};",
+            cancelled,
+            Now);
         Overdue(Collections, worker).ShouldBe([1], "a cancelled order's intent stays OnDelivery and owes nothing");
     }
 
@@ -924,13 +937,17 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     private async Task<string> RowAsync(Guid order)
     {
         string status = await fixture.ScalarAsync<string>(
-            "SELECT Value = Status FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+            "SELECT Value = Status FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order);
         DateTimeOffset? next = await fixture.ScalarAsync<DateTimeOffset?>(
-            "SELECT Value = NextCheckAt FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+            "SELECT Value = NextCheckAt FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order);
         int leased = await fixture.ScalarAsync<int>(
-            "SELECT Value = COUNT(LockedUntil) FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+            "SELECT Value = COUNT(LockedUntil) FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order);
         int attempts = await fixture.ScalarAsync<int>(
-            "SELECT Value = CheckAttempts FROM payments.PaymentIntents WHERE OrderId = {0}", order);
+            "SELECT Value = CheckAttempts FROM payments.PaymentIntents WHERE OrderId = {0}",
+            order);
 
         return $"{status}|{(next is null ? "none" : next.Value.ToString("O"))}|" +
             $"{(leased == 0 ? "unleased" : "leased")}|{attempts}";

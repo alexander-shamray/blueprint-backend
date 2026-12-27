@@ -67,9 +67,13 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     public async Task An_fcm_answer_that_the_token_is_malformed_is_a_refusal(string shape)
     {
         // FCM's documented answer names no field; the violation is what its error reference says of any bad one.
-        Answer(FcmPushProvider.Name, "junk-1", 400, shape == "documented"
-            ? Invalid(MalformedMessage, new { errorCode = "INVALID_ARGUMENT" })
-            : Invalid("Simulated.", Violations("message.token"), new { errorCode = "INVALID_ARGUMENT" }));
+        Answer(
+            FcmPushProvider.Name,
+            "junk-1",
+            400,
+            shape == "documented"
+                ? Invalid(MalformedMessage, new { errorCode = "INVALID_ARGUMENT" })
+                : Invalid("Simulated.", Violations("message.token"), new { errorCode = "INVALID_ARGUMENT" }));
 
         PushResult result = await _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, "junk-1"), Ct);
 
@@ -86,13 +90,17 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     {
         // Read as the token's fault, one defect in the platform's own payload would delete every row (ADR-388).
         object code = new { errorCode = "INVALID_ARGUMENT" };
-        Answer(FcmPushProvider.Name, "device-payload", 400, shape switch
-        {
-            "payload-field" => Invalid("Simulated.", Violations("message.data[0].value")),
-            "token-and-payload" => Invalid("Simulated.", Violations("message.token", "message.data[0].value")),
-            "quoted" => Invalid(MalformedMessage, Violations("message.data[0].value"), code),
-            _ => Invalid("Android message is too big", code)
-        });
+        Answer(
+            FcmPushProvider.Name,
+            "device-payload",
+            400,
+            shape switch
+            {
+                "payload-field" => Invalid("Simulated.", Violations("message.data[0].value")),
+                "token-and-payload" => Invalid("Simulated.", Violations("message.token", "message.data[0].value")),
+                "quoted" => Invalid(MalformedMessage, Violations("message.data[0].value"), code),
+                _ => Invalid("Android message is too big", code)
+            });
 
         PushUnavailableException thrown = await Should.ThrowAsync<PushUnavailableException>(() =>
             _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, "device-payload"), Ct));
@@ -182,9 +190,13 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     [InlineData(ApnsPushProvider.Name)]
     public async Task A_500_is_unconfirmed_and_not_retried(string platform)
     {
-        Answer(platform, "internal-1", 500, platform == FcmPushProvider.Name
-            ? new { error = new { code = 500, details = new[] { new { errorCode = "INTERNAL" } } } }
-            : new { reason = "InternalServerError" });
+        Answer(
+            platform,
+            "internal-1",
+            500,
+            platform == FcmPushProvider.Name
+                ? new { error = new { code = 500, details = new[] { new { errorCode = "INTERNAL" } } } }
+                : new { reason = "InternalServerError" });
 
         PushUnavailableException thrown = await Should.ThrowAsync<PushUnavailableException>(() =>
             _channel.SendAsync(PushSettings.To(platform, "internal-1"), Ct));
@@ -200,12 +212,16 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     public async Task An_fcm_503_whose_body_is_not_the_error_object_is_still_transient(string shape)
     {
         // A gateway's answer, not FCM's: the status alone decides, as for a body that is not JSON at all.
-        Answer(FcmPushProvider.Name, "gateway-1", 503, shape switch
-        {
-            "array" => Array.Empty<object>(),
-            "string" => "Service Unavailable",
-            _ => new { error = "Service Unavailable" }
-        });
+        Answer(
+            FcmPushProvider.Name,
+            "gateway-1",
+            503,
+            shape switch
+            {
+                "array" => Array.Empty<object>(),
+                "string" => "Service Unavailable",
+                _ => new { error = "Service Unavailable" }
+            });
 
         PushUnavailableException thrown = await Should.ThrowAsync<PushUnavailableException>(() =>
             _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, "gateway-1"), Ct));

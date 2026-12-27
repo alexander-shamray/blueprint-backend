@@ -155,7 +155,8 @@ public sealed class OutboxStatsTests(ServiceFixture fixture) : IAsyncLifetime
                             ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@payments-rabbit.invalid:5672",
                             ["Payments:Channels:default:BaseUrl"] = "https://payments-provider.invalid"
                         })
-                    .Build(), PaymentsHost.Api)
+                    .Build(),
+                PaymentsHost.Api)
             .BuildServiceProvider();
 
         _providers.Add(provider);

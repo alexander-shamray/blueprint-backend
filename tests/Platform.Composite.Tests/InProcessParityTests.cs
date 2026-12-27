@@ -119,10 +119,12 @@ public sealed class InProcessParityTests(CompositeWorld world)
             RegisterDevice,
             "a client that sends no token is refused before the owner's class",
             "Unauthenticated: ",
-            (world, _, run) => world.AsBuyerAsync(run.Buyer, async bff => Shown(
-                await bff.GetRequiredService<GrpcClientFactory>()
-                    .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
-                    .RegisterAsync(Registration(run.Installation.ToString("D"), "fcm"))))),
+            (world, _, run) => world.AsBuyerAsync(
+                run.Buyer,
+                async bff => Shown(
+                    await bff.GetRequiredService<GrpcClientFactory>()
+                        .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
+                        .RegisterAsync(Registration(run.Installation.ToString("D"), "fcm"))))),
 
         new(
             SignOutDevice,
@@ -144,8 +146,10 @@ public sealed class InProcessParityTests(CompositeWorld world)
             GetPreferences,
             "a buyer reads the pair the deployment requires and the defaults",
             "\"source\": \"REQUIRED\"",
-            (world, _, run) => world.AsBuyerAsync(run.Buyer, async bff => Shown(
-                await bff.GetRequiredService<PreferencesClient>().GetAsync(new GetPreferencesRequest())))),
+            (world, _, run) => world.AsBuyerAsync(
+                run.Buyer,
+                async bff => Shown(
+                    await bff.GetRequiredService<PreferencesClient>().GetAsync(new GetPreferencesRequest())))),
 
         new(
             SetPreference,
@@ -270,10 +274,12 @@ public sealed class InProcessParityTests(CompositeWorld world)
         Guid buyer = Guid.CreateVersion7();
         RegisterRequest request = Registration(Guid.CreateVersion7().ToString("D"), "fcm");
 
-        RpcException refused = await Should.ThrowAsync<RpcException>(() => world.AsBuyerAsync(buyer, async bff =>
-            await bff.GetRequiredService<GrpcClientFactory>()
-                .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
-                .RegisterAsync(request)));
+        RpcException refused = await Should.ThrowAsync<RpcException>(() => world.AsBuyerAsync(
+            buyer,
+            async bff =>
+                await bff.GetRequiredService<GrpcClientFactory>()
+                    .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
+                    .RegisterAsync(request)));
 
         // Notifications' own [Authorize], which the calling host's authenticated buyer does not satisfy (ADR-231).
         refused.StatusCode.ShouldBe(StatusCode.Unauthenticated);
@@ -372,13 +378,17 @@ public sealed class InProcessParityTests(CompositeWorld world)
     }
 
     private static Task<string> RegisterAsync(CompositeWorld world, Run run, string installation, string platform) =>
-        world.AsBuyerAsync(run.Buyer, async bff => Shown(
-            await bff.GetRequiredService<DevicesClient>().RegisterAsync(Registration(installation, platform))));
+        world.AsBuyerAsync(
+            run.Buyer,
+            async bff => Shown(
+                await bff.GetRequiredService<DevicesClient>().RegisterAsync(Registration(installation, platform))));
 
     private static Task<string> SignOutAsync(CompositeWorld world, Run run, long sequence) =>
-        world.AsBuyerAsync(run.Buyer, async bff => Shown(
-            await bff.GetRequiredService<DevicesClient>().SignOutAsync(
-                new SignOutRequest { InstallationId = run.Installation.ToString("D"), Sequence = sequence })));
+        world.AsBuyerAsync(
+            run.Buyer,
+            async bff => Shown(
+                await bff.GetRequiredService<DevicesClient>().SignOutAsync(
+                    new SignOutRequest { InstallationId = run.Installation.ToString("D"), Sequence = sequence })));
 
     private static RegisterRequest Registration(string installation, string platform) =>
         new()
@@ -397,21 +407,29 @@ public sealed class InProcessParityTests(CompositeWorld world)
         string topic,
         string channel,
         string version = "") =>
-        world.AsBuyerAsync(run.Buyer, async bff =>
-        {
-            SetPreferenceReply reply = await bff.GetRequiredService<PreferencesClient>().SetAsync(
-                new SetPreferenceRequest { Topic = topic, Channel = channel, OptedIn = true, ReadVersion = version });
-
-            // The two fields the owner mints a write, which no two writes share.
-            if (reply.Preference is { } written)
+        world.AsBuyerAsync(
+            run.Buyer,
+            async bff =>
             {
-                written.Version.ShouldNotBeEmpty();
-                written.Version = "";
-                written.SetAt = null;
-            }
+                SetPreferenceReply reply = await bff.GetRequiredService<PreferencesClient>().SetAsync(
+                    new SetPreferenceRequest
+                    {
+                        Topic = topic,
+                        Channel = channel,
+                        OptedIn = true,
+                        ReadVersion = version
+                    });
 
-            return Shown(reply);
-        });
+                // The two fields the owner mints a write, which no two writes share.
+                if (reply.Preference is { } written)
+                {
+                    written.Version.ShouldNotBeEmpty();
+                    written.Version = "";
+                    written.SetAt = null;
+                }
+
+                return Shown(reply);
+            });
 
     // Inside no request, as a turn is by the time its tool is called (ADR-365).
     private static async Task<string> RegularPurchasesAsync(

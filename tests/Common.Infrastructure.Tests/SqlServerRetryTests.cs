@@ -100,11 +100,14 @@ public sealed partial class SqlServerRetryTests
             .Single(c => c.GetParameters().Length == arguments.Length
                 && c.GetParameters()[^2].Name == "exception");
         SqlErrorCollection errors = (SqlErrorCollection)Activator.CreateInstance(
-            typeof(SqlErrorCollection), nonPublic: true)!;
+            typeof(SqlErrorCollection),
+            nonPublic: true)!;
         typeof(SqlErrorCollection).GetMethod("Add", Hidden)!.Invoke(errors, [constructor.Invoke(arguments)]);
 
         return (SqlException)typeof(SqlException)
-            .GetMethod("CreateException", BindingFlags.Static | BindingFlags.NonPublic,
+            .GetMethod(
+                "CreateException",
+                BindingFlags.Static | BindingFlags.NonPublic,
                 [typeof(SqlErrorCollection), typeof(string)])!
             .Invoke(null, [errors, "17.0.0"])!;
     }

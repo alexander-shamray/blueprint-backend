@@ -43,8 +43,9 @@ public sealed class OrderingErasureEndpointTests(ServiceFixture fixture) : IAsyn
         await PublishRequestAsync(Guid.CreateVersion7());
 
         (await fixture.ScalarAsync<int>(
-            "SELECT Value = COUNT(*) FROM ordering.Orders WHERE ErasedUnder = '[]'")).ShouldBe(1,
-            "the anonymised order loses its requests with its id, and a bystander's keeps them");
+            "SELECT Value = COUNT(*) FROM ordering.Orders WHERE ErasedUnder = '[]'")).ShouldBe(
+                1,
+                "the anonymised order loses its requests with its id, and a bystander's keeps them");
         (await CountOrdersAsync(Subject)).ShouldBe(0);
         (await CountOrdersAsync(Guid.Empty)).ShouldBe(1, "the order stays, under the id that names nobody");
         (await CountOrdersAsync(Bystander)).ShouldBe(1);

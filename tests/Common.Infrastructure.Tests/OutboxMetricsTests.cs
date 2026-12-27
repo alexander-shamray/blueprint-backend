@@ -58,7 +58,8 @@ public class OutboxMetricsTests
     }
 
     private static (double Broker, double Local) Read(RecordedMeasurements measurements, string gauge) =>
-        (measurements.For(gauge).Single(m => m.Tag("lane") == nameof(OutboxLane.Broker)).Value,
+        (
+            measurements.For(gauge).Single(m => m.Tag("lane") == nameof(OutboxLane.Broker)).Value,
             measurements.For(gauge).Single(m => m.Tag("lane") == nameof(OutboxLane.Local)).Value);
 
     /// <summary>A distinct number per lane and per question, so no value is read off the wrong call.</summary>

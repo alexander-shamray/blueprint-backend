@@ -29,7 +29,10 @@ public class DeviceTokenOptionsTests
     [InlineData(30, 0, 1000, "MaxPerSubject")]
     [InlineData(30, 10, 0, "MaxSequenceStep")]
     public void A_number_out_of_bounds_is_refused_naming_its_property(
-        int staleDays, int maxPerSubject, long maxSequenceStep, string member)
+        int staleDays,
+        int maxPerSubject,
+        long maxSequenceStep,
+        string member)
     {
         ArgumentOutOfRangeException thrown = Should.Throw<ArgumentOutOfRangeException>(
             () => new DeviceTokenOptions(TimeSpan.FromDays(staleDays), maxPerSubject, maxSequenceStep));

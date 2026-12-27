@@ -194,12 +194,14 @@ public sealed class PaymentChannelsTests : IDisposable
         IPaymentProvider cash = services.GetRequiredService<IPaymentChannels>().For("default");
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        await Should.ThrowAsync<PaymentMismatchException>(() => cash.VoidAsync(new VoidRequest(
-            PaymentIntentId.First(new OrderId(Order)).Key, "psp_1"), ct));
+        await Should.ThrowAsync<PaymentMismatchException>(() => cash.VoidAsync(
+            new VoidRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_1"),
+            ct));
         await Should.ThrowAsync<PaymentMismatchException>(() => cash.GetAsync("psp_1", ct));
         await Should.ThrowAsync<PaymentMismatchException>(
-            () => cash.CaptureAsync(new CaptureRequest(
-                PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 1m, "EUR"), ct));
+            () => cash.CaptureAsync(
+                new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 1m, "EUR"),
+                ct));
     }
 
     [Theory]

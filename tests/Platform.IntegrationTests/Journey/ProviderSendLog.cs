@@ -51,8 +51,10 @@ internal sealed class ProviderSendLog : IDisposable
         Stall[] stalls = [.. _stalls];
         string late = stalls.Length == 0
             ? "none over " + StallFloorMs + " ms"
-            : string.Join("; ", stalls.Select(s =>
-                $"{s.At:O} late {s.LateMs} ms, pool pending {s.Pending}, gen2 collections {s.Gen2}"));
+            : string.Join(
+                "; ",
+                stalls.Select(s =>
+                    $"{s.At:O} late {s.LateMs} ms, pool pending {s.Pending}, gen2 collections {s.Gen2}"));
 
         return $"{events.Count(e => e.Kind == "send")} send(s) by the client [{string.Join("; ", lines)}]; " +
                $"probe stalls [{late}]";

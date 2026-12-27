@@ -25,7 +25,13 @@ public sealed partial class ProtocolDocumentTests
         // The adapter's own request lines, read from its source; the next test compares methods and bodies.
         string adapter = File.ReadAllText(
             Path.Combine(
-                Root, "src", "Services", "Payments", "Payments.Infrastructure", "Provider", "HttpPaymentProvider.cs"));
+                Root,
+                "src",
+                "Services",
+                "Payments",
+                "Payments.Infrastructure",
+                "Provider",
+                "HttpPaymentProvider.cs"));
         string[] called = [.. AdapterRoute()
             .Matches(adapter)
             .Select(m => "/" + Placeholder().Replace(
@@ -56,13 +62,18 @@ public sealed partial class ProtocolDocumentTests
         ("post /v2/payments/{reference}/capture", "200 402 409", "AmountBody", "200:StatusAnswer 402:StatusAnswer"),
         ("post /v2/payments/{reference}/void", "200 409", null, "200:StatusAnswer"),
         (
-            "post /v2/payments/{reference}/refunds", "201 202 402 409", "RefundBody",
+            "post /v2/payments/{reference}/refunds",
+            "201 202 402 409",
+            "RefundBody",
             "201:StatusAnswer 202:StatusAnswer 402:StatusAnswer"),
     ];
 
     public static TheoryData<string, string, string?, string> Calls() =>
         new(Table.Select(row => new TheoryDataRow<string, string, string?, string>(
-            row.Call, row.Statuses, row.Request, row.Answers)));
+            row.Call,
+            row.Statuses,
+            row.Request,
+            row.Answers)));
 
     [Theory]
     [MemberData(nameof(Calls))]
@@ -142,8 +153,16 @@ public sealed partial class ProtocolDocumentTests
         // A record added to the adapter and missing from the two tests above would be a shape nobody compares.
         string[] compared =
         [
-            "ActionAnswer", "AmountBody", "CapabilitiesAnswer", "NotificationBody", "PaymentAnswer", "PaymentView",
-            "RefundBody", "RefundView", "StartBody", "StatusAnswer",
+            "ActionAnswer",
+            "AmountBody",
+            "CapabilitiesAnswer",
+            "NotificationBody",
+            "PaymentAnswer",
+            "PaymentView",
+            "RefundBody",
+            "RefundView",
+            "StartBody",
+            "StatusAnswer",
         ];
 
         Adapter.GetNestedTypes(System.Reflection.BindingFlags.NonPublic)
@@ -248,7 +267,10 @@ public sealed partial class ProtocolDocumentTests
         await using FileStream stream =
             File.OpenRead(Path.Combine(Root, "docs", "protocols", "payment-provider-v2.yaml"));
         ReadResult read = await OpenApiDocument.LoadAsync(
-            stream, "yaml", settings, TestContext.Current.CancellationToken);
+            stream,
+            "yaml",
+            settings,
+            TestContext.Current.CancellationToken);
 
         read.Diagnostic!.Errors.ShouldBeEmpty();
         return read.Document!;

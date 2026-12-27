@@ -128,7 +128,11 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
         // ADR-325: an amendment's refund id is derived from the key, so a key the domain drew must come back.
         OrderId order = OrderId.New();
         PaymentIntent opened = PaymentIntent.Open(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", DateTimeOffset.UtcNow);
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            DateTimeOffset.UtcNow);
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
@@ -533,7 +537,8 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                         // AddMassTransitMessaging throws without it; unreachable (§12.4), since no bus starts here.
                         ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@payments-rabbit.invalid:5672"
                     })
-                .Build(), PaymentsHost.Api);
+                .Build(),
+            PaymentsHost.Api);
 
         ServiceDescriptor options =
             services.Single(d => d.ServiceType == typeof(DbContextOptions<PaymentsDbContext>));

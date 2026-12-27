@@ -119,17 +119,19 @@ public sealed class SpanHostTests(CompositeWorld world)
         ActivitySpanId later = default;
         string answering = string.Empty;
 
-        await SpanHost.WithinAsync(pair.Caller, async () =>
-        {
-            using (Activity asked = source.StartActivity("asked").ShouldNotBeNull())
+        await SpanHost.WithinAsync(
+            pair.Caller,
+            async () =>
             {
-                asking = asked.SpanId;
-                answering = (await pair.Client(inProcess: true).DoAsync("span")).Value;
-            }
+                using (Activity asked = source.StartActivity("asked").ShouldNotBeNull())
+                {
+                    asking = asked.SpanId;
+                    answering = (await pair.Client(inProcess: true).DoAsync("span")).Value;
+                }
 
-            using Activity after = source.StartActivity("after").ShouldNotBeNull();
-            later = after.SpanId;
-        });
+                using Activity after = source.StartActivity("after").ShouldNotBeNull();
+                later = after.SpanId;
+            });
 
         Activity caller = await spans.FirstAsync(span => span.SpanId == asking, Ended);
         Activity owner = await spans.FirstAsync(span => span.SpanId.ToHexString() == answering, Ended);

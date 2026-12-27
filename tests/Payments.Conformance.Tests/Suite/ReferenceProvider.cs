@@ -68,14 +68,16 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
         WebApplication app = builder.Build();
         ReferenceProvider provider = new(app, flaw, holds);
 
-        app.MapGet("/v2/capabilities", () => Results.Json(new
-        {
-            holdBeforeCapture = holds && flaw != Flaw.StatesNoHoldYetApprovesAHold,
-            partialCapture = true,
-            partialRefund = true,
-            @void = true,
-            readByKey = true
-        }));
+        app.MapGet(
+            "/v2/capabilities",
+            () => Results.Json(new
+            {
+                holdBeforeCapture = holds && flaw != Flaw.StatesNoHoldYetApprovesAHold,
+                partialCapture = true,
+                partialRefund = true,
+                @void = true,
+                readByKey = true
+            }));
         app.MapPost("/v2/payments", (HttpRequest request) => provider.Keyed(request, "start", provider.Start));
         app.MapGet("/v2/payments/{reference}", provider.Read);
         app.MapGet("/v2/starts/{key}", provider.Find);
@@ -205,9 +207,11 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
         long script = amount % 100;
         if (script == 1)
         {
-            return (StatusCodes.Status402PaymentRequired, _flaw == Flaw.DeclineHasNoCode
-                ? new JsonObject { ["status"] = "declined" }
-                : new JsonObject { ["status"] = "declined", ["code"] = "card_declined" });
+            return (
+                StatusCodes.Status402PaymentRequired,
+                _flaw == Flaw.DeclineHasNoCode
+                    ? new JsonObject { ["status"] = "declined" }
+                    : new JsonObject { ["status"] = "declined", ["code"] = "card_declined" });
         }
 
         string reference = $"ref_{script:00}_{++_opened}";

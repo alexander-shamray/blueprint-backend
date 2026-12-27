@@ -175,8 +175,13 @@ public sealed class RefundRaceTests(ServiceFixture fixture) : IAsyncLifetime
 
         return await scope.ServiceProvider
             .GetRequiredService<IDispatcher>()
-            .SendAsync(new ApplyProviderStatusCommand(
-                PaymentIntentId.First(new OrderId(order)), reference, read, Closing: false), Ct);
+            .SendAsync(
+                new ApplyProviderStatusCommand(
+                    PaymentIntentId.First(new OrderId(order)),
+                    reference,
+                    read,
+                    Closing: false),
+                Ct);
     }
 
     private async Task CancelAsync(Guid order)

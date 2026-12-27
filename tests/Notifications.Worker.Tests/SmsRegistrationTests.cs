@@ -168,7 +168,12 @@ public sealed class SmsRegistrationTests
     public void The_simulator_s_slow_number_outlasts_an_attempt()
     {
         string slow = File.ReadAllText(Path.Combine(
-            RepositoryRoot.Locate(), "deploy", "compose", "sms-simulator", "mappings", "slow.json"));
+            RepositoryRoot.Locate(),
+            "deploy",
+            "compose",
+            "sms-simulator",
+            "mappings",
+            "slow.json"));
         string delay = slow.Split("\"Delay\":")[1].TrimEnd().TrimEnd('}').Split('}')[0].Trim();
 
         TimeSpan.FromMilliseconds(int.Parse(delay, CultureInfo.InvariantCulture))

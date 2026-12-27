@@ -54,7 +54,8 @@ public sealed class MailTlsTests(MailpitFixture fixture) : IAsyncLifetime
         using NotificationsWorkerFactory factory = StartTls(Mailpit.CertificateName, fixture.SelfSigned.Port);
         using WebApplicationFactory<Program> production =
             factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext(
-                "Notifications", "RabbitMq"));
+                "Notifications",
+                "RabbitMq"));
         using OutboundCount counted = OutboundCounter.Unavailable(production.Services);
 
         MailUnavailableException thrown = await Should.ThrowAsync<MailUnavailableException>(() =>
@@ -73,7 +74,8 @@ public sealed class MailTlsTests(MailpitFixture fixture) : IAsyncLifetime
         using NotificationsWorkerFactory factory = StartTls(fixture.Plain.Host, fixture.Plain.Port);
         using WebApplicationFactory<Program> production =
             factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext(
-                "Notifications", "RabbitMq"));
+                "Notifications",
+                "RabbitMq"));
 
         MailUnavailableException thrown = await Should.ThrowAsync<MailUnavailableException>(() =>
             production.Services.GetRequiredService<IMailChannel>().SendAsync(Mail(), ct));

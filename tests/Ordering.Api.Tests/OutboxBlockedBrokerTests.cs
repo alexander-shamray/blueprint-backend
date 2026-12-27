@@ -166,7 +166,11 @@ public sealed class OutboxBlockedBrokerTests(ServiceFixture fixture) : IAsyncLif
     {
         await fixture.StageOutboxAsync(
             OutboxMessage.Stage(
-                sender, OutboxLane.Local, Guid.CreateVersion7(), fixture.MessageTypes, fixture.OutboxJson));
+                sender,
+                OutboxLane.Local,
+                Guid.CreateVersion7(),
+                fixture.MessageTypes,
+                fixture.OutboxJson));
 
         HeldClock clock = new();
         using OutboxDispatcher dispatcher = DispatcherOn(clock);

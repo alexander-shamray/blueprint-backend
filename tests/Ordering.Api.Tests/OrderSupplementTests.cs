@@ -56,18 +56,20 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
         shown.PaymentExpiresAt.ShouldNotBeNull();
         (await QueueAsync()).ShouldHaveSingleItem().ProposalOpen.ShouldBeTrue("the order still stands still");
 
-        await PublishAsync(order, new SupplementaryPaymentAuthorised
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order.Id.Value,
-            OccurredAt = DateTimeOffset.UtcNow,
-            OrderId = order.Id.Value,
-            Sequence = 1,
-            Reference = "pay-2",
-            Amount = 5m,
-            Currency = "EUR",
-            OnDelivery = false
-        });
+        await PublishAsync(
+            order,
+            new SupplementaryPaymentAuthorised
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order.Id.Value,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order.Id.Value,
+                Sequence = 1,
+                Reference = "pay-2",
+                Amount = 5m,
+                Currency = "EUR",
+                OnDelivery = false
+            });
 
         Order paid = await EndedAsync(order);
         paid.Proposals.ShouldHaveSingleItem().State.ShouldBe(ProposalState.Accepted);
@@ -81,15 +83,17 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
         (Order order, Guid proposal) = await SeedAsync();
         await AcceptAsync(order, proposal);
 
-        await PublishAsync(order, new SupplementaryPaymentDeclined
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order.Id.Value,
-            OccurredAt = DateTimeOffset.UtcNow,
-            OrderId = order.Id.Value,
-            Sequence = 1,
-            Reason = "declined"
-        });
+        await PublishAsync(
+            order,
+            new SupplementaryPaymentDeclined
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order.Id.Value,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order.Id.Value,
+                Sequence = 1,
+                Reason = "declined"
+            });
 
         Order closed = await EndedAsync(order);
         closed.Proposals.ShouldHaveSingleItem().State.ShouldBe(ProposalState.Unpaid);
@@ -154,15 +158,17 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
             $"what was kept was not stored; {MessagingRegistration.CapturesQueue} heard nothing");
         (await ReadAsync(order)).HeldAmount!.Value.Amount.ShouldBe(10m, "the supplement was computed from it");
 
-        await PublishAsync(order, new SupplementaryPaymentDeclined
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order.Id.Value,
-            OccurredAt = DateTimeOffset.UtcNow,
-            OrderId = order.Id.Value,
-            Sequence = 1,
-            Reason = "declined"
-        });
+        await PublishAsync(
+            order,
+            new SupplementaryPaymentDeclined
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order.Id.Value,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order.Id.Value,
+                Sequence = 1,
+                Reason = "declined"
+            });
 
         (await EndedAsync(order)).HeldAmount!.Value.Amount.ShouldBe(7.50m);
     }

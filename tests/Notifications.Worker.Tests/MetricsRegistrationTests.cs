@@ -18,7 +18,10 @@ public sealed class MetricsRegistrationTests : MetricsRegistrationTests<MetricsI
 {
     protected override IReadOnlyCollection<Type> OwnMetrics =>
         [
-            typeof(MailMetrics), typeof(PushMetrics), typeof(SmsMetrics), typeof(ContactMetrics),
+            typeof(MailMetrics),
+            typeof(PushMetrics),
+            typeof(SmsMetrics),
+            typeof(ContactMetrics),
             typeof(NotificationMetrics)
         ];
 

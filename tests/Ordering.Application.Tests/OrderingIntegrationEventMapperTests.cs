@@ -49,7 +49,13 @@ public class OrderingIntegrationEventMapperTests
         IReadOnlyList<object> mapped = Mapper().Map(
             [
                 new OrderPlacedDomainEvent(
-                    Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised, Money.Of(142.98m, "EUR"))
+                    Order,
+                    Customer,
+                    Money.Of(129.98m, "EUR"),
+                    Lines(),
+                    [],
+                    Raised,
+                    Money.Of(142.98m, "EUR"))
             ]);
 
         // Version 2 alone, as no message is published in both (ADR-282).
@@ -109,7 +115,15 @@ public class OrderingIntegrationEventMapperTests
         IReadOnlyList<object> mapped = Mapper().Map(
         [
             new OrderPlacedDomainEvent(
-                Order, Customer, breakdown.Total(), lines, [], Raised, breakdown.Total(), breakdown, charges),
+                Order,
+                Customer,
+                breakdown.Total(),
+                lines,
+                [],
+                Raised,
+                breakdown.Total(),
+                breakdown,
+                charges),
             new OrderConfirmedDomainEvent(
                 Order,
                 Customer,
@@ -208,7 +222,11 @@ public class OrderingIntegrationEventMapperTests
             .Map(
             [
                 new OrderPackedDomainEvent(
-                    Order, total, [older with { Batches = [new("A", 0.5m), new("B", 1.5m)] }, older], [], Raised)
+                    Order,
+                    total,
+                    [older with { Batches = [new("A", 0.5m), new("B", 1.5m)] }, older],
+                    [],
+                    Raised)
             ])
             .OfType<OrderPacked>().Single().Lines;
 
@@ -283,7 +301,12 @@ public class OrderingIntegrationEventMapperTests
         IReadOnlyList<object> mapped = Mapper().Map(
             [
                 new OrderPackedDomainEvent(
-                    Order, Money.Of(162.48m, "EUR"), Lines(), requests, Raised, CustomerId: Customer)
+                    Order,
+                    Money.Of(162.48m, "EUR"),
+                    Lines(),
+                    requests,
+                    Raised,
+                    CustomerId: Customer)
             ]);
 
         OrderPacked packed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPacked>();
@@ -454,7 +477,11 @@ public class OrderingIntegrationEventMapperTests
         IReadOnlyList<object> mapped = Mapper().Map(
         [
             new OrderAmendmentAcceptedDomainEvent(
-                Order, proposal, total, Raised, new Supplement(2, Money.Of(6.25m, "EUR"), Raised.AddMinutes(5))),
+                Order,
+                proposal,
+                total,
+                Raised,
+                new Supplement(2, Money.Of(6.25m, "EUR"), Raised.AddMinutes(5))),
             new OrderAmendedDomainEvent(Order, 1, total, Lines(), Raised, SupplementSequence: 2),
             new OrderAmendmentClosedDomainEvent(Order, proposal, ProposalState.Unpaid, Raised, 3)
         ]);

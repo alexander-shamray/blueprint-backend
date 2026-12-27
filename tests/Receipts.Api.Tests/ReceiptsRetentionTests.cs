@@ -21,7 +21,13 @@ public sealed class ReceiptsRetentionTests(ServiceFixture fixture) : IAsyncLifet
 
     private static readonly string[] Tables =
     [
-        "Orders", "OrderLines", "OrderCharges", "OrderCaptures", "OrderRefunds", "OrderRefundLines", "Receipts",
+        "Orders",
+        "OrderLines",
+        "OrderCharges",
+        "OrderCaptures",
+        "OrderRefunds",
+        "OrderRefundLines",
+        "Receipts",
         "ReceiptPayments"
     ];
 

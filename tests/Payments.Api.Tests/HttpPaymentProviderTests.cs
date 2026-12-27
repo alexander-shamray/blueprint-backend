@@ -535,8 +535,9 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         OrderId order = OrderId.New();
 
-        await Provider().VoidAsync(new VoidRequest(
-            PaymentIntentId.First(order).Key, "psp_ref"), TestContext.Current.CancellationToken);
+        await Provider().VoidAsync(
+            new VoidRequest(PaymentIntentId.First(order).Key, "psp_ref"),
+            TestContext.Current.CancellationToken);
 
         ILogEntry call = _server.LogEntries.ShouldHaveSingleItem();
         call.RequestMessage!.Path.ShouldBe("/v2/payments/psp_ref/void");
@@ -571,8 +572,7 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     {
         using PaymentsApiFactory factory = new(UnreachableSql, UnreachableRabbit, address);
         using WebApplicationFactory<Program> production =
-            factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext(
-                "Payments", "RabbitMq"));
+            factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext("Payments", "RabbitMq"));
 
         if (starts)
         {

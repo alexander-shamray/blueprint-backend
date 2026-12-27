@@ -11,7 +11,12 @@ public sealed partial class MigratorIsolationTests
     public void The_shared_runner_reads_the_isolation_before_it_migrates()
     {
         string runner = Path.Combine(
-            RepositoryRoot(), "src", "BuildingBlocks", "Common.Infrastructure", "Migration", "MigrationRunner.cs");
+            RepositoryRoot(),
+            "src",
+            "BuildingBlocks",
+            "Common.Infrastructure",
+            "Migration",
+            "MigrationRunner.cs");
 
         ChecksFirst(runner).ShouldBeTrue();
     }

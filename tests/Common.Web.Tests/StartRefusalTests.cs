@@ -51,11 +51,13 @@ public class StartRefusalTests
         int starts = 0;
 
         InvalidOperationException thrown = Should.Throw<InvalidOperationException>(
-            () => StartRefusal.Ask(() => new Host(), _ =>
-            {
-                starts++;
-                throw Race();
-            }));
+            () => StartRefusal.Ask(
+                () => new Host(),
+                _ =>
+                {
+                    starts++;
+                    throw Race();
+                }));
 
         starts.ShouldBe(1);
         thrown.Message.ShouldContain("HeldStart.Create");
@@ -94,11 +96,13 @@ public class StartRefusalTests
         int starts = 0;
 
         InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
-            () => StartRefusal.AskAsync(() => new Host(), _ =>
-            {
-                starts++;
-                return Task.FromException(Race());
-            }));
+            () => StartRefusal.AskAsync(
+                () => new Host(),
+                _ =>
+                {
+                    starts++;
+                    return Task.FromException(Race());
+                }));
 
         starts.ShouldBe(1);
         thrown.Message.ShouldContain("HeldStart.Create");

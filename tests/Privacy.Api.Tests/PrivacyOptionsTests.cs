@@ -148,7 +148,9 @@ public class PrivacyOptionsTests
             factory => factory.CreateClient());
 
         refused.ToString().ShouldContain(
-            "Privacy:WorkerRetentionLimit is missing", Case.Sensitive, "ValidateOnStart names the setting");
+            "Privacy:WorkerRetentionLimit is missing",
+            Case.Sensitive,
+            "ValidateOnStart names the setting");
     }
 
     [Fact]

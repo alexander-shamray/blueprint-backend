@@ -46,7 +46,16 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         // ADR-258: the void is the order's one row of money back, under the order's id.
         RefundView refund = view.Refunds.ShouldHaveSingleItem();
         refund.ShouldBe(new RefundView(
-            order, "Void", "Succeeded", 42.10m, "EUR", "order_cancelled", "psp_x", Voided, Voided, null));
+            order,
+            "Void",
+            "Succeeded",
+            42.10m,
+            "EUR",
+            "order_cancelled",
+            "psp_x",
+            Voided,
+            Voided,
+            null));
 
         // The money, and the currency the char(3) column round-trips.
         view.Intent.Amount.ShouldBe(42.10m);
@@ -100,9 +109,26 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view.Refunds.ShouldBe(
         [
             new RefundView(
-                first, "Refund", "Succeeded", 10m, "EUR", "goodwill", "psp_x", Cancelled, IntentCreated, null),
+                first,
+                "Refund",
+                "Succeeded",
+                10m,
+                "EUR",
+                "goodwill",
+                "psp_x",
+                Cancelled,
+                IntentCreated,
+                null),
             new RefundView(
-                second, "Refund", "Failed", 5m, "EUR", "goodwill", "psp_x", IntentCreated, Voided,
+                second,
+                "Refund",
+                "Failed",
+                5m,
+                "EUR",
+                "goodwill",
+                "psp_x",
+                IntentCreated,
+                Voided,
                 "refund_window_closed"),
             new RefundView(third, "Refund", "Accepted", 3m, "EUR", "goods_returned", "psp_x", Voided, null, null)
         ]);

@@ -149,9 +149,11 @@ public sealed class ReferenceCarrier : IAsyncDisposable
         string code = body["address"]!["postalCode"]!.GetValue<string>();
         if (code == RefusedCode)
         {
-            return (StatusCodes.Status422UnprocessableEntity, _flaw == Flaw.RefusalHasNoCode
-                ? new JsonObject { ["status"] = "refused" }
-                : new JsonObject { ["status"] = "refused", ["code"] = "address_not_serviceable" });
+            return (
+                StatusCodes.Status422UnprocessableEntity,
+                _flaw == Flaw.RefusalHasNoCode
+                    ? new JsonObject { ["status"] = "refused" }
+                    : new JsonObject { ["status"] = "refused", ["code"] = "address_not_serviceable" });
         }
 
         string reference = _flaw switch

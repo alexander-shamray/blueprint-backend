@@ -246,8 +246,15 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
 
         foreach (IDisposable? host in new IDisposable?[]
         {
-            BffHost, ReceiptsHost, PrivacyHost, NotificationsHost, ShippingHost, PaymentsHost, InventoryHost,
-            OrderingHost, CatalogHost
+            BffHost,
+            ReceiptsHost,
+            PrivacyHost,
+            NotificationsHost,
+            ShippingHost,
+            PaymentsHost,
+            InventoryHost,
+            OrderingHost,
+            CatalogHost
         })
         {
             host?.Dispose();

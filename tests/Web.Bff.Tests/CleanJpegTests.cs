@@ -21,8 +21,14 @@ public sealed class CleanJpegTests
     public void Every_metadata_segment_and_comment_goes_and_the_picture_stays_as_it_was()
     {
         byte[] photo = Jpeg(
-            Jfif, Segment(0xE1, "Exif GPS 51.5N"), Segment(0xE2, "MPF"), Segment(0xED, "IPTC"), Adobe,
-            Segment(0xFE, "a comment"), Table, Picture);
+            Jfif,
+            Segment(0xE1, "Exif GPS 51.5N"),
+            Segment(0xE2, "MPF"),
+            Segment(0xED, "IPTC"),
+            Adobe,
+            Segment(0xFE, "a comment"),
+            Table,
+            Picture);
 
         CleanJpeg.Of(photo)!.Value.ToArray().ShouldBe(Jpeg(Jfif, Adobe, Table, Picture));
     }

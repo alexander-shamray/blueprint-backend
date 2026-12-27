@@ -434,7 +434,10 @@ public class OrderAmendmentTests
         Order order = AnOrderFilledFrom(near, far);
 
         Should.Throw<DomainException>(() => order.Amend(
-            Guid.CreateVersion7(), [], Now, [Wheat(replaces: Bread(order)) with { Location = near }]));
+            Guid.CreateVersion7(),
+            [],
+            Now,
+            [Wheat(replaces: Bread(order)) with { Location = near }]));
         order.Amend(Guid.CreateVersion7(), [], Now, [Wheat(replaces: Bread(order))]);
 
         order.Lines[2].Location.ShouldBe(far);
@@ -488,7 +491,10 @@ public class OrderAmendmentTests
         OrderLine first = Bread(order);
         order.Amend(Guid.CreateVersion7(), [(first.Id, 0m)], Now);
         order.Amend(
-            Guid.CreateVersion7(), [], Now, [Wheat(quantity: 1m, product: first.ProductId) with { Location = near }]);
+            Guid.CreateVersion7(),
+            [],
+            Now,
+            [Wheat(quantity: 1m, product: first.ProductId) with { Location = near }]);
         OrderLine second = order.Lines[2];
 
         order.Amend(Guid.CreateVersion7(), [(second.Id, 0m), (first.Id, 1m)], Now);

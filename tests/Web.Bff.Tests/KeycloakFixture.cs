@@ -121,8 +121,17 @@ public sealed class KeycloakFixture : IAsyncLifetime
     public async Task<string> CreateAddressReaderAsync(string clientId)
     {
         await RunAsync(
-            "/opt/keycloak/bin/kcadm.sh", "config", "credentials", "--server", "http://localhost:8080",
-            "--realm", "master", "--user", AdminUser, "--password", AdminPassword);
+            "/opt/keycloak/bin/kcadm.sh",
+            "config",
+            "credentials",
+            "--server",
+            "http://localhost:8080",
+            "--realm",
+            "master",
+            "--user",
+            AdminUser,
+            "--password",
+            AdminPassword);
 
         string script = ScriptsDirectory + Path.GetFileName(RepositoryFile.AddressReaderScript);
 
@@ -132,8 +141,16 @@ public sealed class KeycloakFixture : IAsyncLifetime
     /// <summary>Gives a service account a role its client's scope does not map (ADR-077).</summary>
     public async Task OverGrantAsync(string clientId, string role) =>
         await RunAsync(
-            "/opt/keycloak/bin/kcadm.sh", "add-roles", "-r", Realm,
-            "--uusername", $"service-account-{clientId}", "--cclientid", "commerce-api", "--rolename", role);
+            "/opt/keycloak/bin/kcadm.sh",
+            "add-roles",
+            "-r",
+            Realm,
+            "--uusername",
+            $"service-account-{clientId}",
+            "--cclientid",
+            "commerce-api",
+            "--rolename",
+            role);
 
     private async Task<string> RunAsync(params string[] command)
     {

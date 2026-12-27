@@ -42,12 +42,14 @@ public static class Replay
         List<DateTimeOffset> cutoffs = [];
         List<string> unread = [];
         Uri broker = new(settings.Broker);
-        IBusControl bus = Bus.Factory.CreateUsingRabbitMq(cfg => cfg.Host(broker, host =>
-        {
-            // As each host's bus does: MassTransit reads TLS from the port and trusts any chain (ADR-079).
-            if (TransportSecurity.IsTls(broker))
-                host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
-        }));
+        IBusControl bus = Bus.Factory.CreateUsingRabbitMq(cfg => cfg.Host(
+            broker,
+            host =>
+            {
+                // As each host's bus does: MassTransit reads TLS from the port and trusts any chain (ADR-079).
+                if (TransportSecurity.IsTls(broker))
+                    host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
+            }));
         bool started = false;
 
         try

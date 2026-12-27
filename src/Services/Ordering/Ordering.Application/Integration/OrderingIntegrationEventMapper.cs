@@ -62,9 +62,18 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Charges = e.Charges?.Select(c => new V2.PlacedCharge(
-            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
+            c.Kind,
+            c.Amount.Amount,
+            c.Discount.Amount,
+            c.Tax.Category,
+            c.Tax.Rate,
+            c.Tax.Amount.Amount)).ToList(),
         Lines = [.. e.Lines.Select(l => new V2.PlacedLine(
-            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.Unit,
+            l.Quantity,
+            l.UnitPrice.Amount)
         {
             ProductName = l.ProductName,
             DiscountAmount = l.Discount?.Amount,
@@ -91,10 +100,19 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Charges = e.Charges?.Select(c => new V2.ConfirmedCharge(
-            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
+            c.Kind,
+            c.Amount.Amount,
+            c.Discount.Amount,
+            c.Tax.Category,
+            c.Tax.Rate,
+            c.Tax.Amount.Amount)).ToList(),
         // No shipping address, which stays inside the service that owns it (§11.7, ADR-035).
         Lines = [.. e.Lines.Select(l => new V2.ConfirmedLine(
-            l.LineId.Value, l.ProductId.Value, l.Unit, l.Quantity, l.UnitPrice.Amount)
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.Unit,
+            l.Quantity,
+            l.UnitPrice.Amount)
         {
             ProductName = l.ProductName,
             DiscountAmount = l.Discount?.Amount,
@@ -121,7 +139,12 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Charges = e.Charges?.Select(c => new V2.PackedCharge(
-            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
+            c.Kind,
+            c.Amount.Amount,
+            c.Discount.Amount,
+            c.Tax.Category,
+            c.Tax.Rate,
+            c.Tax.Amount.Amount)).ToList(),
         Lines = [.. e.Lines.Select(l => new V2.PackedLine(
             l.LineId.Value,
             l.ProductId.Value,
@@ -157,7 +180,12 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Charges = e.Charges?.Select(c => new V2.AmendedCharge(
-            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
+            c.Kind,
+            c.Amount.Amount,
+            c.Discount.Amount,
+            c.Tax.Category,
+            c.Tax.Rate,
+            c.Tax.Amount.Amount)).ToList(),
         SupplementSequence = e.SupplementSequence,
         Lines = [.. e.Lines.Select(l => new V2.AmendedLine(
             l.LineId.Value,
@@ -193,7 +221,12 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         TaxAmount = e.Breakdown?.Tax.Amount,
         PricesIncludeTax = e.Breakdown?.PricesIncludeTax,
         Charges = e.Charges?.Select(c => new V2.ProposedCharge(
-            c.Kind, c.Amount.Amount, c.Discount.Amount, c.Tax.Category, c.Tax.Rate, c.Tax.Amount.Amount)).ToList(),
+            c.Kind,
+            c.Amount.Amount,
+            c.Discount.Amount,
+            c.Tax.Category,
+            c.Tax.Rate,
+            c.Tax.Amount.Amount)).ToList(),
         ExpiresAt = e.ExpiresAt,
         Lines = [.. e.Lines.Select(l => new V2.ProposedLine(
             l.LineId.Value,

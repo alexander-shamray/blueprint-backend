@@ -16,7 +16,9 @@ public sealed class RouteSwitchFileKeysTests : IDisposable
     [Fact]
     public void A_routes_suspended_entry_binds_and_every_other_key_in_the_file_is_left_out()
     {
-        File.WriteAllText(FilePath, """
+        File.WriteAllText(
+            FilePath,
+            """
             {
               "ReverseProxy": {
                 "Routes": {
@@ -47,12 +49,16 @@ public sealed class RouteSwitchFileKeysTests : IDisposable
     [Fact]
     public void A_reload_that_brings_another_key_changes_only_the_suspended_entry()
     {
-        File.WriteAllText(FilePath, """
+        File.WriteAllText(
+            FilePath,
+            """
             { "ReverseProxy": { "Routes": { "orders": { "Metadata": { "Suspended": "true" } } } } }
             """);
         ConfigurationManager configuration = Build();
 
-        File.WriteAllText(FilePath, """
+        File.WriteAllText(
+            FilePath,
+            """
             {
               "ReverseProxy": {
                 "Routes": { "orders": { "Metadata": { "Suspended": "false" }, "AuthorizationPolicy": "anonymous" } }

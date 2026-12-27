@@ -99,8 +99,10 @@ public sealed class NeutralProtocolTests : IDisposable
     [Theory]
     [InlineData(500, "{}")]
     [InlineData(200, "{\"status\":\"authorised\",\"authorisedMinor\":1,\"capturedMinor\":0,\"currency\":\"EUR\"}")]
-    [InlineData(200, "{\"reference\":\"psp_x\",\"status\":\"lost\",\"authorisedMinor\":1,\"capturedMinor\":0," +
-        "\"currency\":\"EUR\"}")]
+    [InlineData(
+        200,
+        "{\"reference\":\"psp_x\",\"status\":\"lost\",\"authorisedMinor\":1,\"capturedMinor\":0," +
+            "\"currency\":\"EUR\"}")]
     public async Task A_find_answered_outside_the_protocol_is_a_fault(int status, string body)
     {
         Answers("/v2/starts/start:x", status, body, get: true);
@@ -145,8 +147,9 @@ public sealed class NeutralProtocolTests : IDisposable
     [Fact]
     public async Task A_capture_is_keyed_by_the_order_and_carries_the_minor_amount()
     {
-        CaptureResult result = await Provider.CaptureAsync(new CaptureRequest(
-            PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 40.00m, "EUR"), Ct);
+        CaptureResult result = await Provider.CaptureAsync(
+            new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 40.00m, "EUR"),
+            Ct);
 
         result.ShouldBe(new CaptureResult.Captured());
         WireMock.Logging.ILogEntry sent = _server.LogEntries.ShouldHaveSingleItem();
@@ -158,8 +161,9 @@ public sealed class NeutralProtocolTests : IDisposable
     [Fact]
     public async Task A_declined_capture_carries_the_providers_code()
     {
-        (await Provider.CaptureAsync(new CaptureRequest(
-            PaymentIntentId.First(new OrderId(Order)).Key, "psp_07_x", 42.07m, "EUR"), Ct))
+        (await Provider.CaptureAsync(
+            new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_07_x", 42.07m, "EUR"),
+            Ct))
             .ShouldBe(new CaptureResult.Declined("capture_expired"));
     }
 
@@ -266,8 +270,9 @@ public sealed class NeutralProtocolTests : IDisposable
         Answers("/v2/payments/psp_x/capture", status, body);
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(
-                PaymentIntentId.First(new OrderId(Order)).Key, "psp_x", 1m, "EUR"), Ct));
+            Provider.CaptureAsync(
+                new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_x", 1m, "EUR"),
+                Ct));
     }
 
     [Theory]
@@ -321,8 +326,9 @@ public sealed class NeutralProtocolTests : IDisposable
     public async Task An_amount_that_is_no_whole_number_of_minor_units_is_refused_before_any_call()
     {
         await Should.ThrowAsync<PaymentMismatchException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(
-                PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 1.005m, "EUR"), Ct));
+            Provider.CaptureAsync(
+                new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", 1.005m, "EUR"),
+                Ct));
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Provider.RefundAsync(new RefundRequest(RefundId, "psp_1", 1.5m, "JPY", "r"), Ct));
 
@@ -333,8 +339,9 @@ public sealed class NeutralProtocolTests : IDisposable
     public async Task A_negative_amount_is_refused_before_any_call()
     {
         await Should.ThrowAsync<PaymentMismatchException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(
-                PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", -1.00m, "EUR"), Ct));
+            Provider.CaptureAsync(
+                new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", -1.00m, "EUR"),
+                Ct));
         await Should.ThrowAsync<PaymentMismatchException>(() =>
             Provider.RefundAsync(new RefundRequest(RefundId, "psp_1", -1m, "JPY", "r"), Ct));
 
@@ -349,8 +356,9 @@ public sealed class NeutralProtocolTests : IDisposable
     {
         await Should.ThrowAsync<PaymentMismatchException>(() => Provider.GetAsync(reference, Ct));
         await Should.ThrowAsync<PaymentMismatchException>(() =>
-            Provider.CaptureAsync(new CaptureRequest(
-                PaymentIntentId.First(new OrderId(Order)).Key, reference, 1m, "EUR"), Ct));
+            Provider.CaptureAsync(
+                new CaptureRequest(PaymentIntentId.First(new OrderId(Order)).Key, reference, 1m, "EUR"),
+                Ct));
 
         _server.LogEntries.ShouldBeEmpty();
     }

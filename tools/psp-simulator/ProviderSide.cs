@@ -341,7 +341,10 @@ public sealed class ProviderSide(HttpClient simulator, HttpClient payments, stri
             {
                 JsonValueKind.Number when code.TryGetInt32(out int value) => value,
                 JsonValueKind.String when int.TryParse(
-                    code.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out int value) => value,
+                    code.GetString(),
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int value) => value,
                 _ => null
             }
             : null;

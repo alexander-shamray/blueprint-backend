@@ -28,7 +28,10 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
     {
         _pair.Grpc.Methods.Keys.ShouldBe(
             [
-                Probe.Do.FullName, Probe.Guarded.FullName, Probe.Permitted.FullName, Probe.Raw.FullName,
+                Probe.Do.FullName,
+                Probe.Guarded.FullName,
+                Probe.Permitted.FullName,
+                Probe.Raw.FullName,
                 Probe.Stream.FullName
             ],
             ignoreOrder: true);

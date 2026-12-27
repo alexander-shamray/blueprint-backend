@@ -94,7 +94,8 @@ public sealed class SupplementEndpointTests(ServiceFixture fixture) : IAsyncLife
             "SELECT Value = COUNT(*) FROM payments.Refunds WHERE OrderId = {0} AND Sequence = 1 AND Kind = 'Void'",
             order)).ShouldBe(1);
         (await fixture.ScalarAsync<int>(
-            "SELECT Value = COUNT(*) FROM payments.Refunds WHERE OrderId = {0}", order)).ShouldBe(1);
+            "SELECT Value = COUNT(*) FROM payments.Refunds WHERE OrderId = {0}",
+            order)).ShouldBe(1);
     }
 
     [Fact]
@@ -162,7 +163,8 @@ public sealed class SupplementEndpointTests(ServiceFixture fixture) : IAsyncLife
 
         using HttpClient client = As(customer);
         PaymentActionView? action = await client.GetFromJsonAsync<PaymentActionView>(
-            $"/v1/payments/{order}/action?sequence=1", TestContext.Current.CancellationToken);
+            $"/v1/payments/{order}/action?sequence=1",
+            TestContext.Current.CancellationToken);
         action.ShouldNotBeNull().Value.ShouldEndWith($"{order}-1");
 
         (await client.GetAsync($"/v1/payments/{order}/action", TestContext.Current.CancellationToken))
@@ -183,7 +185,8 @@ public sealed class SupplementEndpointTests(ServiceFixture fixture) : IAsyncLife
         using HttpClient client = As(Guid.CreateVersion7());
         client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, PaymentsPermissions.Admin);
         PaymentView view = (await client.GetFromJsonAsync<PaymentView>(
-            $"/v1/payments/{order}", TestContext.Current.CancellationToken)).ShouldNotBeNull();
+            $"/v1/payments/{order}",
+            TestContext.Current.CancellationToken)).ShouldNotBeNull();
 
         view.Intent.ShouldNotBeNull().Amount.ShouldBe(42.10m);
         view.Intent.Sequence.ShouldBe(0);

@@ -140,12 +140,14 @@ public sealed class PricingReservationTests : IAsyncLifetime
         _engine.Ended.ShouldBe([$"commit {order}"]);
         (await StateAsync(order)).ShouldBe(nameof(PricingReservationState.Committed));
 
-        await ChangeAsync(order, o =>
-        {
-            o.StartPacking(new PackerId(Guid.CreateVersion7()), DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5));
-            o.MarkPacked(DateTimeOffset.UtcNow);
-            o.MarkShipped(TrackingNumber.Of("TRACK-1"), DateTimeOffset.UtcNow);
-        });
+        await ChangeAsync(
+            order,
+            o =>
+            {
+                o.StartPacking(new PackerId(Guid.CreateVersion7()), DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5));
+                o.MarkPacked(DateTimeOffset.UtcNow);
+                o.MarkShipped(TrackingNumber.Of("TRACK-1"), DateTimeOffset.UtcNow);
+            });
         await PassAsync();
 
         (await RowsAsync()).ShouldBe(0, "a shipped order is never cancelled, so nothing more can be owed");

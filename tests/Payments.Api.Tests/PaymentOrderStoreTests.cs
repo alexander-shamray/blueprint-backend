@@ -46,12 +46,26 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
 
         await InTransaction(s =>
             s.RecordPlacedAsync(
-                first, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+                first,
+                customer,
+                25.50m,
+                28.05m,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
         await InTransaction(s => s.RecordCancelledAsync(first, Cancelled, TestContext.Current.CancellationToken));
         await InTransaction(s => s.RecordCancelledAsync(second, Cancelled, TestContext.Current.CancellationToken));
         await InTransaction(s =>
             s.RecordPlacedAsync(
-                second, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+                second,
+                customer,
+                25.50m,
+                28.05m,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
 
         PaymentOrderRecord? a = await InTransaction(s => s.LockAsync(first, TestContext.Current.CancellationToken));
         PaymentOrderRecord? b = await InTransaction(s => s.LockAsync(second, TestContext.Current.CancellationToken));
@@ -102,7 +116,14 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
 
         await InTransaction(s =>
             s.RecordPlacedAsync(
-                order, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+                order,
+                customer,
+                25.50m,
+                28.05m,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
         await InTransaction(s =>
             s.RecordAmendedAsync(order, 2, 24.10m, "EUR", TestContext.Current.CancellationToken));
         PaymentOrderRecord? record = await InTransaction(s =>
@@ -124,7 +145,14 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
         Guid customer = Guid.CreateVersion7();
         await InTransaction(s =>
             s.RecordPlacedAsync(
-                order, customer, 25.50m, 25.50m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+                order,
+                customer,
+                25.50m,
+                25.50m,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
         await fixture.ExecuteAsync(
             "UPDATE payments.PaymentOrders SET AuthorisationAmount = NULL WHERE OrderId = {0}",
             order.Value);
@@ -150,7 +178,14 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
             s.RecordAmendedAsync(order, 1, 24.10m, "EUR", TestContext.Current.CancellationToken));
         await InTransaction(s =>
             s.RecordPlacedAsync(
-                order, customer, 25.50m, 28.05m, "EUR", Placed, [], TestContext.Current.CancellationToken));
+                order,
+                customer,
+                25.50m,
+                28.05m,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
         PaymentOrderRecord? record = await InTransaction(s =>
             s.LockAsync(order, TestContext.Current.CancellationToken));
 

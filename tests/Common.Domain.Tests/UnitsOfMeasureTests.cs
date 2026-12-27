@@ -36,7 +36,10 @@ public class UnitsOfMeasureTests
     [InlineData("C62", 3, 0.5, 4)]
     [InlineData("GRM", 999, 0.0005, 999)]
     public void A_bound_is_the_raised_quantity_cut_to_the_units_places(
-        string unit, double quantity, double tolerance, double bound)
+        string unit,
+        double quantity,
+        double tolerance,
+        double bound)
     {
         UnitsOfMeasure.UpperBound((decimal)quantity, (decimal)tolerance, unit).ShouldBe((decimal)bound);
     }

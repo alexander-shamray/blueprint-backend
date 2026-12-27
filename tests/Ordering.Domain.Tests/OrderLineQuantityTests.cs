@@ -27,7 +27,8 @@ public class OrderLineQuantityTests
     private static void IncreaseQuantity(OrderLine line, decimal by)
     {
         MethodInfo method = typeof(OrderLine).GetMethod(
-            "IncreaseQuantity", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            "IncreaseQuantity",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
         try
         {
             method.Invoke(line, [by]);

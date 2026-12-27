@@ -71,27 +71,29 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
     {
         Guid cheese = await ProductAsync(10m, "Moon cheese", "moon-cheese");
         Guid id = await PlaceAsync(Table(pricesIncludeTax: false), (cheese, 2m));
-        await ChangeAsync(id, order =>
-        {
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            order.ConfirmStock(now);
-            order.ConfirmPayment(PaymentReference.Of("pay-1"), now);
-            order.Propose(
-                Guid.CreateVersion7(),
-                [],
-                now,
-                TimeSpan.FromMinutes(5),
-                [
-                    new OrderAddition(
-                        ProductId.New(),
-                        "C62",
-                        1m,
-                        Money.Of(10m, "EUR"),
-                        order.Lines[0].Id,
-                        "Lamp",
-                        TaxRate.Of("ordinary", 0.2m))
-                ]);
-        });
+        await ChangeAsync(
+            id,
+            order =>
+            {
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                order.ConfirmStock(now);
+                order.ConfirmPayment(PaymentReference.Of("pay-1"), now);
+                order.Propose(
+                    Guid.CreateVersion7(),
+                    [],
+                    now,
+                    TimeSpan.FromMinutes(5),
+                    [
+                        new OrderAddition(
+                            ProductId.New(),
+                            "C62",
+                            1m,
+                            Money.Of(10m, "EUR"),
+                            order.Lines[0].Id,
+                            "Lamp",
+                            TaxRate.Of("ordinary", 0.2m))
+                    ]);
+            });
 
         PackingOrder shown = (await PackingAsync(id)).ShouldNotBeNull();
         shown.Total.ShouldBe(21.45m);

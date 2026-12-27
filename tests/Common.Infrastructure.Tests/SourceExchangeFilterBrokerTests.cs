@@ -137,34 +137,38 @@ public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)
     {
         // ADR-191's forgery: an exchange the sender may write, bound to a queue consuming a type it may not.
         Names names = Names.Fresh();
-        await Run(names, async bus =>
-        {
-            Guid forged = Guid.CreateVersion7();
-            Guid genuine = Guid.CreateVersion7();
+        await Run(
+            names,
+            async bus =>
+            {
+                Guid forged = Guid.CreateVersion7();
+                Guid genuine = Guid.CreateVersion7();
 
-            ISendEndpoint grantedExchange = await bus.GetSendEndpoint(new Uri($"exchange:{names.Granted}"));
-            await grantedExchange.Send(new Forged(forged), TestContext.Current.CancellationToken);
-            await bus.Publish(new Forged(genuine), TestContext.Current.CancellationToken);
+                ISendEndpoint grantedExchange = await bus.GetSendEndpoint(new Uri($"exchange:{names.Granted}"));
+                await grantedExchange.Send(new Forged(forged), TestContext.Current.CancellationToken);
+                await bus.Publish(new Forged(genuine), TestContext.Current.CancellationToken);
 
-            // Parked means decided, so the consumer's bag is read once both have arrived somewhere.
-            await Until(() => SkippedConsumer.Seen.Contains(forged) && ForgedConsumer.Seen.Contains(genuine));
-            ForgedConsumer.Seen.ShouldNotContain(
-                forged,
-                "the envelope chose the consumer, and the exchange it came through granted no such type");
-        });
+                // Parked means decided, so the consumer's bag is read once both have arrived somewhere.
+                await Until(() => SkippedConsumer.Seen.Contains(forged) && ForgedConsumer.Seen.Contains(genuine));
+                ForgedConsumer.Seen.ShouldNotContain(
+                    forged,
+                    "the envelope chose the consumer, and the exchange it came through granted no such type");
+            });
     }
 
     [Fact]
     public async Task A_type_published_through_its_own_exchange_is_consumed()
     {
         Names names = Names.Fresh();
-        await Run(names, async bus =>
-        {
-            Guid id = Guid.CreateVersion7();
-            await bus.Publish(new Granted(id), TestContext.Current.CancellationToken);
+        await Run(
+            names,
+            async bus =>
+            {
+                Guid id = Guid.CreateVersion7();
+                await bus.Publish(new Granted(id), TestContext.Current.CancellationToken);
 
-            await Until(() => GrantedConsumer.Seen.Contains(id));
-        });
+                await Until(() => GrantedConsumer.Seen.Contains(id));
+            });
     }
 
     [Fact]
@@ -172,13 +176,15 @@ public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)
     {
         // A command's route, and the dead-letter tool's replay, which publishes to the endpoint's exchange.
         Names names = Names.Fresh();
-        await Run(names, async bus =>
-        {
-            Guid id = Guid.CreateVersion7();
-            ISendEndpoint queue = await bus.GetSendEndpoint(new Uri($"queue:{names.Queue}"));
-            await queue.Send(new Forged(id), TestContext.Current.CancellationToken);
+        await Run(
+            names,
+            async bus =>
+            {
+                Guid id = Guid.CreateVersion7();
+                ISendEndpoint queue = await bus.GetSendEndpoint(new Uri($"queue:{names.Queue}"));
+                await queue.Send(new Forged(id), TestContext.Current.CancellationToken);
 
-            await Until(() => ForgedConsumer.Seen.Contains(id));
-        });
+                await Until(() => ForgedConsumer.Seen.Contains(id));
+            });
     }
 }

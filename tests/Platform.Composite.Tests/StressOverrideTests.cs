@@ -15,7 +15,8 @@ public sealed partial class StressOverrideTests
     private const RegexOptions Lines = RegexOptions.Multiline;
 
     private static readonly string Composite = Path.Combine(
-        Path.GetDirectoryName(StressOverride.Path)!, "docker-compose.composite.stress.yml");
+        Path.GetDirectoryName(StressOverride.Path)!,
+        "docker-compose.composite.stress.yml");
 
     private static readonly string Owner = Path.GetFileName(StressOverride.Path);
 
