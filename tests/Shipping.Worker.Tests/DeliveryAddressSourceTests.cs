@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Polly.Timeout;
 using Shipping.Application.Addresses;
 using Shipping.Application.Carrier;
 using Shipping.Domain.Shipments;
@@ -36,10 +37,7 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
         public async ValueTask InitializeAsync()
         {
             await Ordering.InitializeAsync();
-            Factory = new ShippingWorkerFactory(
-                Unreachable.Sql,
-                Unreachable.Rabbit,
-                addressSourceBaseUrl: Ordering.Address.ToString());
+            Factory = new PatientFactory(addressSourceBaseUrl: Ordering.Address.ToString());
         }
 
         public async ValueTask DisposeAsync()
@@ -286,6 +284,43 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
         // The credential handler inside the pipeline runs once per attempt
         // (§11.5); registered outside it, both attempts would carry one token.
         _ordering.Tokens.Distinct().Count().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task An_attempt_Ordering_never_answers_is_abandoned_at_the_attempt_timeout_and_retried()
+    {
+        int abandoned = 0;
+        _ordering.Hangs = true;
+
+        // The one test about the attempt's deadline, so the one host that keeps it. The total is lifted, since a
+        // starved machine can reach it before the last attempt's own deadline (§9.7).
+        using ShippingWorkerFactory deployed = new(
+            Unreachable.Sql,
+            Unreachable.Rabbit,
+            addressSourceBaseUrl: _ordering.Address.ToString());
+        using WebApplicationFactory<Program> impatient = deployed.WithWebHostBuilder(b =>
+            b.ConfigureTestServices(services =>
+                services.PostConfigure<HttpStandardResilienceOptions>(
+                    AddressHop.ResilienceOptionsName,
+                    options =>
+                    {
+                        options.TotalRequestTimeout.TimeoutGenerator =
+                            _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                        options.AttemptTimeout.OnTimeout = _ =>
+                        {
+                            Interlocked.Increment(ref abandoned);
+
+                            return default;
+                        };
+                    })));
+
+        RpcException thrown = await Should.ThrowAsync<RpcException>(() =>
+            Source(impatient).GetAsync(new OrderId(KnownOrder()), TestContext.Current.CancellationToken));
+
+        thrown.Status.DebugException
+            .ShouldBeOfType<TimeoutRejectedException>()
+            .Timeout.ShouldBe(AddressHop.AttemptTimeout);
+        abandoned.ShouldBe(AddressHop.MaxRetryAttempts + 1, "each abandoned attempt is retried until none is left");
     }
 
     [Fact]
