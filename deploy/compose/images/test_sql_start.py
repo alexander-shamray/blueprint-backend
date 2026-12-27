@@ -71,6 +71,11 @@ class SqlStartTests(unittest.TestCase):
         # So that a search which stops reaching a job is a failure.
         self.assertLessEqual({("compose.yml", "smoke"), ("compose.yml", "published"), ("game-day.yml", "run")}, starting)
 
+    def test_the_workflow_that_runs_this_starts_on_a_change_to_any_workflow(self):
+        text = (WORKFLOWS / "compose-images.yml").read_text(encoding="utf-8")
+
+        self.assertEqual(text.count("      - '.github/workflows/**'\n"), 2)
+
     def test_a_job_that_starts_the_rest_first_or_drops_the_report_is_named(self):
         first = '        run: docker compose -f "$MODEL" up -d --wait sql'
         rest = '        run: docker compose -f "$MODEL" up -d --wait'

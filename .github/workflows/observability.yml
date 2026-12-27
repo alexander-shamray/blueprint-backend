@@ -21,6 +21,7 @@ on:
       - 'src/**'
       - 'docs/backend-architecture/13-observability.md'
       - 'deploy/compose/infrastructure.yml'
+      - 'deploy/compose/docker-compose.stress.yml'
   push:
     branches: [main]
     paths:
@@ -31,6 +32,7 @@ on:
       - 'src/**'
       - 'docs/backend-architecture/13-observability.md'
       - 'deploy/compose/infrastructure.yml'
+      - 'deploy/compose/docker-compose.stress.yml'
 
 permissions:
   contents: read

@@ -15,6 +15,9 @@ on:
       - 'deploy/compose/**'
       - 'deploy/helm/**'
       - 'deploy/compose/walk-an-order.sh'
+      - 'deploy/workflow_paths/**'
+      - 'tools/psp-simulator/**'
+      - 'tools/dead-letters/**'
       - 'src/**'
   push:
     branches: [main]
@@ -26,6 +29,9 @@ on:
       - 'deploy/compose/**'
       - 'deploy/helm/**'
       - 'deploy/compose/walk-an-order.sh'
+      - 'deploy/workflow_paths/**'
+      - 'tools/psp-simulator/**'
+      - 'tools/dead-letters/**'
       - 'src/**'
   workflow_dispatch:
     inputs:
