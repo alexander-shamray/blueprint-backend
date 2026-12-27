@@ -98,6 +98,28 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_refund_the_provider_refuses_as_another_does_not_stop_a_supplement_still_held()
+    {
+        Guid order = await SeedAsync("psp_fault_l", total: 39.60m, revision: 2);
+        await SeedSupplementAsync(order, "psp_fault_m");
+        await ReportCapturedAsync("psp_fault_l", 4210);
+
+        // As the provider answers a key the faulted unit used for another amount.
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/psp_fault_l/refunds").UsingPost())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(409));
+
+        await DespatchAsync(order);
+
+        // The supplement returns its own part of what the order still keeps, and the first payment nothing.
+        (await RefundsAsync(order)).ShouldBe("1:5.20:Succeeded");
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = Status FROM payments.PaymentIntents WHERE Reference = {0}",
+            "psp_fault_m")).ShouldBe("Captured");
+    }
+
+    [Fact]
     public async Task A_supplement_captured_whole_returns_its_excess_when_the_despatch_comes_again()
     {
         // The total is below the supplement alone, so the first payment owes all of itself and the supplement 1.20.
