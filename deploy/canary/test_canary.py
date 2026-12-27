@@ -69,6 +69,19 @@ class PlanDocumentTests(unittest.TestCase):
         self.assertNotIn("$comment", out.getvalue())
         self.assertIn("catalog-api", out.getvalue().splitlines())
 
+    def test_attested_image_exits_non_zero_on_another_image(self) -> None:
+        """The rollout stops on the exit code alone (ADR-404)."""
+        path = descriptor_model.CANARY / "fixtures" / "gh-attestation-verify-catalog-api.json"
+        for name, expected in (("catalog-api", 0), ("catalog-migrator", 1)):
+            with self.subTest(name=name):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    code = canary.main([
+                        "canary", "attested-image", "--file", str(path),
+                        "--image", f"ghcr.io/alexander-shamray/blueprint-backend/{name}",
+                        "--digest", "sha256:1ff08137321c491621591dbea1c3ba84b125aaac90818bb2592c2b95e967bbf1"])
+
+                self.assertEqual(code, expected)
+
     def test_the_ladder_is_the_one_the_chapter_cites(self) -> None:
         """§15.5's numbers: 5, 25, 50, 100, ten minutes before each step up. Not trimmed to
         what three replicas can express — that is what the refusal is for."""
