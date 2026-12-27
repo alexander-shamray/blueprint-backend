@@ -8,5 +8,5 @@ SELECT LOWER(CONVERT(char(36), ProductId)), Currency
 FROM ordering.ProductPrices
 WHERE IsAvailable = 1
     AND CONVERT(char(36), ProductId) LIKE '5EED0000-%'
-    AND CAST(ROUND(Amount * 100, 0) AS bigint) % 100 NOT IN (1, 2, 5, 9)
+    AND CAST(ROUND(Amount * 100, 0) AS bigint) % 100 NOT BETWEEN 1 AND 9
 ORDER BY Currency, ProductId;

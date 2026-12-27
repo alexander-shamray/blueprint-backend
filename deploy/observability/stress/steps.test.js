@@ -11,6 +11,7 @@ import {
     RUN_LIMIT_SECONDS,
     setupMinutes,
     maxOrders,
+    parseAbortErrorRate,
     parseGenerator,
     parseSeconds,
     parseSteps,
@@ -73,6 +74,16 @@ test('an unknown level, a bad cap and an unknown stop rule are refused by name',
     assert.equal(parseStop(undefined), 'knee');
     assert.equal(parseStop(' Errors '), 'errors');
     assert.throws(() => parseStop('never'), /STRESS_STOP must be one of knee, errors/);
+});
+
+test('the abort rate is the fallback when unset, and only a number from 0 to 1 is taken', () => {
+    assert.equal(parseAbortErrorRate(undefined, 0.2), 0.2);
+    assert.equal(parseAbortErrorRate('', 0.2), 0.2);
+    assert.equal(parseAbortErrorRate('0', 0.2), 0);
+    assert.equal(parseAbortErrorRate(' 0.05 ', 0.2), 0.05);
+
+    for (const refused of ['5%', '0,2', 'off', '-0.1', '1.5', 'NaN'])
+        assert.throws(() => parseAbortErrorRate(refused, 0.2), /STRESS_ABORT_ERROR_RATE must be a number from 0 to 1/);
 });
 
 test('the generator is local unless the run names a second machine, and nothing else is taken', () => {

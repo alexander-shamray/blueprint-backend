@@ -205,13 +205,15 @@ function hostCpu() {
 }
 
 const started = Date.now();
-const narrowed = await narrowQueryStore();
 
-// A signal ends the loop rather than the process, so the interval is still put back.
+// A signal ends the loop rather than the process, so the interval is still put back. Before the narrowing, since one
+// that came while it ran would leave the databases narrowed.
 let signalled = false;
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK'])
     process.on(signal, () => { signalled = true; });
+
+const narrowed = await narrowQueryStore();
 
 while (!existsSync(DONE) && !existsSync(STOP) && !signalled && Date.now() - started < LIMIT_MS) {
     const at = Date.now();

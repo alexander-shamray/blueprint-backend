@@ -96,6 +96,19 @@ export function parseStop(text) {
     return rule;
 }
 
+/** STRESS_ABORT_ERROR_RATE: the fallback when unset, or a share from 0, which never aborts, to 1. */
+export function parseAbortErrorRate(text, fallback) {
+    if (unset(text))
+        return fallback;
+
+    const rate = Number(text);
+
+    if (!(rate >= 0 && rate <= 1))
+        throw new Error(`STRESS_ABORT_ERROR_RATE must be a number from 0 to 1, not "${text}"`);
+
+    return rate;
+}
+
 /** STRESS_GENERATOR: 'local' when unset, or one of GENERATORS. */
 export function parseGenerator(text) {
     if (unset(text))
