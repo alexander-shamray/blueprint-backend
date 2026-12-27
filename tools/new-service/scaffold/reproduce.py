@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from scaffold import ScaffoldError
+from scaffold.render import COMPOSE_DIR, COMPOSE_TEMPLATE_UNIT, COPY_ROOTS
 from scaffold.verify import SCAN_GATE, TOOL_ROOT
 
 KNOWN_DIFFERENCES = Path(__file__).resolve().parents[1] / "known-differences.txt"
@@ -24,6 +25,8 @@ KNOWN_DIFFERENCES = Path(__file__).resolve().parents[1] / "known-differences.txt
 # What a render executes from the parent's tree: the scaffold, the package beside
 # it that `sys.path` resolves first, and the secret scan its verify module loads.
 SCAFFOLD = "tools/new-service"
+# What it copies: a render of a template nobody reviewed is no proof of the scaffold's output.
+TEMPLATE_FILES = (*COPY_ROOTS, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
 LANDED = "refs/remotes/origin/main"
 # The only caller variables the child keeps: Windows' interpreter does not start without SYSTEMROOT.
 KEPT_ENVIRONMENT = ("SYSTEMROOT",)
@@ -137,30 +140,45 @@ def landed(tool_root: Path, commit: str) -> bool:
     return ancestry.returncode == 0
 
 
+def template_files(root: Path) -> set[str]:
+    """Every template file under a root, by relative path, a build's own output left out as the render leaves it."""
+    found = set()
+    for relative in TEMPLATE_FILES:
+        top = root / relative
+        found |= {path.relative_to(root).as_posix() for path in (top, *top.rglob("*")) if path.is_file()}
+    return {relative for relative in found if not {"bin", "obj"} & set(relative.split("/"))}
+
+
 def vouch(parent: str, directory: Path, tool_root: Path = TOOL_ROOT) -> None:
-    """Refuse to run a parent's scaffold that is not the shipped one.
+    """Refuse to run a parent's scaffold, or copy its template, that is not the shipped one.
 
     Modelled on `load_scan_gate`'s rule, made before the tree runs, where that check compares
     the tree with itself."""
     entries = [directory / SCAN_GATE]
-    for top, folders, files in os.walk(directory / SCAFFOLD):
-        entries += [Path(top) / name for name in folders + files]
+    for root in (SCAFFOLD, *TEMPLATE_FILES):
+        for top, folders, files in os.walk(directory / root):
+            entries += [Path(top) / name for name in folders + files]
     # A walk does not descend a link and an import does, so a link is refused rather than compared.
-    anchors = [PurePosixPath(anchor).parts for anchor in (SCAFFOLD, SCAN_GATE)]
+    anchors = [PurePosixPath(anchor).parts for anchor in (SCAFFOLD, SCAN_GATE, *TEMPLATE_FILES)]
     ancestors = {directory.joinpath(*parts[:end]) for parts in anchors for end in range(1, len(parts) + 1)}
     for path in sorted(ancestors | set(entries)):
         if path.is_symlink():
             raise ScaffoldError(
                 f"{parent[:8]}'s {path.relative_to(directory).as_posix()} is a link, and verifying "
                 f"it would execute code this script cannot compare with its own.")
-    for path in sorted(path for path in entries if path.is_file()):
-        relative = path.relative_to(directory).as_posix()
-        shipped = tool_root / relative
-        if not shipped.is_file() or normalised(shipped.read_bytes()) != normalised(path.read_bytes()):
-            raise ScaffoldError(
-                f"{parent[:8]} is not on {tool_root}'s {LANDED} and its {relative} is not the one this script "
-                f"shipped with, so verifying it would execute code nobody has reviewed. Verify it "
-                f"from a checkout whose {SCAFFOLD} matches, or once the parent has landed there.")
+    executed = {path.relative_to(directory).as_posix() for path in entries if path.is_file()
+                and (path == directory / SCAN_GATE or path.is_relative_to(directory / SCAFFOLD))}
+    # The template is compared both ways, since the render leaves out a file its parent dropped.
+    copied = template_files(directory) | template_files(tool_root)
+    for relative in [*sorted(executed), *sorted(copied)]:
+        path, shipped = directory / relative, tool_root / relative
+        if path.is_file() and shipped.is_file() and normalised(shipped.read_bytes()) == normalised(path.read_bytes()):
+            continue
+        why = "execute code" if relative in executed else "prove a copy of a template"
+        raise ScaffoldError(
+            f"{parent[:8]} is not on {tool_root}'s {LANDED} and its {relative} is not the one this script "
+            f"shipped with, so verifying it would {why} nobody has reviewed. Verify it from a "
+            f"checkout whose {SCAFFOLD} and template match, or once the parent has landed there.")
 
 
 def render(
