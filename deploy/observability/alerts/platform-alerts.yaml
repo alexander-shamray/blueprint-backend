@@ -447,11 +447,14 @@ groups:
         # `or vector(0)` on the current side only: when orders stop entirely
         # the series is absent, not zero, and the comparison would yield
         # nothing in the very case this rule exists for. The baseline keeps no
-        # default, so a deployment with no week-old series does not page.
+        # default, so a deployment with no week-old series does not page, and has
+        # to be large enough that half of it is a fall and not chance.
         expr: |
           (sum(rate(orders_placed_total[1h])) or vector(0))
           <
           0.5 * sum(rate(orders_placed_total[1h] offset 1w))
+          and
+          sum(increase(orders_placed_total[1h] offset 1w)) >= 20
         for: 30m
         labels:
           severity: page
