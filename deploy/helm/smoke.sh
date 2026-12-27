@@ -3616,6 +3616,11 @@ for chart in $SERVICE_CHARTS; do
             $GATEWAY_OVERLAY --set-string 'switches.off=probe-queue'
         refuses_chart "$chart" "$chart: a blank switch name is refused" 'switches.off\[0\] is blank' \
             $GATEWAY_OVERLAY --set-string 'switches.off[0]= '
+        # The host compares names exactly, so a blank beside one matches no switch.
+        for name in ' probe-queue' 'probe-queue '; do
+            refuses_chart "$chart" "$chart: a switch name with a blank beside it is refused ('$name')" \
+                'switches.off\[0\] has a blank' $GATEWAY_OVERLAY --set-string "switches.off[0]=$name"
+        done
     else
         check "$chart: renders no switches ConfigMap" \
             test "$(count '^  name: .*-switches$' "$OUT/switch-base-$chart.txt")" -eq 0
