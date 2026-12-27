@@ -24,7 +24,7 @@ public sealed class RequestDeadlineTests(ServiceFixture fixture) : IAsyncLifetim
     [Fact]
     public async Task A_query_the_deadline_cancels_is_answered_504_with_the_timed_out_code()
     {
-        await using WebApplicationFactory<Program> host = fixture.Factory.WithWebHostBuilder(builder =>
+        await using WebApplicationFactory<Program> host = fixture.DeriveHost(builder =>
             builder.ConfigureTestServices(services =>
                 services.AddCommonRequestTimeouts(TimeSpan.FromSeconds(1))));
         using HttpClient client = host.CreateClient();

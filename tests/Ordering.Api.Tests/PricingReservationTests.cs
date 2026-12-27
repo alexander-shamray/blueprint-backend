@@ -46,7 +46,7 @@ public sealed class PricingReservationTests : IAsyncLifetime
     public PricingReservationTests(ServiceFixture fixture)
     {
         _fixture = fixture;
-        _host = fixture.Factory.WithWebHostBuilder(builder => builder
+        _host = fixture.DeriveHost(builder => builder
             .UseSetting(PricingRegistration.ModeKey, nameof(PricingMode.External))
             .UseSetting(PricingRegistration.BaseUrlKey, "https://pricing.invalid/")
             .UseSetting(PricingRegistration.ApiKeyKey, "not-a-real-key")
