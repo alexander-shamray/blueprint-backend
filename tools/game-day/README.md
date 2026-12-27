@@ -378,8 +378,9 @@ the intent. The faults script is the long one. Its row faults at 0, 1, 3, 7, 15
 and 30 minutes, and its window empties 20 minutes after the last fault. The
 deadline runs out before the fault at 30, so the restore comes first whether or
 not the alert fired, and the run ends near its 37 minutes and inside the job's
-60. `payment-notifications-missing.md` has no script: the simulator keeps no
-state, so no read of a payment it left pending ever answers a verdict.
+limit (*Running it in CI*). `payment-notifications-missing.md` has no script:
+the simulator keeps no state, so no read of a payment it left pending ever
+answers a verdict.
 
 ## The order
 
