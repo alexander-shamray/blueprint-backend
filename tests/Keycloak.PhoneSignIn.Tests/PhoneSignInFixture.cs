@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -232,9 +233,10 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         return [.. users.EnumerateArray()];
     }
 
-    /// <summary>A user an administrator wrote the number on, verified or not; its id.</summary>
-    public async Task<string> CreateUserAsync(string number, bool verified)
+    /// <summary>A user an administrator wrote the number on, verified or not, its proof lapsing then; its id.</summary>
+    public async Task<string> CreateUserAsync(string number, bool verified, DateTimeOffset? provedUntil = null)
     {
+        DateTimeOffset until = provedUntil ?? DateTimeOffset.UtcNow.AddDays(1);
         using HttpRequestMessage request = new(HttpMethod.Post, new Uri(Base, $"admin/realms/{Realm}/users"))
         {
             Content = JsonContent.Create(new
@@ -248,7 +250,9 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
                 attributes = new Dictionary<string, string[]>(StringComparer.Ordinal)
                 {
                     ["phoneNumber"] = [number],
-                    ["phoneNumberVerified"] = [verified ? "true" : "false"]
+                    ["phoneNumberVerified"] = [verified ? "true" : "false"],
+                    ["phoneNumberVerifiedUntil"] =
+                        [until.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)]
                 }
             })
         };

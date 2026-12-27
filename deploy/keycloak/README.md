@@ -172,21 +172,24 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   ([ADR-368](../../docs/backend-architecture/adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)):
   at most one such client, and `check_import_client` is the list.
 
-- **Only an administrator writes `phoneNumber` or `phoneNumberVerified`**
-  ([ADR-270](../../docs/backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md)),
+- **Only an administrator writes `phoneNumber`, `phoneNumberVerified` or
+  `phoneNumberVerifiedUntil`**
+  ([ADR-270](../../docs/backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md),
+  [ADR-408](../../docs/backend-architecture/adr/ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)),
   in both realm kinds, because Keycloak never clears the verified flag when the
-  number changes (`check_user_profile`). A declared attribute's
+  number changes, and a customer who could write the date would never lapse
+  (`check_user_profile`). A declared attribute's
   `permissions.edit` is exactly `["admin"]`: an empty list is safe but gives
   the contact read no number, so it is refused too. An undeclared one is
   written through `unmanagedAttributePolicy`, and only `ENABLED` reaches a
   user; `DISABLED`, `ADMIN_VIEW`, `ADMIN_EDIT` and an absent policy pass, and
   an unknown value is refused. The local export with no profile component runs
-  on Keycloak's default profile, which declares neither and sets no policy, so
-  it passes; a deployed realm with no `userProfile` is refused, since
+  on Keycloak's default profile, which declares none of them and sets no
+  policy, so it passes; a deployed realm with no `userProfile` is refused, since
   `read_admin.py` always writes one. The fetch needs `view-realm`, which the
-  account holds already. The telephone sign-in writes both on an account it
-  makes, as Keycloak itself and not as the user, so the profile's edit
-  permission does not reach it.
+  account holds already. The telephone sign-in writes all three on an account
+  it makes, and the date at each sign-in, as Keycloak itself and not as the
+  user, so the profile's edit permission does not reach it.
 - **The telephone sign-in is an alternative of the browser flow, ahead of
   its forms**
   ([ADR-303](../../docs/backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),
