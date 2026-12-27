@@ -129,7 +129,8 @@ WHERE r.RefundId = '<RefundId>';
 ```
 
 Where it is 1 the message that asks for the refund is in the
-`payments-events_error` or `payments-commands_error` queue, and
+`payments-events_error`, `payments-commands_error` or, for a closed supplement,
+`payments-amendment-events_error` queue, and
 [`error-queue.md`](error-queue.md) says how to send it again: the refund is
 then asked for under the same id, and one the provider did make is only
 recorded. Where the message failed with *PaymentMismatchException*, the
@@ -137,9 +138,9 @@ provider holds that id for another amount and refuses this one every time. Have
 the provider report this refund failed, as a new event for the row's amount,
 and then return whatever is still owed as a refund under an id of its own.
 
-Where neither queue holds the message, an instance of the release before took
-it during a rolling deployment and did not ask. The next despatch, amendment,
-closed supplement or cancellation of the order asks for the refund. Where none
+Where none of these queues holds the message, an instance of the release before
+took it during a rolling deployment and did not ask. The next despatch,
+amendment, closed supplement or cancellation of the order asks for the refund. Where none
 is due, have the provider report the refund failed and return what is owed, as
 above.
 
