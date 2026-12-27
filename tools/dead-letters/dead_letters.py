@@ -13,10 +13,12 @@ import getpass
 import http.client
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from typing import Callable, TextIO
 
 SCHEMA = 1
@@ -31,7 +33,14 @@ FAULT_EXCEPTION = "MT-Fault-ExceptionType"
 FAULT_INPUT = "MT-Fault-InputAddress"
 REASON = "MT-Reason"
 
+# C0, DEL and C1: a dead letter's text is whatever its sender wrote, and a terminal acts on these.
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
 Send = Callable[[str, str, dict | None], object]
+
+
+def printable(line: str) -> str:
+    return CONTROL.sub(lambda found: f"\\x{ord(found[0]):02x}", line)
 
 
 class Refused(Exception):
@@ -273,7 +282,7 @@ class Run:
             print(json.dumps(document, indent=2), file=self.out)
         else:
             for line in lines:
-                print(line, file=self.out)
+                print(printable(line), file=self.out)
 
 
 def command_list(run: Run) -> int:
@@ -348,9 +357,10 @@ def command_move(run: Run, verb: str) -> int:
                       truncated=truncated, partial=partial)
 
     pending = set(wanted or ())
-    returned: set[str] = set()
+    # Counted, since two messages may share an id and the dry run lists both.
+    copies = Counter(message_id(m) for m in snapshot if message_id(m) in pending)
     for _ in range(len(snapshot)):
-        if wanted is not None and not pending:
+        if wanted is not None and not +copies:
             break
         try:
             message = run.broker.take(queue)
@@ -376,11 +386,9 @@ def command_move(run: Run, verb: str) -> int:
             put_back(run, queue, message, "returned", "not selected", actions)
             if actions[-1]["action"] == "failed":
                 break
-            if identity is not None and identity in returned:
-                break
-            returned.add(identity)
             continue
         pending.discard(identity)
+        copies[identity] -= 1
         if verb == "discard":
             act(message, "discarded")
             run.audit(queue, message, "discarded", None, None)
@@ -388,6 +396,8 @@ def command_move(run: Run, verb: str) -> int:
         reason = refusal(message, endpoint)
         if reason:
             put_back(run, queue, message, "refused", reason, actions)
+            if actions[-1]["action"] == "failed":
+                break
             continue
         try:
             routed = run.broker.publish(target, message)
@@ -407,8 +417,9 @@ def command_move(run: Run, verb: str) -> int:
         break
     # A run that stopped on a failure never looked for the ids it had left, so they are unreached and not absent.
     stopped = any(a["action"] == "failed" for a in actions)
+    left = sorted(pending | set(+copies)) if stopped and wanted is not None else []
     return finish(run, verb, queue, kind, endpoint, actions, [] if stopped else sorted(pending), dry_run=False,
-                  truncated=truncated, partial=partial, unreached=sorted(pending) if stopped else [])
+                  truncated=truncated, partial=partial, unreached=left)
 
 
 def refusal(message: dict, endpoint: str) -> str | None:
@@ -432,9 +443,9 @@ def put_back(run: Run, queue: str, message: dict, action: str, reason: str, acti
         returned, reason = False, f"{reason}; returning it failed too: {error}"
     if returned is False:
         reason = f"{reason}; it is not on {queue} any more and {held}"
-    # Gone, or possibly gone, is a loss whatever the run meant to do with it: a "returned" that may not have
-    # returned fails, so the exit code and a caller that deletes the record both see it.
-    if returned is not True and action == "returned":
+    # Gone, or possibly gone, is a loss whatever the run meant to do with it: a message that may not have
+    # returned fails, so the run stops, and the exit code and a caller that deletes the record both see it.
+    if returned is not True:
         action = "failed"
     if returned is not True and not recorded:
         # The last copy this run holds; prefixed, so no reader of the audit lines takes it for one.
@@ -522,7 +533,7 @@ def main(argv: list[str] | None = None, *, environ: dict | None = None, send: Se
     except Refused as error:
         if args.json:
             print(json.dumps({"schema": SCHEMA, "command": args.command, "error": str(error)}), file=out)
-        print(f"dead_letters: {error}", file=err)
+        print(printable(f"dead_letters: {error}"), file=err)
         return 2
 
 
