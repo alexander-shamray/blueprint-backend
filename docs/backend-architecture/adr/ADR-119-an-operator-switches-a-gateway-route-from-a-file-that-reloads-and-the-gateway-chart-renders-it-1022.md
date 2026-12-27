@@ -49,6 +49,12 @@ the file contributes each route's `Metadata:Suspended` entry and no other key,
 so it cannot change a route's match, policy or cluster. This record is
 otherwise unchanged.
 
+**Amended by
+[ADR-402](ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md)**:
+a reload that meets a file which does not parse keeps the entries last read and
+logs an error, where it had left no route switched off. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

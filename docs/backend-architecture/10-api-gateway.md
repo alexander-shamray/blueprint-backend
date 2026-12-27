@@ -387,6 +387,10 @@ before it kept ([ADR-119](adr/ADR-119-an-operator-switches-a-gateway-route-from-
 The file contributes that entry and no other key, so whoever may write it
 cannot change a route's match, policy or cluster
 ([ADR-187](adr/ADR-187-a-switch-file-contributes-only-its-switchs-keys-1681-amending-adr-113-and-adr-119.md)).
+A reload that meets a file which does not parse keeps the entries last read, so
+a suspended route stays suspended, and the gateway logs the failure at Error;
+it has no `operator-switches` check to report it
+([ADR-402](adr/ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md), §13.5).
 
 ### API versioning and deprecation at the edge
 
