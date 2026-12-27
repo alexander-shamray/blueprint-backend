@@ -1,8 +1,10 @@
+using Common.TestSupport;
 using Common.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Gateway.Api.Tests;
 
@@ -15,6 +17,9 @@ public class GatewayFactory : WebApplicationFactory<Program>
 
     /// <summary>Configuration layered over the shipped <c>appsettings.json</c>.</summary>
     protected virtual IEnumerable<KeyValuePair<string, string>> AdditionalSettings => [];
+
+    /// <summary>Held, so a host that refuses to start says why, and a disposed one is let go.</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

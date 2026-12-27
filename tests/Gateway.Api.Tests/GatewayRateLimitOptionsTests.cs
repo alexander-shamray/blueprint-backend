@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Common.TestSupport;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
@@ -116,8 +114,5 @@ public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) :
     {
         protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
             [.. base.AdditionalSettings, .. budgets.Select(b => new KeyValuePair<string, string>(b.Key, b.Value))];
-
-        /// <summary>Held, so a host that refuses to start says why.</summary>
-        protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
     }
 }
