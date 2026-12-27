@@ -96,6 +96,8 @@ docs/secrets.md              how a secret reaches a pod and how each kind is
                              rotated — the operational half of §15.4 on
                              testing.md's exact terms, and §15.4 keeps the
                              inventory and wins any disagreement
+docs/SECURITY.md             how to report a vulnerability in private, and what
+                             is covered; GitHub finds it in docs/ by its name
 docs/personal-data.md        where personal data lives — a row per holding
                              with its owner, window, erasure path and store —
                              the operational half of §11.7 on secrets.md's
