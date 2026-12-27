@@ -74,11 +74,11 @@ A restore that takes a grant away from the stack gives it back and reads it
 back (`Grant.give_back`), because a restore assumed is the next scenario's
 poison.
 
-A runbook two rules share (`error-rate.md`) is one module with the second rule's
-phase as `NEXT`, an object with the same calls, and the coverage test holds it
-to the same rules. The runner runs it only after the first phase's restore
-settled, because a stack that did not settle would make it a finding about the
-first.
+A runbook several rules share (`error-rate.md`, `queue-backlog.md`) is one
+module with the second rule's phase as `NEXT`, an object with the same calls,
+a third rule's as that one's `NEXT`, and the coverage test holds each to the
+same rules. The runner runs a phase only after the one before it settled,
+because a stack that did not settle would make it a finding about that one.
 
 ## The traffic loop
 
@@ -132,7 +132,7 @@ No flag is still the full run above, unchanged.
 | Command | Does | Does not |
 |---|---|---|
 | `RUNBOOK --cause` | The quiet start (the rule is loaded and `inactive`), then the cause, then exits. The stack stays broken | Wait for the alert, run the first step or restore |
-| `RUNBOOK --cause --phase ALERT` | The same for the alert of a runbook's second rule (`ErrorRateService`, `QueueBacklogGrowing`); without it the first | |
+| `RUNBOOK --cause --phase ALERT` | The same for the alert of a runbook's later rule (`ErrorRateService`, `QueueBacklogGrowing`, `QueueWithoutConsumer`); without it the first | |
 | `RUNBOOK --restore` | Ends what `--cause` left running, then restores every phase, last first. Safe twice, and safe if `--cause` never ran | Wait for the alert to resolve |
 | `--list --json` | Every runbook: its alerts, whether a script causes them, and for each phase its `impact`, `confirmation`, `sustained`, `fires_within_seconds` and `clears_within_seconds`; a runbook with no script carries its `reason` | |
 
@@ -191,7 +191,7 @@ sets, and leave the queue's others.
 | `impact` | `confirmation` | Meaning | Phases |
 |---|---|---|---|
 | `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-collection-overdue`, `payment-capture-failed`, `receipt-overdue`, `receipt-failed`, `stuck-saga` |
-| `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) |
+| `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) and its lost consumer (`shipping-worker`) |
 | `data` | typed | Deletes or purges what the game day did not put there | `contact-refused` (every stored contact); `queue-backlog`'s backlog half (restore purges `bff-order-events`) |
 
 `typed` is the confirmation `down -v` takes: the console asks for the runbook's
@@ -303,6 +303,7 @@ three, and the erasure-overdue run, fired.
 | `error-queue` | `ErrorQueueDepth` | a `CancelOrder` with a reason no mapper knows, sent to `ordering-commands`, which faults to `_error` | 5m11s |
 | `skipped-queue` | `SkippedQueueDepth` | a message type nothing binds, sent to `ordering-stock-events` | 5m13s |
 | `queue-backlog` (backlog half) | `QueueBacklogGrowing` | `web-bff` stopped, 1100 messages sent to `bff-order-events` and more topped up | 37m58s with the lag half |
+| `queue-backlog` (lost consumer) | `QueueWithoutConsumer` | `stop shipping-worker`, which leaves `shipping-events` unread | not run yet |
 | `address-refused` | `AddressReadRefused` | `orders:delivery-address` taken from `shipping-worker`'s service account, the worker restarted | 34m45s |
 | `contact-refused` | `ContactReadRefused` | `view-users` taken from `notifications-worker`'s, the stored contacts dropped | 32m40s |
 | `unscanned-shipment` | `UnscannedShipments` | a four-day-old Booked shipment planted through SQL | 4m08s |
@@ -401,7 +402,7 @@ list of runbooks, so a new runbook fails it until it is dealt with.
   reason there is: every other runbook has a script.
 - A script causes every rule the Compose Prometheus loads that names its
   runbook. The test reads the rules through `check.py`'s own parser, so a
-  rule added to a scripted runbook, or a second rule on one (`check.py`'s
+  rule added to a scripted runbook, or a further rule on one (`check.py`'s
   `SHARED_RUNBOOKS`), fails it until the script has a phase for it as `NEXT`.
 
 ## Running it in CI
@@ -415,10 +416,10 @@ own job and its own stack, so a scenario that dies cannot poison the next and
 the longest runbook bounds the dispatch, not the sum. The job's
 `timeout-minutes`, in the workflow, has to outlast the longest a script may
 wait, not the longest run timed in *The scripts*: its deadlines and settles
-and what its own cause and steps block for, both halves where a runbook has
-two, and the stack's build and start, which
-a runtime does not include. `test_coverage.py`'s `JobLimit` holds the limit
-to the scripts, so a longer window fails there rather than in a dispatch.
+and what its own cause and steps block for, every phase where a runbook has
+several, and the stack's build and start, which a runtime does not include.
+`test_coverage.py`'s `JobLimit` holds the limit to the scripts, so a longer
+window fails there rather than in a dispatch.
 A job that times out still runs its teardown.
 
 Why it is not scheduled: the timed runbooks alone are over six hours of runner

@@ -1,5 +1,5 @@
-# Cases for platform-alerts.yaml, by `promtool test rules`: low traffic, and a
-# telemetry gap. Each reads ALERTS rather than the alert's text, so a reworded
+# Cases for platform-alerts.yaml, by `promtool test rules`: low traffic, a
+# telemetry gap, and what an operator switched off. Each reads ALERTS rather than the alert's text, so a reworded
 # annotation breaks none.
 rule_files:
   - platform-alerts.yaml
@@ -271,4 +271,55 @@ tests:
           - labels: '{alertname="PaymentNeedsAPerson"}'
             value: 1
           - labels: '{alertname="PaymentNotCaptured"}'
+            value: 1
+
+  # orders-events is down, notifications-events switched off, and Shipping
+  # suspended; Privacy's replicas are wanted and its queue is unread.
+  - name: a queue nobody reads is a ticket unless an operator switched it off
+    interval: 1m
+    input_series:
+      - series: rabbitmq_queue_consumers{queue="orders-events"}
+        values: 1x5 0x20
+      - series: rabbitmq_queue_consumers{queue="orders-events_error"}
+        values: 0x25
+      - series: rabbitmq_queue_consumers{queue="catalog-events"}
+        values: 2x25
+      - series: rabbitmq_queue_consumers{queue="notifications-events"}
+        values: 0x25
+      - series: messaging_endpoint_switched_off{service_name="Notifications.Worker", queue="notifications-events"}
+        values: 1x25
+      - series: kube_deployment_spec_replicas{namespace="commerce", deployment="notifications"}
+        values: 1x25
+      - series: rabbitmq_queue_consumers{queue="shipping-events"}
+        values: 0x25
+      - series: kube_deployment_spec_replicas{namespace="commerce", deployment="shipping"}
+        values: 0x25
+      - series: rabbitmq_queue_consumers{queue="privacy-completions"}
+        values: 0x25
+      - series: kube_deployment_spec_replicas{namespace="commerce", deployment="privacy-api"}
+        values: 2x25
+    promql_expr_test:
+      - expr: count by (queue) (ALERTS{alertname="QueueWithoutConsumer", alertstate="firing"})
+        eval_time: 9m
+        exp_samples:
+          - labels: '{queue="privacy-completions"}'
+            value: 1
+      - expr: count by (queue) (ALERTS{alertname="QueueWithoutConsumer", alertstate="firing"})
+        eval_time: 20m
+        exp_samples:
+          - labels: '{queue="privacy-completions"}'
+            value: 1
+          - labels: '{queue="orders-events"}'
+            value: 1
+
+  - name: a stack with no Kubernetes metrics still sees a lost consumer
+    interval: 1m
+    input_series:
+      - series: rabbitmq_queue_consumers{queue="shipping-events"}
+        values: 0x25
+    promql_expr_test:
+      - expr: count by (queue) (ALERTS{alertname="QueueWithoutConsumer", alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{queue="shipping-events"}'
             value: 1

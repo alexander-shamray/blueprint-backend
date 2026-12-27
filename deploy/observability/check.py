@@ -95,7 +95,8 @@ SHARED_RUNBOOKS = {
         "QueueBacklogGrowing and DeliveryLagHigh are one condition read from "
         "opposite ends — messages waiting on the broker, and messages reaching "
         "their consumer late — and both are answered by deciding whether "
-        "arrival rose or service fell.",
+        "arrival rose or service fell. QueueWithoutConsumer is the lookalike "
+        "that procedure rules out first, a consumer that is not there.",
 }
 
 # Metrics that no C# file declares because nothing in this solution declares
@@ -112,6 +113,10 @@ EXTERNAL_METRICS = {
         "Gauge", "the broker's rabbitmq_prometheus plugin, per-object, scraped "
                  "by §14.1's collector; §13.6's error-queue, skipped-queue "
                  "and queue-backlog alerts read it"),
+    "rabbitmq_queue_consumers": (
+        "Gauge", "the same plugin, per-object — how many consumers a queue has"),
+    "kube_deployment_spec_replicas": (
+        "Gauge", "kube-state-metrics — zero on a release ADR-104 suspends"),
     "kube_job_failed": (
         "Gauge", "kube-state-metrics — the Job's Failed CONDITION, which is "
                  "retries exhausted. `kube_job_status_failed` counts failed "

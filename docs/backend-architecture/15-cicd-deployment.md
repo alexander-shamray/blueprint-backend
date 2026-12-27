@@ -1116,8 +1116,8 @@ table: a chart whose `suspendable` is not true refuses it, `smoke.sh` holds that
 value to the table and renders every chart suspended, and a canary refuses it.
 The queue-backlog rule (§13.6) is kept, not silenced: it is a ticket and not a
 page, so a suspension does not page, and a suspended consumer's queue may or
-may not reach it. It is no measure of the ADR's bound, which the operator reads
-from the ADR.
+may not reach it. `QueueWithoutConsumer` (§13.6) leaves a suspended release out.
+Neither is a measure of the ADR's bound, which the operator reads from the ADR.
 
 **Every Deployment spreads its replicas across nodes as a rule and across
 zones as a preference**, because a disruption budget covers voluntary

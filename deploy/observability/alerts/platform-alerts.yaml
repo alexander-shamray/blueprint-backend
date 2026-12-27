@@ -339,10 +339,7 @@ groups:
       # The rules whose signal comes from an exporter rather than from this
       # platform's own meters. They are live because those exporters are part
       # of the target deployment (§15.3), and check.py holds their names in its
-      # declared external list: a name it cannot find in C# is either external
-      # and declared, or a typo. The members are ErrorQueueDepth,
-      # SkippedQueueDepth, QueueBacklogGrowing and MigrationJobFailed, named
-      # rather than counted so the next arrival is obvious.
+      # declared external list, so any other name it cannot find is a typo.
       - alert: ErrorQueueDepth
         expr: sum by (queue) (rabbitmq_queue_messages{queue=~".+_error"}) > 0
         for: 1m
@@ -422,6 +419,35 @@ groups:
             has failed: every message is still on the broker, which is why this
             is a ticket. It sees a receive endpoint and nothing past it, so work
             a host keeps in its own tables is outside it.
+          runbook_url: docs/runbooks/queue-backlog.md
+
+      # A shallow queue nobody reads, which the rule above needs a thousand
+      # messages to see. Left out: an endpoint an operator switched off
+      # (ADR-113), and one whose release is suspended (ADR-104). No queue names
+      # its Deployment, so the labels map the suspendable ones; replicas that
+      # are down are no suspension and stay in.
+      - alert: QueueWithoutConsumer
+        expr: |
+          max by (queue) (
+            label_replace(
+              label_replace(
+                sum by (queue) (rabbitmq_queue_consumers{queue!~".+_(error|skipped)"}) == 0,
+                "deployment", "$1", "queue", "(notifications|shipping)-.+"),
+              "deployment", "privacy-api", "queue", "privacy-.+")
+            unless on (queue) messaging_endpoint_switched_off
+            unless on (deployment)
+              max by (deployment) (kube_deployment_spec_replicas{deployment=~"notifications|privacy-api|shipping"}) == 0
+          )
+        for: 5m
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "Queue {{ $labels.queue }} has no consumer"
+          description: >-
+            Nothing reads this queue, and no operator switched its endpoint
+            off. Messages sent to it wait on the broker, however few they are.
+            The host is down, or its endpoint did not connect.
           runbook_url: docs/runbooks/queue-backlog.md
 
       # TWO BRANCHES, because §13.6's condition is "non-zero, OR a release stuck

@@ -192,9 +192,8 @@ exits 1 with `eacces`. The former first call came ten seconds in, after the
 broker had written it; at 2 s it is a race, and CI's smoke job lost it.
 
 The same image enables `rabbitmq_prometheus` with per-object metrics on
-(both in `rabbitmq/Dockerfile`), because `rabbitmq_queue_messages` carries a
-`queue` label only in that mode and §13.6's `ErrorQueueDepth`,
-`SkippedQueueDepth` and `QueueBacklogGrowing` read it by that label. Port 15692
+(both in `rabbitmq/Dockerfile`), because its queue series carry a `queue` label
+only in that mode and §13.6's queue alerts read them by that label. Port 15692
 is the plugin's, reachable on the Compose network and published nowhere.
 
 **Keycloak has one issuer, whichever host asks.** Without `KC_HOSTNAME` it
