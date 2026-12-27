@@ -224,6 +224,8 @@ def realm(*clients, **overrides) -> dict:
         "accessTokenLifespan": 300,
         "revokeRefreshToken": True,
         "refreshTokenMaxReuse": 0,
+        "sslRequired": "external",
+        "bruteForceProtected": True,
         "clients": client_list,
         **scope_documents(),
         realm_check.PROFILE_KEY: profile(),
@@ -484,6 +486,37 @@ class ThePasswordGrant(Fixture):
         self.assertEqual(len(found), 1, found)
 
 
+class TheLoginItself(Fixture):
+    """`check_login_protection`, and the browser client being there to sign in through."""
+
+    def test_plain_http_from_anywhere_is_caught_in_a_deployed_realm(self):
+        for value in ("none", "NONE", "", None, False):
+            with self.subTest(value=value):
+                self.assertIn("sslRequired", self.one(realm(sslRequired=value)))
+
+    def test_every_request_over_tls_passes(self):
+        for value in ("all", "EXTERNAL"):
+            with self.subTest(value=value):
+                self.assertEqual([], self.problems(realm(sslRequired=value)))
+
+    def test_unslowed_password_guessing_is_caught_in_a_deployed_realm(self):
+        for value in (False, None, "true"):
+            with self.subTest(value=value):
+                self.assertIn("bruteForceProtected", self.one(realm(bruteForceProtected=value)))
+
+    def test_an_unstated_brute_force_setting_is_the_violation(self):
+        document = realm()
+        del document["bruteForceProtected"]
+        self.assertIn("bruteForceProtected", self.one(document))
+
+    def test_the_local_realm_keeps_both_off(self):
+        local = realm(browser(directAccessGrantsEnabled=True), sslRequired="none", bruteForceProtected=False)
+        self.assertEqual([], self.problems(local, realm_check.LOCAL))
+
+    def test_a_disabled_browser_client_is_caught(self):
+        self.assertIn("is disabled", self.one(realm(browser(enabled=False))))
+
+
 class TheMobileClient(Fixture):
     """`check_mobile_client`'s obligations, the mirror of `TheRefreshToken`'s and
     `ThePasswordGrant`'s with the polarity `mobile-app` carries instead."""
@@ -505,6 +538,18 @@ class TheMobileClient(Fixture):
         """Without it there is no token to refresh, so the attribute above means nothing."""
         client = mobile(standardFlowEnabled=False)
         self.assertIn("standard flow", self.one(realm(browser(), client)))
+
+    def test_a_disabled_client_is_caught(self):
+        self.assertIn("is disabled", self.one(realm(browser(), mobile(enabled=False))))
+
+    def test_the_offline_scope_is_caught_on_either_list(self):
+        for held in ("defaultClientScopes", "optionalClientScopes"):
+            with self.subTest(held=held):
+                client = mobile()
+                client[held] = [*client.get(held, []), realm_check.OFFLINE_SCOPE]
+                document = realm(browser(), client)
+                document["clientScopes"].append({"name": realm_check.OFFLINE_SCOPE, "protocolMappers": []})
+                self.assertIn("may ask for offline_access", self.one(document))
 
     def test_the_password_grant_is_caught_in_either_realm_kind(self):
         """Unlike the browser's, this check does not take the realm kind:
@@ -2644,6 +2689,7 @@ class WhatTheGateHolds(unittest.TestCase):
             "accessTokenLifespan": 300,
             "revokeRefreshToken": True,
             "refreshTokenMaxReuse": 0,
+            "bruteForceProtected": True,
             "smtpServer": {"password": self.MARKERS["smtp"], "host": "mail"},
             "users": [{"username": "demo",
                        "credentials": [{"type": "password",

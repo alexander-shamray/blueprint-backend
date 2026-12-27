@@ -104,6 +104,7 @@ BROWSER_CLIENT = "web-app"
 # `mobile-app` is the native client; no chapter fixes the name, so this is its
 # first spelling. The same derivation trap applies as to BROWSER_CLIENT.
 MOBILE_CLIENT = "mobile-app"
+OFFLINE_SCOPE = "offline_access"
 
 # The address reader ADR-052 mints, named because its obligations are a
 # client's. Required in the local export; a deployed realm is no committed file
@@ -231,7 +232,12 @@ REDACTED = "<redacted by realm_check>"
 # defect rather than a widening: Keycloak grants no origin by default, and a
 # page whose token exchange gets no `Access-Control-Allow-Origin` discards
 # the token unread.
-REALM_FIELDS = ("accessTokenLifespan", "revokeRefreshToken", "refreshTokenMaxReuse")
+REALM_FIELDS = (
+    "accessTokenLifespan",
+    "revokeRefreshToken",
+    "refreshTokenMaxReuse",
+    "sslRequired",
+    "bruteForceProtected")
 CLIENT_FIELDS = ("clientId", "enabled", "standardFlowEnabled", "implicitFlowEnabled",
                  "directAccessGrantsEnabled", "serviceAccountsEnabled", "publicClient",
                  "redirectUris", "defaultClientScopes", "optionalClientScopes", "webOrigins",
@@ -773,6 +779,7 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
     problems += check_flags_are_booleans(clients)
     problems += check_attributes_are_objects(clients)
     problems += check_lifetime(realm, clients, lifetime)
+    problems += check_login_protection(realm, kind)
     problems += check_implicit_flow(clients)
     problems += check_every_client(clients, kind)
     problems += check_mapper_types(realm, clients)
@@ -1074,6 +1081,34 @@ def check_redirect_uris(client: dict, kind: str) -> list[str]:
     ]
 
 
+def check_login_protection(realm: dict, kind: str) -> list[str]:
+    """A deployed realm's own login: TLS asked of a client, and password guessing slowed.
+
+    The local export turns both off, for plain HTTP on localhost and logins its README prints. An absent
+    `sslRequired` is Keycloak's `external`; an absent `bruteForceProtected` is off."""
+    if kind != DEPLOYED:
+        return []
+    problems: list[str] = []
+    required = realm.get("sslRequired", "external")
+    if not isinstance(required, str) or required.lower() not in ("external", "all"):
+        problems.append(
+            f"the realm sets sslRequired={required!r}, neither \"external\" nor \"all\". Keycloak then takes a "
+            "password and answers a token over plain HTTP from any address")
+    if realm.get("bruteForceProtected") is not True:
+        problems.append(
+            f"the realm has bruteForceProtected={realm.get('bruteForceProtected')!r}. Nothing then slows a guess "
+            "at a customer's password, since the gateway's rate limits do not cover Keycloak's own login page")
+    return problems
+
+
+def check_enabled(client: dict, name: str) -> list[str]:
+    """A disabled public client satisfies every check on its shape and signs nobody in."""
+    if client.get("enabled", True) is True:
+        return []
+    return [f"client {name!r} is disabled. Every obligation on its shape then holds because it mints nothing, "
+            "and nobody signs in through it"]
+
+
 def check_browser_client(client: dict, kind: str) -> list[str]:
     """ADR-034's refresh-token rule, and §11.2's password grant.
 
@@ -1083,7 +1118,7 @@ def check_browser_client(client: dict, kind: str) -> list[str]:
     a missing attribute as compliant would make the one setting ADR-034 rests
     on optional.
     """
-    problems: list[str] = []
+    problems = check_enabled(client, BROWSER_CLIENT)
     attributes = client.get("attributes")
     attributes = attributes if isinstance(attributes, dict) else {}
 
@@ -1142,7 +1177,7 @@ def check_mobile_client(client: dict) -> list[str]:
     secretless public client a wrong answer to any of the remaining checks is
     a live exploit rather than a preference, and each message says which.
     """
-    problems: list[str] = []
+    problems = check_enabled(client, MOBILE_CLIENT)
     attributes = client.get("attributes")
     attributes = attributes if isinstance(attributes, dict) else {}
 
@@ -1213,6 +1248,11 @@ def check_mobile_client(client: dict) -> list[str]:
             "missing carries no audience and no permission claim, and every "
             "request it makes is refused with nothing in this file's own "
             "checks to say why")
+
+    if OFFLINE_SCOPE in held_scopes(client):
+        problems.append(
+            f"client {MOBILE_CLIENT!r} may ask for {OFFLINE_SCOPE}. An offline token outlives the sign-in session "
+            "and its idle limit, so one taken from a device stays good after the customer signs out (ADR-044)")
     return problems
 
 
