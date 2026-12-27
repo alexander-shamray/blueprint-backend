@@ -11,6 +11,7 @@ argument.
 ```
 alerts/
   platform-alerts.yaml    LOADED
+  platform-alerts.test.yaml  its `promtool test rules` cases, run by hand
   awaiting-signal.yaml    NOT loaded — their instrument does not exist yet
 dashboards/
   golden-signals.json     RED per service, plus §13.7's two request rows

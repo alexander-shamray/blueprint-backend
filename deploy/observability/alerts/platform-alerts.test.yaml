@@ -1,0 +1,113 @@
+# Cases for platform-alerts.yaml, by `promtool test rules`: low traffic, and a
+# telemetry gap. Each reads ALERTS rather than the alert's text, so a reworded
+# annotation breaks none.
+rule_files:
+  - platform-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: one order in last week's hour and none today does not page
+    interval: 5m
+    input_series:
+      - series: orders_placed_total{service_name="Ordering.Api"}
+        values: 0x5 1x2100
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BusinessVolumeDrop"})
+        eval_time: 10150m
+        exp_samples: []
+
+  - name: thirty orders in last week's hour and none today pages
+    interval: 5m
+    input_series:
+      - series: orders_placed_total{service_name="Ordering.Api"}
+        values: 0x5 30x2100
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="BusinessVolumeDrop", alertstate="firing"})
+        eval_time: 10150m
+        exp_samples:
+          - value: 1
+
+  - name: one late message in ten is no ticket
+    interval: 1m
+    input_series:
+      - series: messaging_delivery_lag_seconds_bucket{service_name="Web.Bff", le="2"}
+        values: 0x4 9x30
+      - series: messaging_delivery_lag_seconds_bucket{service_name="Web.Bff", le="5"}
+        values: 0x4 10x30
+      - series: messaging_delivery_lag_seconds_bucket{service_name="Web.Bff", le="+Inf"}
+        values: 0x4 10x30
+      - series: messaging_delivery_lag_seconds_count{service_name="Web.Bff"}
+        values: 0x4 10x30
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="DeliveryLagHigh"})
+        eval_time: 12m
+        exp_samples: []
+
+  # One burst stays in the window for longer than the `for:`, so it is told of.
+  - name: two late messages in ten are a ticket
+    interval: 1m
+    input_series:
+      - series: messaging_delivery_lag_seconds_bucket{service_name="Web.Bff", le="2"}
+        values: 0x4 8x30
+      - series: messaging_delivery_lag_seconds_bucket{service_name="Web.Bff", le="5"}
+        values: 0x4 10x30
+      - series: messaging_delivery_lag_seconds_bucket{service_name="Web.Bff", le="+Inf"}
+        values: 0x4 10x30
+      - series: messaging_delivery_lag_seconds_count{service_name="Web.Bff"}
+        values: 0x4 10x30
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="DeliveryLagHigh", alertstate="firing"})
+        eval_time: 12m
+        exp_samples:
+          - value: 1
+
+  # No sample from minute 101 to 110, and each rule read a window later.
+  - name: a telemetry gap a window ago does not make an old count new
+    interval: 1m
+    input_series:
+      - series: orders_lines_taxed_by_default_total{service_name="Ordering.Api", reason="unrated"}
+        values: 3x100 _x10 3x100
+      - series: ordering_pricing_reservations_given_up_total{service_name="Ordering.Api", call="release"}
+        values: 3x100 _x10 3x100
+      - series: receipts_ended_total{service_name="Receipts.Api", outcome="refused"}
+        values: 3x100 _x10 3x100
+      - series: payments_reconciliation_total{service_name="Payments.Worker", channel="card", outcome="conflict"}
+        values: 3x100 _x10 3x100
+      - series: payments_captures_total{service_name="Payments.Worker", channel="card", outcome="declined"}
+        values: 3x100 _x10 3x100
+    promql_expr_test:
+      - expr: ALERTS{alertname=~"LinesTaxedByDefault|PricingReservationsGivenUp|ReceiptFailed"}
+        eval_time: 168m
+        exp_samples: []
+      - expr: ALERTS{alertname=~"PaymentNeedsAPerson|PaymentNotCaptured"}
+        eval_time: 138m
+        exp_samples: []
+
+  - name: a count first seen inside the window is a ticket
+    interval: 1m
+    input_series:
+      - series: orders_lines_taxed_by_default_total{service_name="Ordering.Api", reason="unrated"}
+        values: _x100 1x20
+      - series: ordering_pricing_reservations_given_up_total{service_name="Ordering.Api", call="release"}
+        values: _x100 1x20
+      - series: receipts_ended_total{service_name="Receipts.Api", outcome="refused"}
+        values: _x100 1x20
+      - series: payments_reconciliation_total{service_name="Payments.Worker", channel="card", outcome="conflict"}
+        values: _x100 1x20
+      - series: payments_captures_total{service_name="Payments.Worker", channel="card", outcome="declined"}
+        values: _x100 1x20
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 110m
+        exp_samples:
+          - labels: '{alertname="LinesTaxedByDefault"}'
+            value: 1
+          - labels: '{alertname="PricingReservationsGivenUp"}'
+            value: 1
+          - labels: '{alertname="ReceiptFailed"}'
+            value: 1
+          - labels: '{alertname="PaymentNeedsAPerson"}'
+            value: 1
+          - labels: '{alertname="PaymentNotCaptured"}'
+            value: 1
