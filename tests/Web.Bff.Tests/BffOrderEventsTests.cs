@@ -170,7 +170,10 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
             .Entered(placed.MessageId)
             .WaitAsync(BffServiceFixture.StepDeadline, TestContext.Current.CancellationToken);
 
-        // Past the ladder's first wait; a message still on the ladder has not faulted by then.
+        // Bounded by a deadline the whole ladder outlasts, so a message climbing it times out here, not a slow runner.
+        await BffServiceFixture.WaitUntilAsync(() => Task.FromResult(observer.FaultsFor(placed.MessageId) > 0));
+
+        // A second fault, were the message attempted again, would land within the ladder's first wait.
         await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         observer.FaultsFor(placed.MessageId)
