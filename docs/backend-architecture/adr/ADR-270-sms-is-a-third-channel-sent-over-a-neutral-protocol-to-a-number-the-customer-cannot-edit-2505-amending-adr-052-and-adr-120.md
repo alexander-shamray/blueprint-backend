@@ -162,6 +162,12 @@ withdraw it.
 a reminder that something is running out is sent by SMS to a customer who
 turned it on, and its text names no reference, being about no order.
 
+**Amended by
+[ADR-408](ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)**:
+the contact read takes a third attribute, `phoneNumberVerifiedUntil`, and a
+number whose date is absent or past is none. An administrator alone edits it,
+as the other two, and a running realm declares it before its worker reads it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
