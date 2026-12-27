@@ -52,6 +52,12 @@ Payments still logs the line and a person collects the difference. Carrying the
 captured sum was left out, because the amount held is one number over the first
 payment and every supplement applied, and bounding it needs each payment's own.
 
+**Amended by
+[ADR-410](ADR-410-ordering-bounds-the-amount-held-by-what-a-capture-kept-3112-amending-adr-398.md)**:
+the mark carries what was kept of the first payment. Until the first amendment
+the amount held comes down to that sum, never below the total, so the fourth
+case above is closed.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

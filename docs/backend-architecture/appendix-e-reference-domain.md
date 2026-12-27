@@ -1308,8 +1308,10 @@ and again when one they accepted waits for its payment.
 where it is held
 ([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)),
 and `ordering-payment-captures` Payments' `PaymentCaptured`, after which the
-amount held follows the total down
-([ADR-398](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
+amount held comes down to what was kept, never below the total, and follows the
+total down
+([ADR-398](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md),
+[ADR-410](adr/ADR-410-ordering-bounds-the-amount-held-by-what-a-capture-kept-3112-amending-adr-398.md)).
 Shipping reads `OrderPacked` on `shipping-packing-events` alone, a queue no
 release before ADR-314's reads.
 
