@@ -283,7 +283,11 @@ def check(plan_document: dict, root: Path = ROOT, source: Path | None = None,
     failures += _workloads_declare_what_they_receive(workloads, SIGNALS, trees)
 
     # 10. The probe routes the http templates exclude can all be read.
+    #     The baseline query excludes the installed image's routes, so its
+    #     tree is read as well, for a workload judged by http.
     failures += _probe_routes_are_readable(source)
+    if installed is not None and workload in workloads and "http" in workloads[workload].get("signals", []):
+        failures += [f"the installed release: {f}" for f in _probe_routes_are_readable(installed)]
 
     # 11. The plan holds data and no query text: the templates are code.
     for key in sorted(set(entries(plan_document)) - PLAN_KEYS):

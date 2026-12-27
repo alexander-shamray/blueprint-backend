@@ -979,6 +979,22 @@ class ImageSourceTests(unittest.TestCase):
                     any("installed release's image does not build" in f for f in failures),
                     failures)
 
+    def test_the_installed_images_probe_routes_have_to_be_readable(self) -> None:
+        """The baseline query excludes the installed image's routes, so one
+        the scan cannot read counts its probes as traffic on that track."""
+        plan = descriptor_model.load_plan()
+        readable = self._tree("/healthz/live")
+        unreadable = service_tree({"Svc.Api/Health.cs": "app.MapHealthChecks(Routes.Live);\n"})
+
+        for workload, installed, refused in (
+                ("catalog-api", unreadable, True),
+                ("catalog-api", readable, False),
+                ("notifications", unreadable, False)):
+            with self.subTest(workload=workload, refused=refused):
+                failures = repo_gate.check(plan, source=readable, workload=workload, installed=installed)
+
+                self.assertEqual(refused, any(f.startswith("the installed release: ") for f in failures), failures)
+
     def test_check_reads_its_charts_from_the_root(self) -> None:
         """The other half of the split. The chart is installed from the
         checkout, so it is judged there — a source tree with no deploy/ at
