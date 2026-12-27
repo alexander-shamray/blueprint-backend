@@ -60,6 +60,12 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
             new EventId(8, nameof(TopologyDeclared)),
             "Receive endpoint {Queue} is switched off; its queue and bindings are declared, and nothing consumes it.");
 
+    private static readonly Action<ILogger, string, Exception?> TopologyBusAbandoned =
+        LoggerMessage.Define<string>(
+            LogLevel.Warning,
+            new EventId(9, nameof(TopologyBusAbandoned)),
+            "The bus that declared receive endpoint {Queue} did not stop; its broker connection may stay open.");
+
     private readonly OperatorSwitches _switches;
     private readonly ILogger<ReceiveEndpointSwitch> _log;
     private readonly TimeProvider _clock;
@@ -84,8 +90,12 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
 
     public static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(1);
 
-    /// <summary>How long one declaration of a deferred endpoint's topology may take before it is retried.</summary>
+    /// <summary>How long one declaration of a deferred endpoint's topology may take before it is cancelled; one that
+    /// ignores that is abandoned at twice this, and either is retried.</summary>
     public static readonly TimeSpan TopologyTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long each of the two stops a topology bus is given may take.</summary>
+    public static readonly TimeSpan TopologyStopTimeout = TimeSpan.FromSeconds(5);
 
     // The logger is optional, since a suite builds a bus without logging and the switch is not the reason to add it.
     public ReceiveEndpointSwitch(
@@ -389,6 +399,7 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
     private async Task DeclareTopologyAsync(string queue, Action<IReceiveEndpointConfigurator> configure, int attempt)
     {
         TimeSpan? retry = null;
+        IBusControl? started = null;
         try
         {
             Func<Action<IBusFactoryConfigurator>, IBusControl> topologyBus = _topologyBus ??
@@ -400,11 +411,13 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
                 cfg.ReceiveEndpoint(queue, configure);
             });
 
-            // Bounded, since a start waits for the broker for as long as its token allows; the retry asks again.
+            // Bounded twice, since a start waits for the broker for as long as its token allows, and a cancelled one
+            // stops its bus with no limit of its own; the later bound leaves the broker's reason to be logged.
             using CancellationTokenSource timeout = new(TopologyTimeout, _clock);
             using CancellationTokenSource bounded =
                 CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, _disposed.Token);
-            await bus.DeployAsync(bounded.Token);
+            await bus.StartAsync(bounded.Token).WaitAsync(TopologyTimeout * 2, _clock, _disposed.Token);
+            started = bus;
 
             // A switch turned on meanwhile has connected it, and then the log line below would be false.
             bool deferred;
@@ -430,6 +443,35 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
 
         if (retry is TimeSpan delay)
             ScheduleRetry(queue, delay, attempt);
+
+        // After the declaration is counted, since a started bus has declared everything and its stop can hang.
+        if (started is not null)
+            await StopTopologyBusAsync(queue, started);
+    }
+
+    // MassTransit's stop never returns, whatever its token says, when it overtakes the endpoint's ready signal. Asking
+    // again ends the first stop too and closes the connection, so one that hangs is asked once more.
+    private async Task StopTopologyBusAsync(string queue, IBusControl bus)
+    {
+        try
+        {
+            try
+            {
+                await bus.StopAsync(CancellationToken.None).WaitAsync(TopologyStopTimeout, _clock, _disposed.Token);
+            }
+            catch (TimeoutException)
+            {
+                await bus.StopAsync(CancellationToken.None).WaitAsync(TopologyStopTimeout, _clock, _disposed.Token);
+            }
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The host is going down, and its process takes the connection with it.
+        }
+        catch (Exception ex)
+        {
+            TopologyBusAbandoned(_log, queue, ex);
+        }
     }
 
     private static TimeSpan Backoff(int attempt) =>
