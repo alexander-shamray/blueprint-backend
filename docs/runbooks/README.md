@@ -31,7 +31,7 @@ clock.
 | [`outbox-abandoned.md`](outbox-abandoned.md) | `OutboxAbandonedRows` | yes |
 | [`error-queue.md`](error-queue.md) | `ErrorQueueDepth` | yes |
 | [`skipped-queue.md`](skipped-queue.md) | `SkippedQueueDepth` | yes |
-| [`queue-backlog.md`](queue-backlog.md) | `QueueBacklogGrowing`, `DeliveryLagHigh` | yes |
+| [`queue-backlog.md`](queue-backlog.md) | `QueueBacklogGrowing`, `DeliveryLagHigh`, `QueueWithoutConsumer` | yes |
 | [`unattributed-order.md`](unattributed-order.md) | `UnattributedOrders` | yes |
 | [`address-refused.md`](address-refused.md) | `AddressReadRefused` | yes |
 | [`unscanned-shipment.md`](unscanned-shipment.md) | `UnscannedShipments` | yes |

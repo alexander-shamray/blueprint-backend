@@ -2,17 +2,17 @@
 
 | | |
 |---|---|
-| Alert | `QueueBacklogGrowing` and `DeliveryLagHigh`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | A working queue above 1000 messages and rising over 10 minutes; or a service's event delivery p95 past [§13.7](../backend-architecture/13-observability.md)'s target over 10 minutes |
-| Signal | `rabbitmq_queue_messages` from the broker's exporter; `messaging.delivery.lag` from the consumer |
+| Alert | `QueueBacklogGrowing`, `DeliveryLagHigh` and `QueueWithoutConsumer`, in `deploy/observability/alerts/platform-alerts.yaml` |
+| Condition | A working queue above 1000 messages and rising over 10 minutes; or a service's event delivery p95 past [§13.7](../backend-architecture/13-observability.md)'s target over 10 minutes; or a working queue with no consumer for 5 minutes, which no operator switched off |
+| Signal | `rabbitmq_queue_messages` and `rabbitmq_queue_consumers` from the broker's exporter; `messaging.delivery.lag` from the consumer; `messaging.endpoint.switched_off` from a switchable host, and `kube_deployment_spec_replicas` from kube-state-metrics, for what an operator switched off |
 | Owner | The service team of the consumer ([§13.8](../backend-architecture/13-observability.md)) |
 
 ## What it means
 
 Messages are arriving at a receive endpoint faster than its consumer takes
-them. **Nothing has failed**: every message is still on the broker and will be
-delivered, so this is work running late rather than work lost. That is why it
-is a ticket and not a page — a business process that has actually stopped
+them, or nothing is there to take them. **Nothing has been lost**: every
+message is still on the broker and will be delivered, so this is work running
+late. That is why it is a ticket and not a page — a business process that has actually stopped
 raises [`error-queue.md`](error-queue.md) or
 [`outbox-broker.md`](outbox-broker.md) instead, and if one of those is firing
 too, work it first. The lag alert reads the same way with one exception: a
@@ -23,7 +23,9 @@ What users see is staleness: a projection behind its source, an order whose
 saga has not moved, a shipment whose despatch has not reached the buyer's
 timeline yet.
 
-The two alerts read one condition from opposite ends, for integration
+**`QueueWithoutConsumer` is the queue nobody reads**, and its `queue` says
+which: go straight to *The lookalike* below, because there is no rate to
+compare. The other two read one condition from opposite ends, for integration
 events. The backlog alert carries `queue`, which names one receive endpoint,
 and so says whose consumer is behind. The lag alert carries `service_name`, and
 fires when events reach that service's consumers late, whether or not they have
@@ -91,19 +93,34 @@ OpenTelemetry alone ([§13.4](../backend-architecture/13-observability.md)), so
 
 **The lookalike is a consumer that is not running at all.** A scaled-to-zero
 Deployment or a crash loop produces a queue that grows and never drains, and
-adding replicas to it adds pods that fail the same way. Check the endpoint has
-consumers before scaling a workload that has none. A planned one looks the
-same: `suspended: true` in the chart
+adding replicas to it adds pods that fail the same way. `QueueWithoutConsumer`
+fires on it at any depth. Check the endpoint has consumers before scaling a
+workload that has none:
+
+```promql
+sum by (queue) (rabbitmq_queue_consumers{queue!~".+_(error|skipped)"})
+```
+
+At zero, read the owning workload's pods (`kubectl -n <ns> get pods`) and then
+its log, by the Loki query above without the filter: a pod that is not running
+is the fault to work, and one that is running has an endpoint that did not
+connect, which its log names. A crash loop that holds a connection for part of
+each minute can hide from the alert, so read the restarts too.
+
+A planned absence looks the same in the query, and `QueueWithoutConsumer`
+leaves it out: an endpoint named in the operator switch
+([ADR-113](../backend-architecture/adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md)),
+and `suspended: true` in the chart
 ([§15.3](../backend-architecture/15-cicd-deployment.md)), which only the
 services [ADR-104](../backend-architecture/adr/ADR-104-an-operator-may-switch-off-notifications-shipping-and-privacy-for-a-bound-and-no-other-service.md)
-names may take, and this ticket may open while it lasts without the bound
-being near. Read the ADR's bound for that service before anything else; ending
-it is `suspended: false` and a deploy, never a `kubectl scale`. A consumer
-that is running but was never registered for a message its endpoint receives is
+names may take. The backlog alert may still open while either lasts, without
+the bound being near. Read the ADR's bound for that service before anything
+else; ending it is `suspended: false` and a deploy, never a `kubectl scale`. A
+consumer that is running but was never registered for a message its endpoint receives is
 a different fault again, and raises [`skipped-queue.md`](skipped-queue.md)
 rather than this.
 
-**The lag alert cannot see that consumer, so read the backlog alert for it.**
+**The lag alert cannot see that consumer, so read the other two for it.**
 A restarted process exports as a new series, and `rate` counts nothing for a
 series' first sample, which is where the late deliveries it makes while it
 drains its backlog are recorded. A consumer restarting in a loop therefore
@@ -329,7 +346,9 @@ alone.
 ## Closing it
 
 The backlog alert clears on its own once the depth drops below a thousand or
-stops rising, and the lag alert once the p95 is back inside its target.
+stops rising, the lag alert once the p95 is back inside its target, and
+`QueueWithoutConsumer` once the queue has a consumer again, which is before
+what waited has drained.
 Before closing, check the backlog **drained** rather than the producer
 stopping — a queue nobody publishes to has an excellent depth. The owning
 service's finished-message rate from the step above tells the two apart,

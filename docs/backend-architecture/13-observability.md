@@ -583,6 +583,13 @@ instruments and its row above lists two, and both are right — a reader
 counting one against the other will find a difference that is not a defect,
 which is why it is said here rather than left to be noticed.
 
+**One more instrument is on `MessagingMetrics`' meter and is not its own**:
+`messaging.endpoint.switched_off`, from `OperatorSwitchMetrics` in the same
+project, names each receive endpoint an operator switched off
+([ADR-113](adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md)).
+It feeds no SLO row, and exists for §13.6's *Queue without a consumer* to leave
+that endpoint's queue out.
+
 `RequestMetrics` is registered by `AddOrderingApplication` (§4.2) and forced at
 startup by each service host's initialiser (§13.6), because "a behaviour injects
 it" is not the same as "something has constructed it". From
@@ -1496,6 +1503,7 @@ actionable — if the response is "acknowledge and ignore", delete it.
 | Error queue depth | > 0 | A business process has stopped — and one arrival is a saga's deliberate escalation rather than a fault ([ADR-025](adr/ADR-025-a-saga-state-that-waits-on-two-services-finalises-on-neither-alone.md)): a `PaymentAuthorised` for an order whose instance has already been finalised correlates to nothing, so §9.6 faults it here instead of letting it be consumed cleanly and gone. Money that moved on an order nothing is tracking is what this queue is for. The depth cannot tell that arrival from a broken consumer, so the faulted message's type is what triage reads first | `error-queue.md` |
 | Skipped queue depth | > 0 | An endpoint was handed a message it has **no consumer for**, or one whose only consumer's source check refused it because it came through neither its type's exchange nor the endpoint's own ([ADR-191](adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)), and MassTransit parked it in `<queue>_skipped`. Nothing threw and nothing will retry it, so the business fact is lost as quietly as an unwatched queue can lose one. Deliberately not folded into the row above with a `.+_(error\|skipped)` selector: an error-queue message is one a consumer accepted and could not finish, this is one no consumer would take, and the two are triaged from opposite ends — replay is the right first move here and the wrong one there, except for a refused delivery, which is a forgery or a hand-published message and is never replayed, since a replay publishes to the endpoint's exchange, which the check admits. **It fires on a correctly ordered release exactly never**, which is what makes it worth paging on and what makes [§9.2](09-messaging.md)'s consumer-before-producer rule enforceable rather than advisory | `skipped-queue.md` |
 | Queue backlog | a working queue above 1000 messages **and rising** over 10 min | A consumer is not keeping up, or there are too few of it. Both halves are required, as *Outbox growth* below requires both: a deep queue that is draining needs nobody. The dead-letter queues are excluded because the two rows above own them and are triaged from the opposite end. **It sees a receive endpoint and nothing past it**, so work a host keeps in its own tables — a carrier worker's fulfilment and tracking passes — is outside it, and §15.3 names the gauge that watches that work instead. | `queue-backlog.md` |
+| Queue without a consumer | a working queue nobody has read for 5 min, on an endpoint no operator switched off and a release none suspended | The host is down, or its endpoint did not connect. *Queue backlog* sees it only at a thousand messages, which a quiet queue may take days to reach, and *Delivery lag* never, because a consumer that is not there records none. A ticket for the backlog's reason: every message is still on the broker | `queue-backlog.md` |
 | Delivery lag | `messaging.delivery.lag` p95 above §13.7's event end-to-end target over 10 min, by more than one late message | The same condition read from an event consumer's end: events reach it late. A ticket for the backlog's reason — a late message is still on the broker, and one that fails for good reaches `_error`, which the error-queue row pages on — and it shares that runbook, because both are answered by deciding whether arrival rose or service fell. **Late is not always slow**: each in-memory retry records the message again from its original `OccurredAt`, so a failing handler raises it too, and the runbook reads the error rate before anything is scaled. It can be read at all because `MessagingMetrics` exports the target as a bucket bound (§13.3) | `queue-backlog.md` |
 | Unattributed order | `bff.orders.unattributed` above 15 min | An order the BFF's projection has heard of only from events that name no customer, so [§10.7](10-api-gateway.md) returns it to nobody: one buyer's history is missing an order, with no error, no 5xx and no lag anywhere ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)). **Fifteen minutes is past every cause that resolves itself or raises its own row first**: such an event beating `OrderPlaced` resolves inside §13.7's event end-to-end target, and an Ordering broker-lane stall, a backlog on a BFF queue and a message in its `_error` queue each raise their own alert first. What is left is the silent case: an Ordering event published before the queue existed, or older than a rebuild reached. A ticket: the order exists in Ordering, and checkout is untouched (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `unattributed-order.md` |
 | Address read refused | any `shipping.address.refused` in the last 30 min, longer than a row's longest backoff | Shipping's read of an order's delivery address was refused by the identity provider, by the worker's own grant check, or by Ordering ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)), so every shipment with no stored address backs off and none leaves. An increase, because the counter only grows; a page, because no retry fixes a credential or a grant (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) | `address-refused.md` |
@@ -2337,7 +2345,7 @@ attached is a page to somebody who will have to reason from scratch.
 | `docs/runbooks/exchange-refusals-rising.md` | More of an ERP's records refused: telling one cause from many, a refused product from the price and the figures refused after it, and asking for a read of everything (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
 | `docs/runbooks/error-queue.md` | Inspecting a poison message, deciding replay vs discard, replaying safely |
 | `docs/runbooks/skipped-queue.md` | A message an endpoint has no consumer for: reading the type off the headers, telling a producer that shipped ahead of its consumer from a binding that was never written, and why replay is right here and wrong one queue over |
-| `docs/runbooks/queue-backlog.md` | A queue growing: telling arrival from service, the consumer that is not running at all, and what the alert cannot see — the worker whose wait is outside a consumer |
+| `docs/runbooks/queue-backlog.md` | A queue growing: telling arrival from service, the queue nobody reads, and what the alert cannot see — the worker whose wait is outside a consumer |
 | `docs/runbooks/unattributed-order.md` | An order the BFF holds no buyer for: telling a late Ordering event from a lost one, Ordering's outbox and the BFF's error queue, repairing by the rebuild tool, and deleting a row nothing will attribute (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) |
 | `docs/runbooks/address-refused.md` | Shipping's address read refused: telling a rejected secret from a changed grant, an opaque token and a disagreement with Ordering, and the rows a long refusal gives up (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development).) |
 | `docs/runbooks/unscanned-shipment.md` | Bookings the carrier has never scanned: telling an events route that has gone from parcels never collected, confirming it against the carrier, and the orders already in review |
@@ -2414,6 +2422,7 @@ process row in its `AddOrderingInfrastructure` and in `OrderEndpoints`.
 | `projection.lag` | the same, and an `IProjectionHandler<>` for an event of the host's own |
 | `outbox.oldest.age`, `outbox.pending.count` and `outbox.abandoned.count` | `IOutboxStats`, an `OutboxMeter` and `OutboxMetrics` |
 | `messaging.delivery.lag` | `MessagingMetrics`, with each event consumed by `IntegrationEventConsumer<>` |
+| `messaging.endpoint.switched_off` | `AddOperatorSwitches`, and `ConnectOperatorSwitch` on the bus with a meter factory in the container |
 | `messaging.inbox.suppressed` | `MessagingMetrics`, with `UseInboxAndInMemoryOutbox` on the receive endpoint ([§9.8](09-messaging.md)) |
 | `command.domain_rejected` | `MessagingMetrics`, with each command consumed by `CommandConsumer<,>` |
 | `business.process.overdue`, and one shape for reading an instance | `AddProcessStats` with the host's own `IProcessStats`, and `MapProcessState` over its own query ([ADR-277](adr/ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md)) |
@@ -2449,8 +2458,13 @@ deletes what the sender reports and reads the pod's
 writes that annotation; **a pod deployed any other way has to carry it, or its
 series have no name**.
 
-The queue rules read no telemetry of the host's. They read the broker's own
-exporter, so what they need is that the broker the host uses is scraped with
+The queue rules fire on the broker's own exporter, with no telemetry of the
+host's. `QueueWithoutConsumer` reads the host's
+`messaging.endpoint.switched_off` as well, to leave a queue out: a host whose
+telemetry does not arrive is ticketed for each endpoint an operator switched
+off. Its other exception, a suspended release, knows this repository's
+Deployments alone, so a suspended host elsewhere is ticketed too. What every
+queue rule needs is that the broker the host uses is scraped with
 its metrics split by queue, as
 [`deploy/compose/rabbitmq/Dockerfile`](../../deploy/compose/rabbitmq/Dockerfile)
 sets it. No chart here deploys a Prometheus, so whoever runs the cluster's loads
@@ -2471,7 +2485,7 @@ own:
 | `DeliveryLagHigh` | `service_name` | `IntegrationEventConsumer<>` |
 | `StuckProcess` | `service_name`, `process` and `state` | `AddProcessStats` |
 | `ErrorQueueDepth`, `SkippedQueueDepth` | `queue`, by MassTransit's `_error` and `_skipped` suffixes | a receive endpoint on the scraped broker |
-| `QueueBacklogGrowing` | `queue`, any without those suffixes | a receive endpoint on the scraped broker |
+| `QueueBacklogGrowing` and `QueueWithoutConsumer` | `queue`, any without those suffixes | a receive endpoint on the scraped broker |
 | `MigrationJobFailed` | `namespace` and `job_name`, for a name holding `-migrate` | a migration Job named so, in a cluster whose kube-state-metrics is scraped |
 
 Every other rule in the file selects the gateway by name, or reads an

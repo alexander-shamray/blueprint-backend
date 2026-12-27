@@ -418,6 +418,53 @@ class Backlog(unittest.TestCase):
         runbook = (harness.ROOT / "docs" / "runbooks" / "queue-backlog.md").read_text(encoding="utf-8")
         self.assertIn(queue_backlog.DEPTH, runbook)
 
+    def test_it_settles_only_once_the_next_phases_alert_is_gone_too(self):
+        for lost, expected in (("firing", False), ("inactive", True)):
+            with self.subTest(lost):
+                alerts = Alerts()
+                alerts.state = lambda name, lost=lost: lost if name == queue_backlog.LOST_ALERT else "inactive"
+                broker = Broker(queues={queue_backlog.QUEUE: (0, 1)})
+                self.assertEqual(expected, self.backlog.settled(world(broker, alerts, Compose()))[0])
+
+
+class LostConsumer(unittest.TestCase):
+    def setUp(self):
+        self.lost = queue_backlog.NEXT.NEXT
+
+    def first_step(self, consumers=0, running=False, named=queue_backlog.LOST_QUEUE):
+        rows = [{"metric": {"queue": queue_backlog.LOST_QUEUE}, "value": [0, str(consumers)]}]
+        return self.lost.first_step(world(Broker(), Alerts([named], {queue_backlog.CONSUMERS: rows}),
+                                          Compose(running=running)))
+
+    def test_it_is_the_last_phase_and_its_rule_is_the_lost_consumers(self):
+        self.assertEqual("QueueWithoutConsumer", self.lost.ALERT)
+        self.assertEqual(queue_backlog.RUNBOOK, self.lost.RUNBOOK)
+        self.assertFalse(hasattr(self.lost, "NEXT"))
+
+    def test_the_cause_stops_the_consumer_and_sends_nothing(self):
+        broker, compose = Broker(), Compose()
+        self.lost.cause(world(broker, Alerts(), compose))
+        self.assertEqual([("stop", queue_backlog.LOST_CONSUMER)], compose.calls)
+        self.assertEqual([], broker.calls)
+
+    def test_the_first_step_reads_the_queue_at_zero_and_the_consumer_down(self):
+        self.assertTrue(self.first_step()[0])
+        self.assertFalse(self.first_step(consumers=1)[0])
+        self.assertFalse(self.first_step(running=True)[0])
+        self.assertFalse(self.first_step(named=queue_backlog.QUEUE)[0])
+
+    def test_the_restore_starts_a_stopped_consumer_and_purges_nothing(self):
+        for running, expected in ((False, [("start", queue_backlog.LOST_CONSUMER)]), (True, [])):
+            with self.subTest(running=running):
+                broker, compose = Broker(), Compose(running=running)
+                self.lost.restore(world(broker, Alerts(), compose))
+                self.assertEqual(expected, compose.calls)
+                self.assertEqual([], broker.calls)
+
+    def test_the_consumer_query_is_the_runbooks(self):
+        runbook = (harness.ROOT / "docs" / "runbooks" / "queue-backlog.md").read_text(encoding="utf-8")
+        self.assertIn(queue_backlog.CONSUMERS, runbook)
+
 
 if __name__ == "__main__":
     unittest.main()

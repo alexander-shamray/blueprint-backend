@@ -41,7 +41,7 @@ class RealTree(unittest.TestCase):
 
     def test_the_rules_are_read_from_the_loaded_file_and_both_shared_runbooks_are_caused_whole(self):
         rules = coverage.loaded_rules()
-        self.assertEqual({"DeliveryLagHigh", "QueueBacklogGrowing"}, rules["queue-backlog.md"])
+        self.assertEqual({"DeliveryLagHigh", "QueueBacklogGrowing", "QueueWithoutConsumer"}, rules["queue-backlog.md"])
         self.assertEqual({"ErrorRateGateway", "ErrorRateService"}, rules["error-rate.md"])
         causes = coverage.caused(coverage.scripts())
         shared = set(coverage._gate().SHARED_RUNBOOKS)
@@ -144,17 +144,18 @@ class Scenarios(unittest.TestCase):
     """The module shape every later script follows, held by what the header promises."""
 
     def modules(self):
-        """Each script, and the second phase of one that has a NEXT, which is held to the same rules."""
+        """Each script, and each later phase of one that has a NEXT, which is held to the same rules."""
         found = []
         for name in sorted(coverage.scripts()):
             module = importlib.import_module(f"scenarios.{name}")
             found.append((name, module))
-            if hasattr(module, "NEXT"):
-                found.append((f"{name}.NEXT", module.NEXT))
+            while hasattr(module, "NEXT"):
+                name, module = f"{name}.NEXT", module.NEXT
+                found.append((name, module))
         return found
 
     def header(self, name):
-        """A second phase has no docstring of its own: its module's header names its alert."""
+        """A later phase has no docstring of its own: its module's header names its alert."""
         return importlib.import_module(f"scenarios.{name.split('.')[0]}").__doc__
 
     def test_there_are_scenarios_to_check(self):

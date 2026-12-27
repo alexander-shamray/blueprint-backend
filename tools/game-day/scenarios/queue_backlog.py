@@ -1,7 +1,7 @@
-"""docs/runbooks/queue-backlog.md. Alerts: DeliveryLagHigh, `for: 5m`, then QueueBacklogGrowing as NEXT, `for: 10m`.
-Cause:      web-bff paused 20s a round past the `for:`; then stopped, its queue sent 1100 messages and 20 every 30s.
-First step: Translated: the consume-rate and lag queries, a running check; then the depth, `queue` and consumer reads.
-Restore:    unpause web-bff and wait out the 10m window; then stop the top-up, purge, and start web-bff again.
+"""docs/runbooks/queue-backlog.md. Alerts: DeliveryLagHigh, then QueueBacklogGrowing, then QueueWithoutConsumer.
+Cause:      web-bff paused 20s a round; then stopped and its queue sent 1100 messages; then shipping-worker stopped.
+First step: Translated: the runbook's consume, lag, depth and consumer queries for each phase, and a running check.
+Restore:    unpause web-bff and wait out the window; then purge and start web-bff; then start shipping-worker.
 """
 
 from __future__ import annotations
@@ -183,12 +183,54 @@ def _backlog_restore(world: harness.World) -> None:
 
 def _backlog_settled(world: harness.World) -> tuple[bool, str]:
     state = world.alerts.state(BACKLOG_ALERT)
+    # The stopped consumer raised the next phase's alert too, which has to go before that phase causes it.
+    lost = world.alerts.state(LOST_ALERT)
     depth, consumers = world.broker.queues().get(QUEUE, (0, 0))
-    return (state == "inactive" and consumers > 0,
-            f"{BACKLOG_ALERT} is {state}, {QUEUE} holds {depth} with {consumers} consumers")
+    return (state == "inactive" and lost == "inactive" and consumers > 0,
+            f"{BACKLOG_ALERT} is {state}, {LOST_ALERT} is {lost}, {QUEUE} holds {depth} with {consumers} consumers")
+
+
+LOST_ALERT = "QueueWithoutConsumer"
+# Another consumer than the backlog half's, so this restore meets none of its synthetic messages.
+LOST_CONSUMER = "shipping-worker"
+LOST_QUEUE = "shipping-events"
+LOST_DEADLINE = harness.Deadline(signal_seconds=0, for_seconds=300)
+CONSUMERS = 'sum by (queue) (rabbitmq_queue_consumers{queue!~".+_(error|skipped)"})'
+
+
+def _lost_cause(world: harness.World) -> None:
+    world.compose.stop(LOST_CONSUMER)
+    world.say(f"{LOST_CONSUMER} stopped, so nothing reads {LOST_QUEUE}")
+
+
+def _lost_first_step(world: harness.World) -> tuple[bool, str]:
+    queues = sorted(labels.get("queue", "?") for labels in world.alerts.labels(LOST_ALERT))
+    if LOST_QUEUE not in queues:
+        return False, f"the alert's queue label does not name {LOST_QUEUE}: {queues}"
+    consumers = [float(row["value"][1]) for row in world.alerts.query(CONSUMERS)
+                 if row["metric"].get("queue") == LOST_QUEUE]
+    if consumers != [0.0]:
+        return False, f"the runbook's consumer query does not read {LOST_QUEUE} at zero: {consumers}"
+    if world.compose.running(LOST_CONSUMER):
+        return False, f"{LOST_CONSUMER} is running, so the queue lost its consumer some other way"
+    return True, f"{LOST_QUEUE} has no consumer, and {LOST_CONSUMER} is not running"
+
+
+def _lost_restore(world: harness.World) -> None:
+    if not world.compose.running(LOST_CONSUMER):
+        world.compose.start(LOST_CONSUMER)
+
+
+def _lost_settled(world: harness.World) -> tuple[bool, str]:
+    state = world.alerts.state(LOST_ALERT)
+    consumers = world.broker.queues().get(LOST_QUEUE, (0, 0))[1]
+    return state == "inactive" and consumers > 0, f"{LOST_ALERT} is {state}, {LOST_QUEUE} has {consumers} consumers"
 
 
 NEXT = SimpleNamespace(
     RUNBOOK=RUNBOOK, IMPACT="data", SUSTAINED=True, ALERT=BACKLOG_ALERT, DEADLINE=BACKLOG_DEADLINE,
     cause=_backlog_cause,
-    first_step=_backlog_first_step, restore=_backlog_restore, settled=_backlog_settled)
+    first_step=_backlog_first_step, restore=_backlog_restore, settled=_backlog_settled,
+    NEXT=SimpleNamespace(
+        RUNBOOK=RUNBOOK, IMPACT="outage", ALERT=LOST_ALERT, DEADLINE=LOST_DEADLINE, cause=_lost_cause,
+        first_step=_lost_first_step, restore=_lost_restore, settled=_lost_settled))
