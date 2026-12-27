@@ -8,6 +8,7 @@ import collections
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -161,6 +162,25 @@ class Scoring(unittest.TestCase):
     def test_no_entries_is_no_recall_not_zero(self):
         self.assertIsNone(qs.score(self.reviews, [], "nope")["recall"])
 
+    def test_only_the_entries_of_the_kind_asked_for_are_counted(self):
+        mixed = [{**self.sweeps[0], "kind": "bug"}, {**self.sweeps[1], "kind": "security"}]
+        got = qs.score(mixed, [{"file": "a.py", "line": 1}], SHA, "bug")
+        self.assertEqual((got["entries"], got["found"], got["missed"]), (1, 1, []))
+        self.assertEqual(qs.score(mixed, [], SHA)["entries"], 2)
+
+    def test_a_finding_that_names_no_file_is_skipped_with_a_line_and_the_rest_are_scored(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            got = qs.score(self.reviews, [{"line": 10}, "prose", {"file": None}, {"file": "a.cs", "line": 10}], "h1")
+        self.assertEqual((got["reported"], got["found"]), (1, 1))
+        self.assertEqual(err.getvalue().count("names no file"), 3)
+
+    def test_a_finding_with_no_usable_line_hits_a_sweep_entry_and_no_review_entry(self):
+        top = [{"id": 1, "head": "h1", "path": "a.py", "line": 1}]
+        for finding in ({"file": "a.py"}, {"file": "a.py", "line": None}, {"file": "a.py", "line": "1-4"}):
+            self.assertEqual(qs.score(top, [finding], "h1")["found"], 0, finding)
+            self.assertEqual(qs.score(self.sweeps, [finding], SHA)["found"], 1, finding)
+
     def test_the_cli_scores_a_findings_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             sets, found = Path(tmp, "s.json"), Path(tmp, "f.json")
@@ -180,13 +200,47 @@ class Agents(unittest.TestCase):
     def test_text_without_findings_json_is_none(self):
         self.assertIsNone(qs.agent_json('prose {"status": "ok"} more'))
 
+    def test_findings_that_are_not_a_list_are_no_findings_json(self):
+        self.assertIsNone(qs.agent_json('{"status": "ok", "findings": null}'))
+
+    def test_a_reply_that_says_nothing_was_read_is_refused_rather_than_taken_as_clean(self):
+        for agent, reply in (("bug-auditor", {"status": "unreadable-root"}), ("bug-auditor", {"status": "empty-scope"}),
+                             ("security-auditor", {}), ("branch-reviewer", {"read": ["a"], "skipped": ["bar"]}),
+                             ("branch-reviewer", {"read": [], "skipped": []})):
+            done = mock.Mock(stdout=json.dumps({**reply, "findings": []}), returncode=0)
+            with self.subTest(agent=agent, reply=reply), mock.patch.object(qs, "run", return_value=done), \
+                    self.assertRaisesRegex(SystemExit, "did not read"):
+                qs.ask("claude", agent, "p", ".")
+
+    def test_a_reviewer_that_skipped_only_the_locality_verdict_is_taken(self):
+        done = mock.Mock(stdout='{"read": ["a"], "skipped": ["locality"], "findings": []}', returncode=0)
+        with mock.patch.object(qs, "run", return_value=done):
+            self.assertEqual(qs.ask("claude", "branch-reviewer", "p", "."), [])
+
+    def test_the_reviewer_is_handed_the_diff_and_the_checkouts_bar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp, "tree")
+            seen = {}
+
+            def fake_ask(claude, agent, prompt, cwd, spent=None):
+                named = re.findall(r"artifacts/review/\S+\.(?:diff|md)", prompt)
+                seen.update({name: (Path(cwd) / name).read_text(encoding="utf-8") for name in named})
+                return []
+            with mock.patch.object(qs, "review_workspace", return_value=Path(tmp)), \
+                    mock.patch.object(qs, "git", return_value=mock.Mock(stdout="the diff")), \
+                    mock.patch.object(qs, "ask", fake_ask):
+                tree.mkdir()
+                qs.review_findings("claude", [{"pr": 5, "head": "h1", "base": "b"}], 5, "h1")
+        self.assertEqual(seen["artifacts/review/pr5.diff"], "the diff")
+        self.assertIn("What counts as a finding", seen["artifacts/review/pr5-bar.md"])
+
     def test_a_reply_that_is_not_the_json_stops_the_run(self):
         done = mock.Mock(stdout="I could not.", returncode=0)
         with mock.patch.object(qs, "run", return_value=done), self.assertRaises(SystemExit):
             qs.ask("claude", "branch-reviewer", "p", ".")
 
     def test_the_agent_is_named_and_run_non_interactively(self):
-        done = mock.Mock(stdout='{"findings": []}', returncode=0)
+        done = mock.Mock(stdout='{"status": "ok", "findings": []}', returncode=0)
         with mock.patch.object(qs, "run", return_value=done) as call:
             self.assertEqual(qs.ask("claude", "bug-auditor", "p", "dir"), [])
         argv = list(call.call_args.args)
@@ -195,9 +249,9 @@ class Agents(unittest.TestCase):
         self.assertIn("bug-auditor", json.loads(argv[argv.index("--agents") + 1]))
 
     def test_the_audited_tree_contributes_no_settings_hooks_or_mcp_servers(self):
-        done = mock.Mock(stdout='{"findings": []}', returncode=0)
+        done = mock.Mock(stdout='{"status": "ok", "findings": []}', returncode=0)
         with mock.patch.object(qs, "run", return_value=done) as call:
-            qs.ask("claude", "branch-reviewer", "p", "tree", add_dirs=["slices"])
+            qs.ask("claude", "bug-auditor", "p", "tree", add_dirs=["slices"])
         argv = list(call.call_args.args)
         self.assertEqual(argv[argv.index("--setting-sources") + 1], "user")
         self.assertIn("--strict-mcp-config", argv)
@@ -226,6 +280,12 @@ class Agents(unittest.TestCase):
             self.assertEqual(got["tools"], tools)
             self.assertTrue(got["description"] and got["prompt"])
 
+    def test_an_agents_definition_carries_the_model_its_profile_pins(self):
+        for name in ("branch-reviewer", "bug-auditor", "security-auditor"):
+            text = (qs.REPO / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8")
+            pinned = re.search(r"(?m)^model: (\S+)$", text).group(1)
+            self.assertEqual(json.loads(qs.agent_definition(name))[name]["model"], pinned)
+
 
 class Runs(unittest.TestCase):
     def test_a_sample_spreads_over_heads_with_enough_entries_and_is_deterministic(self):
@@ -238,17 +298,23 @@ class Runs(unittest.TestCase):
 
     def sweep(self, outcomes, spent=None):
         """sweep_findings over a fake worktree, slicer and auditor; outcomes is one list per ask call."""
+        self.prompts = []
         with tempfile.TemporaryDirectory() as tmp:
             def fake_run(*argv, **kwargs):
                 if argv[0] == qs.git_bash():
                     slices = Path(f"{argv[3]}.slices")
                     slices.mkdir()
-                    for n in (1, 2, 10):
+                    (slices / "binary.txt").write_text("logo.png\n")
+                    plan = ["pinned c", "mode full", f"binary 1 {slices / 'binary.txt'}"]
+                    for n, row in ((1, "tooling"), (2, "samples"), (10, "samples")):
                         (slices / f"{n}.txt").write_text("a.py\n")
+                        plan.append(f"slice {n} {row} 1 5 {slices / f'{n}.txt'}")
+                    return mock.Mock(stdout="\n".join(plan) + "\n", returncode=0)
                 return mock.Mock(stdout="", returncode=0)
             calls = iter(outcomes)
 
             def fake_ask(claude, agent, prompt, cwd, add_dirs=(), spent=None):
+                self.prompts.append(prompt)
                 spent.update({"output_tokens": 5})
                 result = next(calls)
                 if isinstance(result, BaseException):
@@ -264,6 +330,11 @@ class Runs(unittest.TestCase):
     def test_slices_run_in_numeric_order_and_their_findings_are_gathered(self):
         found, failed, slices = self.sweep([[{"file": "a"}], [], [{"file": "b"}]])
         self.assertEqual(([f["file"] for f in found], failed, slices), (["a", "b"], [], 3))
+
+    def test_each_auditor_is_told_the_row_of_its_slice(self):
+        self.sweep([[], [], []])
+        rows = [re.search(r"Slice list: \S*?(\d+\.txt), a `(\S+)` slice", p).groups() for p in self.prompts]
+        self.assertEqual(rows, [("1.txt", "tooling"), ("2.txt", "samples"), ("10.txt", "samples")])
 
     def test_a_slice_is_retried_once_then_reported_failed_without_losing_the_rest(self):
         found, failed, slices = self.sweep([[{"file": "a"}], None, None, [{"file": "b"}]])
@@ -332,10 +403,11 @@ class Runs(unittest.TestCase):
         self.assertEqual(qs.tokens(spent)["total"], 4)
 
     def test_a_non_zero_exit_that_returned_findings_is_still_a_result(self):
-        self.assertEqual(self.failed_run('{"findings": [{"file": "a", "line": 1}]}'), [{"file": "a", "line": 1}])
+        reply = '{"status": "ok", "findings": [{"file": "a", "line": 1}]}'
+        self.assertEqual(self.failed_run(reply), [{"file": "a", "line": 1}])
 
     def test_the_slice_directory_is_handed_to_the_auditor(self):
-        done = mock.Mock(stdout='{"findings": []}', returncode=0)
+        done = mock.Mock(stdout='{"status": "ok", "findings": []}', returncode=0)
         with mock.patch.object(qs, "run", return_value=done) as call:
             qs.ask("claude", "bug-auditor", "p", "dir", ["/s"])
         argv = list(call.call_args.args)
