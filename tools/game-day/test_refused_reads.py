@@ -271,6 +271,15 @@ class Refusals(unittest.TestCase):
                 self.assertEqual([module.GRANT.role], stack.keycloak.held)
                 self.assertEqual([("grant",), ("restart", module.WORKER)], stack.calls)
 
+    def test_a_restore_restarts_a_worker_that_is_down_and_leaves_one_that_is_up_alone(self):
+        for module in self.modules():
+            for running in (False, True):
+                with self.subTest(module.RUNBOOK, running=running):
+                    stack = Stack(held=[module.GRANT.role], running=running)
+                    module.restore(stack.world)
+                    self.assertEqual([] if running else [("restart", module.WORKER)],
+                                     [call for call in stack.calls if call[0] == "restart"])
+
     def test_a_restore_that_leaves_a_wider_grant_is_an_error_and_not_a_pass(self):
         for module in self.modules():
             with self.subTest(module.RUNBOOK):

@@ -719,6 +719,13 @@ class Inspected(unittest.TestCase):
         with self.assertRaises(harness.GameDayError):
             refused.ours("q")
 
+    def test_a_queue_never_declared_holds_nothing_of_ours(self):
+        # The endpoint has faulted nothing yet, so MassTransit has declared no _error queue for it.
+        absent = harness.Broker(types.SimpleNamespace(), base="http://broker:15672",
+                                run=lambda *a, **k: types.SimpleNamespace(returncode=2, stderr="", stdout=json.dumps(
+                                    {"error": "POST /api/queues/%2F/q_error/get: HTTP 404 Object Not Found"})))
+        self.assertEqual([], absent.ours("q_error"))
+
     def test_discard_ours_opens_discards_what_is_ours_and_closes_even_when_it_fails(self):
         broker = self.broker([])
         steps = []
@@ -747,6 +754,12 @@ class Console(unittest.TestCase):
             except SystemExit as stop:
                 code = stop.code
         return code, out.getvalue(), err.getvalue()
+
+    def test_a_full_run_that_cannot_reach_the_stack_says_so_and_exits_2_as_the_halves_do(self):
+        refused = harness.GameDayError("no daemon")
+        with mock.patch.object(game_day, "run", side_effect=refused):
+            code, _, err = self.run_main("error-queue")
+        self.assertEqual((2, "game day: no daemon\n"), (code, err))
 
     def test_the_catalogue_has_every_runbook_with_its_alerts_and_says_which_have_no_script(self):
         code, out, _ = self.run_main("--list", "--json")

@@ -51,8 +51,9 @@ def restore(world: harness.World) -> None:
     try:
         GRANT.give_back(world.realm)
     finally:
-        # Even when the read-back raises, because a retry would find the grant held and skip it.
-        if lost:
+        # Even when the read-back raises, because a retry would find the grant held and skip it. A worker found
+        # down is one a cause died restarting, and the grant alone would not bring it back.
+        if lost or not world.compose.running(WORKER):
             world.compose.restart(WORKER)
 
 

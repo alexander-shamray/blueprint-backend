@@ -436,18 +436,17 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     if args.hold:
         return _held(args, world)
-    if label:
-        try:
-            scenario = load(args.runbook)
-            if args.cause:
-                findings = cause_only(phase_of(scenario, args.phase), world)
-            else:
-                findings = restore_only(scenario, world)
-        except harness.GameDayError as error:
-            print(f"game day: {error}", file=sys.stderr)
-            return 2
-    else:
-        findings = run(load(args.runbook), world)
+    try:
+        scenario = load(args.runbook)
+        if args.cause:
+            findings = cause_only(phase_of(scenario, args.phase), world)
+        elif args.restore:
+            findings = restore_only(scenario, world)
+        else:
+            findings = run(scenario, world)
+    except harness.GameDayError as error:
+        print(f"game day: {error}", file=sys.stderr)
+        return 2
     elapsed = time.monotonic() - started
     for finding in findings:
         print(f"FINDING: {finding}", file=sys.stderr)
