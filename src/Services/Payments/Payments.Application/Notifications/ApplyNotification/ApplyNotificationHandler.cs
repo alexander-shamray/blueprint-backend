@@ -69,7 +69,9 @@ public sealed class ApplyNotificationHandler(
         DateTimeOffset now = clock.GetUtcNow();
         bool pending = intent.Status == PaymentIntentStatus.Pending;
         bool onDelivery = intent.Status == PaymentIntentStatus.OnDelivery;
-        decimal? share = record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : null;
+        decimal? share = record?.TotalAmount is { } total
+            ? await PaymentShares.OfAsync(intent, payments, record, total, refunds, ct)
+            : null;
 
         // ADR-258: a refund's event names the refund, and settles that row and never the intent's status.
         string outcome = reported.Kind is ProviderNotification.RefundSucceeded or ProviderNotification.RefundFailed

@@ -62,8 +62,12 @@ public sealed class ApplyProviderStatusHandler(
         if (intent.Status is not (PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled))
             return Result.Success(await SettleRefundsAsync(intent, command.Answer, ct));
 
+        decimal? share = record?.TotalAmount is { } total
+            ? await PaymentShares.OfAsync(intent, payments, record, total, refunds, ct)
+            : null;
+
         string outcome = command.Answer is { } answer
-            ? Apply(intent, answer, record, payments, clock.GetUtcNow())
+            ? Apply(intent, answer, record, share, clock.GetUtcNow())
             : ReconciliationOutcomes.Unknown;
 
         if (outcome == ReconciliationOutcomes.ReturnOwed && await ReturnFailedAsync(intent, ct))
@@ -153,7 +157,7 @@ public sealed class ApplyProviderStatusHandler(
         PaymentIntent intent,
         ProviderPayment answer,
         PaymentOrderRecord? record,
-        IReadOnlyList<PaymentIntent> payments,
+        decimal? share,
         DateTimeOffset now)
     {
         ReportedPayment? reported = answer.Status switch
@@ -178,7 +182,6 @@ public sealed class ApplyProviderStatusHandler(
             return ReconciliationOutcomes.Conflict;
 
         bool ended = record?.EndedBecause(intent.Id) is not null;
-        decimal? share = record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : null;
 
         return ProviderVerdict.Apply(intent, report, ended, share, now) switch
         {

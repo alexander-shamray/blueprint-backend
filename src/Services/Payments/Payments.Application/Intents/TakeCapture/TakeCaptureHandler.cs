@@ -94,7 +94,9 @@ public sealed class TakeCaptureHandler(
             return Result.Failure<CaptureOutcome>(CaptureErrors.CurrencyMismatch);
 
         decimal amount = command.Amount ??
-            (record?.TotalAmount is { } total ? PaymentShares.Of(intent, payments, record, total) : intent.Amount);
+            (record?.TotalAmount is { } total
+                ? await PaymentShares.OfAsync(intent, payments, record, total, refunds, ct)
+                : intent.Amount);
 
         // An amendment later than the one that applied this supplement may have been handled first, and has been
         // refunded out of what was taken: what is kept already is not taken twice, by the despatch either (ADR-373).

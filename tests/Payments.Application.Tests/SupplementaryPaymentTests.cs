@@ -420,6 +420,22 @@ public sealed class SupplementaryPaymentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_despatch_takes_from_the_first_payment_what_an_amendment_returned_of_a_supplement()
+    {
+        PaymentIntent first = Authorised(0, 40m);
+        PaymentIntent second = Captured(1, 20m);
+        await AmendAsync(1, 10m);
+        await AmendAsync(2, 50m);
+
+        await DespatchAsync();
+
+        RefundRequest refund = _provider.Refunds.ShouldHaveSingleItem();
+        refund.Reference.ShouldBe(second.Reference);
+        refund.Amount.ShouldBe(10m);
+        first.CapturedAmount.ShouldBe(40m, "the supplement keeps 10 of the 50");
+    }
+
+    [Fact]
     public async Task An_amount_a_caller_names_is_taken_from_the_first_payment_alone()
     {
         PaymentIntent first = Authorised(0, 45m);
