@@ -45,6 +45,7 @@ single call every `Program.cs` makes (§4.2). Both overloads, from
         builder.Services.AddCommonProblemDetails();            // §10.5
         builder.Services.AddCommonRequestTimeouts(requestTimeout);   // §9.7
         builder.Services.AddGrpcPort();                        // §9.7
+        builder.Services.AddSingleton<IStartupFilter, RequestMetricTags>();   // §13.6
 
         // Liveness only; readiness checks need connection strings a service owns (§13.5).
         builder.Services.AddHealthChecks();
@@ -1490,8 +1491,8 @@ actionable — if the response is "acknowledge and ignore", delete it.
 
 | Alert | Condition | Why | Runbook |
 |---|---|---|---|
-| Error rate | 5xx > 1% over 5 min | Users are seeing failures | `error-rate.md` |
-| Latency | p99 > 1 s over 10 min | Users are waiting | `latency.md` |
+| Error rate | failed requests > 1% over 5 min, *What fails, and what is timed* below | Users are seeing failures | `error-rate.md` |
+| Latency | p99 > 1 s over 10 min, event streams left out | Users are waiting | `latency.md` |
 | Error queue depth | > 0 | A business process has stopped — and one arrival is a saga's deliberate escalation rather than a fault ([ADR-025](adr/ADR-025-a-saga-state-that-waits-on-two-services-finalises-on-neither-alone.md)): a `PaymentAuthorised` for an order whose instance has already been finalised correlates to nothing, so §9.6 faults it here instead of letting it be consumed cleanly and gone. Money that moved on an order nothing is tracking is what this queue is for. The depth cannot tell that arrival from a broken consumer, so the faulted message's type is what triage reads first | `error-queue.md` |
 | Skipped queue depth | > 0 | An endpoint was handed a message it has **no consumer for**, or one whose only consumer's source check refused it because it came through neither its type's exchange nor the endpoint's own ([ADR-191](adr/ADR-191-a-consumer-takes-a-delivery-only-through-its-types-exchange-or-its-endpoints-own-1684-amending-adr-036.md)), and MassTransit parked it in `<queue>_skipped`. Nothing threw and nothing will retry it, so the business fact is lost as quietly as an unwatched queue can lose one. Deliberately not folded into the row above with a `.+_(error\|skipped)` selector: an error-queue message is one a consumer accepted and could not finish, this is one no consumer would take, and the two are triaged from opposite ends — replay is the right first move here and the wrong one there, except for a refused delivery, which is a forgery or a hand-published message and is never replayed, since a replay publishes to the endpoint's exchange, which the check admits. **It fires on a correctly ordered release exactly never**, which is what makes it worth paging on and what makes [§9.2](09-messaging.md)'s consumer-before-producer rule enforceable rather than advisory | `skipped-queue.md` |
 | Queue backlog | a working queue above 1000 messages **and rising** over 10 min | A consumer is not keeping up, or there are too few of it. Both halves are required, as *Outbox growth* below requires both: a deep queue that is draining needs nobody. The dead-letter queues are excluded because the two rows above own them and are triaged from the opposite end. **It sees a receive endpoint and nothing past it**, so work a host keeps in its own tables — a carrier worker's fulfilment and tracking passes — is outside it, and §15.3 names the gauge that watches that work instead. | `queue-backlog.md` |
@@ -1534,6 +1535,25 @@ unscanned shipments above are, in the reference domain
 the Shipping signals that need no baseline: any refusal is a fault, and a
 booking never scanned the saga's despatch wait after it was made is wrong
 whatever the cause, which `unscanned-shipment.md` tells apart.
+
+### What fails, and what is timed
+
+A failed request is a 5xx, or a gRPC answer whose status is the server's fault:
+`UNKNOWN`, `DEADLINE_EXCEEDED`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE` or
+`DATA_LOSS`. gRPC answers HTTP 200 whatever happened, so the HTTP status alone
+calls every failed call a success. The other statuses are the caller's, as a 4xx
+is, and so is a call its caller gave up on, which is tagged `CANCELLED`.
+
+An event stream counts among the requests and is left out of the latency: it is
+held open on purpose, so its duration is how long somebody watched.
+
+`http.server.request.duration` says neither by itself. `RequestMetricTags`,
+which `AddCommonWebDefaults` registers for every host, reads both from the
+response and tags the metric, so a new stream is left out with nothing to add to
+a list, and the gateway tags the stream it relays as the host behind it does.
+The alerts and the canary (§15.5) select on those tags, and the canary's
+`check` fails where the two disagree
+([ADR-408](adr/ADR-408-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md)).
 
 ### Outbox alerts are per lane
 
@@ -2243,18 +2263,18 @@ target that is not quiescent.
 | Golden-signal dashboards (RED, saturation) | Platform |
 | Business metric dashboards | The service team |
 | The correlation-id dashboard (§13.10), which crosses every owner's hosts | Platform |
-| Gateway 5xx, infrastructure alerts, **broker-lane** outbox stalls (usually a shared-broker fault) | Platform |
-| *(the same 5xx condition on any other service)* | The service team — see below |
+| Gateway error rate, infrastructure alerts, **broker-lane** outbox stalls (usually a shared-broker fault) | Platform |
+| *(the same condition on any other service)* | The service team — see below |
 | Own p95, **local-lane** outbox stalls and projection lag, abandoned rows, consumer failures | The service team |
 
 Dashboards are **code**, checked into `deploy/observability/` as Grafana JSON or
 equivalent. A dashboard clicked together in a UI is lost with the instance and
 cannot be reviewed.
 
-**The 5xx row splits by service, and a single rule cannot carry that.** An
-alert's owner travels as a label, and Alertmanager routes on labels — so one
-rule with `owner: platform` sends every service's 5xx to Platform, which is this
-table implemented as the opposite of what it says. `platform-alerts.yaml`
+**The error-rate row splits by service, and a single rule cannot carry that.**
+An alert's owner travels as a label, and Alertmanager routes on labels — so one
+rule with `owner: platform` sends every service's failures to Platform, which is
+this table implemented as the opposite of what it says. `platform-alerts.yaml`
 therefore ships `ErrorRateGateway` and `ErrorRateService`: one condition, two
 selectors, two owners, one runbook between them. A rule *set* is the unit that
 has to match this table, not a rule.
@@ -2297,7 +2317,7 @@ attached is a page to somebody who will have to reason from scratch.
 
 | Runbook | Covers |
 |---|---|
-| `docs/runbooks/error-rate.md` | Triaging a 5xx spike: which service, which endpoint, correlating to a deploy or a dependency |
+| `docs/runbooks/error-rate.md` | Triaging a spike of failed requests: which service, which endpoint, correlating to a deploy or a dependency |
 | `docs/runbooks/latency.md` | p99 regression: reading the trace waterfall, the usual suspects — a lost index, a cold cache, a slow peer |
 | `docs/runbooks/business-volume.md` | Orders stopped: checking the gateway, auth, the outbox and the client before assuming it is real demand |
 | `docs/runbooks/default-tax-category.md` | Order lines taxed at the default category: telling a product that names no category from one whose category the table has no rate for, finding the products, and the lines already placed, which keep their rate (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
