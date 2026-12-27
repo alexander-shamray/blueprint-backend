@@ -539,6 +539,18 @@ class ReferenceServiceTests(unittest.TestCase):
         self.assertNotIn("# Ordering's two", env)
         self.assertIn("# The BFF's two §7.1 keys", env)
 
+    def test_a_block_ends_before_a_paragraph_that_is_not_the_services(self):
+        """The image registry's paragraph follows Privacy's block, and a worker's secret is its own service's."""
+        privacy = remove_service.plan(REPO_ROOT, "Privacy").updated["deploy/compose/.env.example"]
+        self.assertNotIn("PRIVACY_", privacy)
+        self.assertIn("# BLUEPRINT_REGISTRY=", privacy)
+        self.assertIn("# Receipts's two §7.1 keys", privacy)
+
+        for service in ("Shipping", "Notifications"):
+            with self.subTest(service):
+                env = remove_service.plan(REPO_ROOT, service).updated["deploy/compose/.env.example"]
+                self.assertNotIn(f"{service.upper()}_CLIENT_SECRET", env)
+
 
 class MentionTests(unittest.TestCase):
     def setUp(self):
