@@ -1,11 +1,15 @@
 package blueprint.phonesignin;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 
@@ -28,6 +32,15 @@ final class Limits {
     /** Twice the window, so a node whose clock is behind still finds the slots of the window it counts in. */
     private static final long SLOT_LIFESPAN = 2 * Settings.WINDOW.toSeconds();
 
+    /**
+     * An IPv6 address without its brackets and zone. InetAddress parses or refuses a name that opens with
+     * hexadecimal digits and a colon, and never looks one up.
+     */
+    private static final Pattern IPV6 = Pattern.compile("\\[?([0-9a-fA-F]*:[0-9a-fA-F:.]*)(?:%[^\\]]*)?]?");
+
+    /** The bytes of an IPv6 address that name its client's /64. */
+    private static final int PREFIX_BYTES = 8;
+
     private final Store store;
     private final SecretKey key;
     private final String realm;
@@ -45,7 +58,7 @@ final class Limits {
     boolean admit(String number, String address, Settings settings, Instant now) {
         long window = now.getEpochSecond() / Settings.WINDOW.toSeconds();
         List<Counter> counters = List.of(
-            new Counter("phone-sign-in:a:" + mac("a", address) + ":" + window, settings.addressSends()),
+            new Counter("phone-sign-in:a:" + mac("a", client(address)) + ":" + window, settings.addressSends()),
             new Counter("phone-sign-in:n:" + mac("n", number) + ":" + window, settings.numberSends()),
             new Counter("phone-sign-in:r:" + mac("r", "") + ":" + window, settings.realmSends()));
 
@@ -73,6 +86,27 @@ final class Limits {
      */
     boolean takeAttempt(String salt, int attempts, long lifespanSeconds) {
         return takeSlot("phone-sign-in:t:" + mac("t", salt), 1, attempts, lifespanSeconds);
+    }
+
+    /**
+     * The client an address is counted as: an IPv6 one's /64, whose every address its holder can take, and an
+     * IPv4-mapped one's IPv4 address, as the gateway's limits count them (§10.3).
+     */
+    private static String client(String address) {
+        Matcher ipv6 = IPV6.matcher(address);
+        if (!ipv6.matches())
+            return address;
+
+        try {
+            InetAddress parsed = InetAddress.getByName(ipv6.group(1));
+            byte[] bytes = parsed.getAddress();
+
+            return bytes.length == 4
+                ? parsed.getHostAddress()
+                : HexFormat.of().formatHex(bytes, 0, PREFIX_BYTES) + "/64";
+        } catch (UnknownHostException e) {
+            return address;
+        }
     }
 
     private boolean takeSlot(String key, int from, int limit, long lifespanSeconds) {

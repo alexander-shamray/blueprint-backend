@@ -114,6 +114,14 @@ limit and then the next's. A send that loses a counter's last slot to another
 in flight leaves the slots it took before spent for that hour; the realm's is
 taken last, so a lost race never spends one of those.
 
+**Note, 2026-12-27.** "One network address" is one client's. An IPv6 client
+is counted by its /64, since it holds the whole of one and could take a new
+address for each request until the realm's figure stopped everybody, and an
+IPv4-mapped address is counted as the IPv4 address it maps, as
+[§10.3](../10-api-gateway.md)'s per-address limits count both (#3097). A
+client holding a wider prefix still has the figure once for each /64 in it,
+and customers behind one /64 share it, as those behind one IPv4 address do.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -76,6 +76,36 @@ class LimitsTest {
     }
 
     @Test
+    void the_addresses_of_one_ipv6_64_share_one_allowance() {
+        for (int i = 0; i < 20; i++)
+            assertTrue(limits.admit("+9990000010" + i, "2001:db8:0:1::" + (i + 1), settings, NOW));
+
+        for (String same : List.of("2001:DB8:0:1:ffff:ffff:ffff:ffff", "[2001:db8:0:1::1]", "2001:db8:0:1::1%eth0"))
+            assertFalse(limits.admit("+99900000200", same, settings, NOW), same);
+
+        assertTrue(limits.admit("+99900000200", "2001:db8:0:2::1", settings, NOW));
+    }
+
+    @Test
+    void an_ipv4_mapped_address_is_the_ipv4_client_it_maps() {
+        for (int i = 0; i < 20; i++)
+            assertTrue(limits.admit("+9990000010" + i, "10.0.0.1", settings, NOW));
+
+        for (String same : List.of("::ffff:10.0.0.1", "::ffff:a00:1", "0:0:0:0:0:ffff:a00:1"))
+            assertFalse(limits.admit("+99900000200", same, settings, NOW), same);
+
+        assertTrue(limits.admit("+99900000200", "::ffff:10.0.0.2", settings, NOW));
+    }
+
+    @Test
+    void a_text_that_is_no_address_is_counted_as_it_stands() {
+        for (String text : List.of("", "unknown", "proxy.example", "a:b", "1:2:3:4:5:6:7:8:9"))
+            assertTrue(limits.admit("+99900000001", text, settings, NOW), text);
+
+        assertEquals(15, store.lifespans.size());
+    }
+
+    @Test
     void the_realm_sends_five_hundred_codes_an_hour_whatever_the_numbers_and_addresses() {
         for (int i = 0; i < 500; i++)
             assertTrue(limits.admit("+999" + (10_000_000 + i), "10.0." + (i / 200) + "." + (i % 200), settings, NOW));
