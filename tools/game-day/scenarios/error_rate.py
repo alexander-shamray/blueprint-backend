@@ -26,6 +26,7 @@ TRAFFIC_SECONDS = 300 + DEADLINE.seconds + SETTLE.seconds + 300
 # The window must be populated before the cause, or a quiet start says nothing: two exports and an evaluation.
 WARM_SECONDS = 2 * harness.EXPORT_INTERVAL_SECONDS + harness.EVALUATION_INTERVAL_SECONDS + 60
 SQL_BACK_SECONDS = 180
+BLOCKING_SECONDS = WARM_SECONDS
 
 # The runbook's query, verbatim apart from its layout.
 FIRST_QUERY = ('sum by (service_name, http_route) ('
@@ -125,4 +126,5 @@ def _service_settled(world: harness.World) -> tuple[bool, str]:
 
 NEXT = SimpleNamespace(
     RUNBOOK=RUNBOOK, IMPACT=IMPACT, SUSTAINED=SUSTAINED, ALERT="ErrorRateService", DEADLINE=DEADLINE, SETTLE=SETTLE,
+    BLOCKING_SECONDS=WARM_SECONDS + SQL_BACK_SECONDS,
     cause=_service_cause, first_step=_service_first_step, restore=_service_restore, settled=_service_settled)

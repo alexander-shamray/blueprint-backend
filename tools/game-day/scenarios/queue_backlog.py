@@ -34,6 +34,8 @@ HOLD_SECONDS = 20
 GAP_SECONDS = 20
 # The queries read what was exported, an export interval late, and a margin.
 QUERY_WAIT_SECONDS = 180
+# The rounds, the last of which may start just before they end, and the first step's wait.
+BLOCKING_SECONDS = SUSTAIN_SECONDS + HOLD_SECONDS + GAP_SECONDS + QUERY_WAIT_SECONDS
 
 # The runbook's queries, verbatim apart from their layout.
 CONSUME_RATE = (
