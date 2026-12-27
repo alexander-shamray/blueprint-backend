@@ -2,9 +2,7 @@ using Common.TestSupport;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Http.Resilience;
 using Shipping.Application.Carrier;
 using Shipping.Domain.Shipments;
 using Shipping.Infrastructure.Carrier;
@@ -30,7 +28,7 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
         {
             // Loopback, not WireMock's default of every interface, which a workstation firewall stops to ask about.
             Server = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
-            Factory = new PatientFactory(Server.Urls[0] + "/");
+            Factory = new PatientFactory(carrierBaseUrl: Server.Urls[0] + "/");
         }
 
         public WireMockServer Server { get; }
@@ -41,26 +39,6 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
         {
             Factory.Dispose();
             Server.Stop();
-        }
-
-        /// <summary>A host with no deadline on a hop, since a starved server past one is asked again (§9.7).</summary>
-        private sealed class PatientFactory(string carrierBaseUrl)
-            : ShippingWorkerFactory(Unreachable.Sql, Unreachable.Rabbit, carrierBaseUrl)
-        {
-            protected override void ConfigureWebHost(IWebHostBuilder builder)
-            {
-                base.ConfigureWebHost(builder);
-
-                // The generators, as Timeout is range-checked.
-                builder.ConfigureTestServices(services =>
-                    services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
-                    {
-                        options.AttemptTimeout.TimeoutGenerator =
-                            _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-                        options.TotalRequestTimeout.TimeoutGenerator =
-                            _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-                    }));
-            }
         }
     }
 

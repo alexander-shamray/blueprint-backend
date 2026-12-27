@@ -71,6 +71,9 @@ public sealed class StubOrdering : IAsyncLifetime
     /// <remarks>A transport fault the resilience handler retries, unlike a <see cref="Fail"/> status.</remarks>
     public int AbortNextCalls { get; set; }
 
+    /// <summary>Whether every call is held until its caller gives up on it.</summary>
+    public bool Hangs { get; set; }
+
     /// <summary>Back to knowing nothing, so a status one test queued cannot answer the next test's read.</summary>
     public void Reset()
     {
@@ -79,6 +82,7 @@ public sealed class StubOrdering : IAsyncLifetime
         _calls.Clear();
         _tokens.Clear();
         AbortNextCalls = 0;
+        Hangs = false;
     }
 
     public async ValueTask InitializeAsync()
@@ -108,7 +112,7 @@ public sealed class StubOrdering : IAsyncLifetime
 
     private sealed class Service(StubOrdering stub) : DeliveryAddresses.DeliveryAddressesBase
     {
-        public override Task<GetDeliveryAddressReply> Get(
+        public override async Task<GetDeliveryAddressReply> Get(
             GetDeliveryAddressRequest request,
             ServerCallContext context)
         {
@@ -116,6 +120,9 @@ public sealed class StubOrdering : IAsyncLifetime
 
             Guid order = Guid.Parse(request.OrderId);
             stub._calls.Enqueue(order);
+
+            if (stub.Hangs)
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
 
             if (stub.AbortNextCalls > 0)
             {
@@ -133,7 +140,7 @@ public sealed class StubOrdering : IAsyncLifetime
 
             StubDetails details = address.Details ?? new StubDetails();
 
-            return Task.FromResult(new GetDeliveryAddressReply
+            return new GetDeliveryAddressReply
             {
                 CustomerId = address.CustomerId.ToString(),
                 Line1 = address.Line1,
@@ -149,7 +156,7 @@ public sealed class StubOrdering : IAsyncLifetime
                 LeaveAtDoor = details.LeaveAtDoor,
                 Latitude = details.Latitude,
                 Longitude = details.Longitude
-            });
+            };
         }
     }
 }
