@@ -686,6 +686,8 @@ MOVING_TAG_NAME = r'\btag="\$REGISTRY/[^"]*:main"'
 AFTER_OPERATOR = re.compile(r"(?:&&|\|)\s*(?:\\\s*)?$")
 MOVING_TAG_COMPARISON = r'(?:^|(?<=[\s;]))if \[\s+"\${read}"\s+!=\s+"\$DIGEST"\s+\];?\s+then(?=[\s;]|$)'
 REVISION_LABEL = "org.opencontainers.image.revision="
+# The input that names the image's commit (ADR-404).
+TAG_INPUT = r"\$\{\{\s*inputs\.tag\s*\}\}"
 CI_IDENTITY = "/.github/workflows/ci.yml@refs/heads/main"
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 # An `env:` value is not shell-expanded, so only a run line may also name the runner's variable.
@@ -874,7 +876,7 @@ def _pinned(value: str | None, workflow_text: str, expected: Callable[[str], str
 
 
 def _check_admission(deploy_text: str) -> list[str]:
-    """Every `cosign verify` and `gh attestation verify` in deploy.yml pins this repository's ci.yml on main.
+    """Every `cosign verify` and `gh attestation verify` in deploy.yml pins ci.yml on main and the tag's commit.
 
     Flags as shell words, not substrings: `--certificate-identity` is a prefix of its `-regexp` form, and
     an identity in `env:` pins nothing unless the flag reads it.
@@ -900,6 +902,9 @@ def _check_admission(deploy_text: str) -> list[str]:
                 problems.append(f"{subject} {why}: --{flag}-regexp admits whatever its pattern matches")
             elif not _pinned(_flag(arguments, flag), deploy_text, expected):
                 problems.append(f"{subject} {why}: no --{flag} reads {value}")
+        if not _pinned(_flag(arguments, "certificate-github-workflow-sha"), deploy_text, lambda _: TAG_INPUT):
+            problems.append(f"{subject} bound to the commit the tag names: no --certificate-github-workflow-sha reads "
+                            "${{ inputs.tag }}, so an older signed image under that tag passes (ADR-404)")
     if not attestations:
         problems.append(f"{subject} pinning the provenance to main: it runs no `gh attestation verify`")
     for arguments in attestations:
@@ -908,6 +913,7 @@ def _check_admission(deploy_text: str) -> list[str]:
             ("signer-workflow", lambda repository: rf"{repository}/\.github/workflows/ci\.yml",
              "this repository's ci.yml"),
             ("source-ref", lambda _: re.escape("refs/heads/main"), "main"),
+            ("source-digest", lambda _: TAG_INPUT, "the commit the tag names (ADR-404)"),
         ):
             if not _pinned(_flag(arguments, flag), deploy_text, expected):
                 problems.append(f"{subject} pinning the provenance to {why}: a `gh attestation verify` has no "
@@ -1168,6 +1174,7 @@ def _check_rollout(workflow_text: str, deploy_text: str) -> list[str]:
         text = " ".join(rollout[verify].values())
         for needle, why in (
             ("verified-digest", "reading the digest it verified"),
+            ("attested-image", "comparing the image the provenance names with the one it asked for (ADR-404)"),
             ("imagetools create", "recording that digest under a tag the prune keeps (ADR-201)"),
         ):
             if needle not in text:

@@ -39,7 +39,7 @@ from those above it, and `test_canary.py` holds the table's order to that.
 | `canary.json` | §15.5's ladder and the thresholds |
 | `deployables/` | One descriptor per deployable, which the section below owns |
 | `descriptor_model.py` | `canary.json` and the descriptors as data: loading them, and what the rollout asks of them (`chart`, `images`, `migrated-by`, `migrates`, `shared-values`, `values-agree`, `empty-until`, `values-empty`) |
-| `release_inputs.py` | The release inputs refused before Helm reads them (`validate-tag`, `validate-digest`, `verified-digest`, `revision`, `installed-tag`) |
+| `release_inputs.py` | The release inputs refused before Helm reads them (`validate-tag`, `validate-digest`, `verified-digest`, `attested-image`, `revision`, `installed-tag`) |
 | `csharp_sources.py` | What the rollout reads out of `src/`: host assemblies, consumer and saga registrations, health routes. Under `analysis.py` because the `http` query excludes the probe routes it finds |
 | `analysis.py` | The weight arithmetic (`required`, `plan`), the signals and their PromQL templates, and the promote/rollback verdict (`analyse`) |
 | `workflow_reads.py` | How `deploy.yml` and `smoke.sh` read the descriptors (`smoke-cases`) |
@@ -47,7 +47,7 @@ from those above it, and `test_canary.py` holds the table's order to that.
 | `repo_gate.py` | `check`: the plan and the descriptors held against the sources, the alerts, the charts, `smoke.sh` and the workflow, and `SOURCE_INPUTS` |
 | `canary.py` | The command line: arguments and exit codes |
 | `read_prometheus.py` | The one file that talks to anything. Runs `analysis.py`'s queries for the signals a workload declares and writes what came back |
-| `fixtures/` | Output a tool really printed, which the suite reads: `cosign verify -o json` for `catalog-api`, what `verified-digest` is tested against |
+| `fixtures/` | Output a tool really printed, which the suite reads: `cosign verify -o json` for `catalog-api`, what `verified-digest` is tested against, and `gh attestation verify --format json` for it, without the signature bundle, for `attested-image` |
 | `test_*.py` | One suite per module, named for it; `test_canary.py` holds the command line and the layering. Together they are the whole of the assurance the rollout has. `canary_testing.py` holds what more than one of them builds |
 
 ## A deployable is one descriptor

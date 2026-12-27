@@ -114,6 +114,31 @@ def verified_digest(verified: object) -> str:
     return digest
 
 
+def attested_image(attested: object, image: str, digest: str) -> None:
+    """Refuse provenance `gh attestation verify --format json` accepted for another image.
+
+    A digest is the same bytes in every package, so another service's image
+    copied under this one's tag passes each check but this (ADR-404).
+    """
+    algorithm, _, value = digest.partition(":")
+    names = set()
+    try:
+        for entry in attested:
+            for subject in entry["verificationResult"]["statement"]["subject"]:
+                if subject["digest"].get(algorithm) == value:
+                    names.add(subject["name"])
+    except (AttributeError, KeyError, TypeError) as error:
+        raise PlanError(
+            "a verified attestation names no statement.subject with a name and a "
+            "digest, so the image it covers cannot be read (ADR-404)"
+        ) from error
+    if image not in names:
+        raise PlanError(
+            f"the verified provenance of {digest} names {sorted(names, key=str)}, not "
+            f"{image!r}, so the tag holds another image (ADR-404)"
+        )
+
+
 # §15.2 builds both of a service's images with the commit as the tag, so a
 # tag here is a commit object name. ADR-050 is why the rollout insists on it:
 # every fact this script derives from `src/` describes the running image, and
