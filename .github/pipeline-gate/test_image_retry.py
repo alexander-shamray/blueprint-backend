@@ -216,8 +216,8 @@ class MoveTheMainTagTests(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", check=True,
         ).stdout.strip()
 
-    def commit(self) -> str:
-        self.git(self.origin, "commit", "--quiet", "--allow-empty", "--message", "c")
+    def commit(self, message: str = "c") -> str:
+        self.git(self.origin, "commit", "--quiet", "--allow-empty", "--message", message)
         return self.git(self.origin, "rev-parse", "HEAD")
 
     def move(self, *, failed_pushes: int = 0, newer: str = "") -> subprocess.CompletedProcess[str]:
@@ -259,6 +259,22 @@ class MoveTheMainTagTests(unittest.TestCase):
         self.assertIn("::notice::", result.stdout)
         self.assertEqual(self.pushes(), 1)
         self.assertEqual(self.tag.read_text(encoding="utf-8").split(), [self.newer, NEWER_DIGEST])
+
+    def test_a_tag_whose_commit_main_never_held_fails_the_step(self) -> None:
+        """Read as a newer build, it would keep every later build off the tag."""
+        self.git(self.origin, "checkout", "--quiet", "-b", "aside", self.older)
+        # Its own message, or it is built's twin made in the same second, and has the same id.
+        aside = self.commit("aside")
+
+        for named in (aside, "abc123"):
+            with self.subTest(named=named):
+                self.tag.write_text(f"{named} {NEWER_DIGEST}\n", encoding="utf-8")
+
+                result = self.move()
+
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("::error::", result.stdout)
+                self.assertEqual(self.pushes(), 0)
 
     def test_a_push_that_fails_twice_fails_the_step(self) -> None:
         """`-e` holds inside the helper, so the read-back cannot pass a push that failed."""
