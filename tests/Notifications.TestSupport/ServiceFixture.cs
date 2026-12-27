@@ -241,6 +241,7 @@ public sealed class ServiceFixture()
         {
             attributes["phoneNumber"] = new JsonArray(number);
             attributes["phoneNumberVerified"] = new JsonArray("true");
+            attributes["phoneNumberVerifiedUntil"] = new JsonArray("4102444800");
         }
 
         if (attributes.Count > 0)

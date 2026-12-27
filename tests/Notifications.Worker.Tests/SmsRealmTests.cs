@@ -4,13 +4,14 @@ using Xunit;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>The shipped realm's user profile keeps a customer from editing their number or its flag.</summary>
+/// <summary>The shipped realm's user profile keeps a customer from editing the number, its flag or its date.</summary>
 /// <remarks>ADR-270: Keycloak never clears the verified flag, so an edited number would keep the old one's.</remarks>
 public sealed class SmsRealmTests
 {
     [Theory]
     [InlineData("phoneNumber")]
     [InlineData("phoneNumberVerified")]
+    [InlineData("phoneNumberVerifiedUntil")]
     public void Only_an_administrator_edits_the_attribute(string name)
     {
         JsonNode attribute = Profile()["attributes"]!

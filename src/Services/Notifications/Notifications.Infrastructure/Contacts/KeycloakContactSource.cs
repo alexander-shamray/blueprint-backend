@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Notifications.Application.Contacts;
@@ -7,10 +8,14 @@ namespace Notifications.Infrastructure.Contacts;
 
 /// <summary>The client half of ADR-052's contact read, over Keycloak's admin API.</summary>
 /// <remarks>
-/// Binds <c>enabled</c>, the mailbox and its flag, the locale (ADR-052, ADR-086), and the number and its flag while an
-/// SMS provider is named (ADR-270); nothing else reaches a type. A transient outcome escapes to the caller.
+/// Binds <c>enabled</c>, the mailbox and its flag, the locale (ADR-052, ADR-086), and while an SMS provider is named
+/// the number, its flag and its date (ADR-270, ADR-408); no more. A transient outcome escapes to the caller.
 /// </remarks>
-internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metrics, DeliveryChannels channels)
+internal sealed class KeycloakContactSource(
+    HttpClient http,
+    ContactMetrics metrics,
+    DeliveryChannels channels,
+    TimeProvider clock)
     : IContactSource
 {
     /// <summary>The pinned Keycloak's error for an id its realm holds no user under.</summary>
@@ -20,6 +25,9 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
     private const string NumberAttribute = "phoneNumber";
 
     private const string VerifiedAttribute = "phoneNumberVerified";
+
+    /// <summary>The epoch second the number's proof lapses at, written by the telephone sign-in (ADR-408).</summary>
+    private const string VerifiedUntilAttribute = "phoneNumberVerifiedUntil";
 
     public async Task<ContactLookup> GetAsync(Guid customerId, CancellationToken ct)
     {
@@ -117,9 +125,16 @@ internal sealed class KeycloakContactSource(HttpClient http, ContactMetrics metr
     private static string? Locale(JsonElement user) =>
         Attribute(user, "locale") is { } locale && LanguageTag.IsOne(locale) ? locale : null;
 
-    // One nobody proved, or not E.164, is no number and no fault: the mailbox beside it stands (ADR-270).
-    private static string Number(JsonElement user) =>
+    // One nobody proved, or not E.164, is no number and no fault: the mailbox beside it stands (ADR-270). So is one
+    // whose proof has lapsed or has no date, since a carrier may have given it to somebody else (ADR-408).
+    private string Number(JsonElement user) =>
         Attribute(user, VerifiedAttribute) == "true" &&
+        long.TryParse(
+            Attribute(user, VerifiedUntilAttribute),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out long until) &&
+        clock.GetUtcNow().ToUnixTimeSeconds() < until &&
         Attribute(user, NumberAttribute) is { } number &&
         PhoneNumber.IsOne(number)
             ? number
