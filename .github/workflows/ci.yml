@@ -2370,7 +2370,7 @@ jobs:
 
       # One version to one run, so a duplicate is this run's own earlier attempt,
       # and skipping it lets a rerun finish a set that was pushed in part (ADR-263).
-      # First, because a rerun's assistant push is refused and skips what follows.
+      # First, because a rerun's assistant push can be refused, which would skip this one.
       - name: Push the building blocks
         if: needs.changes.outputs.building-blocks == 'true'
         run: |
@@ -2387,8 +2387,10 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # On a rerun the push above is refused where an earlier attempt made it, and must not keep this package back. Not on
+      # the first attempt: a push made past a failed one would itself be refused on the rerun.
       - name: Push Common.Assistant.Anthropic
-        if: needs.changes.outputs.anthropic == 'true'
+        if: ${{ (success() || (!cancelled() && github.run_attempt > 1)) && needs.changes.outputs.anthropic == 'true' }}
         run: dotnet nuget push packed/Common.Assistant.Anthropic.*.nupkg --source "$FEED" --api-key "$TOKEN"
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

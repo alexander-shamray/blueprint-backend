@@ -399,7 +399,7 @@ class TheShippedWorkflow(unittest.TestCase):
         steps = "\n".join(pipeline_gate.read_jobs(text)[rerun_red_run.PACKAGES])
 
         self.assertEqual(read[rerun_red_run.PACKAGES],
-                         set(re.findall(r"if: needs\.changes\.outputs\.([a-z-]+) == 'true'", steps)))
+                         set(re.findall(r"if: .*?\bneeds\.changes\.outputs\.([a-z-]+) == 'true'", steps)))
         self.assertLessEqual({"ordering", "building-blocks"}, read[rerun_red_run.IMAGES])
         for name, filters in read.items():
             with self.subTest(job=name):
