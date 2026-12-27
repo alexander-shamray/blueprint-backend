@@ -410,11 +410,12 @@ scheduled.
 A dispatch plans its runbooks with `game_day.py --matrix` and gives each its
 own job and its own stack, so a scenario that dies cannot poison the next and
 the longest runbook bounds the dispatch, not the sum. The job's
-`timeout-minutes` is 60 and the longest timed run in *The scripts* is
-`queue-backlog` at 37m58s, one job that runs both its halves, so every timed
-runbook fits alone, with at most 22 minutes to spare before the stack's pull
-and start, which a runtime does not include. A job that times out still runs
-its teardown.
+`timeout-minutes`, in the workflow, has to outlast the longest a script may
+wait, not the longest run timed in *The scripts*: its deadlines and settles,
+both halves where a runbook has two, and the stack's build and start, which
+a runtime does not include. `test_coverage.py`'s `JobLimit` holds the limit
+to the scripts, so a longer window fails there rather than in a dispatch.
+A job that times out still runs its teardown.
 
 Why it is not scheduled: the timed runbooks alone are over six hours of runner
 time, and the suite already runs on every pull request that changes what a
