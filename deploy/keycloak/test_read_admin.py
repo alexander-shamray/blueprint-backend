@@ -695,8 +695,14 @@ class WhatItWrites(Stubbed):
         """What the deploy path finds in a realm served with this profile, read back through `--out`."""
         import realm_check
 
-        self.serve({"realm": "commerce", "accessTokenLifespan": 300,
-                    "revokeRefreshToken": True, "refreshTokenMaxReuse": 0}, profile=profile)
+        self.serve(
+            {
+                "realm": "commerce",
+                "accessTokenLifespan": 300,
+                "revokeRefreshToken": True,
+                "refreshTokenMaxReuse": 0,
+                "bruteForceProtected": True},
+            profile=profile)
         self.run_main()
         return realm_check.check_realm(
             realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
@@ -754,8 +760,12 @@ class WhatItWrites(Stubbed):
     def test_what_read_admin_writes_is_what_realm_check_accepts(self):
         import realm_check
 
-        self.serve({"realm": "commerce", "accessTokenLifespan": 300,
-                    "revokeRefreshToken": True, "refreshTokenMaxReuse": 0})
+        self.serve({
+            "realm": "commerce",
+            "accessTokenLifespan": 300,
+            "revokeRefreshToken": True,
+            "refreshTokenMaxReuse": 0,
+            "bruteForceProtected": True})
         self.assertEqual(self.run_main(), 0)
 
         # Read back through the deploy path's own two calls, not through json.
@@ -772,8 +782,12 @@ class WhatItWrites(Stubbed):
         """
         import realm_check
 
-        self.serve({"realm": "commerce", "accessTokenLifespan": 18000,
-                    "revokeRefreshToken": True, "refreshTokenMaxReuse": 0})
+        self.serve({
+            "realm": "commerce",
+            "accessTokenLifespan": 18000,
+            "revokeRefreshToken": True,
+            "refreshTokenMaxReuse": 0,
+            "bruteForceProtected": True})
         self.run_main()
         found = realm_check.check_realm(
             realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
@@ -792,11 +806,15 @@ class WhatItWrites(Stubbed):
             with self.subTest(full_scope=full_scope):
                 reader = {**worker, "clientId": "routing-worker", "id": "routing-id", "fullScopeAllowed": full_scope}
                 self.clients = lambda reader=reader: [*platform, reader]
-                self.serve({"realm": "commerce", "accessTokenLifespan": 300,
-                            "revokeRefreshToken": True, "refreshTokenMaxReuse": 0},
-                           {"routing-id": {"clientMappings": {"commerce-api": {
-                               "client": "commerce-api", "mappings": grant}}}},
-                           effective={("routing-id", "api-id"): grant})
+                self.serve(
+                    {
+                        "realm": "commerce",
+                        "accessTokenLifespan": 300,
+                        "revokeRefreshToken": True,
+                        "refreshTokenMaxReuse": 0,
+                        "bruteForceProtected": True},
+                    {"routing-id": {"clientMappings": {"commerce-api": {"client": "commerce-api", "mappings": grant}}}},
+                    effective={("routing-id", "api-id"): grant})
                 self.run_main()
                 found = realm_check.check_realm(
                     realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
@@ -814,11 +832,15 @@ class WhatItWrites(Stubbed):
         self.clients = lambda: [*platform, {**worker, "clientId": realm_check.IMPORT_CLIENT, "id": "import-id"}]
         for composed, expected in (([], 0), ([{"name": "payments:admin"}], 1)):
             with self.subTest(composed=composed):
-                self.serve({"realm": "commerce", "accessTokenLifespan": 300,
-                            "revokeRefreshToken": True, "refreshTokenMaxReuse": 0},
-                           {"import-id": {"clientMappings": {"commerce-api": {
-                               "client": "commerce-api", "mappings": grant}}}},
-                           effective={("import-id", "api-id"): [*grant, *composed]})
+                self.serve(
+                    {
+                        "realm": "commerce",
+                        "accessTokenLifespan": 300,
+                        "revokeRefreshToken": True,
+                        "refreshTokenMaxReuse": 0,
+                        "bruteForceProtected": True},
+                    {"import-id": {"clientMappings": {"commerce-api": {"client": "commerce-api", "mappings": grant}}}},
+                    effective={("import-id", "api-id"): [*grant, *composed]})
                 self.run_main()
                 found = realm_check.check_realm(
                     realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
@@ -831,9 +853,14 @@ class WhatItWrites(Stubbed):
         import realm_check
 
         widened = [{"name": name} for name in ("view-users", "query-users", "query-groups", "manage-users")]
-        self.serve({"realm": "commerce", "accessTokenLifespan": 300,
-                    "revokeRefreshToken": True, "refreshTokenMaxReuse": 0},
-                   effective={("contact-id", "rm-id"): widened})
+        self.serve(
+            {
+                "realm": "commerce",
+                "accessTokenLifespan": 300,
+                "revokeRefreshToken": True,
+                "refreshTokenMaxReuse": 0,
+                "bruteForceProtected": True},
+            effective={("contact-id", "rm-id"): widened})
         self.run_main()
         found = realm_check.check_realm(
             realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),

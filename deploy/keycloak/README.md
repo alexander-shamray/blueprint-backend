@@ -66,6 +66,11 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
 - `web-app` enables the standard flow, without which the line above holds
   because the client mints nothing at all, and is a public client: it runs in
   a page and can keep no secret.
+- `web-app` and `mobile-app` are enabled, since a disabled client keeps the
+  whole shape and signs nobody in.
+- **A deployed realm asks for TLS and slows password guessing**: `sslRequired`
+  is `external` or `all`, and `bruteForceProtected` is on. The local export
+  turns both off, for plain HTTP on localhost and its documented logins.
 - `directAccessGrantsEnabled` is **off on every client in a deployed realm and
   on for `web-app` in the local one**. That is the one obligation that
   inverts, which is why `--kind` is required and has no default: §11.2
