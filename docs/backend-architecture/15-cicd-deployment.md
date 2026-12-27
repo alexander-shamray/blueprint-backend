@@ -116,7 +116,8 @@ stands in only where it published the same image or package
 While that issue is open, `.github/workflows/main-red-retry.yml`, which a
 harness sync brings, tries the failed jobs again within a bound and closes the
 issue on a green try, unless a red run no push started stands; any other close,
-but for the one that record's last note gives, is a person's or a pull request's
+but for the one on a newer green push run that record's notes give, is a
+person's or a pull request's
 ([ADR-356](adr/ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)).
 Each issue filed is also a record on one tracker, where a cause that recurs
 shows, and the stages a pull request's own run skipped are run on its merge

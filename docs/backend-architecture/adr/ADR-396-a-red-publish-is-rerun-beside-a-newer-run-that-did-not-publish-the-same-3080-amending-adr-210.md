@@ -45,6 +45,11 @@ costs one API call or two for each, and only when a publishing job is red.
 a publishing job skipped because a job before it failed is owed too, for the
 path filters its push matched.
 
+**Note, 2026-12-27.** The retry workflow no longer judges a job by its name
+alone: the note of this date in
+[ADR-356](ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)
+says what it asks for.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
