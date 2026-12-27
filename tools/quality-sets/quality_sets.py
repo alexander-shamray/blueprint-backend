@@ -43,7 +43,8 @@ def run(*argv, cwd=None, check=True, stdin=None):
 
 
 def git(*args, cwd=None, check=True):
-    return run("git", *args, cwd=cwd, check=check)
+    # A worktree in the temp directory puts this tree's longest paths past Windows' 260 characters.
+    return run("git", "-c", "core.longpaths=true", *args, cwd=cwd, check=check)
 
 
 def git_bash():
