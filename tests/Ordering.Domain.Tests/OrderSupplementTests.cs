@@ -175,6 +175,36 @@ public class OrderSupplementTests
     }
 
     [Fact]
+    public void The_packing_names_each_supplement_that_was_paid_and_none_that_was_not()
+    {
+        Order order = AConfirmedOrder();
+        Accepted(order);
+        order.CloseUnpaid(1, Now);
+        Accepted(order, 4m);
+        order.ApplySupplement(2, Now);
+        order.WithdrawProposal(Accepted(order).Id, Now);
+        Accepted(order);
+        order.ApplySupplement(4, Now);
+
+        order.MarkPacked(Now);
+
+        order.DomainEvents.OfType<OrderPackedDomainEvent>().ShouldHaveSingleItem()
+            .SupplementSequences.ShouldBe([2, 4]);
+    }
+
+    [Fact]
+    public void An_order_paid_once_packs_with_no_supplement()
+    {
+        Order order = AConfirmedOrder();
+        order.AcceptProposal(Proposed(order, 2m).Id, Now, Timeout);
+
+        order.MarkPacked(Now);
+
+        order.DomainEvents.OfType<OrderPackedDomainEvent>().ShouldHaveSingleItem()
+            .SupplementSequences.ShouldNotBeNull().ShouldBeEmpty("a proposal within the hold asks for no payment");
+    }
+
+    [Fact]
     public void An_order_lowered_after_its_capture_and_raised_again_asks_for_the_difference()
     {
         Order order = AConfirmedOrder();

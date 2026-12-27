@@ -19,7 +19,8 @@ public sealed class RecordOrderPackedHandler(IOrderRecordRepository orders, Time
             command.PackedAt,
             now,
             command.CustomerId,
-            command.ErasedUnder));
+            command.ErasedUnder,
+            command.SupplementSequences));
         return Result.Success();
     }
 }

@@ -45,6 +45,10 @@ public sealed record OrderPacked : IIntegrationEvent
 
     /// <summary>The requests the customer was already erased under when the order was placed (ADR-099).</summary>
     public required IReadOnlyList<Guid> ErasedUnder { get; init; }
+
+    /// <summary>The supplements paid for the order beside its first payment, as <see cref="OrderAmended"/> names each;
+    /// empty where it had none, and absent from an older publisher (ADR-411).</summary>
+    public IReadOnlyList<int>? SupplementSequences { get; init; }
 }
 
 /// <summary>A line as packed: <c>OrderedQuantity</c> is what was asked for, <c>Quantity</c> what goes.</summary>

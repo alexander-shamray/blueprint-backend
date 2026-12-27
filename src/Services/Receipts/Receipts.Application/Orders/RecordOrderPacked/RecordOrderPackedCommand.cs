@@ -8,4 +8,5 @@ public sealed record RecordOrderPackedCommand(
     PackedContent Content,
     DateTimeOffset PackedAt,
     Guid? CustomerId = null,
-    IReadOnlyList<Guid>? ErasedUnder = null) : ICommand<Result>;
+    IReadOnlyList<Guid>? ErasedUnder = null,
+    IReadOnlyList<int>? SupplementSequences = null) : ICommand<Result>;

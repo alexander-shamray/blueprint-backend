@@ -133,10 +133,22 @@ public class IntegrationHandlerTests
         Dispatched<RecordOrderCancelledCommand>().ShouldBe(new RecordOrderCancelledCommand(_order, OccurredAt));
     }
 
+    [Fact]
+    public async Task A_packing_names_the_supplements_paid_for_the_order_or_from_an_older_publisher_none()
+    {
+        var handler = new OrderPackedHandler(_dispatcher, new Erased(false));
+
+        await handler.HandleAsync(Packed(Line()) with { SupplementSequences = [1, 3] }, CancellationToken.None);
+        await handler.HandleAsync(Packed(Line()), CancellationToken.None);
+
+        _dispatcher.Commands[0].ShouldBeOfType<RecordOrderPackedCommand>().SupplementSequences.ShouldBe([1, 3]);
+        _dispatcher.Commands[1].ShouldBeOfType<RecordOrderPackedCommand>().SupplementSequences.ShouldBeNull();
+    }
+
     [Theory]
-    [InlineData(null, 0)]
-    [InlineData(20, 20)]
-    public async Task A_capture_dispatches_its_record(int? stated, int returning)
+    [InlineData(null, 0, null, 0)]
+    [InlineData(20, 20, 2, 2)]
+    public async Task A_capture_dispatches_its_record(int? stated, int returning, int? supplement, int sequence)
     {
         await new PaymentCapturedHandler(_dispatcher).HandleAsync(
             new PaymentCaptured
@@ -149,12 +161,13 @@ public class IntegrationHandlerTests
                 Amount = 90m,
                 Currency = "EUR",
                 Channel = "card",
-                Returning = stated
+                Returning = stated,
+                Sequence = supplement
             },
             CancellationToken.None);
 
         Dispatched<RecordPaymentCapturedCommand>().ShouldBe(
-            new RecordPaymentCapturedCommand(_order, "pay-1", 90m, "EUR", OccurredAt, "card", returning));
+            new RecordPaymentCapturedCommand(_order, "pay-1", 90m, "EUR", OccurredAt, "card", returning, sequence));
     }
 
     [Fact]

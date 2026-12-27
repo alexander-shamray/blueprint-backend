@@ -420,8 +420,27 @@ public sealed class Order : AggregateRoot<OrderId>
         ReleasePacking();
         Raise(
             new OrderPackedDomainEvent(
-                Id, Total, SnapshotLines(), ErasedUnder, now, Revision, Breakdown(), SnapshotCharges(), CustomerId));
+                Id,
+                Total,
+                SnapshotLines(),
+                ErasedUnder,
+                now,
+                Revision,
+                Breakdown(),
+                SnapshotCharges(),
+                CustomerId,
+                PaidSupplements()));
     }
+
+    // One that closed unpaid or withdrawn is no part of the order, whatever its payment took meanwhile (ADR-411).
+    private List<int> PaidSupplements() =>
+    [
+        .. _proposals
+            .Where(p => p.State is ProposalState.Accepted)
+            .Select(p => p.SupplementSequence)
+            .OfType<int>()
+            .Order()
+    ];
 
     /// <summary>Whether the customer has to agree to an amendment first: one that puts a product on the order under
     /// <see cref="SubstitutionPolicy.Ask"/>, takes a line past what they have agreed to (ADR-335), or comes to more

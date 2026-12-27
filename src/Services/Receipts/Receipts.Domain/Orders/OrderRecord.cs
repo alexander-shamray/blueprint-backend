@@ -23,6 +23,10 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
     /// <summary>The erasure requests the customer was already under when the order was placed (ADR-099).</summary>
     public IReadOnlyList<Guid> ErasedUnder { get; private set; } = [];
 
+    /// <summary>The supplements the order was paid by beside its first payment, each of which the sale waits for
+    /// (ADR-411); null until a packing names them, which one from an older publisher does not.</summary>
+    public IReadOnlyList<int>? SupplementSequences { get; private set; }
+
     public DateTimeOffset? PackedAt { get; private set; }
     public string? Currency { get; private set; }
     public decimal? Total { get; private set; }
@@ -51,12 +55,14 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
 
     /// <summary>Takes the order's final content; no amendment follows a packing (ADR-314, ADR-319).</summary>
     /// <param name="customerId">Null from a publisher of before it was stated (ADR-366).</param>
+    /// <param name="supplementSequences">Null from a publisher of before they were stated (ADR-411).</param>
     public IReadOnlyList<Receipt> Pack(
         PackedContent content,
         DateTimeOffset packedAt,
         DateTimeOffset now,
         Guid? customerId = null,
-        IReadOnlyList<Guid>? erasedUnder = null)
+        IReadOnlyList<Guid>? erasedUnder = null,
+        IReadOnlyList<int>? supplementSequences = null)
     {
         if (PackedAt is not null)
             return [];
@@ -65,6 +71,7 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
         PackedAt = packedAt;
         CustomerId = customerId;
         ErasedUnder = [.. erasedUnder ?? []];
+        SupplementSequences = supplementSequences?.ToList();
         Currency = content.Currency;
         Total = content.Total;
         Subtotal = content.Subtotal;
@@ -192,12 +199,12 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
 
     /// <summary>The refunds the sale receipt nets off, once the order is packed, not cancelled and its total is kept
     /// (ADR-354); null until then.</summary>
-    /// <remarks>ADR-399: what a payment said goes back at once is waited for, so a payment still to come is too.
-    /// </remarks>
+    /// <remarks>What a payment said goes back at once is waited for (ADR-399), and so is each payment the packing named
+    /// (ADR-411).</remarks>
     private List<Refund>? InsideTheSale()
     {
         if (PackedAt is null || CancelledAt is not null || Total is not > 0m || _captures.Count == 0 ||
-            _captures.Exists(c => c.Currency != Currency))
+            _captures.Exists(c => c.Currency != Currency) || LacksACapture())
         {
             return null;
         }
@@ -212,6 +219,13 @@ public sealed class OrderRecord : AggregateRoot<OrderId>
             c => all.Where(r => r.Reference == c.Reference).Sum(r => r.Amount) >= c.Returning);
         return covered && taken - all.Sum(r => r.Amount) == Total ? all : null;
     }
+
+    /// <summary>Whether a payment the packing named has not been captured, as far as this record knows.</summary>
+    /// <remarks>A capture kept without its sequence may be any of them, so each stands in for one (ADR-411).</remarks>
+    private bool LacksACapture() =>
+        SupplementSequences is not null &&
+        SupplementSequences.Prepend(0).Count(s => !_captures.Exists(c => c.Sequence == s)) >
+        _captures.Count(c => c.Sequence is null);
 
     /// <summary>The refund of each payment that said some of it goes back at once, where it came and no receipt has
     /// counted that much of the payment.</summary>

@@ -15,6 +15,7 @@ public sealed class PaymentCapturedHandler(IDispatcher dispatcher) : IIntegratio
                 integrationEvent.Currency,
                 integrationEvent.OccurredAt,
                 integrationEvent.Channel,
-                integrationEvent.Returning ?? 0m),
+                integrationEvent.Returning ?? 0m,
+                integrationEvent.Sequence ?? 0),
             ct);
 }

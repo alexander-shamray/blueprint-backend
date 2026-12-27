@@ -21,7 +21,8 @@ public sealed class RecordPaymentCapturedHandler(IOrderRecordRepository orders, 
                 command.Currency,
                 command.CapturedAt,
                 command.Channel,
-                command.Returning),
+                command.Returning,
+                command.Sequence),
             now));
         return Result.Success();
     }
