@@ -81,8 +81,11 @@ def apply(run: Gh, env: dict[str, str]) -> list[str]:
     if found:
         raise store_check.Refusal(found[0])
     done = []
-    for name in VARIABLES + ((store_check.ADDRESSING,) if env.get(store_check.ADDRESSING) else ()):
-        run(["variable", "set", name, "--env", ENVIRONMENT, "--body", env[name]])
+    # Set when `env` omits it too, or a value an earlier run set would stand.
+    values = {name: env[name] for name in VARIABLES}
+    values[store_check.ADDRESSING] = env.get(store_check.ADDRESSING) or store_check.ADDRESSINGS[0]
+    for name, value in values.items():
+        run(["variable", "set", name, "--env", ENVIRONMENT, "--body", value])
         done.append(name)
     for name in SECRETS:
         # On stdin, so the value is in no process listing.
