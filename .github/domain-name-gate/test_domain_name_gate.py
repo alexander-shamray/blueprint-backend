@@ -116,6 +116,10 @@ class TheMarker(Fixture):
         self.write("02-a.md", f"# A\n\n> In the\n> reference domain ({LINK}), Catalog publishes.\n")
         self.assertEqual(self.check(), [])
 
+    def test_a_marker_in_a_callouts_first_paragraph_does_not_cover_its_second(self) -> None:
+        self.write("02-a.md", f"# A\n\n> {MARKED}\n>\n> {BARE}\n")
+        self.assertEqual(self.check(), ["docs/backend-architecture/02-a.md:5 names Catalog"])
+
     def test_the_phrase_is_not_case_sensitive(self) -> None:
         self.write("02-a.md", f"# A\n\nIN THE REFERENCE DOMAIN ({LINK}), Catalog publishes.\n")
         self.assertEqual(self.check(), [])

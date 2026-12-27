@@ -62,8 +62,8 @@ def scanned(root: Path) -> list[Path]:
 def blocks(text: str) -> list[tuple[int, str]]:
     """Each block as its first line number and its text: a paragraph, a table row, or a heading.
 
-    A blank line outside a fence ends a paragraph, a table row is a block of its own, and a fence
-    belongs to the paragraph before it.
+    A blank line outside a fence ends a paragraph, one holding quote markers alone included, a table row is a
+    block of its own, and a fence belongs to the paragraph before it.
     """
     result: list[tuple[int, list[str]]] = []
     current: list[str] | None = None
@@ -82,7 +82,7 @@ def blocks(text: str) -> list[tuple[int, str]]:
             current.append(line)
             continue
         stripped = line.strip()
-        if not stripped:
+        if not QUOTE.sub("", line).strip():
             current = None
             continue
         row = stripped.lstrip("> ").startswith("|")
