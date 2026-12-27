@@ -329,6 +329,11 @@ a third host calls out from a worker under a grant, Exchange's, and it is the
 first that writes. It keeps no copy of a contact, and does not refuse a token
 wider than its grant.
 
+**Amended by
+[ADR-408](ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)**:
+the contact read keeps a verified phone number only while the date in a third
+attribute of the same user is ahead.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

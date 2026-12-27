@@ -34,6 +34,11 @@ outcome under an older reason. A deployment that drops its SMS provider finds a
 number-only customer `NoSuchCustomer` again once their stored contact is read
 anew, and their push notices stop with the texts.
 
+**Amended by
+[ADR-408](ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)**:
+a proved number is a contact only until its proof lapses, after which a
+number-only customer is `NoSuchCustomer`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
