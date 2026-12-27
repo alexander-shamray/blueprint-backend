@@ -42,10 +42,11 @@ tells the two people apart, and that risk stays. A customer who signed up by
 telephone and stays away past the lifespan cannot return without an operator.
 A customer who signs in by password or has a second factor never moves the
 date, so their texts stop at its end and their mail goes on. A changed
-lifespan reaches an account at its next telephone sign-in, not before. A
-contact already stored is used until it is refreshed, as ADR-270 says of a
-changed number. **An account made before this record has no date**: it can sign
-in by telephone until the lifespan has passed since it was made, however
+lifespan reaches an account that holds a date at its next telephone sign-in,
+not before, and one with no date at once. A contact already stored is used
+until it is refreshed, as ADR-270 says of a changed number. **An account made
+before this record has no date**: it can sign in by telephone until the
+lifespan has passed since it was made, however
 lately it signed in, and is sent no text until that sign-in or an operator
 writes one. **A realm already running does not take the profile from the
 shipped export**, so its operator declares the attribute,
