@@ -96,7 +96,7 @@ class ApplyTests(unittest.TestCase):
         provision.apply(gh, everything())
         self.assertEqual(provision.problems(gh), [])
         self.assertEqual(gh.writes()[-1][2], provision.OPT_IN)
-        self.assertEqual(sorted(gh.variables), sorted(provision.VARIABLES))
+        self.assertEqual(sorted(gh.variables), sorted((*provision.VARIABLES, store_check.ADDRESSING)))
         self.assertEqual(sorted(gh.secrets), sorted(provision.SECRETS))
 
     def test_a_secret_travels_on_stdin_and_never_in_an_argument(self):
@@ -131,12 +131,12 @@ class ApplyTests(unittest.TestCase):
             provision.apply(gh, everything())
         self.assertEqual(gh.writes(), [])
 
-    def test_the_addressing_variable_is_set_only_when_given(self):
+    def test_an_addressing_left_out_puts_an_earlier_one_back_to_the_default(self):
         gh = FakeGh()
-        provision.apply(gh, everything())
-        self.assertNotIn(store_check.ADDRESSING, gh.variables)
         provision.apply(gh, {**everything(), store_check.ADDRESSING: "virtual"})
         self.assertEqual(gh.variables[store_check.ADDRESSING], "virtual")
+        provision.apply(gh, everything())
+        self.assertEqual(gh.variables[store_check.ADDRESSING], "path")
 
     def test_an_addressing_the_check_would_refuse_sets_nothing(self):
         gh = FakeGh()
