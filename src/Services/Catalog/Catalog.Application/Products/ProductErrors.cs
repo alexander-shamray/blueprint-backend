@@ -39,6 +39,12 @@ public static class ProductErrors
             "product.listing_full",
             $"A seller lists at most {Product.MaxListedPerSeller} products; withdraw one to publish another.");
 
+    /// <summary>A seller keeps a bounded number of drafts, by hand and by import alike (ADR-405).</summary>
+    public static readonly Error DraftsFull =
+        Error.Rule(
+            "product.drafts_full",
+            $"A seller has at most {Product.MaxDraftsPerSeller} drafts; publish or withdraw one to add another.");
+
     /// <summary>Orders are already taxed in the category a published product names (ADR-340).</summary>
     public static readonly Error TaxCategoryFixed =
         Error.Rule("product.tax_category_fixed", "A published product's tax category cannot change once named.");
