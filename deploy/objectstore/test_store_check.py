@@ -485,8 +485,7 @@ class FilingTests(unittest.TestCase):
             r"^      - name: [^\n]*\n        id: judge\n(?:        [^\n]*\n)*?"
             r"        run: python deploy/objectstore/store_check\.py check$",
             job,
-            re.MULTILINE
-        )
+            re.MULTILINE)
         self.assertIsNotNone(match, "`judge` is not the step that runs store_check.py check")
 
     def test_the_issue_is_filed_once_and_commented_on_after(self):
@@ -526,8 +525,7 @@ class HeartbeatStepTests(unittest.TestCase):
             r"^      - name: [^\n]*\n(?:        [^\n]*\n)*?        run: python deploy/objectstore/"
             r"store_check\.py heartbeat\n(?:        [^\n]*\n)*",
             job,
-            re.MULTILINE
-        )
+            re.MULTILINE)
         self.assertIsNotNone(match, "no step runs store_check.py heartbeat")
         return job, match
 

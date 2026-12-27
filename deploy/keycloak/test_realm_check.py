@@ -2912,8 +2912,7 @@ def realm_call_positions(case: unittest.TestCase, relative: str, text: str | Non
             index,
             -1,
             f"{relative} no longer contains `{call}`, so nothing in it judges "
-            "a deployed realm"
-        )
+            "a deployed realm")
         found.append(index)
     return found
 
@@ -3157,8 +3156,7 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
             r"^      - name: A drifted realm is an issue.*\n"
             r"        if: (.*)$",
             job,
-            re.MULTILINE
-        )
+            re.MULTILINE)
         self.assertIsNotNone(match, "a red run no longer files anything")
         self.assertIn("failure()", match.group(1))
         self.assertIn("steps.judge.outcome == 'failure'", match.group(1))
