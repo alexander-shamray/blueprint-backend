@@ -17,13 +17,8 @@ public static class SwitchFile
         this IConfigurationBuilder configuration,
         string path,
         Func<string, bool> admits,
-        string? unreadKey = null)
-    {
-        Source source = new(path, admits, unreadKey) { Path = path, Optional = true, ReloadOnChange = true };
-        source.ResolveFileProvider();
-
-        return configuration.Add(source);
-    }
+        string? unreadKey = null) =>
+        configuration.Add(new Source(path, admits, unreadKey) { Optional = true, ReloadOnChange = true });
 
     /// <summary>The failed reloads nobody has reported yet, each handed out once.</summary>
     internal static IReadOnlyCollection<string> TakeFailures(IConfiguration configuration) =>
@@ -33,16 +28,25 @@ public static class SwitchFile
 
     private sealed class Source(string path, Func<string, bool> admits, string? unreadKey) : JsonConfigurationSource
     {
+        /// <remarks>
+        /// The file provider is resolved on each build, since a <see cref="ConfigurationManager"/> disposes the
+        /// providers it built before.
+        /// </remarks>
         public override IConfigurationProvider Build(IConfigurationBuilder builder)
         {
+            Path = path;
+            FileProvider = null;
+            ResolveFileProvider();
+            var watched = FileProvider as IDisposable;
             EnsureDefaults(builder);
 
-            return new Provider(this, path, admits, unreadKey);
+            return new Provider(this, watched, path, admits, unreadKey);
         }
     }
 
     private sealed class Provider(
         JsonConfigurationSource source,
+        IDisposable? watched,
         string path,
         Func<string, bool> admits,
         string? unreadKey)
@@ -77,6 +81,14 @@ public static class SwitchFile
                 Keep(
                     $"{path} could not be read, so the switches last read still hold. {ex.GetBaseException().Message}");
             }
+        }
+
+        /// <summary>Ends the watch with the host: the base class leaves a file provider it did not create.</summary>
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
+                watched?.Dispose();
         }
 
         private void Keep(string failure)
