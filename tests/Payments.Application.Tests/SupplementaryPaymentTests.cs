@@ -643,6 +643,21 @@ public sealed class SupplementaryPaymentTests : IDisposable
         await Should.ThrowAsync<PaymentProviderUnavailableException>(CancelAsync);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refunds_fault_a_retry_mends_is_thrown_over_a_supplement_no_retry_does(bool mismatched)
+    {
+        Captured(0, 40m);
+        Authorised(1, 5m);
+        _provider.VoidFault = mismatched
+            ? new PaymentMismatchException("The hold is another payment's.")
+            : new UnknownPaymentChannelException("gone");
+        _provider.RefundFault = new PaymentProviderUnavailableException("No answer.");
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(CancelAsync);
+    }
+
     private async Task CancelAsync()
     {
         LoopingDispatcher dispatcher =
