@@ -1032,8 +1032,11 @@ parcel is now is something only whoever carried it knows. Ask them first.
   `capturedAmount` is what was collected. What was due is the order's total on
   Payments' record, `payments.PaymentOrders.TotalAmount`, less every applied
   supplement's own amount, up to `intent.amount`, or `intent.amount` where there
-  is no record. A supplement's due is its own amount, or what the total leaves
-  after the supplements before it where that is less
+  is no record. A captured supplement counts for its own amount less its
+  `refunds` whose `reason` is `order_amended` and whose `status` is not
+  `Failed`; a refund for any other reason takes nothing off it. A supplement's
+  due is its own amount, or what the total leaves after the supplements before
+  it where that is less
   ([ADR-323](../backend-architecture/adr/ADR-323-a-payment-collected-on-delivery-is-short-only-of-the-orders-amended-total-2691.md)).
   No sale receipt is due for a collection below what was due. Either return what
   was collected, as step 2 of `refund_failed` asks for it, and the sale does
@@ -1110,7 +1113,11 @@ them all.
    `$STAFF_TOKEN` is step 1's token, holding `payments:admin`; on a local
    stack it is the `demo` login's, taken as `deploy/compose/README.md`
    shows. `$GATEWAY` is the gateway's base address and `$ORDER_ID` the row's
-   `OrderId`. The amount, currency and reason below are an example:
+   `OrderId`. **In place of a failed refund whose `reason` is
+   `order_amended`, send that reason again, and send it for nothing else**: a
+   captured supplement counts for less of the order's total by it, and the
+   first payment takes the difference. The amount, currency and reason below
+   are an example:
 
    ```bash
    REFUND_ID=$(uuidgen)

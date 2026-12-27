@@ -293,6 +293,31 @@ public class ApplyNotificationHandlerTests
     }
 
     [Fact]
+    public async Task What_is_due_on_delivery_counts_a_supplement_for_what_an_amendment_left_of_it()
+    {
+        OrderId order = OrderId.New();
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(order), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+        intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+        PaymentIntent supplement = PaymentIntent.Authorised(
+            new PaymentIntentId(order, 1), 20m, "EUR", "default", "psp_supplement", Now.AddMinutes(-1));
+        supplement.Capture(20m, Now.AddMinutes(-1)).ShouldBeTrue();
+        _intents.Seed(supplement);
+        _orders.Record = Placed(intent, cancelledAt: null) with { TotalAmount = 50m, Revision = 2 };
+        await _orders.ApplySupplementAsync(supplement.Id, 1, TestContext.Current.CancellationToken);
+        _refunds.Seed(
+            Refund.Requested(
+                RefundId.New(), supplement.Id, "psp_supplement", 10m, "EUR", DeclineReasons.OrderAmended, Now));
+
+        await Apply(Reported(ProviderNotification.Captured, amount: 30m));
+
+        intent.CapturedAmount.ShouldBe(30m);
+        intent.CaptureFailureReason.ShouldBe(DeclineReasons.CollectedShort, "40 of the 50 was due");
+    }
+
+    [Fact]
     public async Task A_late_payment_delivered_twice_is_flagged_once()
     {
         PaymentIntent cancelled = Cancelled();
