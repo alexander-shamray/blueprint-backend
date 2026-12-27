@@ -140,9 +140,9 @@ and then return whatever is still owed as a refund under an id of its own.
 
 Where none of these queues holds the message, an instance of the release before
 took it during a rolling deployment and did not ask. The next despatch,
-amendment, closed supplement or cancellation of the order asks for the refund. Where none
-is due, have the provider report the refund failed and return what is owed, as
-above.
+amendment, closed supplement or cancellation of the order asks for the refund.
+Where none is due, have the provider report the refund failed and return what is
+owed, as above.
 
 For a refund the provider has made or failed, read what it has reported:
 
