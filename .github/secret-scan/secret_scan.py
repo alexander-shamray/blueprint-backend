@@ -343,7 +343,7 @@ RULES: list[Rule] = [
 
     # A `.env` file, a Compose list item or a Dockerfile `ENV` or `ARG` line, where the value is not quoted. The value
     # has to be one word, or this fires on every module-level assignment in Python and C#: whitespace, a trailing `;`
-    # or `,` and the shapes `EXPRESSION` names are code, and any of those characters elsewhere is a password's. The
+    # or `,`, an opening bracket and the shapes `EXPRESSION` names are code; punctuation elsewhere is a password's. The
     # quoted form is left to the rule above, and a number the YAML rule below skips as a count is skipped here too.
     Rule(
         "env-assignment",

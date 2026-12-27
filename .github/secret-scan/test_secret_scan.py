@@ -299,6 +299,7 @@ class NearMisses(unittest.TestCase):
             with self.subTest(value):
                 self.assertEqual(found("env-assignment", f"        token = {value}"), [])
         self.assertEqual(found("env-assignment", "        token = tokens[index]  # the next one"), [])
+        self.assertEqual(found("env-assignment", "SQL_PASSWORD=(Tr0ub4dor"), [])
         # A count, as a Python module constant and as a `.env` line, and a fraction.
         self.assertEqual(found("env-assignment", "MIN_TOKENS = 70"), [])
         self.assertEqual(found("env-assignment", "TOKEN_TTL_SECONDS=86400"), [])
