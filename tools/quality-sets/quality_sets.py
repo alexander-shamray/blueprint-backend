@@ -25,6 +25,8 @@ REVIEWERS = ("Copilot",)
 LINE_WINDOW = 10
 TEXT_CAP = 400
 TOKEN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+BAR = "docs/harness/working-rules.md"
+SLICE = re.compile(r"(?m)^slice (\d+) (\S+) ")
 SHA = re.compile(r"\b[0-9a-f]{40}\b")
 AFFECTED = re.compile(r"(?ms)^## Affected lines\s*\n(.*?)(?=^## |\Z)")
 PINNED = re.compile(r"(?i)\bpinned commit:?\s+([0-9a-f]{7,40})\b")
@@ -195,14 +197,34 @@ def build_reviews():
     return review_entries(comments, base_of)
 
 
+def located(findings):
+    """The findings that name a file, each with its line or None; one that names no file is reported and left out."""
+    kept = []
+    for finding in findings:
+        file = finding.get("file") if isinstance(finding, dict) else None
+        if not isinstance(file, str) or not file:
+            print(f"skipped a finding that names no file: {json.dumps(finding)[:200]}", file=sys.stderr)
+            continue
+        try:
+            line = int(finding.get("line") or 0) or None
+        except (TypeError, ValueError):
+            line = None
+        kept.append({"file": file, "line": line})
+    return kept
+
+
 def hit(entry, finding):
     if "paths" in entry:
         return finding["file"] in entry["paths"]
-    return finding["file"] == entry["path"] and abs(int(finding["line"]) - entry["line"]) <= LINE_WINDOW
+    return (finding["file"] == entry["path"] and finding["line"] is not None
+            and abs(finding["line"] - entry["line"]) <= LINE_WINDOW)
 
 
-def score(entries, findings, commit):
-    """Recall over the entries pinned to one commit: which were found, which missed, and the count."""
+def score(entries, findings, commit, kind=None):
+    """Recall over the entries pinned to one commit, of one kind when given: which were found and which missed."""
+    findings = located(findings)
+    if kind:
+        entries = [e for e in entries if e.get("kind") == kind]
     key = "commit" if entries and "paths" in entries[0] else "head"
     scoped = [e for e in entries if e[key] and commit and e[key].startswith(commit)]
     if key == "commit":
@@ -222,19 +244,30 @@ def agent_json(text):
             value, _ = json.JSONDecoder().raw_decode(text, match.start())
         except ValueError:
             continue
-        if isinstance(value, dict) and "findings" in value:
+        if isinstance(value, dict) and isinstance(value.get("findings"), list):
             return value
     return None
 
 
 def agent_definition(name):
-    """The checkout's own definition of an agent, as the --agents JSON: a commit older than the
-    agent has no file for it, and the point is to run today's reviewer on yesterday's tree."""
+    """The checkout's own definition of an agent, its pinned model included, as the --agents JSON: a commit older
+    than the agent has no file for it, and the point is to run today's reviewer on yesterday's tree."""
     text = (REPO / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8")
     _, front, prompt = text.split("---\n", 2)
     fields = dict(line.split(": ", 1) for line in front.strip().splitlines() if ": " in line)
+    pinned = {"model": fields["model"].strip()} if "model" in fields else {}
     return json.dumps({name: {"description": fields["description"], "prompt": prompt.strip(),
-                              "tools": [t.strip() for t in fields["tools"].split(",")]}})
+                              "tools": [t.strip() for t in fields["tools"].split(",")], **pinned}})
+
+
+def unread(agent, value):
+    """Why a reply is no reading of what the agent was handed, by the JSON its profile declares, or None."""
+    if agent == "branch-reviewer":
+        skipped = [name for name in value.get("skipped") or () if name != "locality"]
+        if skipped:
+            return f"skipped {skipped}"
+        return None if value.get("read") else "read nothing"
+    return None if value.get("status") == "ok" else f"status {value.get('status')!r}"
 
 
 class UsageLimit(SystemExit):
@@ -265,7 +298,7 @@ def tokens(spent):
 
 
 def ask(claude, agent, prompt, cwd, add_dirs=(), spent=None):
-    """One non-interactive agent run; its findings, or SystemExit when it returned no JSON.
+    """One non-interactive agent run; its findings, or SystemExit when it returned no JSON or read nothing.
 
     spent, a Counter, gains the run's tokens whether or not it returned findings. A non-zero exit is
     read for its usage, findings and a usage-limit notice; it is refused only when it returned none.
@@ -283,6 +316,8 @@ def ask(claude, agent, prompt, cwd, add_dirs=(), spent=None):
         if done.returncode:
             raise SystemExit(f"{claude} exited {done.returncode}: {(done.stderr.strip() or text.strip())[:300]}")
         raise SystemExit(f"{agent} returned no findings JSON: {text.strip()[:200]}")
+    if reason := unread(agent, value):
+        raise SystemExit(f"{agent} did not read what it was handed: {reason}")
     return value["findings"]
 
 
@@ -311,7 +346,9 @@ def review_findings(claude, entries, pr, head, spent=None):
         out = tree / "artifacts" / "review"
         out.mkdir(parents=True)
         (out / f"pr{pr}.diff").write_text(git("diff", f"{base}...{head}").stdout, encoding="utf-8")
+        (out / f"pr{pr}-bar.md").write_text((REPO / BAR).read_text(encoding="utf-8"), encoding="utf-8")
         prompt = (f"Review the diff at artifacts/review/pr{pr}.diff, a full pass. "
+                  f"The bar is at artifacts/review/pr{pr}-bar.md. "
                   "There is no locality verdict: name it in skipped. Return the JSON your profile declares.")
         return ask(claude, "branch-reviewer", prompt, tree, spent=spent)
     finally:
@@ -328,11 +365,14 @@ def sweep_findings(claude, kind, commit, spent=None):
     git("worktree", "add", "--detach", str(root), commit)
     slices = Path(f"{root}.slices")
     try:
-        run(git_bash(), str(REPO / ".claude" / "scripts" / "sweep-slices.sh"), kind, str(root), "full", cwd=root)
+        plan = run(git_bash(), str(REPO / ".claude" / "scripts" / "sweep-slices.sh"), kind, str(root), "full", cwd=root)
+        cut = SLICE.findall(plan.stdout)
+        if not cut:
+            raise SystemExit("sweep-slices.sh printed no slice")
         found, failed = [], []
-        listings = sorted(slices.glob("*.txt"), key=lambda p: int(p.stem))
-        for number, listing in enumerate(listings, 1):
-            prompt = (f"Root path: {root}. Scope: the whole tree. Slice list: {listing}. "
+        for number, row in cut:
+            listing = slices / f"{number}.txt"
+            prompt = (f"Root path: {root}. Scope: the `{row}` row. Slice list: {listing}, a `{row}` slice. "
                       "Round 1, nothing known. Return the JSON your profile declares.")
             slice_spent = collections.Counter()
             for attempt in (1, 2):
@@ -347,9 +387,9 @@ def sweep_findings(claude, kind, commit, spent=None):
                 failed.append(listing.name)
             if spent is not None:
                 spent.update(slice_spent)
-            print(f"slice {number}/{len(listings)}: {len(found)} findings so far, "
+            print(f"slice {number}/{len(cut)}: {len(found)} findings so far, "
                   f"{tokens(slice_spent)['total']} tokens in the slice", file=sys.stderr, flush=True)
-        return found, failed, len(listings)
+        return found, failed, len(cut)
     finally:
         git("worktree", "remove", "--force", str(root), check=False)
         shutil.rmtree(slices, ignore_errors=True)
@@ -385,6 +425,7 @@ def main(argv=None):
     scoring = sub.add_parser("score")
     scoring.add_argument("--set", required=True)
     scoring.add_argument("--findings", required=True, help='{"commit": "<sha>", "findings": [{"file", "line"}]}')
+    scoring.add_argument("--kind", choices=("bug", "security"), help="sweeps: count only the entries of this kind")
     running = sub.add_parser("run")
     running.add_argument("what", choices=("review", "sweep"))
     running.add_argument("--pr", type=int)
@@ -404,7 +445,7 @@ def main(argv=None):
         dump(REVIEWS, build_reviews())
     elif args.cmd == "score":
         given = load(args.findings)
-        print(json.dumps(score(load(args.set), given["findings"], given["commit"])))
+        print(json.dumps(score(load(args.set), given["findings"], given["commit"], args.kind)))
     elif args.what == "review":
         entries = load(REVIEWS)
         if args.sample:
@@ -418,7 +459,7 @@ def main(argv=None):
             for attempt in range(args.repeat):
                 spent = collections.Counter()
                 found = review_findings(args.claude, entries, pr, head, spent)
-                result = score(entries, [{"file": f["file"], "line": f.get("line", 0)} for f in found], head)
+                result = score(entries, found, head)
                 print(json.dumps({"pr": pr, "attempt": attempt + 1, **result, "tokens": tokens(spent)}), flush=True)
     else:
         if not (args.kind and args.commit):
@@ -429,7 +470,7 @@ def main(argv=None):
         spent = collections.Counter()
         found, failed, slices = sweep_findings(args.claude, args.kind, full, spent)
         print(json.dumps({"kind": args.kind, "slices": slices, "failed": failed,
-                          **score(load(SWEEPS), found, full), "tokens": tokens(spent)}))
+                          **score(load(SWEEPS), found, full, args.kind), "tokens": tokens(spent)}))
     return 0
 
 
