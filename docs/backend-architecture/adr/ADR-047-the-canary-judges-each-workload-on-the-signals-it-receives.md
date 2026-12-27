@@ -82,7 +82,7 @@ which replaces the single verified version with a list: the check fails when the
 pin is none of the verified versions, and an upgrade to a listed version passes.
 
 **Amended by
-[ADR-408](ADR-408-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md)**:
+[ADR-409](ADR-409-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md)**:
 the `http` signal counts a gRPC failure beside a 5xx and leaves event streams
 out of its p99, and every signal counts a series born inside its window at its
 value.
