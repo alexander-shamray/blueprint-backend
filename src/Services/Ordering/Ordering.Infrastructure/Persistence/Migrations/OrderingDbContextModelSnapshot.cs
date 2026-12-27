@@ -652,6 +652,11 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("PaymentCaptured");
 
+                    b.Property<decimal?>("_paymentKept")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)")
+                        .HasColumnName("PaymentKept");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "ShippingAddress", "Ordering.Domain.Orders.Order.ShippingAddress#Address", b1 =>
                         {
                             b1.IsRequired();
