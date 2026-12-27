@@ -450,6 +450,27 @@ py -3.12 .github/sql-style-gate/sql_style_gate.py
 
 What it reads and claims is [its README](../.github/sql-style-gate/README.md)'s.
 
+**The list-shape gate** needs a base, or a tree to read whole, and `--fix`
+rewrites what either names:
+
+```bash
+py -3.12 -m unittest discover -s .github/list-shape-gate
+py -3.12 .github/list-shape-gate/list_shape_gate.py --base origin/main
+py -3.12 .github/list-shape-gate/list_shape_gate.py --tree src
+py -3.12 .github/list-shape-gate/list_shape_gate.py --base origin/main --fix
+```
+
+What it reads and claims is [its README](../.github/list-shape-gate/README.md)'s.
+
+**The Python version gate** reads the tree and needs no base:
+
+```bash
+py -3.12 -m unittest discover -s .github/python-version-gate
+py -3.12 .github/python-version-gate/python_version_gate.py
+```
+
+What it reads and claims is [its README](../.github/python-version-gate/README.md)'s.
+
 **The path-length gate** reads the tracked tree and needs no base:
 
 ```bash
