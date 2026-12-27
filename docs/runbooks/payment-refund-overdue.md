@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `PaymentRefundOverdue`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | At least one refund is still `Accepted` `ReconciliationOptions.RefundOverdueAge` after it was asked for |
+| Condition | At least one refund is still `Accepted` `ReconciliationOptions.RefundOverdueAge` after it was recorded |
 | Signal | `payments.refunds.overdue`, from `ReconciliationMetrics`, `src/Services/Payments/Payments.Infrastructure/Reconciliation` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | The team that owns Payments ([§13.8](../backend-architecture/13-observability.md)) |
 
