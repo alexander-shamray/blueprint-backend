@@ -43,6 +43,11 @@ together may pass the bound by as many as they are, which costs memory and
 breaks no rule. A search no longer finds what an operator suspended, where it
 did before, and lifting the suspension restores it at the next search.
 
+**Amended by
+[ADR-405](ADR-405-a-seller-keeps-a-bounded-number-of-drafts-and-the-search-first-reads-only-what-it-finds-3098.md)**:
+a seller's drafts are bounded too, and a replica's first read no longer takes
+the products the search does not find.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
