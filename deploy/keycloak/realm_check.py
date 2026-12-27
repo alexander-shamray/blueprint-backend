@@ -159,7 +159,18 @@ ADMIN_API_MAPPER = "oidc-admin-api-audience-mapper"
 # names one for any client, so each is refused wherever it is on; Keycloak
 # reads only "true" as on, and this refuses anything but "false".
 GRANT_ATTRIBUTES = ("oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled",
-                    "standard.token.exchange.enabled")
+                    "standard.token.exchange.enabled", "oauth2.jwt.authorization.grant.enabled")
+
+# The mapper types the shipped realm uses, and any other is refused. Keycloak has
+# others that add a role, rename one, or write a claim or an audience under a config
+# key this gate does not read, so a list of the bad ones would trail its releases.
+MAPPER_TYPES = (
+    "oidc-acr-mapper", "oidc-address-mapper", ADMIN_API_MAPPER, "oidc-allowed-origins-mapper",
+    AUDIENCE_MAPPER, "oidc-audience-resolve-mapper", "oidc-full-name-mapper",
+    "oidc-organization-membership-mapper", "oidc-sub-mapper", "oidc-usermodel-attribute-mapper",
+    ROLE_MAPPER, "oidc-usermodel-property-mapper", "oidc-usermodel-realm-role-mapper",
+    "oidc-usersessionmodel-note-mapper", "saml-organization-membership-mapper", "saml-role-list-mapper",
+)
 
 # The two entries Keycloak accepts in `webOrigins` that are not origins, named
 # because the check below has to tell them apart rather than refuse both alike.
@@ -764,6 +775,7 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
     problems += check_lifetime(realm, clients, lifetime)
     problems += check_implicit_flow(clients)
     problems += check_every_client(clients, kind)
+    problems += check_mapper_types(realm, clients)
     if named:
         problems += check_browser_client(named[0], kind)
         problems += check_web_origins(named[0], BROWSER_CLIENT)
@@ -982,6 +994,36 @@ def check_every_client(clients: list[dict], kind: str) -> list[str]:
                 f"sets pkce.code.challenge.method to {method!r}, not \"S256\". "
                 "It holds no secret, so PKCE is what stops an intercepted "
                 "authorization code being redeemed by whoever intercepted it")
+    return problems
+
+
+def check_mapper_types(realm: dict, clients: list[dict]) -> list[str]:
+    """Every mapper on any client or scope is of a type `MAPPER_TYPES` lists.
+
+    The commerce-api scope is left to `check_audience_scope`, which admits two mappers and no other."""
+    scopes = realm.get("clientScopes")
+    sources = [(f"client {client.get('clientId')!r}", client.get("protocolMappers"))
+               for client in clients if isinstance(client, dict)]
+    sources += [(f"the client scope {scope.get('name')!r}", scope.get("protocolMappers"))
+                for scope in (scopes if isinstance(scopes, list) else [])
+                if isinstance(scope, dict) and scope.get("name") != AUDIENCE_SCOPE]
+
+    problems: list[str] = []
+    for where, mappers in sources:
+        if mappers is None:
+            continue
+        if not isinstance(mappers, list):
+            problems.append(f"{where} carries protocolMappers that are not an array, which Keycloak "
+                            "never serialises; this is a hand-edited realm")
+            continue
+        for mapper in mappers:
+            if not isinstance(mapper, dict):
+                problems.append(f"{where} carries a mapper that is not an object")
+            elif mapper.get("protocolMapper") not in MAPPER_TYPES:
+                problems.append(
+                    f"{where} carries the mapper {mapper.get('name')!r} of the type "
+                    f"{mapper.get('protocolMapper')!r}, which the shipped realm does not use. Such a type "
+                    "can put a role or a claim in the token that no other check here reads")
     return problems
 
 
@@ -1537,19 +1579,14 @@ def check_token_writers(realm: dict, client: dict, name: str) -> list[str]:
 
     writers: list[str] = []
     for where, mappers in sources:
-        if mappers is None:
-            continue
-        if not isinstance(mappers, list):
-            problems.append(f"client {name!r} reads protocolMappers from {where} that are not an array, "
-                            "which Keycloak never serialises; this is a hand-edited realm")
-            continue
-        for mapper in mappers:
-            config = mapper.get("config") if isinstance(mapper, dict) else None
-            claim = config.get("claim.name") if isinstance(config, dict) else None
+        # A malformed list or mapper is `check_mapper_types`' finding, on every client and scope.
+        for mapper in mappers if isinstance(mappers, list) else []:
             if not isinstance(mapper, dict):
-                problems.append(f"client {name!r} reads a mapper from {where} that is not an object")
-            elif (mapper.get("protocolMapper") == AUDIENCE_MAPPER
-                  or (isinstance(claim, str) and claim.strip() in WRITTEN_CLAIMS)):
+                continue
+            config = mapper.get("config")
+            claim = config.get("claim.name") if isinstance(config, dict) else None
+            if (mapper.get("protocolMapper") == AUDIENCE_MAPPER
+                    or (isinstance(claim, str) and claim.strip() in WRITTEN_CLAIMS)):
                 writers.append(f"{where}'s mapper {mapper.get('name')!r}")
     if writers:
         problems.append(

@@ -74,17 +74,24 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
   `admin-cli` keeps it on by default, so a deployed realm turns it off there
   too.
 - **Every client, named or not**, so a built-in or newly added one is judged:
-  no device-authorization, CIBA or token-exchange attribute is on
-  (`GRANT_ATTRIBUTES`); a standard-flow client's redirect URIs each land on
-  Keycloak's own host or on a named host with no wildcard, a relative one
-  judged as its `rootUrl` resolves it, a custom-scheme one needing a host
-  only to end in a wildcard, and a web one `https` in a deployed realm; a
+  no device-authorization, CIBA, token-exchange or JWT-authorization-grant
+  attribute is on (`GRANT_ATTRIBUTES`); a standard-flow client's redirect URIs
+  each land on Keycloak's own host or on a named host with no wildcard, a
+  relative one judged as its `rootUrl` resolves it, a custom-scheme one needing
+  a host only to end in a wildcard, and a web one `https` in a deployed realm; a
   public standard-flow client sets PKCE to `S256`; and no client declares `*`
   as a web origin. A client leaving `standardFlowEnabled` unset is judged as
   one with it on, because Keycloak turns it on.
   `check_every_client` is the list. Keycloak's built-in `account` client
   ships without PKCE, so a deployed realm sets `S256` on it or turns its
   standard flow off.
+- **Every mapper, on any client or client scope, is of a type the shipped
+  realm uses** (`MAPPER_TYPES`, `check_mapper_types`), and any other is
+  refused. Keycloak has types that put a role into the token, rename one, or
+  write a claim or an audience under a key the gate does not read; a deployed
+  realm that needs another type adds it to the shipped export and to the
+  list. `check_audience_scope` judges the `commerce-api` scope instead, more
+  narrowly.
 - **`web-app` and `mobile-app` each declare a browser origin.** Keycloak
   grants CORS to none by default, and a client that runs its token exchange
   from a page cannot read its own token response without one — silently,

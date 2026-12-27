@@ -1138,9 +1138,9 @@ class TheTokenWriters(Fixture):
         self.assertTrue(any(realm_check.MOBILE_CLIENT in problem for problem in found), found)
         self.assertTrue(any(realm_check.CONTACT_CLIENT in problem for problem in found), found)
 
-    def test_a_hardcoded_permission_claim_on_the_address_reader_is_caught(self):
+    def test_a_permission_claim_written_on_the_address_reader_is_caught(self):
         found = self.one(realm(browser(), worker(protocolMappers=[
-            mapper("grant", "oidc-hardcoded-claim-mapper", "permission")])))
+            mapper("grant", "oidc-usermodel-attribute-mapper", "permission")])))
         self.assertIn("'grant'", found)
 
     def test_any_mapper_writing_aud_by_claim_name_is_caught(self):
@@ -1181,7 +1181,7 @@ class TheTokenWriters(Fixture):
                 (realm_check.MOBILE_CLIENT, realm(browser(), mobile(**overrides)))]
 
     def test_a_permission_mapper_on_each_browser_client_itself_is_caught(self):
-        grant = [mapper("grant", "oidc-hardcoded-claim-mapper", "permission")]
+        grant = [mapper("grant", "oidc-usermodel-attribute-mapper", "permission")]
         for name, document in self.browser_clients(protocolMappers=grant):
             with self.subTest(client=name):
                 found = self.one(document)
@@ -1192,10 +1192,61 @@ class TheTokenWriters(Fixture):
         for name, document in self.browser_clients(optionalClientScopes=["extra"]):
             with self.subTest(client=name):
                 document["clientScopes"].append({"name": "extra", "protocolMappers": [
-                    mapper("grant", "oidc-hardcoded-claim-mapper", "permission")]})
+                    mapper("grant", "oidc-usermodel-attribute-mapper", "permission")]})
                 found = self.one(document)
                 self.assertIn(f"client {name!r} has the audience or the permission claim written by "
                               "the client scope 'extra''s mapper 'grant'", found)
+
+
+class TheMapperTypes(Fixture):
+    """A mapper of a type the shipped realm does not use is refused on any client or scope."""
+
+    REFUSED = ("oidc-hardcoded-role-mapper", "oidc-role-name-mapper", "oidc-hardcoded-claim-mapper",
+               "oidc-parameterized-scope-audience-mapper", None, ["oidc-sub-mapper"])
+
+    def portal(self, **overrides) -> dict:
+        """A client no constant names, compliant but for what the case gives it."""
+        return {"clientId": "portal", "standardFlowEnabled": False, **overrides}
+
+    def test_a_type_not_listed_is_refused_on_a_named_client_and_an_unnamed_one(self):
+        for kind in self.REFUSED:
+            for client in (contact, worker, self.portal):
+                document = realm(browser(), client(protocolMappers=[mapper("extra", kind)]))
+                name = document["clients"][1]["clientId"]
+                with self.subTest(kind=kind, client=name):
+                    self.assertIn(f"client {name!r} carries the mapper 'extra' of the type {kind!r}",
+                                  self.one(document))
+
+    def test_a_type_not_listed_is_refused_once_on_a_scope_held_or_not(self):
+        for kind in self.REFUSED:
+            for name in ("roles", "unheld"):
+                with self.subTest(kind=kind, scope=name):
+                    document = realm(browser())
+                    document["clientScopes"].append({"name": "unheld", "protocolMappers": []})
+                    scope = next(s for s in document["clientScopes"] if s["name"] == name)
+                    scope["protocolMappers"].append(mapper("extra", kind))
+                    self.assertIn(f"the client scope {name!r} carries the mapper 'extra' of the type {kind!r}",
+                                  self.one(document))
+
+    def test_a_role_mapper_added_to_the_shipped_export_survives_the_load_and_is_refused(self):
+        document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
+        client = next(c for c in document["clients"] if c["clientId"] == realm_check.CONTACT_CLIENT)
+        client.setdefault("protocolMappers", []).append(
+            {**mapper("extra", "oidc-hardcoded-role-mapper"), "config": {"role": "commerce-api.orders:list"}})
+        held = realm_check.judged(realm_check.redact(document))
+        self.assertIn("'oidc-hardcoded-role-mapper'", self.one(held, realm_check.LOCAL))
+
+    def test_malformed_mappers_are_refused_on_a_client_no_constant_names(self):
+        for mappers, expected in (({"name": "x"}, "not an array"), (["x"], "not an object")):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.one(realm(browser(), self.portal(protocolMappers=mappers))))
+
+    def test_the_list_is_exactly_what_the_shipped_export_uses(self):
+        """An entry the export stops using is a type nothing needs, so the list shrinks with it."""
+        document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
+        used = {found["protocolMapper"] for holder in document["clients"] + document["clientScopes"]
+                for found in holder.get("protocolMappers", [])}
+        self.assertEqual(sorted(used), sorted(realm_check.MAPPER_TYPES))
 
 
 class TheExpandedCap(Fixture):
@@ -1478,6 +1529,9 @@ class EveryClient(Fixture):
     def test_a_named_client_is_not_judged_twice_for_the_password_grant(self):
         self.assertIn("Section 11.2 documents",
                       self.one(realm(browser(directAccessGrantsEnabled=True))))
+
+    def test_the_jwt_authorization_grant_is_among_the_grant_attributes(self):
+        self.assertIn("oauth2.jwt.authorization.grant.enabled", realm_check.GRANT_ATTRIBUTES)
 
     def test_each_grant_attribute_is_caught_on_a_worker(self):
         for key in realm_check.GRANT_ATTRIBUTES:
@@ -2597,7 +2651,7 @@ class WhatTheGateHolds(unittest.TestCase):
                 "redirectUris": ["https://spa.example/*"],
                 "webOrigins": ["https://spa.example"],
                 "secret": self.MARKERS["client"],
-                "protocolMappers": [{"name": "x"}],
+                "protocolMappers": [{"name": "x", "protocolMapper": "oidc-sub-mapper"}],
                 # `realm_client` is the unlisted-attribute example the test
                 # below reads — CLIENT_ATTRIBUTES now includes
                 # pkce.code.challenge.method, so that one would survive the
