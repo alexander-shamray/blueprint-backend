@@ -31,6 +31,6 @@ public interface IProductRepository
     /// <remarks>It holds no lock, so publications in flight together may pass the bound (ADR-392).</remarks>
     Task<int> CountListedAsync(SellerId seller, CancellationToken ct);
 
-    /// <summary>How many of the seller's products are drafts and not withdrawn, with no lock either (ADR-405).</summary>
+    /// <summary>How many of the seller's products are drafts not withdrawn, with no lock either (ADR-405).</summary>
     Task<int> CountDraftsAsync(SellerId seller, CancellationToken ct);
 }

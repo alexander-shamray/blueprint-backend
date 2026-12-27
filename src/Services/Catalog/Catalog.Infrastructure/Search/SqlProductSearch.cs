@@ -68,7 +68,7 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections, ILogger<P
     }
 
     /// <summary>Reads what changed since the last read, unless one begun after this call has finished.</summary>
-    /// <remarks>The first read is every product the search finds, which <see cref="ProductSearchWarmUp"/> takes.</remarks>
+    /// <remarks>The first read is all the search finds, which <see cref="ProductSearchWarmUp"/> takes.</remarks>
     public async Task RefreshAsync(CancellationToken ct)
     {
         long arrived = Volatile.Read(ref _begun);
