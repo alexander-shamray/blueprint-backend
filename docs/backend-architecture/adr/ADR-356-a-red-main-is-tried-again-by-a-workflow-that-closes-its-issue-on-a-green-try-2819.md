@@ -80,6 +80,20 @@ jobs and steps. Any other green that no try made is a person's as before, and
 where ADR-155 says so of any other green push run, it is read with this
 exception.
 
+**Note, 2026-12-27.** The note above is short of two conditions that
+`newer_green` holds since the harness syncs that brought them. Each step the red
+run left undone, one it failed at or never reached, must be in success in the
+newer run, since a job passes too with its publish skipped by a path filter. And
+a job the red run skipped because one it needs was red must be in success in the
+newer run, unless the green push runs show it skipped on every push. Either one
+unmet leaves the close to a person. So where
+[ADR-396](ADR-396-a-red-publish-is-rerun-beside-a-newer-run-that-did-not-publish-the-same-3080-amending-adr-210.md)
+and
+[ADR-400](ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md)
+say that the retry judges a job by its name alone and can close an issue with a
+publish still owed, that is no longer so. `docs/harness/working-rules.md`, *CI*,
+states the whole rule.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
