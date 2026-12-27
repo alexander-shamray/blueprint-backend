@@ -325,6 +325,18 @@ export function teardown(data) {
             query: `max(quantile_over_time(0.99, outbox_oldest_age_seconds{lane="Local"}[${window}]))`,
             limit: 1,
         },
+        // Each lane again for Ordering alone, whose outbox this run's orders fill: over every service, another's
+        // gauge answers for a missing one, and a row must be NO DATA where Ordering reports nothing.
+        {
+            name: 'Outbox oldest, broker lane, Ordering, p99 < 5 s',
+            query: `max(quantile_over_time(0.99, outbox_oldest_age_seconds{service_name="Ordering.Api", lane="Broker"}[${window}]))`,
+            limit: 5,
+        },
+        {
+            name: 'Outbox oldest, local lane, Ordering, p99 < 1 s',
+            query: `max(quantile_over_time(0.99, outbox_oldest_age_seconds{service_name="Ordering.Api", lane="Local"}[${window}]))`,
+            limit: 1,
+        },
         {
             name: 'Read-model staleness, own events, p99 < 1 s',
             // Every order this run places reaches §6.6's OrderSummaryProjection on

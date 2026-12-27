@@ -45,7 +45,7 @@
       "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
       "targets": [
         {
-          "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\"}[5m]))",
+          "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_route!~\"/health/live|/health/ready|/health/startup\"}[5m]))",
           "legendFormat": "{{service_name}}"
         }
       ]
@@ -72,7 +72,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_response_status_code=~\"5..\"}[5m]) or rate(http_server_request_duration_seconds_count{service_name=~\"$service\", rpc_grpc_status_code=~\"2|4|12|13|14|15\"}[5m])) / sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\"}[5m]))",
+          "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_route!~\"/health/live|/health/ready|/health/startup\", http_response_status_code=~\"5..\"}[5m]) or rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_route!~\"/health/live|/health/ready|/health/startup\", rpc_grpc_status_code=~\"2|4|12|13|14|15\"}[5m])) / sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_route!~\"/health/live|/health/ready|/health/startup\"}[5m]))",
           "legendFormat": "{{service_name}}"
         }
       ]
@@ -99,7 +99,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.99, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{service_name=~\"$service\", http_response_streamed!=\"true\"}[10m])))",
+          "expr": "histogram_quantile(0.99, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{service_name=~\"$service\", http_route!~\"/health/live|/health/ready|/health/startup\", http_response_streamed!=\"true\"}[10m])))",
           "legendFormat": "{{service_name}}"
         }
       ]
