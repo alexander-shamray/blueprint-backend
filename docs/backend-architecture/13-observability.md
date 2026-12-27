@@ -1553,7 +1553,7 @@ response and tags the metric, so a new stream is left out with nothing to add to
 a list, and the gateway tags the stream it relays as the host behind it does.
 The alerts and the canary (§15.5) select on those tags, and the canary's
 `check` fails where the two disagree
-([ADR-408](adr/ADR-408-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md)).
+([ADR-409](adr/ADR-409-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md)).
 
 ### Outbox alerts are per lane
 
