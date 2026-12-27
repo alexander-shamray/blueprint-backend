@@ -93,6 +93,8 @@ const queryDuration = new Trend('slo_query_duration', true);
 // these numbers are sized to GatewayRateLimitOptions' defaults and move only
 // in the change that moves those — which is why both are written here.
 export const options = {
+    // teardown() waits for the last orders to settle and then reads Prometheus, longer than k6's default allows.
+    teardownTimeout: '3m',
     scenarios: {
         // The anonymous product listing — §10.2's `catalog-public` route is
         // GET-only and names `anonymous`, YARP's reserved value for

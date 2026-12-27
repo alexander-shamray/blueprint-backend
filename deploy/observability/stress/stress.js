@@ -48,7 +48,17 @@ import {
     liveRow,
     promRange,
 } from './report.js';
-import { maxOrders, parseGenerator, parseStop, plan, setupMinutes, stages, stepAt, windows } from './steps.js';
+import {
+    maxOrders,
+    parseAbortErrorRate,
+    parseGenerator,
+    parseStop,
+    plan,
+    setupMinutes,
+    stages,
+    stepAt,
+    windows,
+} from './steps.js';
 
 const BASE_URL = __ENV.BASE_URL;
 const KEYCLOAK_URL = __ENV.KEYCLOAK_URL;
@@ -68,9 +78,7 @@ const GENERATOR = parseGenerator(__ENV.STRESS_GENERATOR);
 
 // Unset is the default; an explicit 0 never aborts. Only `errors` applies it:
 // the knee rule crosses on errors far below it.
-const ABORT_ERROR_RATE = STOP !== 'errors' ? 0
-    : __ENV.STRESS_ABORT_ERROR_RATE === undefined || __ENV.STRESS_ABORT_ERROR_RATE === '' ? 0.2
-        : Number(__ENV.STRESS_ABORT_ERROR_RATE);
+const ABORT_ERROR_RATE = STOP === 'errors' ? parseAbortErrorRate(__ENV.STRESS_ABORT_ERROR_RATE, 0.2) : 0;
 
 // THE JOURNEY'S SHAPE. A quarter of sessions order, the rest browse and
 // quote: a shop converts far fewer, but every order is the saga, the outbox,
