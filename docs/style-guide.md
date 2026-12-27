@@ -36,7 +36,7 @@ names its section and is a pointer into it, not a substitute: the
 sections below are the rule, with their exceptions, and a rule applied
 from this list without its section is how one gets "corrected" back.
 
-- **Prose conventions**: 80-column prose, British spelling, identifiers
+- **Prose conventions**: 120-column prose, British spelling, identifiers
   in their real spelling; `§9.3` cross-references citing the section that
   states the claim; bold-led callouts; one `---` and the nav footer.
 - **Comments — every language**: say why and cite the owner; no history,
@@ -66,9 +66,9 @@ from this list without its section is how one gets "corrected" back.
 
 ## Prose conventions
 
-- **Wrap prose at 80 columns.** Tables, code blocks, headings, HTML lines,
-  front matter and reference definitions may exceed it, and so may a link's
-  target or a bare address, though the prose around them may not.
+- **Wrap prose at 120 columns**, the width code takes. Tables, code blocks, headings, HTML lines, front matter and
+  reference definitions may exceed it, and so may a link's target or a bare address, though the prose around them may
+  not. Prose wrapped narrower stays as it is: a paragraph is wrapped anew only where a change touches it.
 - **British spelling in prose** — `behaviour`, `serialisation`, `licence`,
   `normalise`, `organised`. **Identifiers keep their real spelling**:
   `IPipelineBehavior`, `AddAuthorization`, `[Authorize]`. Never "correct" a type
@@ -278,9 +278,9 @@ file and a reviewer are the only things that do.
   a **wrapped** condition, which takes braces — see below.
 - **Explicit types for locals**, except where the right-hand side names the
   type. A reader of a fenced code block has no hover and no go-to-definition,
-  and this blueprint's job is to teach types and contracts. Code blocks may run
-  past 80 columns, so length alone is never a reason to hide a type — if a
-  declaration turns unwieldy, split the expression.
+  and this blueprint's job is to teach types and contracts. Code may run to 120
+  columns, so length alone is never a reason to hide a type — if a declaration
+  turns unwieldy, split the expression.
 
   ```csharp
   IReadOnlyDictionary<ProductId, Money> priceList =

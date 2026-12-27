@@ -72,8 +72,8 @@ dotnet ef migrations add <Name> --project src/Services/Catalog/Catalog.Infrastru
 
 `docs/style-guide.md` is the master copy; read it before "correcting"
 anything, because its *Settled choices* name house forms a reviewer reads
-as oversights. What has to be true before anyone opens it: **prose wraps
-at 80 columns, code at 120, in British spelling, and identifiers keep
+as oversights. What has to be true before anyone opens it: **prose and
+code wrap at 120 columns, in British spelling, and identifiers keep
 their real spelling**; **a comment says why and cites its owner, inside
 the guide's budget**; and **no real credentials**, in a sample or in
 source, §14.1's local-development defaults the one stated exception.

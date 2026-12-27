@@ -257,7 +257,7 @@ the same PR. It waives nothing else. In particular:
 - tests ship in the same PR as the code they cover (§12);
 - exact pins in `Directory.Packages.props`, never `Version=` on a reference;
 - the dialect in [`docs/style-guide.md`](style-guide.md): British prose,
-  identifiers keep their real spelling, 80-column prose, 120-column code;
+  identifiers keep their real spelling, 120-column prose and code;
 - the guide's *Comments* section: a comment says why and cites the owner,
   in code exactly as a chapter would;
 - ADRs appended, never rewritten;

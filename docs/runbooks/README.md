@@ -82,7 +82,7 @@ after it first fires"*.
 
 ## Conventions
 
-British spelling, prose wrapped at 80 columns, `§n.n` for blueprint
+British spelling, prose wrapped at 120 columns, `§n.n` for blueprint
 cross-references — the repository's conventions, and these files are inside the
 one rule that says the blueprint and the code must not contradict each other.
 Where a runbook and a chapter disagree, **the chapter wins**, exactly as §12
