@@ -60,9 +60,15 @@ public sealed class TakeCaptureHandler(
         if (command.AfterDespatch && record is not { IsDispatched: true })
             return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
 
-        // The second trigger, a dispatch after an adopter's amount or the reverse, changes nothing.
+        // The second trigger, a dispatch after an adopter's amount or the reverse, takes nothing. A despatch returns
+        // what an amended order's capture kept above its total; an amendment returns its own (ADR-402).
         if (intent is { Status: PaymentIntentStatus.Captured })
+        {
+            if (command is { Amount: null, AfterDespatch: false } && record is not null)
+                await ReturnExcessAsync(intent, payments, record, ct);
+
             return Ended(CaptureOutcome.Unchanged);
+        }
 
         // ADR-271: a dispatch takes nothing that is due on delivery, and an amount asked for is not one collected.
         if (intent is { Status: PaymentIntentStatus.OnDelivery })
@@ -144,13 +150,7 @@ public sealed class TakeCaptureHandler(
             Captured(log, order.Value, intent.Reference!, null);
 
         if (returned is { } asked)
-        {
-            refunds.Add(asked.Refund);
-            RefundAnswers.Record(asked.Refund, asked.Answer, intent, now);
-
-            if (asked.Refund.Status == RefundStatus.Failed)
-                NotReturned(log, order.Value, intent.Reference!, asked.Refund.FailureReason!, null);
-        }
+            RecordReturned(intent, asked.Refund, asked.Answer, now);
 
         return Ended(CaptureOutcome.Captured);
 
@@ -165,17 +165,21 @@ public sealed class TakeCaptureHandler(
                         payments.First(i => i.Sequence == owed[0]).Channel, CaptureOutcome.Unchanged, owed, error))
                 : Result.Failure<CaptureOutcome>(error);
 
+        // One captured for an amended order is visited too: what it keeps above its share is still to go back.
         int[]? StillToTake()
         {
             if (command.Payment.IsSupplement)
                 return null;
+
+            bool returns = record?.Revision is not null && !command.AfterDespatch;
 
             int[] owed =
             [
                 .. payments
                     .Where(i =>
                         i.Id.IsSupplement &&
-                        i is { Status: PaymentIntentStatus.Authorised, CaptureFailedAt: null } &&
+                        (i is { Status: PaymentIntentStatus.Authorised, CaptureFailedAt: null } ||
+                            (returns && i.Status == PaymentIntentStatus.Captured)) &&
                         record?.Counts(i.Id) == true)
                     .Select(i => i.Sequence)
             ];
@@ -193,6 +197,81 @@ public sealed class TakeCaptureHandler(
             kept += Refund.Refundable(taken, await refunds.ListAsync(taken.Id, ct));
 
         return kept;
+    }
+
+    /// <summary>Returns what a captured payment keeps above its share of an amended total.</summary>
+    /// <remarks>
+    /// The provider's report may record a whole-hold capture whose own unit faulted, and asks for no refund. At an
+    /// unmoved revision the amount and the id are that unit's own, so a refund it did make is replayed (ADR-402).
+    /// </remarks>
+    private async Task ReturnExcessAsync(
+        PaymentIntent captured,
+        IReadOnlyList<PaymentIntent> payments,
+        PaymentOrderRecord record,
+        CancellationToken ct)
+    {
+        if (record is not { Revision: { } revision, TotalAmount: { } total } || !record.Counts(captured.Id))
+            return;
+
+        decimal due = PaymentAmounts.AtExponent(total, captured.Currency);
+        PaymentIntent[] counted = [.. payments.Where(i => record.Counts(i.Id))];
+
+        // Never more than the order's payments keep and are still to take above its total, whoever refunded them.
+        decimal over = await KeptAsync(counted, ct) - due;
+
+        foreach (PaymentIntent toTake in counted.Where(i =>
+            i.CaptureFailedAt is null &&
+            i.Status is PaymentIntentStatus.Authorised or PaymentIntentStatus.OnDelivery))
+        {
+            over += await PaymentShares.OfAsync(toTake, payments, record, due, refunds, ct);
+        }
+
+        decimal own = await KeptAsync([captured], ct) -
+            await PaymentShares.OfAsync(captured, payments, record, due, refunds, ct);
+        decimal excess = Math.Min(own, over);
+
+        if (excess <= 0m || await IsReturningAsync(captured, counted, revision, ct))
+            return;
+
+        ProviderCapabilities channel = await channels.For(captured.Channel).CapabilitiesAsync(ct);
+
+        // Only a hold is captured whole for less: what was collected on delivery is a person's to return (ADR-323).
+        if (!channel.HoldBeforeCapture)
+            return;
+
+        bool returnable = channel.PartialRefund || excess == captured.CapturedAmount;
+        DateTimeOffset now = clock.GetUtcNow();
+
+        if (await ReturnAmendedAsync(captured, revision, excess, returnable, now, ct) is { } asked)
+            RecordReturned(captured, asked.Refund, asked.Answer, now);
+    }
+
+    /// <summary>Whether this revision's refund was asked of the payment, or of a newer one: the amendment returns
+    /// the newest first, a unit each, and is still on its way to this one (ADR-372).</summary>
+    private async Task<bool> IsReturningAsync(
+        PaymentIntent captured,
+        IEnumerable<PaymentIntent> counted,
+        int revision,
+        CancellationToken ct)
+    {
+        foreach (PaymentIntent payment in counted.Where(i => i.Sequence >= captured.Sequence))
+        {
+            RefundId id = new(RefundRequest.AmendmentRefundId(payment.RefundIdKey, revision));
+
+            if ((await refunds.ListAsync(payment.Id, ct)).Any(r => r.Id == id))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void RecordReturned(PaymentIntent captured, Refund refund, RefundResult answer, DateTimeOffset now)
+    {
+        refunds.Add(refund);
+        RefundAnswers.Record(refund, answer, captured, now);
+
+        if (refund.Status == RefundStatus.Failed)
+            NotReturned(log, captured.Order.Value, captured.Reference!, refund.FailureReason!, null);
     }
 
     /// <summary>Asks for the difference back; null where it cannot be asked for.</summary>

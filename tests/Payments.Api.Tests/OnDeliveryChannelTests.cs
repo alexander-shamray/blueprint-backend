@@ -76,6 +76,21 @@ public sealed class OnDeliveryChannelTests(ServiceFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Money_collected_above_an_amended_total_is_left_to_a_person_by_a_later_despatch()
+    {
+        Guid order = await OpenedAsync();
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentOrders SET TotalAmount = 39.60, Revision = 2 WHERE OrderId = {0}",
+            order);
+        await ReportAsync("evt_1", order, ProviderNotification.Captured, 4210);
+
+        await DispatchAsync(new TakeCaptureCommand(PaymentIntentId.First(new OrderId(order)), null, null));
+
+        (await ColumnAsync(order, "Status")).ShouldBe("Captured");
+        (await RefundsAsync(order)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_refused_payment_is_reported_once_and_may_still_be_collected()
     {
         Guid order = await OpenedAsync();
