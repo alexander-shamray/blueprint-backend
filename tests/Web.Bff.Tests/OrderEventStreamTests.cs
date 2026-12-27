@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Common.TestSupport;
 using Shouldly;
 using Web.Bff.Orders;
 using Xunit;
@@ -178,6 +179,25 @@ public sealed class OrderEventStreamTests(BffServiceFixture fixture) : IAsyncLif
 
         body.Split($"event: {OrderEventStream.EventName}").Length.ShouldBe(2);
         body.ShouldContain("\"status\":\"delivered\"");
+    }
+
+    [Fact]
+    public async Task A_stream_is_tagged_out_of_the_latency_signals_and_the_detail_read_is_not()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        await fixture.DeliverAsync(OrderEvents.Delivered(order, At.AddSeconds(1)));
+        using HttpClient client = As(_buyer);
+        using RecordedRequests requests = new(fixture.Factory.Services);
+
+        await client.GetStringAsync($"/v1/orders/{order}", Ct);
+        IReadOnlyDictionary<string, object?> detail = await requests.NextAsync(Ct);
+        using HttpResponseMessage response = await OpenAsync(client, order);
+        await response.Content.ReadAsStringAsync(Ct);
+        IReadOnlyDictionary<string, object?> stream = await requests.NextAsync(Ct);
+
+        detail.ShouldNotContainKey("http.response.streamed");
+        stream["http.response.streamed"].ShouldBe("true");
     }
 
     [Fact]
