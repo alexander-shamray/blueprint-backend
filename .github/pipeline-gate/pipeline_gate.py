@@ -7,6 +7,7 @@ refuses. Stdlib only, on the licence gate's terms.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import re
 import shlex
@@ -1293,7 +1294,7 @@ def _scan_jobs(workflow_text: str) -> tuple[dict[str, list[str]], list[str]]:
     current: list[str] | None = None
     inside = False
     for line in workflow_text.splitlines():
-        if re.match(r"^jobs:\s*$", line):
+        if re.match(r"""^(['"]?)jobs\1\s*:\s*(?:#.*)?$""", line):
             inside = True
         elif not inside:
             continue
@@ -1463,6 +1464,8 @@ def check_grants(root: Path = ROOT) -> list[str]:
             "and checkout would go unread; write the job's key bare or quoted, on a line of its own"
             for line in unread
         )
+        if not jobs and not unread:
+            problems.append(f"{path.name} holds no `jobs:` block this check can read, so no grant in it was judged")
         for job, lines in jobs.items():
             own = read_grants(lines, 4)
             grants = inherited if own is None else own
@@ -1926,8 +1929,8 @@ SELECTS_TERM = re.compile(r"FullyQualifiedName(!?)~([A-Za-z_][A-Za-z0-9_]*(?:\.[
 def read_shards(workflow_text: str) -> list[tuple[str, str]]:
     """The `integration` job's matrix, as (shard, selects) pairs in file order.
 
-    A `selects: >-` value is the line after it, the form a selection too long
-    for one line takes without folding a space into the filter.
+    A `selects: >-` value is every deeper-indented line after it, joined by the
+    space the fold puts there, which no term of the cascade can hold.
     """
     pairs: list[tuple[str, str]] = []
     shard: str | None = None
@@ -1935,10 +1938,12 @@ def read_shards(workflow_text: str) -> list[tuple[str, str]]:
     for position, line in enumerate(body):
         if found := re.match(r"^\s*-\s*shard:\s*(\S+)\s*$", line):
             shard = found.group(1)
-        elif found := re.match(r"^\s*selects:\s*(.*?)\s*$", line):
-            value = found.group(1)
-            if value == ">-" and position + 1 < len(body):
-                value = body[position + 1].strip()
+        elif found := re.match(r"^(\s*)selects:\s*(.*?)\s*$", line):
+            value = found.group(2)
+            if value == ">-":
+                deeper = rf"\s*$|{found.group(1)}\s"
+                folded = itertools.takewhile(lambda text: re.match(deeper, text), body[position + 1:])
+                value = " ".join(text.strip() for text in folded if text.strip())
             if shard is not None:
                 pairs.append((shard, value))
                 shard = None
@@ -2169,7 +2174,8 @@ def read_tested_paths(root: Path, code: list[str]) -> list[tuple[str, str]]:
     trees = {pattern.split("/")[0] for pattern in excluded if pattern.endswith("/**")}
     heads = "|".join(re.escape(pattern.split("/")[0]).replace(r"\*", r'[^"\\/\s]*') for pattern in excluded)
     combined = re.compile(rf'"(?:(?:\.\.[\\/])+)?({heads})"((?:\s*,\s*"[^"]+")*)')
-    slashed = re.compile(rf'(?:"|(?:\.\.[\\/])+)((?:{heads})[\\/][^"\s{{<>]*)')
+    # After a quote, a `../`, or an interpolation or MSBuild property, with or without a separator of its own.
+    slashed = re.compile(rf'(?:"|(?:\.\.[\\/])+|[}})][\\/]?)((?:{heads})[\\/][^"\s{{<>]*)')
 
     sources = [path for tree in ("src", "tests", "tools") for path in sorted((root / tree).rglob("*"))]
     sources += sorted(root.glob("*"))
