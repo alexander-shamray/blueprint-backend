@@ -530,12 +530,12 @@ class ErasureOverdue(unittest.TestCase):
         squash = lambda s: re.sub(r"\s+", "", s)
         self.assertIn(squash(module._OVERDUE), squash(text))
 
-    def test_the_deadline_outlasts_the_sweeps_interval(self):
+    def test_the_gauge_needs_no_sweep_so_the_deadline_waits_for_none(self):
         from scenarios import erasure_overdue as module
-        source = (harness.ROOT / "src/Services/Privacy/Privacy.Infrastructure/Sweep/OverdueSweepService.cs").read_text(
+        source = (harness.ROOT / "src/Services/Privacy/Privacy.Infrastructure/Observability/ErasureStats.cs").read_text(
             encoding="utf-8")
-        minutes = int(re.search(r"Interval = TimeSpan\.FromMinutes\((\d+)\)", source).group(1))
-        self.assertGreater(module.DEADLINE.signal_seconds, minutes * 60)
+        self.assertRegex(source, r"Status = 'Open' AND DueAt <= @Now")
+        self.assertEqual(0, module.DEADLINE.signal_seconds)
 
 
 if __name__ == "__main__":

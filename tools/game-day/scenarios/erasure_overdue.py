@@ -1,6 +1,6 @@
 """docs/runbooks/erasure-overdue.md. Alert: ErasureRequestsOverdue, no `for:`.
-Cause:      Forced through SQL: an Open request due a day ago, marked by the sweep; the organic route is a month.
-First step: the runbook's first query as written, which must list the planted request as Overdue.
+Cause:      Forced through SQL: an Open request due a day ago; the organic route is a month.
+First step: the runbook's first query as written, which must list the planted request.
 Restore:    delete that request by its id and nothing wider, then wait for the alert to resolve.
 """
 
@@ -12,8 +12,8 @@ RUNBOOK = "erasure-overdue.md"
 IMPACT = "none"
 ALERT = "ErasureRequestsOverdue"
 FORCED_THROUGH_SQL = True
-# OverdueSweepService.Interval is a minute, and the gauge reads the table on every collection.
-DEADLINE = harness.Deadline(signal_seconds=70)
+# ErasureStats counts the row by its due time on the next collection, whether or not the sweep has marked it.
+DEADLINE = harness.Deadline(signal_seconds=0)
 REQUEST_ID = "6a3e0000-0000-4000-8000-0000000000ef"
 DATABASE = "Privacy"
 
@@ -31,6 +31,7 @@ _OVERDUE = """
 SELECT r.RequestId, r.Status, r.RaisedAt, r.DueAt, r.Reissues, r.RespondersCsv
 FROM privacy.ErasureRequests r
 WHERE r.Status = 'Overdue'
+    OR (r.Status = 'Open' AND r.DueAt <= SYSDATETIMEOFFSET())
 ORDER BY r.DueAt;
 """
 
