@@ -108,7 +108,10 @@ py -3.12 deploy/keycloak/realm_check.py check --kind local
 - **`mobile-app`'s own shape**, and the realm's refresh-token rotation behind
   it — cited rather than enumerated here, because
   [ADR-044](../../docs/backend-architecture/adr/ADR-044-the-native-client-holds-a-refresh-token-and-the-realm-rotates-it.md)
-  argues each of them and `check_mobile_client` is the list.
+  argues each of them but the next and `check_mobile_client` is the list.
+- **`mobile-app` holds `offline_access` on neither scope list**: an offline
+  token outlives the sign-in session and its idle limit, so one taken from a
+  device would stay good after the customer signs out.
 - **`shipping-worker`'s own shape**, as far as a client object reaches: one
   such client, confidential, service accounts on, no interactive flow, and
   `commerce-api` a default client scope and not an optional one — cited rather
