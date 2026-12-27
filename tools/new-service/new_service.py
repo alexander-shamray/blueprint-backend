@@ -192,6 +192,13 @@ def plan(repo_root: Path, name: str, port: int | None, migration_id: str,
         raise ScaffoldError(
             f"{name} is the template under another casing; it cannot be its own copy"
         )
+    # The leftover check below masks the new name first, so one the template's own
+    # holds would hide every mention of the template the rename missed.
+    if name.lower() in TEMPLATE.lower():
+        raise ScaffoldError(
+            f"'{name}' is part of the template's name, {TEMPLATE}, so a mention the rename "
+            f"missed could not be told from the service's own."
+        )
 
     if host not in HOSTS:
         raise ScaffoldError(f"'{host}' is not a host this script renders; §4.1 names {HOSTS}")

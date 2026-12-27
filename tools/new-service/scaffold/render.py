@@ -631,6 +631,8 @@ MIGRATION_LABELS = (
 # accumulates a block per service.
 SERVICE_KEY = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):$")
 ENV_MARKER = re.compile(r"^# ([A-Za-z0-9]+)'s two §7\.1 keys")
+# "The BFF's" is no service name, and its block ends the one above it all the same.
+ANY_ENV_MARKER = re.compile(r"^# .+'s two §7\.1 keys")
 
 # §14.1's Compose model is an index and one file per deployable unit, so a
 # service's environment is a file this script creates, and the index gains
@@ -1192,8 +1194,9 @@ def compose_included(repo_root: Path) -> list[tuple[int, str]]:
 def update_compose(repo_root: Path, names: Names, port: int | None) -> str:
     """The index gains one line, and nothing else in it moves.
 
-    The port check reads every included file, since the index itself publishes
-    nothing; its pattern carries the host-IP prefix §14.1 gives every mapping.
+    The port check reads every Compose file, an optional overlay the index does
+    not include among them: its port collides on the day the overlay is raised.
+    The pattern carries the host-IP prefix §14.1 gives every mapping.
     """
     entries = compose_included(repo_root)
 
@@ -1202,9 +1205,12 @@ def update_compose(repo_root: Path, names: Names, port: int | None) -> str:
     # and find every port free, which is the fail-open shape this check exists
     # to be the opposite of.
     if port is not None:
-        for _, entry in entries:
-            included, _ = read(repo_root, f"{COMPOSE_DIR}/{entry}")
-            if re.search(rf'"(?:{HOST_IP}:)?{port}:\d+"', included):
+        compose = repo_root / COMPOSE_DIR
+        beside = [path.relative_to(compose).as_posix()
+                  for pattern in ("*.yml", f"{COMPOSE_UNITS}/*.yml") for path in sorted(compose.glob(pattern))]
+        for entry in dict.fromkeys([*(entry for _, entry in entries), *beside]):
+            published, _ = read(repo_root, f"{COMPOSE_DIR}/{entry}")
+            if re.search(rf'"(?:{HOST_IP}:)?{port}:\d+"', published):
                 raise ScaffoldError(
                     f"port {port} is already published in {COMPOSE_DIR}/{entry}"
                 )
@@ -1356,8 +1362,7 @@ def update_env_example(repo_root: Path, names: Names) -> str:
     text, newline = read(repo_root, "deploy/compose/.env.example")
     lines = text.split("\n")
 
-    marks = [(i, m.group(1)) for i, line in enumerate(lines) if (m := ENV_MARKER.match(line))]
-    template = [i for i, service in marks if service == TEMPLATE]
+    template = [i for i, line in enumerate(lines) if (m := ENV_MARKER.match(line)) and m.group(1) == TEMPLATE]
     if len(template) != 1:
         raise ScaffoldError(
             f".env.example: expected exactly one \"# {TEMPLATE}'s two §7.1 keys\" block, "
@@ -1365,8 +1370,7 @@ def update_env_example(repo_root: Path, names: Names) -> str:
         )
 
     start = template[0]
-    following = [i for i, _ in marks if i > start]
-    stop = following[0] if following else len(lines)
+    stop = next((i for i, line in enumerate(lines) if i > start and ANY_ENV_MARKER.match(line)), len(lines))
 
     block = names.rename("\n".join(lines[start:stop]).rstrip("\n"))
     return restore(text.rstrip("\n") + "\n\n" + block + "\n", newline)

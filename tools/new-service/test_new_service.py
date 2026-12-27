@@ -2236,6 +2236,12 @@ class RefusesToRun(unittest.TestCase):
             with self.assertRaises(ScaffoldError):
                 render(name=alias)
 
+    def test_a_name_the_templates_own_holds_is_refused(self):
+        # The leftover check masks the new name first, so `Log` would hide every `Catalog` the rename missed.
+        for name in ("Cat", "Log", "Catalo"):
+            with self.subTest(name), self.assertRaisesRegex(ScaffoldError, "part of the template's name"):
+                render(name=name)
+
     def test_a_rename_never_re_enters_its_own_output(self):
         # Chained replaces fed each pass to the next: `CATALOGSearch` turned a
         # source `Catalog` into `CATALOGSEARCHSearch`, because the pascal pass
@@ -2494,6 +2500,25 @@ class RefusesToRun(unittest.TestCase):
                 with self.assertRaises(ScaffoldError) as raised:
                     render(repo_root=root, port=5104)
                 self.assertIn("port 5104 is already published", str(raised.exception))
+
+    def test_a_port_an_optional_compose_file_publishes_is_taken(self):
+        for entry, port in (("docker-compose.external-erp.yml", 5196), ("docker-compose.external-pricing.yml", 5197)):
+            with self.subTest(entry), self.assertRaisesRegex(
+                    ScaffoldError, f"port {port} is already published in {re.escape("deploy/compose/" + entry)}"):
+                render(port=port)
+
+    def test_the_templates_env_block_ends_at_any_services_marker(self):
+        # Ordering's block removed, the BFF's follows Catalog's, and "The BFF" is no service name.
+        with tempfile.TemporaryDirectory() as directory:
+            root = template_copy(Path(directory))
+            example = root / "deploy/compose/.env.example"
+            text = example.read_bytes().decode("utf-8").replace("\r\n", "\n")
+            start, stop = text.index("# Ordering's two §7.1 keys"), text.index("# The BFF's two §7.1 keys")
+            example.write_bytes((text[:start] + text[stop:]).encode("utf-8"))
+
+            env = render(repo_root=root).updated["deploy/compose/.env.example"]
+
+        self.assertEqual(1, env.count("# The BFF's two §7.1 keys"))
 
     def test_a_template_whose_api_block_is_not_bound_to_loopback(self):
         # The other half of the loopback rule, which a render-and-read
@@ -3282,8 +3307,11 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
         source = REPO_ROOT / scaffold.reproduce.SCAFFOLD
         shutil.copytree(source, directory / scaffold.reproduce.SCAFFOLD,
                         ignore=shutil.ignore_patterns("__pycache__"))
-        (directory / SCAN_GATE).parent.mkdir(parents=True)
-        shutil.copyfile(REPO_ROOT / SCAN_GATE, directory / SCAN_GATE)
+        for relative in (SCAN_GATE, TEMPLATE_UNIT):
+            (directory / relative).parent.mkdir(parents=True)
+            shutil.copyfile(REPO_ROOT / relative, directory / relative)
+        for root in COPY_ROOTS:
+            shutil.copytree(REPO_ROOT / root, directory / root, ignore=shutil.ignore_patterns("bin", "obj"))
 
     def test_a_parent_scaffold_that_neither_landed_nor_shipped_is_not_run(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -3372,9 +3400,24 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
                 with self.assertRaisesRegex(ScaffoldError, f"its {re.escape(relative)} is not"):
                     scaffold.reproduce.vouch("p" * 40, Path(directory), REPO_ROOT)
 
+    def test_a_template_that_is_not_the_shipped_one_is_refused(self):
+        marker = "src/Services/Catalog/Catalog.Domain/Catalog.Domain.csproj"
+        added = "src/Services/Catalog/Catalog.Domain/Unreviewed.cs"
+        for relative, content in ((marker, "changed"), (added, "added"), (marker, None), (TEMPLATE_UNIT, "changed")):
+            with self.subTest(relative, content=content), tempfile.TemporaryDirectory() as directory:
+                self.shipped_copy(Path(directory))
+                path = Path(directory) / relative
+                if content is None:
+                    path.unlink()
+                else:
+                    path.write_text(content, encoding="utf-8")
+
+                with self.assertRaisesRegex(ScaffoldError, f"its {re.escape(relative)} is not"):
+                    scaffold.reproduce.vouch("p" * 40, Path(directory), REPO_ROOT)
+
     def test_a_link_on_the_way_to_the_scaffold_is_refused_though_every_file_matches(self):
         # Patched rather than created: Windows grants a symlink only to an elevated or developer account.
-        for linked in ("tools", "tools/new-service/scaffold", ".github/secret-scan"):
+        for linked in ("tools", "tools/new-service/scaffold", ".github/secret-scan", "src/Services/Catalog"):
             with self.subTest(linked), tempfile.TemporaryDirectory() as directory:
                 self.shipped_copy(Path(directory))
                 link = Path(directory) / linked
