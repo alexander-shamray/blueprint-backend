@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `BusinessVolumeDrop`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | `orders.placed` per hour down > 50% against the same hour last week |
+| Condition | `orders.placed` per hour down > 50% against the same hour last week, when that hour had orders enough to compare |
 | Signal | `OrderMetrics`, recorded by `OrderSummaryProjection` ([§13.3](../backend-architecture/13-observability.md)) |
 | Owner | The service team ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -15,7 +15,9 @@ service healthy, no 5xx, no lag, no exception — and no orders.
 
 Week-over-week rather than a fixed floor, because a volume alert with no
 seasonality model is the first pager people mute. Tuesday 03:00 is quiet and
-that is not an incident.
+that is not an incident. The rule also asks last week's hour for a smallest
+number of orders, because half of a handful is chance: **a platform that sells
+less than that in an hour gets no page from this rule**, day or night.
 
 ## Rule out "it is real" last, not first
 
