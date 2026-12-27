@@ -76,6 +76,13 @@ return the difference. Where the despatch is delivered again, on a channel that
 holds and can return it, that delivery does; every other case still waits. The
 refund still gets a receipt the supplement's capture need not balance.
 
+**Amended by
+[ADR-406](ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)**:
+the capture is published before the provider is asked, so it states a return
+the provider then declines as well. "Or where the provider declines it" and
+"the provider declines the refund" above no longer hold: that refund is one
+that fails later, and the sale waits as it does for those.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
