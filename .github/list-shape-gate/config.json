@@ -1,7 +1,30 @@
 {
   "clean": [
+    "src/BFF/Web.Bff.Migrator/**",
+    "src/BFF/Web.Bff.Persistence/**",
+    "src/BuildingBlocks/Common.Application/**",
+    "src/BuildingBlocks/Common.Assistant/**",
+    "src/BuildingBlocks/Common.Contracts/**",
+    "src/BuildingBlocks/Common.Domain/**",
+    "src/BuildingBlocks/Common.Infrastructure.Messaging/**",
+    "src/BuildingBlocks/Common.Web/**",
+    "src/Composite/**",
+    "src/Gateway/**",
+    "src/Services/Catalog/**",
+    "src/Services/Exchange/**",
+    "src/Services/Inventory/**",
+    "src/Services/Notifications/Notifications.Api/**",
+    "src/Services/Notifications/Notifications.Application/**",
+    "src/Services/Notifications/Notifications.Migrator/**",
+    "src/Services/Notifications/Notifications.Worker/**",
+    "src/Services/Ordering/**",
     "src/Services/Payments/**",
-    "tests/Payments.Application.Tests/**",
-    "tests/Payments.Domain.Tests/**"
+    "src/Services/Privacy/**",
+    "src/Services/Receipts/**",
+    "src/Services/Shipping/**",
+    "tests/**",
+    "tools/bff-replay/**",
+    "tools/erp-simulator/**",
+    "tools/psp-simulator/**"
   ]
 }
