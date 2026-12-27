@@ -1655,6 +1655,96 @@ class TheGitArgvGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertAdmitted(command)
 
+    # `RUNS` is where a command stands that bash runs.
+    HASH_IN_AN_EXPANSION = (
+        'if [ "${#files[@]}" -gt 0 ] || [ ${#files[@]} -eq 0 ]; then RUNS; fi',
+        "line=${line%% #*}; RUNS",
+        'line="${x%% #*}"; RUNS',
+        'line="${x%" #"*}"; RUNS',
+        'line="${x%"a}b #"}"; RUNS',
+        'line="$(echo "${x%" #"*}")"; RUNS',
+        'echo "$(echo ${x%% #*})"; RUNS',
+        "n=${#name}; RUNS",
+        "n=${#}; RUNS",
+        "line=${x%%[ #]*}; RUNS",
+        "line=${x/(/ #}; RUNS",
+        "line=${x:-${y%% #*}}; RUNS",
+        "echo ${x%% #*} >/dev/null; RUNS",
+        "echo >/dev/null ${x%% #*} && RUNS",
+        "line=$\\\n{x%% #*}; RUNS",
+        'line="$\\\n{x%" #"*}"; RUNS',
+        "line=${\\\nx%% #*}; RUNS",
+        "echo ${x:-{ #}; RUNS",
+    )
+    # A comment is still one in a substitution an expansion holds, and behind the expansion, with its lone quote.
+    COMMENT_BY_AN_EXPANSION = (
+        f"x=${{x:-$(date # it's{NEWLINE})}}; RUNS",
+        f"x=${{x:-$(case a in a) date;; esac # it's{NEWLINE})}}; RUNS",
+        f'x="${{x:-"$(date # it\'s{NEWLINE})"}}"; RUNS',
+        f"echo ${{x}} # it's{NEWLINE}RUNS",
+        f"echo ${{x%% #*}} # it's{NEWLINE}RUNS",
+        f"echo \"${{x:-a}}\" # it's{NEWLINE}RUNS",
+        f"echo \"${{x%\" #\"*}}\" # it's{NEWLINE}RUNS",
+        # A quote or a brace the expansion only holds as text, an escaped `$` before a brace, and a backtick's comment.
+        f"echo \"${{x%'${{'}}\"{NEWLINE}RUNS",
+        f"echo \"${{x%'}}'}}\"{NEWLINE}RUNS",
+        f"echo \"${{x%$'\\''}}\"{NEWLINE}RUNS",
+        f"echo \"${{x%$'a\"b\"c'}}\"{NEWLINE}RUNS",
+        "echo \"${x%$$'\\'}\"; RUNS; echo \"'}\"",
+        f"echo $\\${{x # '{NEWLINE}RUNS # '",
+        f"echo ${{x:-$${{}} # '{NEWLINE}RUNS # '",
+        f"echo ${{x:-`date # '`}}{NEWLINE}RUNS # '",
+        f"echo ${{x:-`date # it's`}}{NEWLINE}RUNS",
+        f"echo ${{x:-`echo '${{'`}}{NEWLINE}RUNS",
+    )
+
+    def test_a_hash_in_a_parameter_expansion_opens_no_comment(self):
+        guard = self.guard_module()
+        for line in self.HASH_IN_AN_EXPANSION + self.COMMENT_BY_AN_EXPANSION:
+            with self.subTest(line=line):
+                self.assertAdmitted(line.replace("RUNS", "git status"))
+                self.assertRefused(line.replace("RUNS", "git push origin +HEAD:main"))
+                self.assertIn(["git", "status"], [run[0][-2:] for run in guard.raw_runs(
+                    guard.performed_text(line.replace("RUNS", "git status"))) if not isinstance(run, str)])
+
+        # So it is inside an expansion too. Bash runs that only from 5.3 on, so no control of these.
+        for line in (f"echo ${{x:-${{ date # it's{NEWLINE}}}}}; RUNS # '",
+                     f"echo ${{x:-${{ {{ date; }} # it's{NEWLINE}}}}}; RUNS # '",
+                     f'echo "${{x:-${{ date # it\'s{NEWLINE}}}}}"; RUNS # \'',
+                     f"echo $(echo ${{x:-${{ date # it's{NEWLINE}}}}}); RUNS # '"):
+            with self.subTest(line=line):
+                self.assertRefused(line.replace("RUNS", "git push origin +HEAD:main"))
+
+        # A brace in a substitution an expansion holds does not close the expansion.
+        for held in ("$({ :; })", "$(f() { :; })", "$(echo })", '"$({ :; })"', "`echo }`"):
+            with self.subTest(held=held):
+                self.assertRefused(f"git${{x:-{held}}} push origin +HEAD:main")
+
+        # A continuation before the brace hides neither a default nor what posix mode runs behind a lone quote.
+        self.assertRefused(f"$\\{NEWLINE}{{x:-git}} push origin +HEAD:main")
+        self.assertRefused(f"echo \"$\\{NEWLINE}{{x:-'}}\"; git push origin +HEAD:main; echo \"'}}\"")
+
+        # Behind the expansion a `#` is a comment, and a function substitution holds a command, where one is too.
+        self.assertAdmitted("echo ${x%% #*} # git push origin +HEAD:main")
+        self.assertAdmitted('echo "${x%" #"*}" # git push origin +HEAD:main')
+        self.assertEqual("comment", guard.quote_states("${ date # it's")[-1])
+
+    def test_bash_runs_what_follows_a_hash_in_an_expansion(self):
+        # The control of the rows above: `echo RAN` stands where the push does.
+        if int(run_bash("echo ${BASH_VERSINFO[0]}").stdout) < 4:
+            self.skipTest("bash 3.2, macOS's own, counts the quotes and parens of a comment in an expansion")
+        for line in self.HASH_IN_AN_EXPANSION + self.COMMENT_BY_AN_EXPANSION:
+            with self.subTest(line=line):
+                self.assertIn("RAN", run_bash("x='a #b' " + NEWLINE + line.replace("RUNS", "echo RAN")).stdout.split())
+
+    def test_the_scan_of_expansions_stays_linear(self):
+        for unit in ("${x%% #*} ", '"${x%" #"*}" ', '"${x:-', "${x:-", '"${x:-"', "${x:-$( ", '"${x:-`', "${x:-`"):
+            with self.subTest(unit=unit):
+                guard = self.guard_module()
+                started = time.process_time()
+                guard.quote_states(unit * (40_000 // len(unit)))
+                self.assertLess(time.process_time() - started, 10)
+
     def test_a_newline_separates_commands(self):
         # With `whitespace_split=True` `shlex` never emits a newline,
         # so a `"\n"` in `SEPARATORS` matches nothing and every line
@@ -4819,6 +4909,10 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         spec.loader.exec_module(guard)
         self.assertEqual(guard.line_values(f"M={place}; cp -r . $M/"), {"M": place})
         self.assertEqual(guard.line_values(f"IF\\\nS=/; M={place}; cp -r . $M/"), {})
+        # An assignment whose value is unread assigns the name it spells and no other; the command behind it still may.
+        self.assertEqual(guard.line_values(f"M={place}; X=$(date); cp -r . $M/"), {"M": place})
+        self.assertEqual(guard.line_values(f"M={place}; X=$(date) eval x; cp -r . $M/"), {})
+        self.assertEqual(guard.line_values(f"M={place}; $(date); cp -r . $M/"), {})
         # A value naming a denied path is judged as that path, where it was admitted unread.
         self.refused("F=.claude/settings.json; ls > $F", 'D=.claude && cp a "$D/settings.json"',
                      "F=.claude/settings.json\ntee $F")
