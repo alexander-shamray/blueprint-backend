@@ -40,6 +40,11 @@ quotes nothing it was sent. A letter that merely looks like punctuation, a
 katakana ノ drawn as a slash among them, still passes: no mail client links it,
 but a customer may read it as part of an address.
 
+**Amended by
+[ADR-216](ADR-216-the-visible-text-rule-is-held-in-common-domain-and-an-erasure-amendments-reason-is-held-to-it-2166-amending-adr-084.md)**:
+the rule is held in `Common.Domain`, and `ThirdPartyText.Recordable` delegates
+to it. ADR-216 names what has amended the rule since.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
