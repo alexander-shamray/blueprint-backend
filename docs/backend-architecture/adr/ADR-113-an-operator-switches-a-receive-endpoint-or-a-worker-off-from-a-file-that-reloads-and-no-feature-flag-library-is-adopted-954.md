@@ -73,6 +73,12 @@ off. This record is otherwise unchanged.
 the file contributes `Switches:Off` and its items and no other key, so writing
 its ConfigMap overrides no other setting. This record is otherwise unchanged.
 
+**Amended by
+[ADR-402](ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md)**:
+a reload that meets a file which does not parse keeps the switches last read,
+logs an error and is reported Degraded, where it had left nothing off. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

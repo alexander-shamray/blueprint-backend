@@ -36,6 +36,12 @@ holds a single value, which binds as no name and so would read Healthy; the
 host refuses to start with one. It stays Degraded and never Unhealthy. This
 record is otherwise unchanged.
 
+**Amended by
+[ADR-402](ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md)**:
+the check is also Degraded, with the reason, while the switch file on disk does
+not parse, whether or not a name is off. It stays Degraded and never
+Unhealthy. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

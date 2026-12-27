@@ -49,6 +49,8 @@ single call every `Program.cs` makes (§4.2). Both overloads, from
         // Liveness only; readiness checks need connection strings a service owns (§13.5).
         builder.Services.AddHealthChecks();
 
+        builder.Services.AddHostedService<SwitchFileReporter>();   // §13.5
+
         // Chosen, not inherited: an escaped exception is a defect, so the host stops and is restarted (§13.5).
         builder.Services.Configure<HostOptions>(o =>
             o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.StopHost);
@@ -1346,10 +1348,18 @@ It reports Degraded while a receive endpoint or a worker loop is switched off
 and while `Switches:Off` holds a single value, which a list does not bind from
 and so switches nothing off; a host that starts with one refuses to start
 ([ADR-147](adr/ADR-147-a-scalar-switchesoff-refuses-the-host-at-start-and-is-reported-degraded-on-a-reload-1291-amending-adr-113-and-adr-115.md)). It
-is never Unhealthy, so `/health/ready` still answers 200 and a deliberate stop
-does not take the pod out of service. The endpoint sets no `ResultStatusCodes`,
-so ASP.NET's default maps Degraded to 200 and only Unhealthy to 503. A
-host carries it only if ADR-113 gave it the switch.
+reports Degraded too while the switch file on disk does not parse: a reload
+that meets one keeps the switches last read, so nothing switched off comes back
+on, and the check's description says why until a reload reads the file or finds
+it removed
+([ADR-402](adr/ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md)).
+`SwitchFileReporter`, registered in §13.2, logs the same failure at Error. A
+file that does not parse at the host's first load still stops the host from
+starting. The check is never Unhealthy, so `/health/ready` still answers 200
+and neither a deliberate stop nor a broken file takes the pod out of service.
+The endpoint sets no `ResultStatusCodes`, so ASP.NET's default maps Degraded to
+200 and only Unhealthy to 503. A host carries it only if ADR-113 gave it the
+switch.
 
 **The endpoints** are mapped once in `Common.Web`, since the tag predicates are
 identical for every service and need no configuration. `Program.cs` calls this
