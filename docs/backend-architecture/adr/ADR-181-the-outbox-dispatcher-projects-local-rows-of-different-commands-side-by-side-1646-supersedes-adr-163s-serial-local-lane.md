@@ -11,7 +11,7 @@ projected every `Local` row of a pass one at a time. The bound is 4. The
 row's delivery still stops on the pass's token. Ordering's
 `OutboxDispatcherTests` holds rows of different commands to the bound, and to
 more than one at a time, and one command's rows to one.
-**Why.** ADR-172's two-machine stress run `20261031-102448`, at `853dce80e`,
+**Why.** ADR-172's two-machine stress run `20261031-102448`, at `70e5bf28f`,
 knee-stopped at step 5, 2800 VUs, on Ordering's oldest outbox row. Its rows,
 read back from `ordering.OutboxMessages` by `OccurredAt` and `ProcessedAt`,
 say which lane set the rate. Over step 2's hold both lanes kept up: 16 887

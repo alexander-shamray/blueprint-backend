@@ -54,7 +54,7 @@ otherwise start a pod that refuses to start. So do §14.2's database half,
 broker half and the `consume` signal are PR-2's.
 
 **Not run before it was written.** Every anchor quoted below was read from
-the tree at `cc453404`. The code blocks are written against that tree and
+the tree at `a6bc9c53`. The code blocks are written against that tree and
 have not been compiled; each task's run steps are the first proof, and a
 divergence they find is fixed in the task, not carried.
 

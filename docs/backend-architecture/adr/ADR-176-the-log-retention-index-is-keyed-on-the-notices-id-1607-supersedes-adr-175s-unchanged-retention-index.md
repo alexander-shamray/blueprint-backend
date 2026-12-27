@@ -9,7 +9,7 @@ notices by `ORDER BY n.CompletedAt` and names no index. The migration is
 unchanged; ADR-175's claim index and the shapes it refused stand.
 **Why.** [ADR-175](ADR-175-the-send-claims-index-is-keyed-on-the-notices-id-1607.md)
 rekeyed the send claim's index and left this one, which its bench did not
-reproduce. The two-machine stress run after it, 20261030-190623 on e94c4dc65,
+reproduce. The two-machine stress run after it, 20261030-190623 on a34fcdfd9,
 read `sys.dm_db_index_operational_stats` before and after: this index took
 52 183 ms of page latch over 105 240 inserts, about 0.50 ms a row and almost
 all of `NotificationLog`'s, against 1 067 ms on the rekeyed claim index and

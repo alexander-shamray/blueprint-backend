@@ -11,7 +11,7 @@ option on §9.4's `OutboxMessages` keys is not reopened here.
 key, as the next wait on the saga endpoint, and #1581 asked whether ADR-161's
 option, which paces the inserts queueing on such a key's last page, moves it.
 Four runs of the stress plan (level `high`, stop rule `knee`) were made on one
-stack at `0680052f0`, alternating the option off and on, with the saga
+stack at `18d9b3b65`, alternating the option off and on, with the saga
 endpoint's concurrency at ADR-167's 48 and both of MassTransit's
 `OutboxMessage` statements pinned to their clustered-seek plans through Query
 Store, so no run could flip plan as #1570's one earlier try at the option did.

@@ -33,7 +33,7 @@ at 12.4 ms over 365 410 runs, and the scan, compiled at 04:06 UTC on
 2026-10-29 when an index rebuild invalidated the cached plan, at 340.7 ms over
 57 561. That flip confounded two of the runs made for #1570 before it was
 found. Runs of the stress plan (level `high`, stop rule `knee`) were then made
-on one stack at `24b431098`, each knee-stopping at step 1, 3200 VUs, with
+on one stack at `2529d378b`, each knee-stopping at step 1, 3200 VUs, with
 Ordering exporting metrics every 5 s and SQL Server sampled every 200 ms. The
 saga endpoint's concurrency was set to 48 in each, which is MassTransit
 8.5.12's own default here, `Math.Max(Environment.ProcessorCount * 2, 16)` for

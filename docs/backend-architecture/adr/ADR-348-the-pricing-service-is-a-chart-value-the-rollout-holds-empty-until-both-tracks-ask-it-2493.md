@@ -18,7 +18,7 @@ category are the built-in rule's. `pricing.tipTaxCategory` stands beside either.
 It refuses the block on any other chart. The `ordering-api` descriptor holds
 `pricing.service.baseUrl` empty under
 [ADR-126](ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md),
-until `77b00dd878936e451adbfcfaf1909178c82597f3`, the last commit of the pull
+until `5788575014b7222d9b520885ce29e3dea493e871`, the last commit of the pull
 request that added the service.
 
 **Why.** ADR-347 left the three keys out of every chart until the service could
@@ -61,7 +61,7 @@ difference between a canary and the stable track.
 an order is reserved as it is placed, which a replica of the commit named above
 does not do: it asks for a quote, which holds nothing, so a code that may be
 used once can be spent twice. The hold therefore names
-`1a61d9661dec9259812553bb89835c26a7e0a96e`, the last commit of that record's
+`6ef744f6da49ef0edfd870616f0895390766b425`, the last commit of that record's
 pull request on `main`, and *Consequences*' "that commit" is this one.
 
 ---

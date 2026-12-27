@@ -165,7 +165,7 @@ that pins each. None of them is reached by the obvious cases.
 
 ## Measured basis of the selector
 
-Measured on 2026-10-01 against `main` at `b07cd0b2`, by a throwaway test per
+Measured on 2026-10-01 against `main` at `85a569ae`, by a throwaway test per
 host that printed every endpoint in `EndpointDataSource` with its display
 name, route pattern, `IHttpMethodMetadata`, endpoint name, handler
 `MethodInfo` and metadata types. Inventory's `reinstate` row is PR-B's shape.
@@ -245,7 +245,7 @@ The selector that follows:
 | Modify `docs/backend-architecture/appendix-a-adrs.md` | the ADR's index row |
 | Modify `docs/backend-architecture/08-caching-redis.md` | §8.5's opening rule |
 
-Line numbers below are `main` at `b07cd0b2`. PR-A and PR-B move some of
+Line numbers below are `main` at `85a569ae`. PR-A and PR-B move some of
 them; every edit is given by the text it replaces, which is what to trust.
 
 ---
@@ -1662,7 +1662,7 @@ WriteEndpointRuleTests holds the rule over this host and names the three, so a f
 - Create: `tests/Inventory.Api.Tests/WriteEndpointRuleTests.cs`
 - Modify: `src/Services/Inventory/Inventory.Api/Endpoints/ReservationEndpoints.cs`
   — the tails of the `ReleaseReservation` and `ReinstateReservation` chains
-  (lines 39–40 and 50–51 on `main` at `b07cd0b2`; PR-B moves the second)
+  (lines 39–40 and 50–51 on `main` at `85a569ae`; PR-B moves the second)
 - Modify: `src/Services/Inventory/Inventory.Api/Endpoints/StockEndpoints.cs:25-26`
 - Modify: `tests/Inventory.Api.Tests/AuthorizationPolicyTests.cs` — PR-B's
   test and the two `using` lines it brought

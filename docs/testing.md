@@ -58,7 +58,7 @@ against nothing, so `ci.yml` runs its suite alone. Run it after a change
 that adds a module there or slows one. The ceilings are `CEILINGS` and
 `DEFAULT_CEILING` in that script, and each named ceiling follows its row in
 this table. The table's base measurement ran each module alone on Windows 11
-under Python 3.12 at `e037e499`: 704 tests, 482 seconds in all. The script's
+under Python 3.12 at `c199b7dd`: 704 tests, 482 seconds in all. The script's
 suite holds each named ceiling to its row, and a module with no row to
 `DEFAULT_CEILING` alone: a `chore/harness-sync-*` branch is never committed
 to (`docs/superpowers/plans/2026-11-05-shared-harness-4-dispatch-syncs.md`,
@@ -103,18 +103,18 @@ nothing flags.
 `test_team_board.py` arrived after that measurement and was timed the same
 way on its own branch, #1578's; so were the five `/dispatch` modules, on
 #1691's, each run alone by this script. `test_python_hygiene.py` arrived with
-the sync to blueprint-harness fd87ad6 and was timed alone on its branch, as
+the sync to blueprint-harness 9b14fbb and was timed alone on its branch, as
 `discover -s .claude/scripts -p test_python_hygiene.py` over three runs. The
-eleven modules the sync to blueprint-harness f5e2536 added, and
+eleven modules the sync to blueprint-harness 7ad38e1 added, and
 `test_pr_helpers.py` and `test_sweep_slices.py`, which it cut, were timed by
 this script on that sync's branch. `test_sync_pr.py` arrived with the sync to
-blueprint-harness 0652b27 and was timed alone as
+blueprint-harness f2bf6db and was timed alone as
 `discover -s .claude/scripts -p test_sync_pr.py`, because this script stops a
 module with no ceiling of its own at `KILL_FACTOR` times `DEFAULT_CEILING`. The
-four modules the sync to blueprint-harness 5cc23b5 added were timed by this
+four modules the sync to blueprint-harness e9bfa06 added were timed by this
 script on that sync's branch, and their rows landed before it.
 `test_git_trailer_pr.py` was timed by this script on a copy of the head of
-the sync to blueprint-harness 9f63bd2, which adds it, the middle of three
+the sync to blueprint-harness 471c189, which adds it, the middle of three
 runs; its row landed before it.
 
 **Why Python is `py -3.12`** (`.harness/agent-rules.md`, *Hard rules*,

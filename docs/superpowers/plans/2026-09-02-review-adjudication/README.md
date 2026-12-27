@@ -8,7 +8,7 @@ sits under a path `.claude/settings.json` denies to every session — `agents/`,
 human's, made with the deny lifted and restored, as PR #73 and PR #134 did.
 The session that wrote this could not apply it, so it wrote the whole of it
 instead: the three files beside this one are complete and drop in unchanged,
-and the sections below are old → new blocks against `main` at `d16d3be`.
+and the sections below are old → new blocks against `main` at `6897c17`.
 
 | Beside this file | Goes to |
 |---|---|
@@ -24,7 +24,7 @@ human's edits, made with the deny lifted and restored — the way PR #73 and PR
 #134 landed theirs. Two files are complete drop-ins beside this one
 (`review-adjudicator.md`, `review-grok.md`), one is a new helper
 (`gh-issue-create.sh`), and the rest are old → new blocks against the text as
-it stands on `main` at d16d3be.
+it stands on `main` at 6897c17.
 
 ## What the change is
 

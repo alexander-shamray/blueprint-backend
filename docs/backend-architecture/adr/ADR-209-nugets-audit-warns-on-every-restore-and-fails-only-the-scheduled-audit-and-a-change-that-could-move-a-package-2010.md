@@ -13,7 +13,7 @@ a NuGet configuration in any spelling NuGet reads. Every other restore, the
 integration shards', the per-commit builds', each image's and a developer's,
 warns.
 **Why.** An advisory is published against a package, not against a commit. On
-266e955, a change to one document, three integration shards failed their
+b11f7e9, a change to one document, three integration shards failed their
 restore on NU1902 for a package no change had moved, and until a pin landed
 every open pull request was red for the same reason (#1945, #2010). ADR-019
 made every warning an error so that a change could not hide one behind a long

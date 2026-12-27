@@ -13,7 +13,7 @@ runtime contexts keep EF Core's default.
 [ADR-180](ADR-180-the-outbox-key-is-random-and-its-claim-index-is-led-by-a-bucket-1623-supersedes-adr-161s-sequential-key-option.md)'s
 `KeyOutboxOnRandomId` adds `Id` with a non-deterministic default, which SQL
 Server writes into every row rather than recording as metadata, before the
-clustered key sorts them again. On the Compose stack at `853dce80e`,
+clustered key sorts them again. On the Compose stack at `70e5bf28f`,
 Ordering's outbox held 1 786 852 processed rows the retention purge had not
 reached, and the migrator failed that command at 35 seconds; its transaction
 rolled back and left the schema intact. The same migration, scripted and run

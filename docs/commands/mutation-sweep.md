@@ -57,7 +57,7 @@ output, measured on 2026-10-27; the reports go beside the worktree, where
 
 ## Why the runner is pinned to the testing platform
 
-Stryker's default runner is VSTest. On 2026-10-27, at `33227bd`, it reported
+Stryker's default runner is VSTest. On 2026-10-27, at `abefd2f`, it reported
 the domain suites of six projects as having detected every mutant, and the
 seventh as having detected none. The Microsoft Testing Platform runner, on
 the same commit, reported mutants surviving in all seven, and one of them was

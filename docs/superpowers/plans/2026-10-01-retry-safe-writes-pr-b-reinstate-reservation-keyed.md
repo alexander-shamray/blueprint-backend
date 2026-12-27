@@ -29,7 +29,7 @@ table, the PR-B row of *Delivery*, and the *Inventory* line of *Testing*.
 Decision 1 is PR-A's and Decision 2 is PR-C's; neither is planned here.
 
 **Measured on:** the code and every expected output below were prototyped in
-a scratch clone of `main` at `b07cd0b2`. `main` stood at `96ef48c2` when this
+a scratch clone of `main` at `85a569ae`. `main` stood at `7f79025c` when this
 was written, and no path under `src/Services/Inventory` or `tests/Inventory.*`
 differs between the two. A test count below is a measurement on that commit:
 on a later `main` the number may have moved, and what has to hold is
@@ -246,7 +246,7 @@ dotnet test tests/Inventory.Application.Tests
 dotnet test tests/Inventory.Api.Tests
 ```
 
-Expected, as measured on `b07cd0b2`: the build ends `0 Warning(s)`,
+Expected, as measured on `85a569ae`: the build ends `0 Warning(s)`,
 `0 Error(s)`; then
 
 ```

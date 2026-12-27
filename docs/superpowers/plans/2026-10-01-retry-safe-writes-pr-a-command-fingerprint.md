@@ -48,7 +48,7 @@ Decisions 2 and 3 are PR-C's and PR-B's plans and nothing here touches them.
   row for the new code can go nowhere else. The row was run through the
   locality gate against the prototype's file list and passed.
 - **Every count, line number and expected test total in this plan is a
-  measurement on `main` at `b07cd0b2`.** Read them as what the prototype saw,
+  measurement on `main` at `85a569ae`.** Read them as what the prototype saw,
   not as a claim about the tree you meet; a line number that has moved is
   found by the quoted text beside it.
 - **The ADR number is the next free one when Task 1 runs.** This plan says
@@ -236,10 +236,10 @@ Run: `dotnet build Platform.slnx`
 Expected: `0 Warning(s)` and `0 Error(s)`.
 
 Run: `dotnet test tests/Common.Application.Tests`
-Expected: `Passed!`, with `Failed: 0` (99 tests at `b07cd0b2`).
+Expected: `Passed!`, with `Failed: 0` (99 tests at `85a569ae`).
 
 Run: `dotnet test tests/Common.Web.Tests`
-Expected: `Passed!`, with `Failed: 0` (206 tests at `b07cd0b2`).
+Expected: `Passed!`, with `Failed: 0` (206 tests at `85a569ae`).
 
 Nothing is committed in this task.
 
@@ -805,7 +805,7 @@ public sealed class CommandIdReusedException(Guid commandId)
 - [ ] **Step 6: Run and see the behaviour fail**
 
 Run: `dotnet test tests/Common.Application.Tests`
-Expected: `Failed!  - Failed: 15, Passed: 104` at `b07cd0b2`. The fifteen are
+Expected: `Failed!  - Failed: 15, Passed: 104` at `85a569ae`. The fifteen are
 the seven of `CommandFingerprintTests` and, in `IdempotencyBehaviorTests`:
 
 - `A_first_attempt_claims_the_key_runs_the_handler_and_records_the_outcome`
@@ -1014,7 +1014,7 @@ different command's.
 - [ ] **Step 9: Run and see everything pass**
 
 Run: `dotnet test tests/Common.Application.Tests`
-Expected: `Passed!  - Failed: 0, Passed: 119` at `b07cd0b2`.
+Expected: `Passed!  - Failed: 0, Passed: 119` at `85a569ae`.
 
 Run: `dotnet build Platform.slnx`
 Expected: `0 Warning(s)` and `0 Error(s)` — every service compiles against
@@ -1466,7 +1466,7 @@ with:
 - [ ] **Step 7: Run the handler suites and see them pass**
 
 Run: `dotnet test tests/Common.Web.Tests`
-Expected: `Passed!  - Failed: 0, Passed: 213` at `b07cd0b2`.
+Expected: `Passed!  - Failed: 0, Passed: 213` at `85a569ae`.
 
 - [ ] **Step 8: Run the wiring test and its control**
 

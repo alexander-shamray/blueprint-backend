@@ -80,7 +80,7 @@ lands:**
    repair run as in a reset.
 
 **Not run before it was written.** Every anchor quoted below was read from
-the tree at `cc453404`, and PR-1's and PR-2's names from their plans. The
+the tree at `a6bc9c53`, and PR-1's and PR-2's names from their plans. The
 code is written against both and has not been compiled; each task's run
 steps are the first proof, and a divergence they find is fixed in the task,
 not carried.

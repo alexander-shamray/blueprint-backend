@@ -151,7 +151,7 @@ counted under `/ship`. Passed on the run `token-usage.md` names.
 
 ### Step 2 — the subagents the model starts, and what fills a session
 
-- Measure with the report as of 938ba06 over the last few weeks: which
+- Measure with the report as of e859069 over the last few weeks: which
   skills — a plugin's plan-execution workflow among them — and which plain
   prompts start the `general-purpose` agents; and extend the report to sum
   tool-result size per tool in main sessions, since that is what a 295k
@@ -340,7 +340,7 @@ earlier sweeps filed.
 **Landing.** `sweep-slices.sh` owns both sweeps' rows as code and cuts them
 into lists of at most 240,000 bytes, which the parent hands out by path and
 never reads; a tracked path no row owns refuses the run, and its suite runs
-it over this tree. As of c86e6ec a full first round is 41 slices and 8.8 MB
+it over this tree. As of 8872b5b a full first round is 41 slices and 8.8 MB
 for either sweep, against 14.9 MB tracked: a sample counts only its fenced
 lines, and the closed records are owned and not read, because they are never
 edited to match the code. The security sweep gains the explicit partition the
@@ -374,7 +374,7 @@ reaches the same end state as one under the long form.
 number, every fenced command, table and stop condition, and each rule as one
 sentence citing the section of `docs/commands/<name>.md` that argues it;
 arguments `harness-boundaries.md` already owns are cited there. Sizes in
-bytes, landed against main at 73a58dd, about four to a token: `ship` 61,149
+bytes, landed against main at d48ea87, about four to a token: `ship` 61,149
 to 28,020, `bug-sweep` 59,259 to 17,256, `security-sweep` 47,806 to 13,585,
 `branch` 25,732 to 8,155, `validate-blueprint` 18,149 to 8,156, and
 `review-branch` 14,573 to 7,671. Four miss their targets: `review-branch`

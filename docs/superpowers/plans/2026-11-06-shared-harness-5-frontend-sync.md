@@ -21,12 +21,12 @@ stack (Angular, npm, Capacitor) stays frontend's.
 
 **Spec:** `docs/superpowers/specs/2026-11-02-shared-harness-design.md`, §5.2,
 §7 step 3, §8. Plans 1–4 are done or live; this plan's harness tasks start
-from harness `main` at `d7a7eed` or later, and frontend is pinned at
-`41a3f45` for the audit.
+from harness `main` at `e28d4b5` or later, and frontend is pinned at
+`0399f3a` for the audit.
 
 ## The state this starts from
 
-Read on 2026-11-06, frontend `41a3f45` against harness `d7a7eed`:
+Read on 2026-11-06, frontend `0399f3a` against harness `e28d4b5`:
 
 | | Count |
 |---|---|
@@ -133,7 +133,7 @@ subagents, returning `file:line` and the fix".
 
 **Files:**
 - Modify (harness): `IMPORT.md`, a new section *Frontend audit, pinned at
-  41a3f45*
+  0399f3a*
 
 Clusters:
 
@@ -387,7 +387,7 @@ frozen.
   rendered `.claude/settings.json`
 
 - [ ] **Step 1:** Re-read the range:
-  `git diff --stat 41a3f45 origin/main -- .claude .github docs/commands docs/harness-boundaries.md`.
+  `git diff --stat 0399f3a origin/main -- .claude .github docs/commands docs/harness-boundaries.md`.
   Anything there goes back through Task 1's verdicts, and to Task 2 if `port`,
   before this branch goes on.
 - [ ] **Step 2:** Write `docs/harness-local.md`, the four headings:

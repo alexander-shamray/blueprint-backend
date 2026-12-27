@@ -403,13 +403,13 @@ class SharedValuesTests(unittest.TestCase):
 class EmptyUntilTests(unittest.TestCase):
     """ADR-126: a value earlier revisions misread stays empty while either track serves one; check 15 holds it."""
 
-    PUSH_DELIVERIES = "19ff224ff02274f4c9b33b2685f197f3005ca7f1"
-    SMS_DELIVERIES = "75782b300f20eea340a233d92d7f4a10d23e3637"
-    SMS_FALLBACK = "be39726f0344b9811641979de3487b2ca2799c81"
-    SUBJECT_KIND = "31f75fd85396497e0bc64ebcfb8a92b0b3de0220"
-    LINE_TAX = "7b0d19954b854535e013fe026169d3ee1ac4bbe9"
-    DELIVERY_CHARGE = "d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1"
-    PRICING_SERVICE = "1a61d9661dec9259812553bb89835c26a7e0a96e"
+    PUSH_DELIVERIES = "d17636c3b91b4dca35aec83ddd6455aaf4604d1f"
+    SMS_DELIVERIES = "afbe8bb5ef0a449cf192670e85ba02f088eee2d9"
+    SMS_FALLBACK = "1eee6183dedbe312f0da1eefca8dea08d32e6f1b"
+    SUBJECT_KIND = "f11dbe77257bf1bdf79f98a9e9b444833e045270"
+    LINE_TAX = "1c9a97f933ad5efe04da137fb68cba684087e290"
+    DELIVERY_CHARGE = "84af0d359a61d9a92ebb278eaa168ff46e11b44d"
+    PRICING_SERVICE = "6ef744f6da49ef0edfd870616f0895390766b425"
 
     @property
     def workloads(self) -> dict:

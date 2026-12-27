@@ -16,9 +16,9 @@ bound moves only on a run whose knee is Ordering's outbox again with its
 two-machine run, the plan of
 `20261031-102448`, ran once at a commit before ADR-181 and once at one after
 it, both on fresh SQL Server and RabbitMQ volumes and the generator's machine
-at the stack's commit. Run `20261031-180056`, at `853dce80e`, knee-stopped at
+at the stack's commit. Run `20261031-180056`, at `70e5bf28f`, knee-stopped at
 step 3, 2000 VUs, Ordering's oldest outbox row rising from 4.5 s to 17.0 s
-over the hold. Run `20261031-173131`, at `7790e43ac`, knee-stopped at step 4,
+over the hold. Run `20261031-173131`, at `4a37202c0`, knee-stopped at step 4,
 2400 VUs, on the journey's p95 rising from 149 ms to 867 ms, and the first to
 give up was Inventory's `FulfilReservationCommand`. At 2000 VUs the later
 commit held Ordering's oldest outbox row at 0.5 s and confirmed 99.9% of
@@ -37,7 +37,7 @@ Server's deadlock column read 0 at every step of both runs, and the later
 run's 0 is the one that counts the 12 projection writers ADR-181 lets share
 Ordering's read tables, where the earlier ran three.
 The lanes, which the A/B lost with its volumes, were read from run
-`20261031-193139` at `3d6bb35a6`, after a 2400 s warm-up at 800 VUs, from
+`20261031-193139` at `6c669ec79`, after a 2400 s warm-up at 800 VUs, from
 `ordering.OutboxMessages` by `OccurredAt` and `ProcessedAt` over each hold, as
 ADR-181 read them:
 
@@ -58,7 +58,7 @@ own: what share of the move is the bound's, and what share the inbox changes',
 it cannot say. One commit run with the bound at 4 and at 1 is what would, and
 none was run, so 4 is kept because nothing measured argues for another value,
 not because 4 was measured best. Each arm is one run, and the morning run at
-`853dce80e`, on a database holding the day's rows rather than a fresh one,
+`70e5bf28f`, on a database holding the day's rows rather than a fresh one,
 reached 2800 VUs before its outbox gave up, so the move is about a step, not a
 measured bound. The lanes are read only up to 1600 VUs, where
 `20261031-193139` knee-stopped on a tail at the generator rather than at the

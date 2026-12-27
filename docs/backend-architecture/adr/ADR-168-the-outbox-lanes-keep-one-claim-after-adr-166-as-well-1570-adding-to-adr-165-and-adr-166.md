@@ -11,7 +11,7 @@ under ADR-165.
 **Why.** ADR-165 said the split was worth measuring again once a `Local`
 delivery was shorter, and #1570 asked for it. Four runs of the stress plan
 (level `high`, stop rule `knee`) were made on 2026-10-29 on one stack at
-`24b431098` with
+`2529d378b` with
 [ADR-167](ADR-167-the-saga-outbox-is-clustered-on-its-inbox-message-index-1570-adding-to-adr-032-and-adr-112.md)'s
 clustered key, alternating one claim and ADR-165's split variant, each
 knee-stopping at step 1, 3200 VUs, with Ordering exporting metrics every 5 s.

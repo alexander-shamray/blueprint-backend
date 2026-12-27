@@ -10,7 +10,7 @@ already there would keep sharing their page until each was next updated.
 `StockLevelsSchemaTests` holds it: the table's narrowest row is wider than
 half a page.
 **Why.** [ADR-172](ADR-172-the-stress-runs-generator-may-run-on-a-second-machine-1589-adding-to-adr-170.md)'s
-run 20261031-102448 on 853dce80e read `PK_StockLevels` as its hottest index by
+run 20261031-102448 on 70e5bf28f read `PK_StockLevels` as its hottest index by
 far: 168.2 s of page latch over 26 012 updates, against 44 s for the next. At
 2800 users `StockLevelProjection`'s `MERGE` and the public listing were the
 second and third statements of the run, and 35.9 s of the listing's 42.3 s

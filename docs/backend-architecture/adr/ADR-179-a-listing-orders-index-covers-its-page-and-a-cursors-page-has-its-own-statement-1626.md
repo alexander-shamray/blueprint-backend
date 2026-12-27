@@ -18,7 +18,7 @@ predicate. `ProductListingPlanTests` holds both halves on the plan the real
 statements compile to. This adds to
 [ADR-073](ADR-073-the-product-listing-takes-a-search-and-a-closed-sort-and-its-cursor-carries-both.md),
 whose walk from the cursor is what both halves restore.
-**Why.** The stress run 20261030-190623 on e94c4dc65 read the public listing
+**Why.** The stress run 20261030-190623 on a34fcdfd9 read the public listing
 as the largest CPU statement at 2000 users: 14 331 runs, 12.7 s of CPU. Its
 plan in Query Store scanned the clustered index, all 283 products, and sorted
 them for every page. The keyed index held neither the name nor the price, so

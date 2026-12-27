@@ -1,6 +1,6 @@
 # Retry-safe writes — a command id bound to its request, and a rule every write endpoint answers
 
-Design spec, frozen at write time (2026-10-01, against `main` at `0ad41c02`).
+Design spec, frozen at write time (2026-10-01, against `main` at `90ac2669`).
 Dated and named for its subject, as this folder's specs have been since PR-15.
 
 **The request.** A client sends a write, the service applies it, and the answer

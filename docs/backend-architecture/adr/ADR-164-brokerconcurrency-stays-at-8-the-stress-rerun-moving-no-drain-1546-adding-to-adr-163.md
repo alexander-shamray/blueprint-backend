@@ -7,7 +7,7 @@ set them: the rerun ADR-163 owed measured neither change, nor both, moving
 Ordering's drain after the load, so there is no figure between 8 and 16 to
 tune toward, and what does set that drain is #1559's to measure.
 **Why.** The 2026-10-28 15:36 stress plan (level `high`, stop rule `knee`)
-was rerun four times overnight from 2026-10-28 on one stack at `c1d629123`,
+was rerun four times overnight from 2026-10-28 on one stack at `f8523064e`,
 Ordering's API rebuilt each time in one variant of its dispatcher: as before
 ADR-163, `BrokerConcurrency` at 8 with the re-pass never asked for, the
 re-pass with `BrokerConcurrency` at 1, and both as shipped. Each run

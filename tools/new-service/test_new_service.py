@@ -3071,9 +3071,9 @@ class TheCommandLine(unittest.TestCase):
 
 
 # Shipping's scaffold commit. The check reads history, so CI's scaffold job fetches it whole.
-SHIPPING_SCAFFOLD = "df82bac4"
+SHIPPING_SCAFFOLD = "1330651c"
 # The commit after it, which adds no service.
-SHIPPING_FIRST_FEATURE = "2d53cca4"
+SHIPPING_FIRST_FEATURE = "68f7f1e8"
 OBSERVABILITY_TESTS = "tests/Common.Web.Tests/ObservabilityTests.cs"
 
 
@@ -3156,7 +3156,7 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
 
     def test_a_known_difference_listed_for_another_commit_does_not_apply(self):
         code, _, err = self.verify_against(
-            [line.replace(SHIPPING_SCAFFOLD, "56677f4e", 1) for line in self.listed()])
+            [line.replace(SHIPPING_SCAFFOLD, "66eb3258", 1) for line in self.listed()])
 
         self.assertEqual(1, code)
         self.assertIn(f"{OBSERVABILITY_TESTS}: the commit changes it", err)

@@ -20,7 +20,7 @@ Ordering's chart states the table as `jurisdiction.tax`, empty as shipped, which
 renders no key. The render refuses a table the host would refuse at start, and
 the `ordering-api` descriptor holds `jurisdiction.tax.rates` empty under
 [ADR-126](ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md),
-until `7b0d19954b854535e013fe026169d3ee1ac4bbe9`, the last commit of the pull
+until `1c9a97f933ad5efe04da137fb68cba684087e290`, the last commit of the pull
 request that added the table.
 **Why.**
 [ADR-337](ADR-337-an-order-line-keeps-the-tax-it-bears-at-a-rate-from-the-deployments-own-table-2492.md)

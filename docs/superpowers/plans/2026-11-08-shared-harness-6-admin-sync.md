@@ -23,13 +23,13 @@ stack (.NET host, Angular SPA, npm, `pin-gate`) stays admin's.
 **Spec:** `docs/superpowers/specs/2026-11-02-shared-harness-design.md`, §5.2,
 §5.4, §5.5, §7 steps 3–4, §8, §9. Plans 1–4 are done; plan 5's Tasks 1–7 have
 landed (frontend #382). This plan's harness tasks start from harness `main` at
-`58013f6` or later, and admin is pinned at `c5ec185c` for the audit. Tasks 7
+`024dbb4` or later, and admin is pinned at `38815924` for the audit. Tasks 7
 and 8 wait for plan 5's Task 8, which edits the same `targets.json` and
 `rulesets/main.json`.
 
 ## The state this starts from
 
-Read on 2026-11-08, admin `c5ec185c` against harness `58013f6`:
+Read on 2026-11-08, admin `38815924` against harness `024dbb4`:
 
 | | Count |
 |---|---|
@@ -163,7 +163,7 @@ subagents, returning `file:line` and the fix".
 
 **Files:**
 - Modify (harness): `IMPORT.md`, a new section *Admin audit, pinned at
-  c5ec185c*, in the row form of *Frontend audit, pinned at 41a3f45*
+  38815924*, in the row form of *Frontend audit, pinned at 0399f3a*
 
 Clusters:
 
@@ -343,7 +343,7 @@ Admin session, the day Task 7 starts.
   commit beyond `main` is listed as spent; one holding harness work lands now
   or is re-made in the payload, named in Task 7's PR body.
 - [ ] **Step 2:** Re-read the range:
-  `git diff --stat c5ec185c origin/main -- .claude .github docs/commands docs/harness-boundaries.md docs/working-rules.md`.
+  `git diff --stat 38815924 origin/main -- .claude .github docs/commands docs/harness-boundaries.md docs/working-rules.md`.
   Anything there goes back through Task 1's verdicts, and to Task 2 if `port`,
   before Task 7 starts.
 

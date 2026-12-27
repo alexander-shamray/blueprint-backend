@@ -11,7 +11,7 @@ that makes the contract true.
 
 ## 1. What was measured
 
-**Measured on 2026-09-03 against `main` at 371b99e, the merge of #185.**
+**Measured on 2026-09-03 against `main` at 466e8eb, the merge of #185.**
 Every figure in this section and the next is a record of that day, per the
 contract's §2, and nothing here is kept current.
 

@@ -54,7 +54,7 @@ limited to one round, as plan 1's did.
   once that file is on the repository's `main`.
 - The always-loaded managed part — `.harness/agent-rules.md` and everything
   it imports — is at most **8526 bytes**, LF-normalised: backend's
-  `CLAUDE.md` at `b57b12d24` (spec §5.6).
+  `CLAUDE.md` at `7c9b0bddf` (spec §5.6).
 - One owner per fact (spec §6): a rule's text lives in one managed file;
   every other mention cites it by path and section, never restates it, and
   no measured number is copied out of a target's measurement document.
@@ -130,7 +130,7 @@ is owned by the payload's `docs/harness-boundaries.md` *Managed files*
   `loaded_bytes(path: Path, root: Path) -> int` in the test module, reused
   by Task 4.
 
-Content, taken from backend's `CLAUDE.md` at `b57b12d24` and reworded to
+Content, taken from backend's `CLAUDE.md` at `7c9b0bddf` and reworded to
 hold in any target:
 
 - *Hard rules*: `py -3.12`; `Edit(...)`, never `Write(...)`; the

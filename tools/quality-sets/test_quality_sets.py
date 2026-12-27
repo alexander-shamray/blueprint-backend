@@ -16,7 +16,7 @@ from unittest import mock
 
 import quality_sets as qs
 
-SHA = "5bea8b26d506f396175852909dff880d93b7f7d3"
+SHA = "6ce747d7c3facc627a9816cfd59c01ed48ce86fd"
 TREE = {"deploy/helm/smoke.sh", "deploy/compose/rabbitmq/check_permissions.py", "README.md"}
 TRAILER = "Filed by an authorised sweep and verified at filing by a second read-only auditor."
 
@@ -43,8 +43,8 @@ class Sweeps(unittest.TestCase):
 
     def test_the_commit_is_the_pinned_sha_or_the_found_at_abbreviation(self):
         self.assertEqual(qs.pinned_commit(f"Pinned commit: {SHA}. Found by the bug sweep's round 2"), SHA)
-        with mock.patch.object(qs, "resolve_commit", lambda text: SHA if text == "5bea8b2" else None):
-            self.assertEqual(qs.pinned_commit("Found by the #433 security sweep at 5bea8b2."), SHA)
+        with mock.patch.object(qs, "resolve_commit", lambda text: SHA if text == "6ce747d" else None):
+            self.assertEqual(qs.pinned_commit("Found by the #433 security sweep at 6ce747d."), SHA)
             self.assertIsNone(qs.pinned_commit("Found by hand, no commit."))
 
     def test_a_hash_quoted_before_the_pin_is_not_the_pin(self):

@@ -299,10 +299,10 @@ path the render writes or the commit changes, byte for byte once line endings
 are set aside:
 
 ```bash
-py -3.12 tools/new-service/new_service.py --verify df82bac4
+py -3.12 tools/new-service/new_service.py --verify 1330651c
 ```
 
-(`df82bac4`, Shipping's scaffold commit, rather than a `<commit>`
+(`1330651c`, Shipping's scaffold commit, rather than a `<commit>`
 placeholder, which this `bash` fence would read as a redirection; give it
 the commit to prove.) It exits non-zero on a difference that
 [`known-differences.txt`](known-differences.txt) does not list, and on a

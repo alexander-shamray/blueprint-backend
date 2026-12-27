@@ -22,7 +22,7 @@ scratchpad `spike_run.py`; envelope in `artifacts/dispatch/spike-session.json`.
   `is_error: false`, `num_turns: 9`, `total_cost_usd: 1.886`.
 - PR #1687 opened, two review rounds (plan rule: full pass 5 raised/5 fixed,
   recheck 2 raised/2 fixed), six required checks green, landed by
-  `gh-pr-merge.sh 1687 d84f1368f…`, merge commit `89994113e`, `main`
+  `gh-pr-merge.sh 1687 5e6d0b897…`, merge commit `7a8780a9b`, `main`
   fast-forwarded and contains it.
 - **The session woke on its own background CI wait**: it ended a turn at
   09:35 with `gh pr checks --watch` in the background, and the envelope's
@@ -62,7 +62,7 @@ the dispatched `/validate-blueprint` passes — and 2 `branch-reviewer`), 5
 completed. It ran `dotnet` builds and tests (`Common.Web.Tests` 384,
 `Gateway.Api.Tests` 123), `dotnet format`, the comment gate, two review
 rounds (1 low raised and fixed, then clean), waited on 53 CI checks, merged
-PR #1688 at `1a4576297`, removed its worktree (it had entered it with
+PR #1688 at `759bc78e3`, removed its worktree (it had entered it with
 `EnterWorktree`, so `ExitWorktree` worked and the removal succeeded), and
 deleted its task-list row. **No grant is needed for a code group either.**
 One side effect: the executor wrote its final reply in Russian, from the

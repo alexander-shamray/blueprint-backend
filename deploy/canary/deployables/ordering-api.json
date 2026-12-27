@@ -4,9 +4,9 @@
   "source": "src/Services/Ordering",
   "signals": ["http", "consume", "saga"],
   "emptyUntil": {
-    "jurisdiction.tax.rates": "7b0d19954b854535e013fe026169d3ee1ac4bbe9",
-    "pricing.delivery.charges": "d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1",
-    "pricing.service.baseUrl": "1a61d9661dec9259812553bb89835c26a7e0a96e"
+    "jurisdiction.tax.rates": "1c9a97f933ad5efe04da137fb68cba684087e290",
+    "pricing.delivery.charges": "84af0d359a61d9a92ebb278eaa168ff46e11b44d",
+    "pricing.service.baseUrl": "6ef744f6da49ef0edfd870616f0895390766b425"
   },
   "smoke": {
     "migrator": true,

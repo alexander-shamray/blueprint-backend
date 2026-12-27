@@ -1451,7 +1451,7 @@ class GrantTests(unittest.TestCase):
         """Its subject is the repository's own: the fixture says nothing about ci.yml."""
         self.assertEqual(pipeline_gate.check_grants(), [])
 
-    # The managed `gates` job's shape from blueprint-harness 89c51c2, reduced to what the check reads.
+    # The managed `gates` job's shape from blueprint-harness dad9e0a, reduced to what the check reads.
     POSTING = (
         "name: Gates\non:\n  pull_request:\npermissions: {}\njobs:\n  gates:\n    permissions:\n"
         "      contents: read\n      statuses: write\n      pull-requests: read\n    steps:\n"

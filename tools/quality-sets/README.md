@@ -10,7 +10,7 @@ py -3.12 tools/quality-sets/quality_sets.py build-sweeps    # rewrites sweeps.js
 py -3.12 tools/quality-sets/quality_sets.py build-reviews   # rewrites reviews.json from the PR review comments
 py -3.12 tools/quality-sets/quality_sets.py run review --pr 187 [--head <sha>]
 py -3.12 tools/quality-sets/quality_sets.py run review --sample 15 --repeat 2   # heads spread over the set
-py -3.12 tools/quality-sets/quality_sets.py run sweep --kind bug --commit 5bea8b26
+py -3.12 tools/quality-sets/quality_sets.py run sweep --kind bug --commit 6ce747d7
 py -3.12 tools/quality-sets/quality_sets.py score --set reviews.json --findings found.json
 ```
 

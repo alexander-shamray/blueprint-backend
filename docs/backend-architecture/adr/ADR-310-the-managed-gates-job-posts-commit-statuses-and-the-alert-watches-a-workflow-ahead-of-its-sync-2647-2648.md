@@ -14,7 +14,7 @@ neither in the tree nor in the manifest. Its one entry is `Cache cleanup`,
 `cache-cleanup.yml`. Every other name is held both ways, as
 [ADR-155](ADR-155-a-red-push-run-on-main-files-a-tracker-issue-and-is-reverted-before-it-is-fixed-1450.md)
 says.
-**Why.** Blueprint-harness 89c51c2, sync pull request #2645, has the `gates`
+**Why.** Blueprint-harness dad9e0a, sync pull request #2645, has the `gates`
 job post each gate's verdict on the head as a commit status of the gate's name,
 in place of a concluding job whose legs checked nothing out, and adds
 `cache-cleanup.yml`, which runs on a push to `main`. Both files are managed, so

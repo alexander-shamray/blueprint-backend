@@ -13,7 +13,7 @@ rule `knee`) were made on 2026-10-29 on one stack, each knee-stopping at step
 1, 3200 VUs, at 1 008, 1 001 and 1 041 requests a second, with Ordering
 exporting metrics every 5 s as ADR-165's runs did, and SQL Server sampled
 throughout: its Ordering requests every 200 ms, its waits every second and its
-statements' totals every 5 s. As shipped, at `988e0f31c`, a `Local` delivery
+statements' totals every 5 s. As shipped, at `4cbb78e69`, a `Local` delivery
 took 103 ms over the step's ramp and hold, at 26.6 rows a second over three
 replicas, each lane busy throughout, and 69.9 ms over the 100 s after it, the
 window in which ADR-165 read 38 to 57 ms while Ordering's consumers still

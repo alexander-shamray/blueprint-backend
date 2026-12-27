@@ -8,21 +8,21 @@
           "subjectAlternativeName": "https://github.com/alexander-shamray/blueprint-backend/.github/workflows/ci.yml@refs/heads/main",
           "issuer": "https://token.actions.githubusercontent.com",
           "githubWorkflowTrigger": "push",
-          "githubWorkflowSHA": "05980c633029df3b93022a950e491dafb9ae0985",
+          "githubWorkflowSHA": "d646ca243d638774bfe144d463f3c7575cd42f99",
           "githubWorkflowName": "CI",
           "githubWorkflowRepository": "alexander-shamray/blueprint-backend",
           "githubWorkflowRef": "refs/heads/main",
           "buildSignerURI": "https://github.com/alexander-shamray/blueprint-backend/.github/workflows/ci.yml@refs/heads/main",
-          "buildSignerDigest": "05980c633029df3b93022a950e491dafb9ae0985",
+          "buildSignerDigest": "d646ca243d638774bfe144d463f3c7575cd42f99",
           "runnerEnvironment": "github-hosted",
           "sourceRepositoryURI": "https://github.com/alexander-shamray/blueprint-backend",
-          "sourceRepositoryDigest": "05980c633029df3b93022a950e491dafb9ae0985",
+          "sourceRepositoryDigest": "d646ca243d638774bfe144d463f3c7575cd42f99",
           "sourceRepositoryRef": "refs/heads/main",
           "sourceRepositoryIdentifier": "1323623260",
           "sourceRepositoryOwnerURI": "https://github.com/alexander-shamray",
           "sourceRepositoryOwnerIdentifier": "158537805",
           "buildConfigURI": "https://github.com/alexander-shamray/blueprint-backend/.github/workflows/ci.yml@refs/heads/main",
-          "buildConfigDigest": "05980c633029df3b93022a950e491dafb9ae0985",
+          "buildConfigDigest": "d646ca243d638774bfe144d463f3c7575cd42f99",
           "buildTrigger": "push",
           "runInvocationURI": "https://github.com/alexander-shamray/blueprint-backend/actions/runs/52036274535/attempts/1",
           "sourceRepositoryVisibilityAtSigning": "public"
@@ -77,7 +77,7 @@
             "resolvedDependencies": [
               {
                 "digest": {
-                  "gitCommit": "05980c633029df3b93022a950e491dafb9ae0985"
+                  "gitCommit": "d646ca243d638774bfe144d463f3c7575cd42f99"
                 },
                 "uri": "git+https://github.com/alexander-shamray/blueprint-backend@refs/heads/main"
               }

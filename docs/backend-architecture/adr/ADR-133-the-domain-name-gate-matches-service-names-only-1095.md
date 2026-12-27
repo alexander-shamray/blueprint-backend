@@ -14,7 +14,7 @@ the rule and cites the section. Second, the review of a chapter PR asks the
 question the gate cannot, whether a new section specifies a feature the
 reference domain owns, and moves it to Appendix E if so. ADR-096 carries a
 note pointing here, so that a green gate is not read as more than it checks.
-**Why.** The nouns are ordinary words in the chapters. Counted on `21d346b0`
+**Why.** The nouns are ordinary words in the chapters. Counted on `050ef2ca`
 over the 16 scanned files, as blocks (a paragraph, a table row or a heading)
 that hold the word and lack the marker: `buyer` 14 of 22, `device` 20 of 25,
 `preference` 18 of 24, `customer` 52 of 68, `delivery address` 2 of 6, and

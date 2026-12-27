@@ -8,7 +8,7 @@ past `RetentionPolicy.InboxWindow` and names no index, so it now scans the
 clustered index ([§9.5](../09-messaging.md)). The migration is
 `DropInboxHandledAtIndex`, a template migration a new service is scaffolded
 with, pure consumer included.
-**Why.** ADR-172's two-machine stress run `20261031-102448`, on `853dce80e`
+**Why.** ADR-172's two-machine stress run `20261031-102448`, on `70e5bf28f`
 to 2 800 users, read `sys.dm_db_index_operational_stats` before and after:
 the index took 44.3 s of page latch over 225 633 inserts in Ordering, 0.196
 ms a row and the run's second index after `catalog.StockLevels`, 12.2 s in

@@ -13,7 +13,7 @@ block on any other chart. It does not judge an amount against its currency's
 minor unit, which the host does. The `ordering-api` descriptor holds
 `pricing.delivery.charges` empty under
 [ADR-126](ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md),
-until `d76fdcf2d547a225648ae6bf19f0305e3f3dd9c1`, the last commit of the pull
+until `84af0d359a61d9a92ebb278eaa168ff46e11b44d`, the last commit of the pull
 request that added the charges.
 **Why.** ADR-345 left the keys out of every chart for the hold's sake, since a
 hold names a commit on `main` and there was none yet. Only the deployment can

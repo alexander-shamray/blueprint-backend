@@ -47,7 +47,7 @@ removes it. The scanned set is every `*.md` under `docs/backend-architecture/`
 except a closed list, named in the gate: the ADRs and Appendices A to E. A file
 not on the list is scanned, so a new chapter is covered by default, and the
 gate's test takes the scanned set as its subject, not only the hits it finds.
-The gate is its own Class D issue. **Why.** On `c7ef8e84` the chapters hold 744
+The gate is its own Class D issue. **Why.** On `7d478f3a` the chapters hold 744
 whole-word mentions across 634 lines, and the ADRs 333 more. Of the 634 chapter
 lines, 213 are evidence, 243 are illustrations, 162 are rosters and 16 are
 mechanism names, so about two thirds are not evidence. Under the one rule every

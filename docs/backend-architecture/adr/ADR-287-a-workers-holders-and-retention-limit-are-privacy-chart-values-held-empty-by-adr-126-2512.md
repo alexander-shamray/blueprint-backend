@@ -10,7 +10,7 @@ with no holder named is refused, as the host refuses one over zero at start.
 **The `privacy-api` descriptor holds `privacy.workerResponders` empty** under
 [ADR-126](ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md),
 a third path beside `notifications`' two, until
-`31f75fd85396497e0bc64ebcfb8a92b0b3de0220`, the last commit of the pull request
+`f11dbe77257bf1bdf79f98a9e9b444833e045270`, the last commit of the pull request
 that added the subject kind. The limit is not held: alone it fails the render.
 **Why.**
 [ADR-276](ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)

@@ -31,7 +31,7 @@ input equivalent of 1.0M; its last turn carried 203k of context.
 
 ## 2026-10-07 — the baseline, the owner's machine, all history
 
-Measured by the report as of 371a978 over every transcript under the main
+Measured by the report as of b4dde9a over every transcript under the main
 checkout's directory, with no `--since`, so it is a total rather than a
 rate; the span was not yet printed. Totals: 64,114 responses in 1,631
 contexts re-sent 13.3B tokens from the cache and wrote 225M to it, an input
@@ -72,12 +72,12 @@ main session took 131 calls a run at a mean context of 270k.
 
 73% sits under `(no command)`: a prompt that asks for a sweep, or a plugin
 workflow, loads its skill without a typed command. The report as of
-938ba06 names that work `skill:<name>` and prints its span, and the next
+e859069 names that work `skill:<name>` and prints its span, and the next
 measurement uses it.
 
 ## 2026-10-07 — since 2026-09-15, with skills attributed
 
-Measured by the report as of 938ba06 with `--since 2026-09-15`, on the same
+Measured by the report as of e859069 with `--since 2026-09-15`, on the same
 machine: 1.61B input equivalent, 97% of the all-history total, so the
 history is in effect these three weeks.
 
@@ -113,7 +113,7 @@ given (`--spawns`), which is the next measurement.
 
 ## 2026-10-07 — the forty costliest subagents, since 2026-09-15
 
-Measured by the report as of e85bce1 with `--spawns 40`; the span printed
+Measured by the report as of 24d583e with `--spawns 40`; the span printed
 was 2026-09-15 to 2026-10-07. The forty spent 225M, 14% of the window, at
 3.9–12.2M each; grouped by the task each was given:
 
@@ -142,7 +142,7 @@ what `/check-links` itself spends is not yet separated.
 ## 2026-10-07 — what the review of this file corrected
 
 The figures above were measured by a report with faults since fixed, as of
-6da22d1; they stand as the record of what that report said, and none of
+8dc5be1; they stand as the record of what that report said, and none of
 them has been re-measured with the fixed one; the section after this one
 is that measurement.
 
@@ -162,13 +162,13 @@ is that measurement.
 
 ## 2026-10-07 — the fixed report, since 2026-09-15
 
-Measured by the report as of 6a0d524 on the owner's machine, with
+Measured by the report as of ad8028b on the owner's machine, with
 `--since 2026-09-15`, over the main checkout's transcript directory and
 the 103 named for it followed by a dash; the span printed was 2026-09-15
 to 2026-10-07. 70,167 responses in 2,497 contexts came to 1.73B input
 equivalent; output was 19.7M. One fault was still in it: `/compact`,
 `/autocompact` and `/reload-plugins` typed mid-run took the label, 81M
-(4.7%) of the window, fixed in 8630e15; the rows below leave that as it
+(4.7%) of the window, fixed in d5691f9; the rows below leave that as it
 fell.
 
 | Workflow | Input equivalent | Share | Subagents' part | After a wake | Runs |
@@ -215,7 +215,7 @@ and one `bug-auditor` subagents, counted under `/ship` in one context,
 ## 2026-10-08 — the code index, with and without `.codeindexignore`
 
 Measured with `codebase-index` from PyPI in a cloud session, against
-`main` at 2a15c63, each checkout indexed from scratch. Chunk tokens are
+`main` at 9694d91, each checkout indexed from scratch. Chunk tokens are
 the index's own `token_est`; a search slot is one of the top five results
 for twelve everyday questions, 60 slots in all, counted when it lands in
 a migration or a closed record.
@@ -309,7 +309,7 @@ step 4.
 
 Measured by the report's new `woken_write` column, the part of
 `woken_equivalent` that was cache writes, at 1.25× or 2× by their TTL. Over
-2026-10-09 to 2026-10-11, at 557ebcec, 8,569 responses came to 198M input
+2026-10-09 to 2026-10-11, at e3cbb447, 8,569 responses came to 198M input
 equivalent, 106M of it after a wake.
 
 | Who | Woken | Of it, cache writes | Share |
@@ -332,12 +332,12 @@ session's mean context is worth (274k for `/ship`, in that section).
 
 ## 2026-10-11 — the quality sets, and a first score
 
-Built by `tools/quality-sets/` at c294776d, from the issue tracker and the PR
+Built by `tools/quality-sets/` at 3d2fb928, from the issue tracker and the PR
 review comments of that day.
 
 | Set | Entries | Of which scorable | Pinned commits |
 |---|---|---|---|
-| `sweeps.json`, issues a sweep filed | 87 | 85 | 2: `5bea8b26` (51), `2a15c639` (34) |
+| `sweeps.json`, issues a sweep filed | 87 | 85 | 2: `6ce747d7` (51), `9694d916` (34) |
 | `reviews.json`, Copilot's inline comments on merged PRs | 1,478 | 1,478 | 546 heads over 127 PRs |
 
 An issue is scorable when it names a commit this clone holds and a file
@@ -346,28 +346,28 @@ issues carried a commit. Two commits hold every scorable sweep entry, so
 two sweeps score the whole set.
 
 **The first score is a pilot, not a baseline.** `branch-reviewer` was run on
-the diff of PR 187 at `ef3b03bf`, which holds 12 of Copilot's comments across
+the diff of PR 187 at `f102e1a6`, which holds 12 of Copilot's comments across
 four files. The same head scored 0 of 12 on one run and 2 of 12 on the next,
 from 2 findings each time, both in `.claude/agents/review-adjudicator.md`.
 That is the noise a comparison has to beat, and one head is not a sample of
 the 546. **No sweep was scored in this section**: a full first round was 41
-slices as of c86e6ec, which this change did not spend. The 2026-10-12 section
+slices as of 8872b5b, which this change did not spend. The 2026-10-12 section
 scores both.
 
 ## 2026-10-12 — the first scored runs
 
 Run by `tools/quality-sets/` against the sets of the section above, on the
 owner's machine. The reviewer sample, the security sweep and the first bug
-sweep attempt ran from a checkout at 6ec49559 holding the runner changes that
-became 07376d0a; the usage-limit stop, in that commit, was added after them,
+sweep attempt ran from a checkout at 0597a5fe holding the runner changes that
+became fcb71148; the usage-limit stop, in that commit, was added after them,
 because the bug sweep is what showed it was needed. The scored bug sweep ran
-from c7ef8e84, which holds it.
+from 7d478f3a, which holds it.
 
 | Run | Entries | Found | Recall |
 |---|---|---|---|
 | `branch-reviewer`, 15 heads, twice each | 170 | 6 | 3.5% |
-| Security sweep, round 1, at `5bea8b26`, 41 slices | 51 | 11 | 21.6% |
-| Bug sweep, round 1, at `2a15c639`, 42 slices | 34 | 6 | 17.6% |
+| Security sweep, round 1, at `6ce747d7`, 41 slices | 51 | 11 | 21.6% |
+| Bug sweep, round 1, at `9694d916`, 42 slices | 34 | 6 | 17.6% |
 
 **The reviewer.** The heads are spread evenly over the pull requests that
 hold at least three Copilot comments, PRs 3 to 250. Four of the 15 heads had
@@ -386,7 +386,7 @@ through it. The run was repeated once the limit had reset. No slice failed,
 the auditors reported 38 findings, and 6 of the 34 entries were found. As for
 the security sweep, a hit is any finding in one of the issue's files, so
 17.6% is an upper bound for round 1. Its 42 slices are the runner's cut of
-the tree at its own commit; `token-plan.md`'s 41 is dated to c86e6ec.
+the tree at its own commit; `token-plan.md`'s 41 is dated to 8872b5b.
 
 **What the numbers do not say.** Both exits ask for "at least". Neither is
 met by any of the three runs on this measure. The measure is lenient for a
@@ -402,7 +402,7 @@ count tokens, so what these runs cost is still unmeasured.
 
 ## 2026-10-18 — a week after step 7, read against steps 5, 6 and 7
 
-Measured by the report on the owner's machine at f1cb6278, with
+Measured by the report on the owner's machine at cd774dcd, with
 `--since 2026-10-11`, the day step 7's runbook landed, and repeated with
 `--spawns 40`, `--tools 30` and `--docs`. Over 2026-10-11 to 2026-10-18,
 20,416 responses in 1,390 contexts came to 408M input equivalent, 86.5M of
@@ -443,7 +443,7 @@ that set the step.
   not the audit's, so the exit's subject did not occur and is not read from
   this figure.
 - No plan was added under `docs/superpowers/plans/` after the plan-size
-  gate landed, at 2557f8d3 on 2026-10-11, so the plan limit holds
+  gate landed, at fc9a2d8d on 2026-10-11, so the plan limit holds
   vacuously: there is no plan to test it on.
 
 **Step 6's exit.** A `/ship` turn's resident text, by the method of
@@ -452,7 +452,7 @@ bytes, against 28,020 when step 6 landed, with `branch.md`, `commit.md`,
 `pr.md` and `CLAUDE.md` at 29,670 between them, each with CRLF counted as
 LF, as the landed sizes were and `test_command_runbooks.py` counts. That is
 a third of the 45k measured on 2026-10-07, not the 12k the exit then
-named. When step 6 landed, at 0aea8024, the five came to 55,575 bytes, about
+named. When step 6 landed, at 0ef06ac1, the five came to 55,575 bytes, about
 13.9k, because `commit.md`, `pr.md` and `CLAUDE.md` were never in its table.
 The end state held: 141 pull requests merged over the span, under the short
 runbook.
@@ -482,7 +482,7 @@ the evidence #847 waits on to decide whether the plan gains a step 8.
 
 ## 2026-10-18 — how much of a chapter one context reads
 
-Measured by the report at bcc177e8 with `--since 2026-10-11 --docs`, and
+Measured by the report at 5659ae71 with `--since 2026-10-11 --docs`, and
 the two columns added with this section: `contexts`, the main sessions and
 subagents that opened a file, and `over_half`, those whose opens together
 covered more than half its lines. A refused call covers nothing, and a
@@ -515,7 +515,7 @@ days, nearly all of them moving the very text they read, so
 
 ## 2026-10-18 — what the scored runs cost, and the reads a pattern places
 
-Measured by the report on 21168a10 with the changes this section lands with,
+Measured by the report on 841ae4bc with the changes this section lands with,
 `--since 2026-10-11`. The report now reads the transcript directories that
 `tools/quality-sets/` runs file under their temporary worktrees, counted
 under `quality-sets:review` and `quality-sets:sweep`. So the runs the
@@ -562,7 +562,7 @@ reads a long chapter whole is moving or auditing that text.
 
 ## 2026-10-31 — step 2's exit, over the span since its rules took force
 
-Measured by the report on the owner's machine at 41a57ee4, with
+Measured by the report on the owner's machine at 17dcbb2e, with
 `--since 2026-10-07`, the day #590 put `CLAUDE.md`'s *Subagents, review
 rounds and plans* in force, and repeated with `--spawns 40`, `--tools 30`
 and `--spawns 6000` for the review rounds. The span printed was 2026-10-07
@@ -620,7 +620,7 @@ audit passes, an `Explore` map, two review rounds and one implementer.
 
 ## 2026-10-31 — what a main session carried from 2026-10-19 on
 
-Measured for #1664 on the owner's machine at e463598c, by a one-off
+Measured for #1664 on the owner's machine at 3a0b0269, by a one-off
 script that imports `token_usage.py` and replays each main session's calls
 in order; it is not in the tree. It reads the report's default transcript
 directories without the `tools/quality-sets` runs, and takes a call's
@@ -665,7 +665,7 @@ a median 340k, four of those at 700k or more. The owner's user settings set
 measured, and three of its 21 automatic compactions in span B fired at 767k
 to 773k; the records do not say what fired the other 18, at 208k to 674k.
 `claude-sonnet-5-5` had no window set and once reached 968k. A model has no
-tool that compacts, so the rule `CLAUDE.md` held at e463598c, to compact
+tool that compacts, so the rule `CLAUDE.md` held at 3a0b0269, to compact
 before a wait, was carried out only when a person typed `/compact`.
 
 **The replay with an earlier compaction.** The script plays each session's
@@ -701,7 +701,7 @@ again is not in these figures, so they are the saving's upper side.
 
 ## 2026-11-14 — step 2's exit under the owner's window of 500,000
 
-Measured for #1664 on the owner's machine at ec7af548, over the thirteen
+Measured for #1664 on the owner's machine at c533eaf8, over the thirteen
 days 2026-11-01 to 2026-11-13 that the owner's decision of 2026-11-01 set,
 with `autoCompactWindow` at 500,000 in the owner's user settings, at the
 top level and for `claude-opus-5-5`. A one-off script, not in the tree,

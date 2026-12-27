@@ -32,7 +32,7 @@ of the series; the first two are #2314 and #2321.
   code at 120, British spelling, comments say why and cite their owner.
   `.cs` files are CRLF with no BOM; warnings are errors.
 - ADRs are superseded, never rewritten. The new one is the next free
-  number at the time of the commit (ADR-235 on `main` at 4ba49794d);
+  number at the time of the commit (ADR-235 on `main` at 8c1d1b531);
   check `docs/backend-architecture/appendix-a-adrs.md` on `origin/main`
   again before the pull request is opened and before it is merged.
 - No type, option, route or document names a country, bank or provider.

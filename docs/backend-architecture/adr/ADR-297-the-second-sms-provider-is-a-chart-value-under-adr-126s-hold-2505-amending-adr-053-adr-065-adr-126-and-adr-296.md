@@ -19,7 +19,7 @@ covers the second's keys too.
 **The notifications descriptor holds `sms.fallback.baseUrl` empty** under
 [ADR-126](ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md),
 a third path beside `push.apps` and `sms.baseUrl`, until
-`be39726f0344b9811641979de3487b2ca2799c81`, the last commit of the pull
+`1eee6183dedbe312f0da1eefca8dea08d32e6f1b`, the last commit of the pull
 request that added the hand-on. A worker from before it reads neither key and
 ends a handed-on text on the first provider's word.
 **Why.** ADR-296 left both keys to the environment for the hold's sake, an

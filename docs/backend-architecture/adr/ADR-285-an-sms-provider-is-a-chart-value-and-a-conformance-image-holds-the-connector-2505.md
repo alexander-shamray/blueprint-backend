@@ -15,7 +15,7 @@ boundary.
 **The notifications descriptor holds `sms.baseUrl` empty** under
 [ADR-126](ADR-126-the-rollout-keeps-a-values-path-empty-while-either-track-serves-a-revision-older-than-the-one-its-descriptor-names-1059.md),
 the second path beside `push.apps`, until
-`75782b300f20eea340a233d92d7f4a10d23e3637`, the last commit of the pull request
+`afbe8bb5ef0a449cf192670e85ba02f088eee2d9`, the last commit of the pull request
 that added SMS deliveries. A worker from before it claims an SMS notice as
 mail.
 **The realm gate reads the realm's user profile** (`deploy/keycloak/`,
@@ -36,7 +36,7 @@ terms.
 **Why.** ADR-270 left the chart without the two keys for the hold's sake, and
 §15.3 has a key join a chart when its host's code reads it, so the exception
 ended when a commit on `main` could be named. A name is the pull request's tip
-rather than `98f6a191`, the commit that made the claim channel-aware, because
+rather than `608504a9`, the commit that made the claim channel-aware, because
 the commits between reached `main` together and probably have no image, and
 naming the tip only ever refuses more. The realm gate is ADR-270's
 unread consequence: a realm already running does not take the shipped profile,

@@ -12,7 +12,7 @@ before or slower.
 [ADR-164](ADR-164-brokerconcurrency-stays-at-8-the-stress-rerun-moving-no-drain-1546-adding-to-adr-163.md)'s
 drain is set by, and §13.3's `outbox.delivery.duration` now answers it per
 lane. Three runs of the stress plan (level `high`, stop rule `knee`) were made
-on 2026-10-29 on one stack at `0326adaa0`, each knee-stopping at step 1, 3200
+on 2026-10-29 on one stack at `3056a8a05`, each knee-stopping at step 1, 3200
 VUs, with Ordering exporting metrics every 5 s rather than the SDK's 60 s, so
 a three-minute drain held enough points to read: two as shipped, and one with
 each lane claimed on its own, `Broker` claims repeating while a pass's `Local`
