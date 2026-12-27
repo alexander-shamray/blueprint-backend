@@ -225,7 +225,7 @@ public class OutboxSerialisationTests
                 Charges),
             [typeof(OrderPackedDomainEvent)] =
                 new OrderPackedDomainEvent(
-                    Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2, Breakdown, Charges, Customer),
+                    Order, Total, Amended, [Guid.CreateVersion7()], Raised, 2, Breakdown, Charges, Customer, [1, 3]),
             [typeof(OrderAmendedDomainEvent)] =
                 new OrderAmendedDomainEvent(
                     Order, 2, Total, Amended, Raised, Breakdown, Charges, 2, Money.Of(17.25m, "EUR")),

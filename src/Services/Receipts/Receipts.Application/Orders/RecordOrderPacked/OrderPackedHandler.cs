@@ -22,7 +22,8 @@ public sealed class OrderPackedHandler(IDispatcher dispatcher, IErasedSubjects e
                 ToContent(integrationEvent),
                 integrationEvent.OccurredAt,
                 integrationEvent.CustomerId,
-                integrationEvent.ErasedUnder),
+                integrationEvent.ErasedUnder,
+                integrationEvent.SupplementSequences),
             ct);
 
         if (integrationEvent.CustomerId is { } customer &&

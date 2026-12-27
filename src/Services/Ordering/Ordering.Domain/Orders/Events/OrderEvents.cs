@@ -58,6 +58,7 @@ public sealed record OrderConfirmedDomainEvent(
 
 /// <remarks><paramref name="Revision"/> defaulted: a row older than it was packed unamended (ADR-319).
 /// </remarks>
+/// <param name="SupplementSequences">The supplements it was paid by; null on an older row (ADR-411).</param>
 public sealed record OrderPackedDomainEvent(
     OrderId OrderId,
     Money Total,
@@ -67,7 +68,8 @@ public sealed record OrderPackedDomainEvent(
     int Revision = 0,
     OrderBreakdown? Breakdown = null,
     IReadOnlyList<OrderChargeSnapshot>? Charges = null,
-    CustomerId? CustomerId = null) : IDomainEvent;
+    CustomerId? CustomerId = null,
+    IReadOnlyList<int>? SupplementSequences = null) : IDomainEvent;
 
 /// <param name="SupplementSequence">The supplement paid for it, or null where none was (ADR-379).</param>
 /// <param name="OrderedTotal">What the order came to as it was placed; null on an older row.</param>

@@ -48,6 +48,18 @@ internal sealed class OrderRecordConfiguration : IEntityTypeConfiguration<OrderR
             .HasColumnType("nvarchar(max)")
             .HasDefaultValueSql("N'[]'");
 
+        // As above, and null where no packing named them (ADR-411).
+        builder
+            .Property(o => o.SupplementSequences)
+            .HasConversion(
+                sequences => JsonSerializer.Serialize(sequences, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<List<int>>(json, (JsonSerializerOptions?)null),
+                new ValueComparer<IReadOnlyList<int>?>(
+                    (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)),
+                    v => v == null ? 0 : v.Aggregate(0, (h, s) => HashCode.Combine(h, s)),
+                    v => v == null ? null : v.ToList()))
+            .HasColumnType("nvarchar(max)");
+
         // Every figure is null until the order is packed: a payment's event may be the first to come.
         builder.Property(o => o.Currency).HasMaxLength(CurrencyLength);
         builder.Property(o => o.Total).HasColumnName("TotalAmount");

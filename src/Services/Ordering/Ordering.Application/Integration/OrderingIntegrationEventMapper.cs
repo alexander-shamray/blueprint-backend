@@ -138,7 +138,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
             LocationId = l.Location?.Value,
             Batches = l.Batches?.Select(b => new V2.PackedBatch(b.Code, b.Quantity)).ToList()
         })],
-        ErasedUnder = e.ErasedUnder
+        ErasedUnder = e.ErasedUnder,
+        SupplementSequences = e.SupplementSequences
     };
 
     private static V2.OrderAmended ToContract(OrderAmendedDomainEvent e) => new()

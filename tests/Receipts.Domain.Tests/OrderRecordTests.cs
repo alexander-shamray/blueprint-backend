@@ -116,6 +116,90 @@ public class OrderRecordTests
     }
 
     [Fact]
+    public void A_payment_that_states_no_return_waits_for_the_supplement_the_packing_names()
+    {
+        // The first payment took the total by itself; what an amendment took off it is returned by a later refund.
+        foreach (int[] turn in Orders([0, 1, 2, 3]))
+        {
+            var order = new OrderRecord(OrderId.New());
+            Func<IReadOnlyList<Receipt>>[] events =
+            [
+                () => order.Pack(Content(90m), At, At, supplementSequences: [1]),
+                () => order.Take(new Capture(Payment, 90m, "EUR", At, Sequence: 0), At),
+                () => order.Return(new Refund(Guid.CreateVersion7(), Payment, 20m, "EUR", At), At),
+                () => order.Take(new Capture(Supplement, 20m, "EUR", At, Sequence: 1), At)
+            ];
+
+            foreach (int early in turn[..^1])
+                events[early]().ShouldBeEmpty($"in the order {string.Join(", ", turn)}");
+
+            Receipt sale = events[turn[^1]]().ShouldHaveSingleItem($"in the order {string.Join(", ", turn)}");
+            sale.Kind.ShouldBe(ReceiptKind.Sale);
+            sale.Amount.ShouldBe(90m);
+            sale.Payments.ShouldBe(
+                [new ReceiptPayment(Payment, 70m), new ReceiptPayment(Supplement, 20m)],
+                ignoreOrder: true);
+        }
+    }
+
+    [Fact]
+    public void Each_supplement_the_packing_names_is_waited_for_and_one_that_took_nothing_counts()
+    {
+        Pack(90m, supplements: [1, 3]);
+        Capture(90m, sequence: 0).ShouldBeEmpty();
+        Capture(0m, Supplement, sequence: 1).ShouldBeEmpty("the third payment is still to come");
+
+        Capture(0m, "pay-4", sequence: 3).ShouldHaveSingleItem().Payments.ShouldBe([new ReceiptPayment(Payment, 90m)]);
+    }
+
+    [Fact]
+    public void A_supplement_the_packing_does_not_name_stands_in_for_none_it_does()
+    {
+        Pack(90m, supplements: [2]);
+        Capture(90m, sequence: 0);
+        Capture(20m, Supplement, sequence: 1);
+
+        Refund(20m, reference: Supplement).ShouldBeEmpty("it was given back, and the second is still to come");
+
+        Capture(0m, "pay-3", sequence: 2).ShouldHaveSingleItem().Amount.ShouldBe(90m);
+    }
+
+    [Fact]
+    public void A_supplement_alone_does_not_make_the_sale_due_before_the_first_payment()
+    {
+        Pack(90m, supplements: [1]);
+
+        Capture(90m, Supplement, sequence: 1).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_order_packed_without_a_supplement_waits_for_its_first_payment_alone()
+    {
+        Pack(90m, supplements: []);
+
+        Capture(90m, sequence: 0).ShouldHaveSingleItem().Kind.ShouldBe(ReceiptKind.Sale);
+    }
+
+    [Fact]
+    public void A_capture_kept_without_its_sequence_may_be_any_payment_the_packing_names()
+    {
+        Capture(70m);
+        Capture(20m, Supplement);
+
+        Pack(90m, supplements: [1]).ShouldHaveSingleItem().Amount.ShouldBe(90m);
+    }
+
+    [Fact]
+    public void One_such_capture_stands_in_for_one_payment_and_no_more()
+    {
+        Capture(90m);
+        Pack(90m, supplements: [1]).ShouldBeEmpty();
+        Refund(20m).ShouldBeEmpty();
+
+        Capture(20m, Supplement, sequence: 1).ShouldHaveSingleItem().Amount.ShouldBe(90m);
+    }
+
+    [Fact]
     public void A_refund_beside_the_one_a_payment_stated_has_a_receipt_of_its_own()
     {
         var goodwill = Guid.CreateVersion7();
@@ -510,10 +594,15 @@ public class OrderRecordTests
         _order.ErasedUnder.ShouldBe([request]);
     }
 
-    private IReadOnlyList<Receipt> Pack(decimal total) => _order.Pack(Content(total), At, At);
+    private IReadOnlyList<Receipt> Pack(decimal total, IReadOnlyList<int>? supplements = null) =>
+        _order.Pack(Content(total), At, At, supplementSequences: supplements);
 
-    private IReadOnlyList<Receipt> Capture(decimal amount, string reference = Payment, decimal returning = 0m) =>
-        _order.Take(new Capture(reference, amount, "EUR", At, Returning: returning), At);
+    private IReadOnlyList<Receipt> Capture(
+        decimal amount,
+        string reference = Payment,
+        decimal returning = 0m,
+        int? sequence = null) =>
+        _order.Take(new Capture(reference, amount, "EUR", At, Returning: returning, Sequence: sequence), At);
 
     private static IEnumerable<int[]> Orders(int[] of) =>
         of.Length == 1

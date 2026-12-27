@@ -308,6 +308,18 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void The_packed_order_says_which_supplements_paid_for_it_and_an_older_outbox_row_says_nothing()
+    {
+        OrderPackedDomainEvent older = new(Order, Money.Of(162.48m, "EUR"), Lines(), [], Raised);
+
+        OrderPacked[] packed =
+            [.. Mapper().Map([older with { SupplementSequences = [1, 3] }, older]).OfType<OrderPacked>()];
+
+        packed[0].SupplementSequences.ShouldBe([1, 3]);
+        packed[1].SupplementSequences.ShouldBeNull();
+    }
+
+    [Fact]
     public void An_amended_order_packs_at_its_last_revision_with_each_line_ordered_and_packed()
     {
         OrderLineSnapshot amended = new(Line, Product, 2.25m, Money.Of(64.99m, "EUR"), "KGM", 2.5m);

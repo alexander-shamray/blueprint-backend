@@ -330,6 +330,9 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(19,4)")
                         .HasColumnName("SubtotalAmount");
 
+                    b.Property<string>("SupplementSequences")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<decimal?>("TaxTotal")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)")
@@ -420,6 +423,9 @@ namespace Receipts.Infrastructure.Persistence.Migrations
                                 .HasPrecision(19, 4)
                                 .HasColumnType("decimal(19,4)")
                                 .HasDefaultValue(0m);
+
+                            b1.Property<int?>("Sequence")
+                                .HasColumnType("int");
 
                             b1.HasKey("OrderId", "Reference");
 

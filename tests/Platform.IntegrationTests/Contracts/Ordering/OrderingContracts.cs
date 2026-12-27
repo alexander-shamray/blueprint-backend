@@ -68,7 +68,8 @@ internal sealed class OrderingContracts : ContractContext
             Currency = "EUR",
             Lines = [SamplePacked()],
             CustomerId = Customer,
-            ErasedUnder = [Request]
+            ErasedUnder = [Request],
+            SupplementSequences = [1, 2]
         },
         [typeof(PackedLine)] = () => SamplePacked(),
         [typeof(OrderAmended)] = () => new OrderAmended
@@ -254,6 +255,9 @@ internal sealed class OrderingContracts : ContractContext
 
         // Absent means published before a packing named its customer (ADR-366).
         "Common.Contracts.Ordering.V2.OrderPacked.CustomerId",
+
+        // Absent means published before a packing named its supplements, so a reader waits for none (ADR-411).
+        "Common.Contracts.Ordering.V2.OrderPacked.SupplementSequences",
 
         // Absent means published before an order had charges and discounts (ADR-339).
         "Common.Contracts.Ordering.V2.OrderPlaced.DiscountAmount",

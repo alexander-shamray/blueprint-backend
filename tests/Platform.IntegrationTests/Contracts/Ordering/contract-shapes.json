@@ -180,6 +180,7 @@
     "PricesIncludeTax": "System.Boolean?",
     "Revision": "required System.Int32",
     "SubtotalAmount": "System.Decimal?",
+    "SupplementSequences": "System.Collections.Generic.IReadOnlyList<System.Int32>?",
     "TaxAmount": "System.Decimal?",
     "TotalAmount": "required System.Decimal"
   },
