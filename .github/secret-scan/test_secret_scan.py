@@ -328,6 +328,8 @@ class NearMisses(unittest.TestCase):
         # A C# named argument ends in a parenthesis, a comma or a semicolon, which no YAML value does.
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct);"), [])
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct))"), [])
+        self.assertEqual(found("yaml-credential-value", "        cancellationToken: CreateToken("), [])
+        self.assertEqual(found("yaml-credential-value", '        token: $"{prefix}-x"'), [])
         self.assertEqual(found("yaml-credential-value", "        token: TestContext.Current.Token,"), [])
 
     def test_yaml_credential_value_skips_an_actions_permission_level(self):
