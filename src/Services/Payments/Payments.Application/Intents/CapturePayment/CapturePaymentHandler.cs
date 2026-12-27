@@ -21,7 +21,7 @@ public sealed class CapturePaymentHandler(IDispatcher dispatcher, CaptureMetrics
         if (first.IsFailure || command.Amount is not null)
             return first;
 
-        // Each lists only what is still to capture, so a redelivery finishes what a fault between two units left.
+        // Each lists what is still to capture or return from, so a redelivery finishes what a faulted unit left.
         Result result = first.Value.Refused is { } refused ? Result.Failure(refused) : first;
         foreach (int sequence in first.Value.Supplements ?? [])
         {
