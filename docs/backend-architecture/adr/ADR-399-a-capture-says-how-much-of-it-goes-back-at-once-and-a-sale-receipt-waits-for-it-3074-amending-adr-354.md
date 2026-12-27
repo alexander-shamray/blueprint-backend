@@ -70,7 +70,7 @@ before the refund and the supplement's capture do. Closing either takes the
 packing saying which payments the order has, which is Ordering's to say.
 
 **Amended by
-[ADR-402](ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)**:
+[ADR-403](ADR-403-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)**:
 a capture recorded from the provider's own report need not wait for a person to
 return the difference. Where the despatch is delivered again, on a channel that
 holds and can return it, that delivery does; every other case still waits. The

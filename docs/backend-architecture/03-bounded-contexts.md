@@ -145,7 +145,7 @@ capture still keeps above it
 A despatch that finds the payment already captured returns that excess too, so
 a capture the provider reported after its own unit faulted is put right by the
 redelivery
-([ADR-402](adr/ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)).
+([ADR-403](adr/ADR-403-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)).
 
 **That record also settles why the subject is omitted and the other two are
 not, and it is not because only they can be checked.** Once the payer is in
