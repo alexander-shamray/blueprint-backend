@@ -1034,10 +1034,11 @@ parcel is now is something only whoever carried it knows. Ask them first.
 
 - **`OnDelivery`: the customer refused.** `captureFailureReason` is the reason
   reported, or `refused_on_delivery` where none was. Nothing was collected and
-  no receipt is due. If the parcel goes out again and is paid for, the next
-  report moves the intent to `Captured`. If it does not, the goods come back by
-  whatever the business does, since nothing here returns them to stock, and
-  the intent stays `OnDelivery`.
+  no receipt is due for this payment. If the parcel goes out again and is paid
+  for, the next report moves the intent to `Captured`. If it does not, the goods
+  come back by whatever the business does, since nothing here returns them to
+  stock, and the intent stays `OnDelivery`. Where it is an applied supplement,
+  step 4 above then holds for what the other payments kept.
 - **`Captured` with `collected_short`: the customer paid less.**
   `capturedAmount` is what was collected. What was due is the order's total on
   Payments' record, `payments.PaymentOrders.TotalAmount`, less every applied
