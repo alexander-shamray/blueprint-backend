@@ -224,10 +224,10 @@ def names_itself(match: re.Match[str]) -> bool:
 
 
 # A bare right-hand side that is code: a call, an index or a generic call on a dotted name, closed or left open at the
-# end of the line, with any attribute read from its result; or a prefixed string literal, as `r"..."` or `$"..."`.
+# end of the line, any read of its result and C#'s `!` and `?.`; or a prefixed string literal, as `r"..."` or `$"..."`.
 PREFIXED_STRING = r"(?:[A-Za-z]{1,2}|\$@?|@\$?)([\"']).*\1"
 EXPRESSION = re.compile(
-    r"^(?:[A-Za-z_][\w.]*[(\[<](?:.*(?:[(\[)\]]|[)\]](?:\.[A-Za-z_]\w*)+))?"
+    r"^(?:[A-Za-z_][\w.?!]*[(\[<](?:.*(?:[(\[]|[)\]]!?(?:\??\.[A-Za-z_]\w*!?)*))?"
     rf"|{PREFIXED_STRING})$")
 
 
