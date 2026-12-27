@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   # A pull request analyses only the languages whose files it changed; a push to
-  # main, the weekly run and a dispatch analyse all four, so main's results stay
+  # main, the weekly run and a dispatch analyse every one, so main's results stay
   # whole. Not named `changes`: that is ci.yml's required check, and a second
   # check of the name would answer for it.
   languages:
@@ -29,7 +29,7 @@ jobs:
     outputs:
       languages: >-
         ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes
-        || '["actions", "csharp", "javascript-typescript", "python"]' }}
+        || '["actions", "csharp", "java-kotlin", "javascript-typescript", "python"]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -54,6 +54,10 @@ jobs:
               - '**/*.targets'
               - '**/*.slnx'
               - 'global.json'
+            java-kotlin:
+              - *self
+              - '**/*.java'
+              - '**/pom.xml'
             javascript-typescript:
               - *self
               - '**/*.js'
@@ -141,6 +145,12 @@ jobs:
         with:
           sarif_file: sarif/sarif-csharp
           category: /language:csharp
+
+      - if: hashFiles('sarif/sarif-java-kotlin/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: sarif/sarif-java-kotlin
+          category: /language:java-kotlin
 
       - if: hashFiles('sarif/sarif-javascript-typescript/*.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
