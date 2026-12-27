@@ -56,15 +56,16 @@ def instant(predicate, deadline, what, **_):
 
 
 class Rate(unittest.TestCase):
-    def test_the_rate_gives_a_p99_its_hundred_observations_in_the_widest_window(self):
+    def test_the_rate_gives_a_p99_its_hundred_observations_in_its_window(self):
         per_service = harness.LATENCY_WINDOW_SECONDS / (harness.TRAFFIC_TICK_SECONDS * harness.TRAFFIC_ROUTES)
         self.assertGreaterEqual(per_service, harness.WINDOW_OBSERVATIONS)
         self.assertEqual(3.0, harness.TRAFFIC_TICK_SECONDS)
 
-    def test_the_latency_window_is_the_rules_and_is_the_widest_of_the_three(self):
-        windows = {name: int(re.search(rf"alert: {name}\n.*?\[(\d+)m", RULES, re.S).group(1))
+    def test_the_latency_window_is_the_rules_and_the_error_rates_is_no_narrower(self):
+        windows = {name: 60 * int(re.search(rf"alert: {name}\n.*?\[(\d+)m", RULES, re.S).group(1))
                    for name in ("ErrorRateGateway", "ErrorRateService", "Latency")}
-        self.assertEqual(max(windows.values()) * 60, harness.LATENCY_WINDOW_SECONDS)
+        self.assertEqual(windows["Latency"], harness.LATENCY_WINDOW_SECONDS)
+        self.assertGreaterEqual(min(windows.values()), harness.LATENCY_WINDOW_SECONDS)
 
     def test_the_rate_stays_under_the_gateways_two_limiters(self):
         # The defaults, which the game day's stack runs on: no override it starts sets the RateLimits section.
@@ -351,7 +352,7 @@ class ErrorRate(unittest.TestCase):
     def test_the_deadlines_and_the_settle_are_the_rules(self):
         module = self.module()
         self.assertEqual(300, module.DEADLINE.for_seconds)
-        self.assertEqual(300, module.SETTLE.signal_seconds)
+        self.assertEqual(900, module.SETTLE.signal_seconds)
         self.assertEqual(module.DEADLINE, module.NEXT.DEADLINE)
         self.assertGreater(module.TRAFFIC_SECONDS, module.WARM_SECONDS + module.DEADLINE.seconds
                            + module.SETTLE.seconds)
@@ -461,7 +462,7 @@ class Latency(unittest.TestCase):
 
     def test_the_deadline_carries_the_for_and_the_settle_outlasts_the_window(self):
         module = self.module()
-        self.assertEqual(600, module.DEADLINE.for_seconds)
+        self.assertEqual(300, module.DEADLINE.for_seconds)
         self.assertEqual(600, module.SETTLE.signal_seconds)
         self.assertGreater(module.TRAFFIC_SECONDS, module.WARM_SECONDS + module.DEADLINE.seconds
                            + module.SETTLE.seconds)

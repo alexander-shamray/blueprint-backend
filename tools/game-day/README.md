@@ -93,15 +93,16 @@ fixture, not a load test; `deploy/observability/slo/slo.js` is §13.7's.
 Each tick sends one request, alternating an anonymous `GET` of the catalog and
 an authenticated cancel of an order id that does not exist (a 404 that reads
 Ordering's database and writes nothing). **The rate is one request every 3
-seconds, the lowest that keeps the widest window populated**: `Latency`'s p99
+seconds, the lowest that keeps `Latency`'s window populated**: its p99
 over 10 minutes reads its maximum when fewer than 100 observations stand under
 it, 100 in 600 seconds is one for each route every 6 seconds, and two routes
 sent alternately make 3. It sends 20 a minute against the gateway's 100 per
 address and 300 per subject (§10.3), so the loop is never the 429s.
-`ErrorRate`'s 5-minute window holds 50 for a service, and the ratio crosses 1%
-at one failure in 50. A request a database holds runs on its own thread,
-bounded at 40 out, and the client waits 45 seconds so that a request held for a
-SQL command's 30 ends as the server's answer and not as the loop hanging up.
+`ErrorRate`'s 15-minute window holds 150 for a service, the fewest its rule
+divides by, and the ratio crosses 1% at two failures. A request a database holds
+runs on its own thread, bounded at 40 out, and the client waits 45 seconds so
+that a request held for a SQL command's 30 ends as the server's answer and not
+as the loop hanging up.
 
 ## The broker account
 

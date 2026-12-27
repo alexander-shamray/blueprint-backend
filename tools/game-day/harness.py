@@ -53,7 +53,7 @@ SUBQUERY_STEP_SECONDS = EVALUATION_INTERVAL_SECONDS
 
 POLL_SECONDS = 2.0
 
-# The traffic loop's rate is the lowest that gives Latency's widest window a p99 over 100 observations, with the
+# The traffic loop's rate is the lowest that gives Latency's window a p99 over 100 observations, with the
 # loop's two routes sent alternately; README.md's *The traffic loop* owns the argument and the 429 headroom.
 LATENCY_WINDOW_SECONDS = 600
 WINDOW_OBSERVATIONS = 100
