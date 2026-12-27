@@ -320,11 +320,13 @@ three, and the erasure-overdue run, fired.
 | `receipt-failed` | `ReceiptFailed` | a sale's receipt planted through SQL for a product the simulator refuses, which the worker asks for | not run yet |
 | `stuck-saga` | `StuckProcess` | a saga instance two hours in `AwaitingStock` planted through SQL, with no timer behind it | not run yet |
 | `error-rate` | `ErrorRateGateway`, then `ErrorRateService` | `stop ordering-api` behind the gateway; then `stop sql` under the services | 27m36s |
-| `latency` | `Latency` | `pause sql` under the loop, held past the 10-minute `for:` | 24m18s |
+| `latency` | `Latency` | `pause sql` under the loop, held past the 5-minute `for:` | 24m18s, measured with a `for:` five minutes longer |
 | `outbox-growth` | `OutboxGrowth` | `stop rabbitmq`, 1100 Broker rows planted through SQL and 20 more every 30 seconds | 14m34s |
 
 The three runs above were measured on 2026-10-10, each alone on a stack that had
-just come up. `error-rate` is two runs in one, and its two phases fired after
+just come up, and the first two before their rules took the window, the floor
+and the `for:` they have now, so their seconds and deadlines are the old rules'.
+`error-rate` is two runs in one, and its two phases fired after
 445 and 412 seconds of a 480-second deadline. `latency` fired after 787 of 840,
 with nine services over a second, which is the runbook's *everything slow
 together* shape, where the script's first step now goes on to that section's
