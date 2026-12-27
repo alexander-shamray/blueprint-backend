@@ -12,7 +12,7 @@ groups:
       # Two rules for one condition, because §13.8 splits its ownership and a rule
       # carries one static `owner`. `Gateway.Api` is the assembly name, which §13.2
       # makes the service.name; the chart's `gateway` would match no series here and
-      # exclude none below. deploy/canary's check 3 holds each selector to its own.
+      # exclude none below. deploy/canary's check 3 holds what fails, not the service.
       - alert: ErrorRateGateway
         expr: |
           sum by (service_name) (
