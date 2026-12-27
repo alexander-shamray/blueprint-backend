@@ -108,7 +108,9 @@ public static class DependencyInjection
 
         // ADR-092's silence made visible: who has not answered an overdue request, on the same bounded connection.
         services.AddSingleton<IErasureStats>(
-            _ => new ErasureStats(new SqlConnectionFactory(metricsConnectionString)));
+            sp => new ErasureStats(
+                new SqlConnectionFactory(metricsConnectionString),
+                sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ErasureMetrics>();
 
         // Resolves the metrics classes at start, before the bus and the dispatcher, so every instrument
