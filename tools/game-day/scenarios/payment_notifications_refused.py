@@ -20,6 +20,7 @@ CHANNEL = "default"
 REFUSALS = 10
 # One export and one scrape of slack for the opening refusal to become a series.
 SERIES_SECONDS = 2 * harness.EXPORT_INTERVAL_SECONDS
+BLOCKING_SECONDS = SERIES_SECONDS
 SERIES = f'payments_notifications_total{{outcome="refused", channel="{CHANNEL}"}}'
 
 # The runbook's first query, verbatim apart from its layout.

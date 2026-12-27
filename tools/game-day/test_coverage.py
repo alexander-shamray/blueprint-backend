@@ -68,8 +68,16 @@ class JobLimit(unittest.TestCase):
         for name in sorted(coverage.scripts()):
             with self.subTest(name):
                 waits = sum(phase.DEADLINE.seconds + game_day.restore_bound(phase) + harness.REPORT_LAG_SECONDS
+                            + getattr(phase, "BLOCKING_SECONDS", 0)
                             for phase in game_day.phases(importlib.import_module(f"scenarios.{name}")))
                 self.assertLessEqual(waits + self.START_SECONDS, int(limit.group(1)) * 60)
+
+    def test_a_script_that_waits_or_sleeps_states_how_long_it_blocks(self):
+        for name in sorted(coverage.scripts()):
+            module = importlib.import_module(f"scenarios.{name}")
+            if re.search(r"wait_until\(|time\.sleep\(", Path(module.__file__).read_text(encoding="utf-8")):
+                with self.subTest(name):
+                    self.assertTrue(hasattr(module, "BLOCKING_SECONDS"), "its blocking waits are not counted")
 
 
 class Problems(unittest.TestCase):

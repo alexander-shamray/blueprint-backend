@@ -26,6 +26,7 @@ DEADLINE = harness.Deadline(signal_seconds=60, for_seconds=FOR_SECONDS)
 SETTLE = harness.Deadline(signal_seconds=harness.LATENCY_WINDOW_SECONDS)
 TRAFFIC_SECONDS = 600 + DEADLINE.seconds + SETTLE.seconds + 300
 WARM_SECONDS = 2 * harness.EXPORT_INTERVAL_SECONDS + harness.EVALUATION_INTERVAL_SECONDS + 60
+BLOCKING_SECONDS = WARM_SECONDS
 
 # The runbook's query, verbatim apart from its layout.
 FIRST_QUERY = ('histogram_quantile(0.99, sum by (service_name, http_route, le) ('
