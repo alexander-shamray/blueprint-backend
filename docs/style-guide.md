@@ -351,10 +351,8 @@ file and a reviewer are the only things that do.
   ProductId[] missing = [.. productIds.Where(id => !priceList.ContainsKey(id))];
   ```
 
-  Two consequences: dropping `.ToArray()` often leaves a **single** call, and a
-  single call is not a broken chain — join it. And a spread frequently brings
-  the statement back under 120, in which case the one-line rule applies and the
-  `[` does not get its own line.
+  One consequence: dropping `.ToArray()` often leaves a **single** call, and a
+  single call is not a broken chain — join it.
 
   **A `ToArray` that is not a sequence materialisation is outside this rule.**
   `MemoryStream.ToArray()` is a stream accessor — the type implements no
