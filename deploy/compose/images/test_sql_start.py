@@ -69,7 +69,9 @@ class SqlStartTests(unittest.TestCase):
                     self.assertEqual(problems(job), [])
 
         # So that a search which stops reaching a job is a failure.
-        self.assertLessEqual({("compose.yml", "smoke"), ("compose.yml", "published"), ("game-day.yml", "run")}, starting)
+        self.assertLessEqual(
+            {("compose.yml", "smoke"), ("compose.yml", "published"), ("game-day.yml", "run")},
+            starting)
 
     def test_the_workflow_that_runs_this_starts_on_a_change_to_any_workflow(self):
         text = (WORKFLOWS / "compose-images.yml").read_text(encoding="utf-8")
@@ -84,8 +86,13 @@ class SqlStartTests(unittest.TestCase):
 
         self.assertEqual(problems([first, rest, keep, down]), [])
         self.assertEqual(problems([down]), [])
-        for job in ([rest, keep, down], [rest, first, keep, down], [first.replace(" --wait", ""), rest, keep, down],
-                    [first, rest, down], [first, rest, down, keep]):
+        for job in (
+            [rest, keep, down],
+            [rest, first, keep, down],
+            [first.replace(" --wait", ""), rest, keep, down],
+            [first, rest, down],
+            [first, rest, down, keep]
+        ):
             with self.subTest(job=job):
                 self.assertEqual(len(problems(job)), 1)
 

@@ -30,8 +30,11 @@ Gh = Callable[..., str]
 
 
 def gh(args: list[str], stdin: str | None = None) -> str:
-    done = subprocess.run(["gh", *args], input=None if stdin is None else stdin.encode("utf-8"),
-                          capture_output=True, check=False)
+    done = subprocess.run(
+        ["gh", *args],
+        input=None if stdin is None else stdin.encode("utf-8"),
+        capture_output=True,
+        check=False)
     if done.returncode != 0:
         # stderr names the failed call; gh never echoes a secret it was handed on stdin.
         raise store_check.Refusal(f"gh {' '.join(args[:2])}: " + done.stderr.decode("utf-8", "replace").strip())

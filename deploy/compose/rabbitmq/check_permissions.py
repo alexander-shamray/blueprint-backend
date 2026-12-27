@@ -129,8 +129,14 @@ INTERFACE_EXCHANGE = "Common.Contracts:IIntegrationEvent"
 # The exchanges every vhost carries, none of which MassTransit uses. A write on amq.default reaches any queue by name,
 # however else the account is bounded; a read on amq.rabbitmq.trace receives every message published in the vhost once
 # tracing is on; the rest reach only queues bound to them, and binding a peer's queue is refused below.
-BUILT_IN_EXCHANGES = ["amq.default", "amq.direct", "amq.fanout", "amq.headers", "amq.match", "amq.rabbitmq.trace",
-                      "amq.topic"]
+BUILT_IN_EXCHANGES = [
+    "amq.default",
+    "amq.direct",
+    "amq.fanout",
+    "amq.headers",
+    "amq.match",
+    "amq.rabbitmq.trace",
+    "amq.topic"]
 
 # The one account here that is not a service's, and the one tag any account may
 # hold: ADR-072 decides both, main holds the tag and check_operator the grant.
@@ -166,7 +172,8 @@ NAMESPACE = re.compile(r"^namespace\s+([A-Za-z0-9_.]+);", re.M)
 TYPE_DECLARATION = re.compile(
     r"^\s*(?:\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*"
     r"(?:(?:public|internal|private|protected|sealed|static|partial|abstract|readonly|file|new|unsafe|ref)\s+)*"
-    r"(?:record\s+(?:struct|class)|record|class|interface|struct|enum)\s+([A-Za-z_]\w*)", re.M)
+    r"(?:record\s+(?:struct|class)|record|class|interface|struct|enum)\s+([A-Za-z_]\w*)",
+    re.M)
 
 failures: list[str] = []
 
@@ -461,8 +468,9 @@ def main(given: Sequence[Path] = ()) -> int:
     code = {name: sends_and_consumes(path) for name, path in directories.items()}
     exchanges = {name: exchange_sends(path) for name, path in directories.items()}
     private = {name: private_namespaces(path) for name, path in directories.items()}
-    names = declared_names([*CONTRACTS.rglob("*.cs"), *(
-        path for directory in directories.values() for path in directory.rglob("*.cs"))])
+    names = declared_names([
+        *CONTRACTS.rglob("*.cs"),
+        *(path for directory in directories.values() for path in directory.rglob("*.cs"))])
     referenced = {name: referenced_contexts(path, names) & prefixes for name, path in directories.items()}
     types = {name: consumed_types(path, names, referenced[name]) for name, path in directories.items()}
 
@@ -604,9 +612,10 @@ def main(given: Sequence[Path] = ()) -> int:
         # 3b. A service that publishes nothing writes no contract exchange at
         #     all, the interface one and its own context's included (ADR-036).
         if not publishes(service):
-            covered = (first_covered(entry["write"], [INTERFACE_EXCHANGE]),
-                       *(first_covered(entry["write"], probes(owned, names))
-                         for owned in sorted(owned_contracts(user, prefixes))))
+            covered = (
+                first_covered(entry["write"], [INTERFACE_EXCHANGE]),
+                *(first_covered(entry["write"], probes(owned, names))
+                  for owned in sorted(owned_contracts(user, prefixes))))
             for resource in filter(None, covered):
                 fail(f"{user}: write COVERS `{resource}`, and the service has no Domain "
                      f"project to publish from (§4.1, §3.2)")
@@ -623,9 +632,10 @@ def main(given: Sequence[Path] = ()) -> int:
         # 3d. A fault's publish binds `ReceiveFault` and each `Fault--<type>--` to the root `Fault` interface,
         #     so read is owed on those sources and never on the root: per contract type consumed, and on the
         #     service's own Messaging namespaces whole, which no peer consumes (ADR-192).
-        sources = [f"{FRAMEWORK_PREFIX}ReceiveFault",
-                   *(fault_of(prefix, name) for prefix, name in sorted(types[service])),
-                   *(fault_of(prefix) for prefix in sorted(private[service]))]
+        sources = [
+            f"{FRAMEWORK_PREFIX}ReceiveFault",
+            *(fault_of(prefix, name) for prefix, name in sorted(types[service])),
+            *(fault_of(prefix) for prefix in sorted(private[service]))]
         for resource in sources:
             if not matches(entry["read"], resource):
                 fail(f"{user}: read does not cover `{resource}`, the source of the binding a "
@@ -640,8 +650,10 @@ def main(given: Sequence[Path] = ()) -> int:
         # receives a peer consumer's messages whole, in a namespace both consume as well: check 5, one exchange over.
         root = f"{INTERFACE_EXCHANGE.split(':')[0]}:"
         for prefix in sorted((prefixes | {root} | set().union(*private.values())) - private[service]):
-            resource = first_covered(entry["read"], [probe for probe in fault_probes(prefix, names)
-                                                     if probe not in sources])
+            resource = first_covered(
+                entry["read"],
+                [probe for probe in fault_probes(prefix, names)
+                 if probe not in sources])
             if resource:
                 fail(f"{user}: read COVERS `{resource}`, a fault exchange in `{prefix}` of a type it does not "
                      f"consume. A queue of its own bound there receives each faulted message whole")
@@ -773,8 +785,14 @@ def main(given: Sequence[Path] = ()) -> int:
     return report()
 
 
-def check_operator(definitions: dict, permissions: dict, code: dict, prefixes: set[str], private: dict,
-                   names: dict[str, set[str]]) -> None:
+def check_operator(
+    definitions: dict,
+    permissions: dict,
+    code: dict,
+    prefixes: set[str],
+    private: dict,
+    names: dict[str, set[str]]
+) -> None:
     """The dead-letter operator's grant: dead letters and the endpoints they replay to, and nothing else."""
     account = next((user for user in definitions["users"] if user["name"] == OPERATOR), None)
     if account is None or OPERATOR not in permissions:
@@ -788,9 +806,12 @@ def check_operator(definitions: dict, permissions: dict, code: dict, prefixes: s
     entry = permissions[OPERATOR]
     endpoints = sorted(set().union(*(consumes for _, consumes in code.values())))
     # Somebody else's vocabulary, and the default exchange, whose write reaches every queue by name.
-    foreign = [[f"{FRAMEWORK_PREFIX}ReceiveFault"], [INTERFACE_EXCHANGE], BUILT_IN_EXCHANGES,
-               *(probes(prefix, names) for prefix in sorted(prefixes)),
-               *(probes(prefix, names) for prefix in sorted(set().union(*private.values())))]
+    foreign = [
+        [f"{FRAMEWORK_PREFIX}ReceiveFault"],
+        [INTERFACE_EXCHANGE],
+        BUILT_IN_EXCHANGES,
+        *(probes(prefix, names) for prefix in sorted(prefixes)),
+        *(probes(prefix, names) for prefix in sorted(set().union(*private.values())))]
     for queue in endpoints:
         dead = [f"{queue}_error", f"{queue}_skipped"]
         for resource in dead:
@@ -896,8 +917,14 @@ def outside_grant(name: str, entry: dict, events: set[str]) -> dict[str, dict[st
     return owed
 
 
-def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixes: set[str], private: dict,
-                  names: dict[str, set[str]]) -> None:
+def check_outside(
+    paths: Sequence[Path],
+    platform: set[str],
+    code: dict,
+    prefixes: set[str],
+    private: dict,
+    names: dict[str, set[str]]
+) -> None:
     """Each file's accounts reach what their services take of the platform's, and nothing else of it (ADR-278)."""
     endpoints = set().union(*(sends | consumes for sends, consumes in code.values()))
     events = integration_events()
@@ -906,8 +933,15 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
         return
 
     # Every name of the platform's, and one of nobody's for each shape a pattern can be too wide in.
-    known = {f"{FRAMEWORK_PREFIX}Anything", f"{FRAMEWORK_PREFIX}ReceiveFault", FAULT_ROOT, fault_of("Elsewhere:"),
-             "Elsewhere:Anything", "elsewhere-privacy", *BUILT_IN_EXCHANGES, *(f"{event}Anything" for event in events)}
+    known = {
+        f"{FRAMEWORK_PREFIX}Anything",
+        f"{FRAMEWORK_PREFIX}ReceiveFault",
+        FAULT_ROOT,
+        fault_of("Elsewhere:"),
+        "Elsewhere:Anything",
+        "elsewhere-privacy",
+        *BUILT_IN_EXCHANGES,
+        *(f"{event}Anything" for event in events)}
     for queue in endpoints:
         known |= derived_names(queue)
     for prefix in prefixes | {f"{INTERFACE_EXCHANGE.split(':')[0]}:"} | set().union(*private.values()):
@@ -953,7 +987,8 @@ def check_outside(paths: Sequence[Path], platform: set[str], code: dict, prefixe
                          f"`{own_namespace(name)}`, so either account publishes the other's events")
             taken.add(name)
             missing = {COMPLETIONS} - endpoints | {*ERASURE_REQUESTS, ERASURE_CLOSE} - names.get(
-                PRIVACY_CONTRACTS, set())
+                PRIVACY_CONTRACTS,
+                set())
             if missing and answers(grants[user]):
                 fail(f"{path.name}: {user} answers erasure requests, and no source declares {sorted(missing)}. Move "
                      f"this gate's constants with the rename, or drop that part of the grant with Privacy")
@@ -1306,14 +1341,20 @@ def check_source_inputs_covers_reads() -> None:
             reads.add("/".join(segments))
 
     for problem in workflow_paths.check_reads_declared(
-            reads, SOURCE_INPUTS + ["deploy/compose/rabbitmq", WORKFLOW_PATH],
-            reader="check_permissions.py", label=WORKFLOW.name):
+        reads,
+        SOURCE_INPUTS + ["deploy/compose/rabbitmq", WORKFLOW_PATH],
+        reader="check_permissions.py",
+        label=WORKFLOW.name
+    ):
         fail(problem)
 
 
 def check_workflow_covers_inputs() -> None:
     for problem in workflow_paths.check_workflow_covers_inputs(
-            WORKFLOW, SOURCE_INPUTS + ["deploy/compose/rabbitmq", WORKFLOW_PATH], reader="check_permissions.py"):
+        WORKFLOW,
+        SOURCE_INPUTS + ["deploy/compose/rabbitmq", WORKFLOW_PATH],
+        reader="check_permissions.py"
+    ):
         fail(problem)
 
 

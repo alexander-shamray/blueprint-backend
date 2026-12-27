@@ -75,20 +75,31 @@ class MirrorTests(unittest.TestCase):
         # Dependabot reads a numeric suffix such as -386 as a build number newer than the release, and no ignore
         # entry can name every such tag, so a bump to one is refused here: close it, which Dependabot does not
         # reopen for that version, and move the pin to the release's own tag by hand.
-        self.assertEqual(single_platform(mirrored(read(HERE / "Dockerfile"))), set(),
-                         "a mirrored image pinned to one platform's tag; close the bump and pin the release by hand")
+        self.assertEqual(
+            single_platform(mirrored(read(HERE / "Dockerfile"))),
+            set(),
+            "a mirrored image pinned to one platform's tag; close the bump and pin the release by hand")
 
     def test_a_platform_suffix_is_told_apart_from_a_variant_or_a_build_number(self):
-        flagged = {"otel/opentelemetry-collector-contrib:0.163.2-386", "otel/c:0.163.2-arm64",
-                   "otel/c:0.163.2-windows-2019-amd64", "registry:5000/otel/c:0.163.2-s390x"}
-        kept = {"otel/opentelemetry-collector-contrib:0.163.2", "quay.io/keycloak/keycloak:26.8.1-1",
-                "redis:7.4.11-alpine", "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04", "registry:5000/x"}
+        flagged = {
+            "otel/opentelemetry-collector-contrib:0.163.2-386",
+            "otel/c:0.163.2-arm64",
+            "otel/c:0.163.2-windows-2019-amd64",
+            "registry:5000/otel/c:0.163.2-s390x"}
+        kept = {
+            "otel/opentelemetry-collector-contrib:0.163.2",
+            "quay.io/keycloak/keycloak:26.8.1-1",
+            "redis:7.4.11-alpine",
+            "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04",
+            "registry:5000/x"}
         self.assertEqual(single_platform(flagged | kept), flagged)
 
     def test_the_docker_ecosystem_is_given_the_mirror(self):
         config = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
-        self.assertRegex(docker_directories(config), r"(?m)^\s*-\s*/deploy/compose/images\s*$",
-                         "the docker ecosystem's directories do not name the mirror")
+        self.assertRegex(
+            docker_directories(config),
+            r"(?m)^\s*-\s*/deploy/compose/images\s*$",
+            "the docker ecosystem's directories do not name the mirror")
 
     def test_the_comparison_finds_a_drift_in_each_direction_and_ignores_the_repositorys_own_images(self):
         own = "    image: ${BLUEPRINT_REGISTRY:-blueprint.local}/x:${T}"

@@ -66,8 +66,7 @@ def mobile(**overrides) -> dict:
         "publicClient": True,
         "redirectUris": ["blueprint://auth/callback"],
         "webOrigins": ["https://localhost", "capacitor://localhost"],
-        "defaultClientScopes": [
-            "web-origins", "acr", "profile", "roles", "basic", "commerce-api", "email"],
+        "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "commerce-api", "email"],
         "attributes": {"use.refresh.tokens": "true", "pkce.code.challenge.method": "S256"},
     }
     client.update(overrides)
@@ -86,8 +85,7 @@ def worker(**overrides) -> dict:
         "directAccessGrantsEnabled": False,
         "serviceAccountsEnabled": True,
         "publicClient": False,
-        "defaultClientScopes": [
-            "web-origins", "acr", "profile", "roles", "basic", "email", "commerce-api"],
+        "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email", "commerce-api"],
         "optionalClientScopes": ["address", "phone", "organization"],
         "webOrigins": [],
         "fullScopeAllowed": False,
@@ -134,8 +132,10 @@ def mapper(name: str, kind: str, claim: str | None = None, **named: str) -> dict
 
     `audience` and `role_client` are the two config keys that name a client."""
     found = {"name": name, "protocolMapper": kind}
-    keys = {"claim.name": claim, "included.client.audience": named.get("audience"),
-            "usermodel.clientRoleMapping.clientId": named.get("role_client")}
+    keys = {
+        "claim.name": claim,
+        "included.client.audience": named.get("audience"),
+        "usermodel.clientRoleMapping.clientId": named.get("role_client")}
     config = {key: value for key, value in keys.items() if value is not None}
     if config:
         found["config"] = config
@@ -152,11 +152,10 @@ CONTACT_GRANT = ("query-groups", "query-users", "view-users")
 
 # The scopes the fixture clients hold, each with nothing mapped into it, and
 # the audience scope with the two mappers that are its whole purpose.
-HELD_SCOPES = ("web-origins", "acr", "profile", "roles", "basic", "email",
-               "address", "phone", "organization")
-AUDIENCE_MAPPERS = [mapper("commerce-api-audience", "oidc-audience-mapper", audience="commerce-api"),
-                    mapper("permission", "oidc-usermodel-client-role-mapper", "permission",
-                           role_client="commerce-api")]
+HELD_SCOPES = ("web-origins", "acr", "profile", "roles", "basic", "email", "address", "phone", "organization")
+AUDIENCE_MAPPERS = [
+    mapper("commerce-api-audience", "oidc-audience-mapper", audience="commerce-api"),
+    mapper("permission", "oidc-usermodel-client-role-mapper", "permission", role_client="commerce-api")]
 
 
 def scope_documents() -> dict:
@@ -166,25 +165,28 @@ def scope_documents() -> dict:
     §14.1's export do; `effectiveScope` is what `read_admin.py` writes for that."""
     return {
         "clientScopes": [{"name": name, "protocolMappers": []} for name in HELD_SCOPES]
-        + [{"name": "commerce-api", "protocolMappers": [
-            {**found, "config": dict(found["config"])} for found in AUDIENCE_MAPPERS]}]
-        + [{"name": "kc-admin-api", "protocolMappers": [
-            mapper("admin-api-audience", "oidc-admin-api-audience-mapper")]}],
+        + [{
+            "name": "commerce-api",
+            "protocolMappers": [{**found, "config": dict(found["config"])} for found in AUDIENCE_MAPPERS]}]
+        + [{
+            "name": "kc-admin-api",
+            "protocolMappers": [mapper("admin-api-audience", "oidc-admin-api-audience-mapper")]}],
         "scopeMappings": [],
         "clientScopeMappings": {
-            "commerce-api": [{"client": realm_check.WORKER_CLIENT,
-                              "roles": ["orders:delivery-address"]}],
-            "realm-management": [{"client": realm_check.CONTACT_CLIENT,
-                                  "roles": ["view-users"]}],
+            "commerce-api": [{"client": realm_check.WORKER_CLIENT, "roles": ["orders:delivery-address"]}],
+            "realm-management": [{"client": realm_check.CONTACT_CLIENT, "roles": ["view-users"]}],
         },
         "roles": {"client": {"realm-management": [
-            {"name": "view-users",
-             "composites": {"client": {"realm-management": ["query-users", "query-groups"]}}},
-            {"name": "query-users"}, {"name": "query-groups"}, {"name": "manage-users"}]}},
+            {"name": "view-users", "composites": {"client": {"realm-management": ["query-users", "query-groups"]}}},
+            {"name": "query-users"},
+            {"name": "query-groups"},
+            {"name": "manage-users"}]}},
         "effectiveScope": {
             realm_check.WORKER_CLIENT: {"realm": [], "client": {"commerce-api": ["orders:delivery-address"]}},
-            realm_check.CONTACT_CLIENT: {"realm": [], "client": {
-                "realm-management": ["view-users", "query-users", "query-groups"]}},
+            realm_check.CONTACT_CLIENT: {
+                "realm": [],
+                "client": {
+                    "realm-management": ["view-users", "query-users", "query-groups"]}},
         },
     }
 
@@ -230,9 +232,11 @@ def realm(*clients, **overrides) -> dict:
         **scope_documents(),
         realm_check.PROFILE_KEY: profile(),
         # The export's browser flow cut to its shape, the step an alternative ahead of the forms.
-        realm_check.FLOWS_KEY: [{"alias": realm_check.DEFAULT_BROWSER_FLOW, "authenticationExecutions": [
-            {"authenticator": realm_check.PHONE_STEP, "requirement": "ALTERNATIVE", "priority": 25},
-            {"flowAlias": realm_check.FORMS_FLOW, "requirement": "ALTERNATIVE", "priority": 30}]}],
+        realm_check.FLOWS_KEY: [{
+            "alias": realm_check.DEFAULT_BROWSER_FLOW,
+            "authenticationExecutions": [
+                {"authenticator": realm_check.PHONE_STEP, "requirement": "ALTERNATIVE", "priority": 25},
+                {"flowAlias": realm_check.FORMS_FLOW, "requirement": "ALTERNATIVE", "priority": 30}]}],
     }
     document.update(overrides)
     return document
@@ -292,8 +296,10 @@ class TheLifetime(Fixture):
         A realm at 300 with one client at 18000 issues five-hour tokens to that
         client, and a realm-level assertion alone calls it compliant.
         """
-        client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256",
-                                     "access.token.lifespan": "18000"})
+        client = browser(attributes={
+            "use.refresh.tokens": "false",
+            "pkce.code.challenge.method": "S256",
+            "access.token.lifespan": "18000"})
         self.assertIn("access.token.lifespan", self.one(realm(client)))
 
     def test_a_cleared_override_is_not_an_override(self):
@@ -303,36 +309,46 @@ class TheLifetime(Fixture):
         exists to catch, so reading it as an override would fail the rollout on
         the shape of the fix.
         """
-        client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256",
-                                     "access.token.lifespan": ""})
+        client = browser(attributes={
+            "use.refresh.tokens": "false",
+            "pkce.code.challenge.method": "S256",
+            "access.token.lifespan": ""})
         self.assertEqual(self.problems(realm(client)), [])
 
     def test_an_override_that_is_not_a_number_is_refused(self):
         """Cannot say what that client issues, which is not the same as saying it is fine."""
-        client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256",
-                                     "access.token.lifespan": "5 min"})
+        client = browser(attributes={
+            "use.refresh.tokens": "false",
+            "pkce.code.challenge.method": "S256",
+            "access.token.lifespan": "5 min"})
         self.assertIn("not a number of seconds", self.one(realm(client)))
 
     def test_an_override_int_cannot_read_is_refused_by_name_not_raised(self):
         """Two minus signs, or a superscript isdigit admits, once reached int and a traceback quoting the value."""
         for value in ("--300", "²"):
             with self.subTest(value=value):
-                client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256",
-                                             "access.token.lifespan": value})
+                client = browser(attributes={
+                    "use.refresh.tokens": "false",
+                    "pkce.code.challenge.method": "S256",
+                    "access.token.lifespan": value})
                 found = self.one(realm(client))
                 self.assertIn("not a number of seconds", found)
                 self.assertNotIn(value, found.split("access.token.lifespan", 1)[1])
 
     def test_an_override_equal_to_the_realm_value_is_not_a_finding(self):
         """Redundant is not wrong, and refusing it would fail a compliant realm."""
-        client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256",
-                                     "access.token.lifespan": "300"})
+        client = browser(attributes={
+            "use.refresh.tokens": "false",
+            "pkce.code.challenge.method": "S256",
+            "access.token.lifespan": "300"})
         self.assertEqual(self.problems(realm(client)), [])
 
     def test_the_override_is_compared_as_text_because_keycloak_stores_it_that_way(self):
         """Client attributes are a string map; an integer 300 there is still 300."""
-        client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256",
-                                     "access.token.lifespan": 300})
+        client = browser(attributes={
+            "use.refresh.tokens": "false",
+            "pkce.code.challenge.method": "S256",
+            "access.token.lifespan": 300})
         self.assertEqual(self.problems(realm(client)), [])
 
 
@@ -383,8 +399,12 @@ class TheFlagsAreBooleans(Fixture):
         """The PKCE obligation is judged only for a client that is `True`, so a
         `"true"` with no S256 method would otherwise skip it, and Keycloak's
         import coerces the string to a public client."""
-        stray = {"clientId": "stray-spa", "publicClient": "true", "standardFlowEnabled": True,
-                 "redirectUris": ["https://stray.example/*"], "attributes": {}}
+        stray = {
+            "clientId": "stray-spa",
+            "publicClient": "true",
+            "standardFlowEnabled": True,
+            "redirectUris": ["https://stray.example/*"],
+            "attributes": {}}
         found = self.problems(realm(browser(), stray))
         self.assertTrue(
             any("stray-spa" in p and "publicClient" in p and "rather than a boolean" in p for p in found),
@@ -530,8 +550,7 @@ class TheMobileClient(Fixture):
 
     def test_a_refresh_token_attribute_set_to_false_is_caught(self):
         """The obligation runs the opposite way from the browser's: mobile is issued one."""
-        client = mobile(attributes={"use.refresh.tokens": "false",
-                                    "pkce.code.challenge.method": "S256"})
+        client = mobile(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256"})
         self.assertIn("use.refresh.tokens", self.one(realm(browser(), client)))
 
     def test_the_standard_flow_has_to_be_on_here_too(self):
@@ -560,8 +579,7 @@ class TheMobileClient(Fixture):
         # the deployed one's (`ThePasswordGrant`), so `browser()` is given the
         # flag `check_browser_client` requires for LOCAL here — otherwise a
         # second, unrelated problem about `web-app` would be counted below.
-        local = self.problems(
-            realm(browser(directAccessGrantsEnabled=True), client), realm_check.LOCAL)
+        local = self.problems(realm(browser(directAccessGrantsEnabled=True), client), realm_check.LOCAL)
         self.assertEqual(len(deployed), 1, deployed)
         self.assertEqual(len(local), 1, local)
         self.assertIn("directAccessGrantsEnabled", deployed[0])
@@ -570,8 +588,7 @@ class TheMobileClient(Fixture):
     def test_pkce_weakened_to_plain_is_caught(self):
         """The one thing standing between an intercepted code and the attacker
         who intercepted it, on a client with no secret to fall back on."""
-        client = mobile(attributes={"use.refresh.tokens": "true",
-                                    "pkce.code.challenge.method": "plain"})
+        client = mobile(attributes={"use.refresh.tokens": "true", "pkce.code.challenge.method": "plain"})
         self.assertIn("pkce.code.challenge.method", self.one(realm(browser(), client)))
 
     def test_a_missing_pkce_attribute_is_caught_rather_than_defaulted(self):
@@ -611,8 +628,7 @@ class TheWorkerClient(Fixture):
         self.assertIn("publicClient", self.one(realm(browser(), worker(publicClient=True))))
 
     def test_service_accounts_turned_off_is_caught(self):
-        self.assertIn("service accounts disabled",
-                      self.one(realm(browser(), worker(serviceAccountsEnabled=False))))
+        self.assertIn("service accounts disabled", self.one(realm(browser(), worker(serviceAccountsEnabled=False))))
 
     def test_a_disabled_worker_is_caught(self):
         self.assertIn("disabled", self.one(realm(browser(), worker(enabled=False))))
@@ -628,13 +644,11 @@ class TheWorkerClient(Fixture):
 
     def test_an_optional_audience_scope_is_caught(self):
         """The default list keeps commerce-api, so only the optional limb fires."""
-        found = self.one(realm(browser(), worker(
-            optionalClientScopes=["address", "commerce-api"])))
+        found = self.one(realm(browser(), worker(optionalClientScopes=["address", "commerce-api"])))
         self.assertIn("OPTIONAL", found)
 
     def test_a_missing_audience_scope_is_caught(self):
-        self.assertIn("default client scope",
-                      self.one(realm(browser(), worker(defaultClientScopes=["basic"]))))
+        self.assertIn("default client scope", self.one(realm(browser(), worker(defaultClientScopes=["basic"]))))
 
     def test_a_string_service_account_flag_is_refused_rather_than_read_as_on(self):
         """The flag joined FLAGS, so a hand-edited "true" is refused.
@@ -662,8 +676,7 @@ class TheContactClient(Fixture):
         self.assertIn("publicClient", self.one(realm(browser(), contact(publicClient=True))))
 
     def test_service_accounts_turned_off_is_caught(self):
-        self.assertIn("service accounts disabled",
-                      self.one(realm(browser(), contact(serviceAccountsEnabled=False))))
+        self.assertIn("service accounts disabled", self.one(realm(browser(), contact(serviceAccountsEnabled=False))))
 
     def test_a_disabled_contact_client_is_caught(self):
         self.assertIn("disabled", self.one(realm(browser(), contact(enabled=False))))
@@ -685,14 +698,16 @@ class TheContactClient(Fixture):
         self.assertIn("commerce-api", found)
 
     def test_roles_in_neither_list_is_caught(self):
-        found = self.one(realm(browser(), contact(defaultClientScopes=["basic", "kc-admin-api"],
-                                                  optionalClientScopes=[])))
+        found = self.one(realm(
+            browser(),
+            contact(defaultClientScopes=["basic", "kc-admin-api"], optionalClientScopes=[])))
         self.assertIn("roles", found)
 
     def test_roles_as_an_optional_scope_is_accepted(self):
         """The control for the case above: the worker names it, so either list serves."""
-        document = realm(browser(), contact(defaultClientScopes=["basic", "kc-admin-api"],
-                                            optionalClientScopes=["roles"]))
+        document = realm(
+            browser(),
+            contact(defaultClientScopes=["basic", "kc-admin-api"], optionalClientScopes=["roles"]))
         self.assertEqual(self.problems(document), [])
 
     def test_kc_admin_api_in_neither_list_is_caught(self):
@@ -701,8 +716,9 @@ class TheContactClient(Fixture):
 
     def test_kc_admin_api_as_an_optional_scope_alone_is_caught(self):
         """Unlike roles: the worker never names it, so an optional scope never reaches the token."""
-        found = self.one(realm(browser(), contact(defaultClientScopes=["roles", "basic"],
-                                                  optionalClientScopes=["kc-admin-api"])))
+        found = self.one(realm(
+            browser(),
+            contact(defaultClientScopes=["roles", "basic"], optionalClientScopes=["kc-admin-api"])))
         self.assertIn("kc-admin-api", found)
 
     def test_kc_admin_api_without_its_audience_mapper_is_caught(self):
@@ -804,7 +820,8 @@ class TheImportClient(Fixture):
             document["clientScopeMappings"]["commerce-api"].append(
                 {"client": realm_check.IMPORT_CLIENT, "roles": list(mapped)})
         document["effectiveScope"][realm_check.IMPORT_CLIENT] = {
-            "realm": [], "client": {"commerce-api": list(effective or mapped)}}
+            "realm": [],
+            "client": {"commerce-api": list(effective or mapped)}}
         return document
 
     def test_a_compliant_one_passes_in_both_kinds(self):
@@ -886,14 +903,16 @@ class TheScopeCap(Fixture):
         self.assertTrue(any("has fullScopeAllowed='false'" in problem for problem in found), found)
 
     def test_a_role_mapped_beside_the_grant_is_caught(self):
-        found = self.one(self.mapped("commerce-api", [{
-            "client": realm_check.WORKER_CLIENT, "roles": ["orders:delivery-address", "catalog:write"]}]))
+        found = self.one(self.mapped(
+            "commerce-api",
+            [{"client": realm_check.WORKER_CLIENT, "roles": ["orders:delivery-address", "catalog:write"]}]))
         self.assertIn("catalog:write", found)
         self.assertIn("not exactly", found)
 
     def test_a_wider_admin_role_on_the_contact_reader_is_caught(self):
-        found = self.one(self.mapped("realm-management", [{
-            "client": realm_check.CONTACT_CLIENT, "roles": ["view-users", "manage-users"]}]))
+        found = self.one(self.mapped(
+            "realm-management",
+            [{"client": realm_check.CONTACT_CLIENT, "roles": ["view-users", "manage-users"]}]))
         self.assertIn("manage-users", found)
 
     def test_a_realm_role_mapped_to_a_worker_is_caught(self):
@@ -927,8 +946,9 @@ class TheScopeCap(Fixture):
         self.assertIn("defines roles of its own", self.one(document))
 
     def test_a_malformed_mapping_entry_is_refused(self):
-        found = self.problems(self.mapped("commerce-api", [{
-            "client": realm_check.WORKER_CLIENT, "roles": "orders:delivery-address"}]))
+        found = self.problems(self.mapped(
+            "commerce-api",
+            [{"client": realm_check.WORKER_CLIENT, "roles": "orders:delivery-address"}]))
         self.assertTrue(any("not an object naming a client" in problem for problem in found), found)
 
     def test_a_malformed_entry_on_a_held_scope_is_refused_rather_than_skipped(self):
@@ -1003,7 +1023,8 @@ class TheUserProfile(Fixture):
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
         self.assertEqual(
             [a["name"] for a in document[realm_check.PROFILE_KEY]["attributes"]
-             if a["name"] in realm_check.SMS_ATTRIBUTES], list(realm_check.SMS_ATTRIBUTES))
+             if a["name"] in realm_check.SMS_ATTRIBUTES],
+            list(realm_check.SMS_ATTRIBUTES))
         self.assertEqual(self.problems(document, realm_check.LOCAL), [])
 
     def test_an_edit_by_the_user_is_caught_on_each_attribute_and_names_it(self):
@@ -1017,8 +1038,10 @@ class TheUserProfile(Fixture):
     def test_an_edit_by_nobody_or_no_permissions_is_refused_because_the_contact_read_gets_no_number(self):
         for edit in ([], None, "admin", ["user"], [None]):
             with self.subTest(edit=edit):
-                self.assertIn("phoneNumber", self.one(
-                    realm(browser(), **{realm_check.PROFILE_KEY: self.attributes("phoneNumber", edit)})))
+                self.assertIn(
+                    "phoneNumber",
+                    self.one(
+                        realm(browser(), **{realm_check.PROFILE_KEY: self.attributes("phoneNumber", edit)})))
 
     def test_an_undeclared_attribute_under_a_policy_a_user_writes_through_is_caught(self):
         found = profile(unmanagedAttributePolicy="ENABLED")
@@ -1026,16 +1049,23 @@ class TheUserProfile(Fixture):
         self.assertIn("phoneNumberVerified", self.one(realm(browser(), **{realm_check.PROFILE_KEY: found})))
 
     def test_enabled_does_no_harm_while_every_attribute_is_declared(self):
-        self.assertEqual(self.problems(realm(browser(), **{
-            realm_check.PROFILE_KEY: profile(unmanagedAttributePolicy="ENABLED")})), [])
+        self.assertEqual(
+            self.problems(realm(browser(), **{realm_check.PROFILE_KEY: profile(unmanagedAttributePolicy="ENABLED")})),
+            [])
 
     def test_the_policies_only_an_administrator_writes_through_are_accepted_and_an_unknown_one_is_not(self):
-        for policy, held in (("DISABLED", True), ("ADMIN_VIEW", True), ("ADMIN_EDIT", True), (None, True),
-                             ("enabled", False), ("PUBLIC", False), (7, False)):
+        for policy, held in (
+            ("DISABLED", True),
+            ("ADMIN_VIEW", True),
+            ("ADMIN_EDIT", True),
+            (None, True),
+            ("enabled", False),
+            ("PUBLIC", False),
+            (7, False)
+        ):
             with self.subTest(policy=policy):
                 found = {"unmanagedAttributePolicy": policy}
-                self.assertEqual(
-                    self.problems(realm(browser(), **{realm_check.PROFILE_KEY: found})) == [], held)
+                self.assertEqual(self.problems(realm(browser(), **{realm_check.PROFILE_KEY: found})) == [], held)
 
     def test_a_deployed_realm_with_no_profile_is_refused_and_a_local_one_is_keycloaks_default(self):
         deployed = realm(browser())
@@ -1174,8 +1204,7 @@ class TheTokenWriters(Fixture):
     """Only the commerce-api scope names the audience or writes the permission claim (ADR-077)."""
 
     def test_an_audience_mapper_on_the_contact_reader_itself_is_caught(self):
-        found = self.one(realm(browser(), contact(protocolMappers=[
-            mapper("aud", "oidc-audience-mapper")])))
+        found = self.one(realm(browser(), contact(protocolMappers=[mapper("aud", "oidc-audience-mapper")])))
         self.assertIn(f"client {realm_check.CONTACT_CLIENT!r}", found)
         self.assertIn("the client itself's mapper 'aud'", found)
 
@@ -1190,13 +1219,17 @@ class TheTokenWriters(Fixture):
         self.assertTrue(any(realm_check.CONTACT_CLIENT in problem for problem in found), found)
 
     def test_a_permission_claim_written_on_the_address_reader_is_caught(self):
-        found = self.one(realm(browser(), worker(protocolMappers=[
-            mapper("grant", "oidc-usermodel-attribute-mapper", "permission")])))
+        found = self.one(realm(
+            browser(),
+            worker(protocolMappers=[
+                mapper("grant", "oidc-usermodel-attribute-mapper", "permission")])))
         self.assertIn("'grant'", found)
 
     def test_any_mapper_writing_aud_by_claim_name_is_caught(self):
-        found = self.one(realm(browser(), bff(protocolMappers=[
-            mapper("aud", "oidc-usermodel-attribute-mapper", " aud ")])))
+        found = self.one(realm(
+            browser(),
+            bff(protocolMappers=[
+                mapper("aud", "oidc-usermodel-attribute-mapper", " aud ")])))
         self.assertIn(f"client {realm_check.BFF_CLIENT!r}", found)
 
     def test_the_audience_scope_s_own_mappers_are_its_purpose(self):
@@ -1228,32 +1261,44 @@ class TheTokenWriters(Fixture):
 
     def browser_clients(self, **overrides) -> list:
         """Each browser client, changed as given, in a realm where the other is compliant."""
-        return [(realm_check.BROWSER_CLIENT, realm(browser(**overrides))),
-                (realm_check.MOBILE_CLIENT, realm(browser(), mobile(**overrides)))]
+        return [
+            (realm_check.BROWSER_CLIENT, realm(browser(**overrides))),
+            (realm_check.MOBILE_CLIENT, realm(browser(), mobile(**overrides)))]
 
     def test_a_permission_mapper_on_each_browser_client_itself_is_caught(self):
         grant = [mapper("grant", "oidc-usermodel-attribute-mapper", "permission")]
         for name, document in self.browser_clients(protocolMappers=grant):
             with self.subTest(client=name):
                 found = self.one(document)
-                self.assertIn(f"client {name!r} has the audience or the permission claim written by "
-                              "the client itself's mapper 'grant'", found)
+                self.assertIn(
+                    f"client {name!r} has the audience or the permission claim written by "
+                    "the client itself's mapper 'grant'",
+                    found)
 
     def test_a_permission_mapper_on_a_scope_only_each_browser_client_holds_is_caught(self):
         for name, document in self.browser_clients(optionalClientScopes=["extra"]):
             with self.subTest(client=name):
-                document["clientScopes"].append({"name": "extra", "protocolMappers": [
-                    mapper("grant", "oidc-usermodel-attribute-mapper", "permission")]})
+                document["clientScopes"].append({
+                    "name": "extra",
+                    "protocolMappers": [
+                        mapper("grant", "oidc-usermodel-attribute-mapper", "permission")]})
                 found = self.one(document)
-                self.assertIn(f"client {name!r} has the audience or the permission claim written by "
-                              "the client scope 'extra''s mapper 'grant'", found)
+                self.assertIn(
+                    f"client {name!r} has the audience or the permission claim written by "
+                    "the client scope 'extra''s mapper 'grant'",
+                    found)
 
 
 class TheMapperTypes(Fixture):
     """A mapper of a type the shipped realm does not use is refused on any client or scope."""
 
-    REFUSED = ("oidc-hardcoded-role-mapper", "oidc-role-name-mapper", "oidc-hardcoded-claim-mapper",
-               "oidc-parameterized-scope-audience-mapper", None, ["oidc-sub-mapper"])
+    REFUSED = (
+        "oidc-hardcoded-role-mapper",
+        "oidc-role-name-mapper",
+        "oidc-hardcoded-claim-mapper",
+        "oidc-parameterized-scope-audience-mapper",
+        None,
+        ["oidc-sub-mapper"])
 
     def portal(self, **overrides) -> dict:
         """A client no constant names, compliant but for what the case gives it."""
@@ -1265,8 +1310,9 @@ class TheMapperTypes(Fixture):
                 document = realm(browser(), client(protocolMappers=[mapper("extra", kind)]))
                 name = document["clients"][1]["clientId"]
                 with self.subTest(kind=kind, client=name):
-                    self.assertIn(f"client {name!r} carries the mapper 'extra' of the type {kind!r}",
-                                  self.one(document))
+                    self.assertIn(
+                        f"client {name!r} carries the mapper 'extra' of the type {kind!r}",
+                        self.one(document))
 
     def test_a_type_not_listed_is_refused_once_on_a_scope_held_or_not(self):
         for kind in self.REFUSED:
@@ -1276,8 +1322,9 @@ class TheMapperTypes(Fixture):
                     document["clientScopes"].append({"name": "unheld", "protocolMappers": []})
                     scope = next(s for s in document["clientScopes"] if s["name"] == name)
                     scope["protocolMappers"].append(mapper("extra", kind))
-                    self.assertIn(f"the client scope {name!r} carries the mapper 'extra' of the type {kind!r}",
-                                  self.one(document))
+                    self.assertIn(
+                        f"the client scope {name!r} carries the mapper 'extra' of the type {kind!r}",
+                        self.one(document))
 
     def test_a_role_mapper_added_to_the_shipped_export_survives_the_load_and_is_refused(self):
         document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
@@ -1349,8 +1396,10 @@ class TheExpandedCap(Fixture):
         document = realm(browser())
         document["effectiveScope"][realm_check.CONTACT_CLIENT]["client"]["realm-management"] = ["view-users"]
         found = self.one(document)
-        self.assertIn(f"client {realm_check.CONTACT_CLIENT!r} lacks realm-management "
-                      "['query-groups', 'query-users']", found)
+        self.assertIn(
+            f"client {realm_check.CONTACT_CLIENT!r} lacks realm-management "
+            "['query-groups', 'query-users']",
+            found)
 
     def test_a_deployed_realm_without_the_effective_scope_is_refused_for_each_worker(self):
         document = realm(browser())
@@ -1384,7 +1433,8 @@ class TheExpandedCap(Fixture):
             with self.subTest(client=name):
                 client = next(c for c in document["clients"] if c.get("clientId") == name)
                 self.assertEqual(
-                    realm_check.check_scope_cap(document, client, name, realm_check.LOCAL, expanded[name]), [])
+                    realm_check.check_scope_cap(document, client, name, realm_check.LOCAL, expanded[name]),
+                    [])
 
 
 class TheAudienceScope(Fixture):
@@ -1450,8 +1500,7 @@ class TheBrowserClientsCode(Fixture):
         self.assertIn("pkce.code.challenge.method to None", self.one(realm(client)))
 
     def test_pkce_weakened_to_plain_is_caught(self):
-        client = browser(attributes={"use.refresh.tokens": "false",
-                                     "pkce.code.challenge.method": "plain"})
+        client = browser(attributes={"use.refresh.tokens": "false", "pkce.code.challenge.method": "plain"})
         self.assertIn("'plain'", self.one(realm(client)))
 
     def test_a_confidential_browser_is_caught(self):
@@ -1482,8 +1531,7 @@ class TheBrowserClientsCode(Fixture):
         self.assertEqual(self.problems(realm(local), realm_check.LOCAL), [])
 
     def test_a_path_wildcard_a_relative_path_and_a_custom_scheme_are_accepted(self):
-        client = browser(redirectUris=[
-            "https://spa.example/*", "/realms/commerce/account/*", "com.example.app:/cb"])
+        client = browser(redirectUris=["https://spa.example/*", "/realms/commerce/account/*", "com.example.app:/cb"])
         self.assertEqual(self.problems(realm(client)), [])
 
     def test_a_custom_scheme_wildcard_with_no_host_is_caught(self):
@@ -1525,9 +1573,13 @@ class EveryClient(Fixture):
     """What holds on clients no constant names: built-in ones and new ones."""
 
     def public(self, **overrides) -> dict:
-        client = {"clientId": "account", "publicClient": True, "standardFlowEnabled": True,
-                  "redirectUris": ["/realms/commerce/account/*"], "webOrigins": [],
-                  "attributes": {"pkce.code.challenge.method": "S256"}}
+        client = {
+            "clientId": "account",
+            "publicClient": True,
+            "standardFlowEnabled": True,
+            "redirectUris": ["/realms/commerce/account/*"],
+            "webOrigins": [],
+            "attributes": {"pkce.code.challenge.method": "S256"}}
         client.update(overrides)
         return client
 
@@ -1547,13 +1599,11 @@ class EveryClient(Fixture):
         self.assertIn("'account' declares '*'", found)
 
     def test_a_wildcard_web_origin_without_the_standard_flow_is_caught_too(self):
-        admin = {"clientId": "admin-cli", "publicClient": True, "standardFlowEnabled": False,
-                 "webOrigins": ["*"]}
+        admin = {"clientId": "admin-cli", "publicClient": True, "standardFlowEnabled": False, "webOrigins": ["*"]}
         self.assertIn("'admin-cli' declares '*'", self.one(realm(browser(), admin)))
 
     def test_a_confidential_client_is_held_to_its_redirects_but_not_to_pkce(self):
-        portal = self.public(clientId="portal", publicClient=False, attributes={},
-                             redirectUris=["https://*"])
+        portal = self.public(clientId="portal", publicClient=False, attributes={}, redirectUris=["https://*"])
         found = self.one(realm(browser(), portal))
         self.assertIn("client 'portal' has a redirectUris entry", found)
 
@@ -1565,21 +1615,21 @@ class EveryClient(Fixture):
         self.assertTrue(any("'shop' is a public client" in f for f in found), found)
 
     def test_a_client_with_no_standard_flow_is_not_held_to_pkce(self):
-        api = self.public(clientId="commerce-api", standardFlowEnabled=False, attributes={},
-                          redirectUris=["*"])
+        api = self.public(clientId="commerce-api", standardFlowEnabled=False, attributes={}, redirectUris=["*"])
         self.assertEqual(self.problems(realm(browser(), api)), [])
 
     def test_admin_cli_keeping_the_password_grant_is_caught_only_when_deployed(self):
-        admin = {"clientId": "admin-cli", "publicClient": True, "standardFlowEnabled": False,
-                 "directAccessGrantsEnabled": True}
-        self.assertIn("'admin-cli' has directAccessGrantsEnabled=True",
-                      self.one(realm(browser(), admin)))
+        admin = {
+            "clientId": "admin-cli",
+            "publicClient": True,
+            "standardFlowEnabled": False,
+            "directAccessGrantsEnabled": True}
+        self.assertIn("'admin-cli' has directAccessGrantsEnabled=True", self.one(realm(browser(), admin)))
         local = realm(browser(directAccessGrantsEnabled=True), admin)
         self.assertEqual(self.problems(local, realm_check.LOCAL), [])
 
     def test_a_named_client_is_not_judged_twice_for_the_password_grant(self):
-        self.assertIn("Section 11.2 documents",
-                      self.one(realm(browser(directAccessGrantsEnabled=True))))
+        self.assertIn("Section 11.2 documents", self.one(realm(browser(directAccessGrantsEnabled=True))))
 
     def test_the_jwt_authorization_grant_is_among_the_grant_attributes(self):
         self.assertIn("oauth2.jwt.authorization.grant.enabled", realm_check.GRANT_ATTRIBUTES)
@@ -1594,8 +1644,7 @@ class EveryClient(Fixture):
         for key in realm_check.GRANT_ATTRIBUTES:
             with self.subTest(key=key):
                 attributes = dict(mobile()["attributes"], **{key: "TRUE"})
-                self.assertIn(f"'mobile-app' sets {key}",
-                              self.one(realm(browser(), mobile(attributes=attributes))))
+                self.assertIn(f"'mobile-app' sets {key}", self.one(realm(browser(), mobile(attributes=attributes))))
 
     def test_a_grant_attribute_set_to_false_is_not_a_finding(self):
         attributes = {key: "false" for key in realm_check.GRANT_ATTRIBUTES}
@@ -1633,12 +1682,10 @@ class TheBffClient(Fixture):
         for flag in ("standardFlowEnabled", "directAccessGrantsEnabled", "implicitFlowEnabled"):
             with self.subTest(flag=flag):
                 found = self.problems(realm(browser(), bff(**{flag: True})))
-                self.assertTrue(any(f"'web-bff' has {flag}=" in f and "(§11.5)" in f
-                                    for f in found), found)
+                self.assertTrue(any(f"'web-bff' has {flag}=" in f and "(§11.5)" in f for f in found), found)
 
     def test_a_missing_audience_scope_is_caught(self):
-        self.assertIn("default client scope",
-                      self.one(realm(browser(), bff(defaultClientScopes=["basic"]))))
+        self.assertIn("default client scope", self.one(realm(browser(), bff(defaultClientScopes=["basic"]))))
 
     def test_an_optional_audience_scope_is_caught(self):
         found = self.one(realm(browser(), bff(optionalClientScopes=["commerce-api"])))
@@ -1672,12 +1719,10 @@ class TheWebOrigins(Fixture):
         already; what the case pins is that it would be caught breaking the
         same silent way, rather than that the native client is special.
         """
-        self.assertIn(realm_check.BROWSER_CLIENT,
-                      self.one(realm(browser(webOrigins=[]), mobile())))
+        self.assertIn(realm_check.BROWSER_CLIENT, self.one(realm(browser(webOrigins=[]), mobile())))
 
     def test_a_wildcard_is_caught(self):
-        self.assertIn("Access-Control-Allow-Origin: *",
-                      self.one(realm(browser(), mobile(webOrigins=["*"]))))
+        self.assertIn("Access-Control-Allow-Origin: *", self.one(realm(browser(), mobile(webOrigins=["*"]))))
 
     def test_plus_derives_nothing_from_a_custom_scheme_redirect(self):
         """Granting nothing while reading as answered is the worst of the three."""
@@ -1695,40 +1740,36 @@ class TheWebOrigins(Fixture):
 
     def test_a_custom_scheme_origin_is_accepted(self):
         """`capacitor://localhost` is what an iOS WebView sends (ADR-046)."""
-        self.assertEqual(
-            self.problems(realm(browser(), mobile(webOrigins=["capacitor://localhost"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["capacitor://localhost"]))), [])
 
     def test_a_trailing_slash_is_not_an_origin(self):
         self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost/"]))))
 
     def test_a_path_is_not_an_origin(self):
-        self.assertIn(
-            "index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost/auth"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost/auth"]))))
 
     def test_a_default_port_spelled_out_is_not_what_a_browser_sends(self):
         """The seventh value, one repository over, that six earlier clauses all passed."""
-        self.assertIn(
-            "index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost:443"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost:443"]))))
 
     def test_a_port_the_scheme_does_not_imply_is_part_of_the_origin(self):
         """The other half: dropping every port would refuse §14.1's own dev server."""
-        self.assertEqual(
-            self.problems(realm(browser(), mobile(webOrigins=["http://localhost:5173"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["http://localhost:5173"]))), [])
 
     def test_an_uppercased_host_is_not_what_a_browser_sends(self):
-        self.assertIn(
-            "index 0", self.one(realm(browser(), mobile(webOrigins=["https://LOCALHOST"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://LOCALHOST"]))))
 
     def test_a_web_origins_that_is_not_an_array_is_refused(self):
-        self.assertIn("not an array",
-                      self.one(realm(browser(), mobile(webOrigins="https://localhost"))))
+        self.assertIn("not an array", self.one(realm(browser(), mobile(webOrigins="https://localhost"))))
 
     def test_a_non_string_entry_is_refused_rather_than_parsed(self):
         self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=[5]))))
 
     def test_every_malformed_entry_is_named_and_the_valid_one_is_not(self):
-        found = self.one(realm(browser(), mobile(
-            webOrigins=["https://localhost", "https://localhost/", "not-an-origin"])))
+        found = self.one(realm(
+            browser(),
+            mobile(
+                webOrigins=["https://localhost", "https://localhost/", "not-an-origin"])))
         self.assertIn("index 1, 2", found)
 
     # Four spellings the first draft of `canonical_origin` let through, because
@@ -1738,22 +1779,18 @@ class TheWebOrigins(Fixture):
     # browser produces.
 
     def test_a_non_numeric_port_is_refused(self):
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://localhost:not-a-port"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost:not-a-port"]))))
 
     def test_a_port_above_the_range_is_refused(self):
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://localhost:70000"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost:70000"]))))
 
     def test_a_bare_trailing_colon_is_refused(self):
         """A browser sends no port rather than an empty one."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://localhost:"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost:"]))))
 
     def test_a_zero_padded_port_is_refused(self):
         """`:0443` parses as 443 and is not how 443 is spelled — nor is it sent."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://localhost:0443"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://localhost:0443"]))))
 
     def test_an_ipv6_literal_origin_is_accepted(self):
         """The brackets an origin carries and `hostname` strips are put back.
@@ -1762,8 +1799,7 @@ class TheWebOrigins(Fixture):
         is the case that rebuilding could have broken silently: refusing every
         IPv6 origin would have looked exactly like the fix working.
         """
-        self.assertEqual(self.problems(realm(browser(), mobile(
-            webOrigins=["http://[::1]:8080"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["http://[::1]:8080"]))), [])
 
     def test_a_relative_redirect_is_not_evidence_that_plus_derives_nothing(self):
         """Keycloak resolves a relative redirect against the client's `rootUrl`.
@@ -1782,45 +1818,36 @@ class TheWebOrigins(Fixture):
 
     def test_an_ipv4_shorthand_is_refused(self):
         """A browser serialises this as a dotted quad, so the realm never matches."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://127.1"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://127.1"]))))
 
     def test_an_octet_with_a_leading_zero_is_refused(self):
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://010.0.0.1"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://010.0.0.1"]))))
 
     def test_a_bare_integer_host_is_refused(self):
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://2130706433"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://2130706433"]))))
 
     def test_a_dotted_quad_is_accepted(self):
         """The other half: refusing every IPv4 host would pass all three above."""
-        self.assertEqual(self.problems(realm(browser(), mobile(
-            webOrigins=["https://127.0.0.1"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["https://127.0.0.1"]))), [])
 
     def test_a_unicode_host_is_refused_because_a_browser_sends_punycode(self):
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://\u00fcnicode.example"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://\u00fcnicode.example"]))))
 
     def test_the_punycode_a_browser_would_send_is_accepted(self):
         """Which is what makes the refusal above a spelling rule, not a ban."""
-        self.assertEqual(self.problems(realm(browser(), mobile(
-            webOrigins=["https://xn--nicode-2ya.example"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["https://xn--nicode-2ya.example"]))), [])
 
     def test_an_expanded_ipv6_literal_is_refused(self):
         """`0:0:0:0:0:0:0:1` is `::1` once a browser has serialised it."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["http://[0:0:0:0:0:0:0:1]"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["http://[0:0:0:0:0:0:0:1]"]))))
 
     def test_a_percent_escape_in_a_special_scheme_host_is_refused(self):
         """A browser decodes it, so the realm holds a string it never sends."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://%6cocalhost"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://%6cocalhost"]))))
 
     def test_a_host_outside_the_permitted_set_is_refused_whatever_it_is(self):
         """The set is what closes the class, rather than one more named spelling."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://local_host!.example"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://local_host!.example"]))))
 
     def test_a_custom_scheme_host_is_left_opaque(self):
         """The rule is scheme-aware: a browser normalises no host it does not own.
@@ -1829,14 +1856,15 @@ class TheWebOrigins(Fixture):
         escapes, and the next reader would apply it to the one scheme this
         whole obligation exists to serve.
         """
-        self.assertEqual(self.problems(realm(browser(), mobile(
-            webOrigins=["capacitor://%6cocalhost"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["capacitor://%6cocalhost"]))), [])
 
     def test_a_service_name_and_a_dotted_domain_still_pass(self):
         """The other half of the set: it has to admit what a realm really names."""
-        self.assertEqual(self.problems(realm(
-            browser(webOrigins=["https://id.example.com"]),
-            mobile(webOrigins=["http://keycloak-svc:8080"]))), [])
+        self.assertEqual(
+            self.problems(realm(
+                browser(webOrigins=["https://id.example.com"]),
+                mobile(webOrigins=["http://keycloak-svc:8080"]))),
+            [])
 
     # `+` beside no redirect URI at all derives nothing, which is the same
     # empty grant reached by a second route. The first draft folded absent and
@@ -1848,8 +1876,7 @@ class TheWebOrigins(Fixture):
         self.assertIn("they imply none", self.one(realm(client, mobile())))
 
     def test_plus_with_an_empty_redirect_uri_list_is_caught(self):
-        self.assertIn("they imply none", self.one(realm(
-            browser(webOrigins=["+"], redirectUris=[]), mobile())))
+        self.assertIn("they imply none", self.one(realm(browser(webOrigins=["+"], redirectUris=[]), mobile())))
 
     def test_a_malformed_redirect_uri_list_stays_conservative(self):
         """Not an array is a hand-edited realm, and what Keycloak makes of it
@@ -1863,18 +1890,15 @@ class TheWebOrigins(Fixture):
 
     def test_a_scoped_ipv6_literal_is_refused(self):
         """`ipaddress` accepts a zone identifier and a URL cannot carry one."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://[fe80::1%25eth0]"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://[fe80::1%25eth0]"]))))
 
     def test_a_hexadecimal_final_label_is_refused(self):
         """`127.0x1` is an IPv4 attempt: the prefix is on the label, not the host."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://127.0x1"]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://127.0x1"]))))
 
     def test_a_numeric_host_with_a_trailing_dot_is_refused(self):
         """One trailing dot is dropped before the last label is read."""
-        self.assertIn("index 0", self.one(realm(browser(), mobile(
-            webOrigins=["https://127.1."]))))
+        self.assertIn("index 0", self.one(realm(browser(), mobile(webOrigins=["https://127.1."]))))
 
     def test_a_domain_whose_label_merely_starts_with_0x_is_accepted(self):
         """The other half: `ends_in_a_number` reads the LAST label, not the first.
@@ -1883,8 +1907,7 @@ class TheWebOrigins(Fixture):
         label would refuse an ordinary domain and every negative above would
         still pass.
         """
-        self.assertEqual(self.problems(realm(browser(), mobile(
-            webOrigins=["https://0x.example"]))), [])
+        self.assertEqual(self.problems(realm(browser(), mobile(webOrigins=["https://0x.example"]))), [])
 
     def test_the_offending_value_is_not_echoed(self):
         """Userinfo survives the authority form, so the message carries an index.
@@ -1895,8 +1918,7 @@ class TheWebOrigins(Fixture):
         redactor cannot see an interpolated value.
         """
         withheld = self.MARKER
-        found = self.one(realm(browser(), mobile(
-            webOrigins=[f"https://demo:{withheld}@localhost"])))
+        found = self.one(realm(browser(), mobile(webOrigins=[f"https://demo:{withheld}@localhost"])))
         self.assertIn("index 0", found)
         self.assertNotIn(withheld, found)
 
@@ -1941,8 +1963,7 @@ class TheRefreshTokenRotation(Fixture):
         document = realm(clients=[browser(), other])
         document["revokeRefreshToken"] = False
         found = self.problems(document)
-        self.assertTrue(
-            any(realm_check.MOBILE_CLIENT in p and "0 time(s)" in p for p in found), found)
+        self.assertTrue(any(realm_check.MOBILE_CLIENT in p and "0 time(s)" in p for p in found), found)
         self.assertFalse(any("revokeRefreshToken" in p for p in found), found)
 
 
@@ -2166,12 +2187,18 @@ class TheAudienceIsRead(unittest.TestCase):
         self.write(mutated)
         audience = realm_check.read_audience(self.root)
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
-        found = realm_check.check_realm(document, realm_check.LOCAL, realm_check.read_access_token_lifetime(),
-                                        audience, realm_check.read_contact_grant())
+        found = realm_check.check_realm(
+            document,
+            realm_check.LOCAL,
+            realm_check.read_access_token_lifetime(),
+            audience,
+            realm_check.read_contact_grant())
         self.assertEqual(len(found), 2, found)
         for name in ("commerce-api-audience", "permission"):
-            self.assertTrue(any(f"mapper {name!r} names 'commerce-api', not 'orders-api'" in problem
-                                for problem in found), found)
+            self.assertTrue(
+                any(f"mapper {name!r} names 'commerce-api', not 'orders-api'" in problem
+                    for problem in found),
+                found)
 
 
 class TheContactGrantIsRead(unittest.TestCase):
@@ -2231,8 +2258,14 @@ class TheContactGrantIsRead(unittest.TestCase):
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
         client = next(c for c in document["clients"] if c.get("clientId") == realm_check.CONTACT_CLIENT)
         expanded = realm_check.expanded_caps(realm_check.read_contact_grant())
-        self.assertEqual(realm_check.check_scope_cap(document, client, realm_check.CONTACT_CLIENT,
-                                                     realm_check.LOCAL, expanded[realm_check.CONTACT_CLIENT]), [])
+        self.assertEqual(
+            realm_check.check_scope_cap(
+                document,
+                client,
+                realm_check.CONTACT_CLIENT,
+                realm_check.LOCAL,
+                expanded[realm_check.CONTACT_CLIENT]),
+            [])
 
     def test_a_fourth_role_in_the_worker_s_grant_fails_the_shipped_export(self):
         """The mutation: one role added to the worker's Grant, and the unchanged export is refused naming it."""
@@ -2242,8 +2275,12 @@ class TheContactGrantIsRead(unittest.TestCase):
         self.write(mutated)
         grant = realm_check.read_contact_grant(self.root)
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
-        found = realm_check.check_realm(document, realm_check.LOCAL, realm_check.read_access_token_lifetime(),
-                                        realm_check.read_audience(), grant)
+        found = realm_check.check_realm(
+            document,
+            realm_check.LOCAL,
+            realm_check.read_access_token_lifetime(),
+            realm_check.read_audience(),
+            grant)
         self.assertEqual(len(found), 1, found)
         self.assertIn(f"client {realm_check.CONTACT_CLIENT!r} lacks realm-management ['manage-users']", found[0])
 
@@ -2301,7 +2338,8 @@ class TheDeclaredInputs(unittest.TestCase):
         block = "\n".join(f"      - '{e}'" for e in self.every_input())
         self.workflow.write_text(
             f"on:\n  pull_request_target:\n    paths:\n{block}\n"
-            f"  push:\n    paths:\n{block}\n", encoding="utf-8")
+            f"  push:\n    paths:\n{block}\n",
+            encoding="utf-8")
         found = realm_check.check_workflow_covers_inputs(self.root)
         self.assertEqual(len(found), 1, found)
         self.assertIn("no pull_request trigger", found[0])
@@ -2319,7 +2357,8 @@ class TheDeclaredInputs(unittest.TestCase):
         block = "\n".join(styles)
         self.workflow.write_text(
             f"on:\n  pull_request:\n    paths:\n{block}\n"
-            f"  push:\n    branches: [main]\n    paths:\n{block}\n", encoding="utf-8")
+            f"  push:\n    branches: [main]\n    paths:\n{block}\n",
+            encoding="utf-8")
         self.assertEqual(realm_check.check_workflow_covers_inputs(self.root), [])
 
     def test_a_missing_workflow_is_a_failure(self):
@@ -2429,38 +2468,35 @@ class TheTrustedOrigin(unittest.TestCase):
     # Renaming rather than suppressing, because the classifier was wrong about
     # what this holds and the correction is to say what it holds: an origin.
     def run_authority(self, authority: str, origin: str) -> int:
-        self.values.write_text(
-            json.dumps({"identity": {"authority": authority}}), encoding="utf-8")
+        self.values.write_text(json.dumps({"identity": {"authority": authority}}), encoding="utf-8")
         # The two `NAME=value` lines are the point of the command and noise in
         # a suite, so they are captured rather than printed.
         with contextlib.redirect_stdout(io.StringIO()):
             return realm_check.main([
-                "realm_check.py", "authority",
-                "--values", str(self.values), "--trusted-origin", origin])
+                "realm_check.py",
+                "authority",
+                "--values",
+                str(self.values),
+                "--trusted-origin",
+                origin])
 
     def test_a_release_on_the_trusted_origin_is_accepted(self):
-        self.assertEqual(
-            self.run_authority("https://id.example.com/realms/commerce",
-                               "https://id.example.com"), 0)
+        self.assertEqual(self.run_authority("https://id.example.com/realms/commerce", "https://id.example.com"), 0)
 
     def test_a_trailing_slash_on_the_trusted_origin_does_not_matter(self):
-        self.assertEqual(
-            self.run_authority("https://id.example.com/realms/commerce",
-                               "https://id.example.com/"), 0)
+        self.assertEqual(self.run_authority("https://id.example.com/realms/commerce", "https://id.example.com/"), 0)
 
     def test_a_release_on_another_origin_stops_the_rollout(self):
         """The exfiltration case: the secret would have gone to that host."""
         with self.assertRaises(SystemExit) as stop:
-            self.run_authority("https://attacker.example/realms/commerce",
-                               "https://id.example.com")
+            self.run_authority("https://attacker.example/realms/commerce", "https://id.example.com")
         self.assertIn("attacker.example", str(stop.exception))
         self.assertIn("does not name", str(stop.exception))
 
     def test_a_sibling_host_is_not_the_trusted_one(self):
         """Prefix matching would admit `id.example.com.attacker.example`."""
         with self.assertRaises(SystemExit) as stop:
-            self.run_authority("https://id.example.com.attacker.example/realms/x",
-                               "https://id.example.com")
+            self.run_authority("https://id.example.com.attacker.example/realms/x", "https://id.example.com")
         self.assertIn("Refusing", str(stop.exception))
 
     def test_the_written_values_are_checked_again_before_they_are_printed(self):
@@ -2473,18 +2509,15 @@ class TheTrustedOrigin(unittest.TestCase):
         """
         original = realm_check.split_authority
         self.addCleanup(lambda: setattr(realm_check, "split_authority", original))
-        realm_check.split_authority = lambda _authority: (
-            "https://id.example.com", "com\nSOME_VAR=x")
+        realm_check.split_authority = lambda _authority: ("https://id.example.com", "com\nSOME_VAR=x")
         with self.assertRaises(SystemExit) as stop:
-            self.run_authority("https://id.example.com/realms/commerce",
-                               "https://id.example.com")
+            self.run_authority("https://id.example.com/realms/commerce", "https://id.example.com")
         self.assertIn("refusing to write", str(stop.exception))
 
     def test_a_path_under_the_trusted_origin_is_not_the_trusted_origin(self):
         """`/auth/realms/x` is a different root, and this refuses rather than trims."""
         with self.assertRaises(SystemExit) as stop:
-            self.run_authority("https://id.example.com/auth/realms/commerce",
-                               "https://id.example.com")
+            self.run_authority("https://id.example.com/auth/realms/commerce", "https://id.example.com")
         self.assertIn("/auth", str(stop.exception))
 
 
@@ -2555,8 +2588,7 @@ class TheAuthorityDecidesWhichRealmIsRead(unittest.TestCase):
 
     def test_a_query_or_fragment_stops(self):
         """An admin path appended to one of these lands inside it."""
-        for authority in ("https://id.example.com/realms/commerce?x=1",
-                          "https://id.example.com/realms/commerce#x"):
+        for authority in ("https://id.example.com/realms/commerce?x=1", "https://id.example.com/realms/commerce#x"):
             with self.assertRaises(SystemExit) as stop:
                 realm_check.split_authority(authority)
             self.assertIn("query or a fragment", str(stop.exception))
@@ -2641,9 +2673,10 @@ class TheAuthorityDecidesWhichRealmIsRead(unittest.TestCase):
             text = values.read_text(encoding="utf-8")
             match = pattern.search(text)
             self.assertIsNotNone(
-                match, f"{values.parent.name} declares an authority that is not "
-                       "under an `identity:` key, which is the path "
-                       "realm_check.authority_of walks")
+                match,
+                f"{values.parent.name} declares an authority that is not "
+                "under an `identity:` key, which is the path "
+                "realm_check.authority_of walks")
             declared += 1
             # `split_authority` refuses a bad shape by raising, which is the
             # assertion. Calling it is the test.
@@ -2691,39 +2724,41 @@ class WhatTheGateHolds(unittest.TestCase):
             "refreshTokenMaxReuse": 0,
             "bruteForceProtected": True,
             "smtpServer": {"password": self.MARKERS["smtp"], "host": "mail"},
-            "users": [{"username": "demo",
-                       "credentials": [{"type": "password",
-                                        "value": self.MARKERS["user"]}]}],
-            "clients": [{
-                "clientId": realm_check.BROWSER_CLIENT,
-                "standardFlowEnabled": True,
-                "implicitFlowEnabled": False,
-                "directAccessGrantsEnabled": False,
-                "publicClient": True,
-                "redirectUris": ["https://spa.example/*"],
-                "webOrigins": ["https://spa.example"],
-                "secret": self.MARKERS["client"],
-                "protocolMappers": [{"name": "x", "protocolMapper": "oidc-sub-mapper"}],
-                # `realm_client` is the unlisted-attribute example the test
-                # below reads — CLIENT_ATTRIBUTES now includes
-                # pkce.code.challenge.method, so that one would survive the
-                # projection and could no longer serve as its own example.
-                "attributes": {"use.refresh.tokens": "false",
-                               "pkce.code.challenge.method": "S256",
-                               "realm_client": "false"},
-            }, {
-                "clientId": realm_check.MOBILE_CLIENT,
-                "standardFlowEnabled": True,
-                "implicitFlowEnabled": False,
-                "directAccessGrantsEnabled": False,
-                "publicClient": True,
-                "redirectUris": ["blueprint://auth/callback"],
-                "webOrigins": ["https://localhost", "capacitor://localhost"],
-                "defaultClientScopes": [
-                    "web-origins", "acr", "profile", "roles", "basic", "commerce-api", "email"],
-                "attributes": {"use.refresh.tokens": "true",
-                               "pkce.code.challenge.method": "S256"},
-            }, worker(), contact(), bff()],
+            "users": [{"username": "demo", "credentials": [{"type": "password", "value": self.MARKERS["user"]}]}],
+            "clients": [
+                {
+                    "clientId": realm_check.BROWSER_CLIENT,
+                    "standardFlowEnabled": True,
+                    "implicitFlowEnabled": False,
+                    "directAccessGrantsEnabled": False,
+                    "publicClient": True,
+                    "redirectUris": ["https://spa.example/*"],
+                    "webOrigins": ["https://spa.example"],
+                    "secret": self.MARKERS["client"],
+                    "protocolMappers": [{"name": "x", "protocolMapper": "oidc-sub-mapper"}],
+                    # `realm_client` is the unlisted-attribute example the test
+                    # below reads — CLIENT_ATTRIBUTES now includes
+                    # pkce.code.challenge.method, so that one would survive the
+                    # projection and could no longer serve as its own example.
+                    "attributes": {
+                        "use.refresh.tokens": "false",
+                        "pkce.code.challenge.method": "S256",
+                        "realm_client": "false"},
+                },
+                {
+                    "clientId": realm_check.MOBILE_CLIENT,
+                    "standardFlowEnabled": True,
+                    "implicitFlowEnabled": False,
+                    "directAccessGrantsEnabled": False,
+                    "publicClient": True,
+                    "redirectUris": ["blueprint://auth/callback"],
+                    "webOrigins": ["https://localhost", "capacitor://localhost"],
+                    "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "commerce-api", "email"],
+                    "attributes": {"use.refresh.tokens": "true", "pkce.code.challenge.method": "S256"},
+                },
+                worker(),
+                contact(),
+                bff()],
             **scope_documents(),
             realm_check.PROFILE_KEY: profile(),
         }
@@ -2745,8 +2780,7 @@ class WhatTheGateHolds(unittest.TestCase):
         self.assertTrue(client["standardFlowEnabled"])
         self.assertEqual(client["attributes"]["use.refresh.tokens"], "false")
         self.assertEqual(client["webOrigins"], ["https://spa.example"])
-        self.assertEqual(
-            realm_check.check_realm(held, realm_check.DEPLOYED, 300, AUDIENCE, CONTACT_GRANT), [])
+        self.assertEqual(realm_check.check_realm(held, realm_check.DEPLOYED, 300, AUDIENCE, CONTACT_GRANT), [])
 
     def test_the_root_url_survives_to_resolve_a_relative_redirect(self):
         held = realm_check.judged({"clients": [{"clientId": "x", "rootUrl": "https://a.example"}]})
@@ -2772,13 +2806,22 @@ class WhatTheGateHolds(unittest.TestCase):
         self.assertNotIn("realm_client", held["clients"][0]["attributes"])
 
     def test_a_mapper_keeps_its_name_type_claim_and_named_client_and_nothing_else(self):
-        found = {"name": "n", "protocolMapper": "t", "id": "i",
-                 "config": {"claim.name": "c", "included.client.audience": "a",
-                            "usermodel.clientRoleMapping.clientId": "r", "user.attribute": "u"}}
-        held = realm_check.judged({"clients": [{"clientId": "x", "protocolMappers": [found]}],
-                                   "clientScopes": [{"name": "s", "id": "i", "protocolMappers": [found]}]})
-        narrowed = {"name": "n", "protocolMapper": "t", "config": {
-            "claim.name": "c", "included.client.audience": "a", "usermodel.clientRoleMapping.clientId": "r"}}
+        found = {
+            "name": "n",
+            "protocolMapper": "t",
+            "id": "i",
+            "config": {
+                "claim.name": "c",
+                "included.client.audience": "a",
+                "usermodel.clientRoleMapping.clientId": "r",
+                "user.attribute": "u"}}
+        held = realm_check.judged({
+            "clients": [{"clientId": "x", "protocolMappers": [found]}],
+            "clientScopes": [{"name": "s", "id": "i", "protocolMappers": [found]}]})
+        narrowed = {
+            "name": "n",
+            "protocolMapper": "t",
+            "config": {"claim.name": "c", "included.client.audience": "a", "usermodel.clientRoleMapping.clientId": "r"}}
         self.assertEqual(held["clients"][0]["protocolMappers"], [narrowed])
         self.assertEqual(held["clientScopes"], [{"name": "s", "protocolMappers": [narrowed]}])
 
@@ -2786,14 +2829,16 @@ class WhatTheGateHolds(unittest.TestCase):
         held = realm_check.judged({
             "scopeMappings": [{"clientScope": "s", "roles": ["r"], "extra": 1}],
             "clientScopeMappings": {"c": [{"client": "w", "roles": ["r"], "extra": 1}]},
-            "roles": {"realm": [{"name": "r", "id": "i", "composites": {"realm": ["q"], "extra": 1}}],
-                      "client": {"w": [{"name": "o", "composite": True,
-                                        "composites": {"client": {"c": ["r"]}}}]}}})
+            "roles": {
+                "realm": [{"name": "r", "id": "i", "composites": {"realm": ["q"], "extra": 1}}],
+                "client": {"w": [{"name": "o", "composite": True, "composites": {"client": {"c": ["r"]}}}]}}})
         self.assertEqual(held["scopeMappings"], [{"clientScope": "s", "roles": ["r"]}])
         self.assertEqual(held["clientScopeMappings"], {"c": [{"client": "w", "roles": ["r"]}]})
-        self.assertEqual(held["roles"], {
-            "client": {"w": [{"name": "o", "composites": {"client": {"c": ["r"]}}}]},
-            "realm": [{"name": "r", "composites": {"realm": ["q"]}}]})
+        self.assertEqual(
+            held["roles"],
+            {
+                "client": {"w": [{"name": "o", "composites": {"client": {"c": ["r"]}}}]},
+                "realm": [{"name": "r", "composites": {"realm": ["q"]}}]})
 
     def test_each_worker_s_effective_scope_survives_as_role_names(self):
         effective = {"w": {"realm": ["r"], "client": {"c": ["o"]}, "extra": 1}}
@@ -2856,8 +2901,7 @@ REALM_CALLS = (
 )
 
 
-def realm_call_positions(case: unittest.TestCase, relative: str,
-                         text: str | None = None) -> list[int]:
+def realm_call_positions(case: unittest.TestCase, relative: str, text: str | None = None) -> list[int]:
     """Where each call sits in `relative`'s commands — or in `text`, when the
     caller has already cut the file down to the one job that may make them."""
     text = commands_of(relative) if text is None else text
@@ -2865,9 +2909,11 @@ def realm_call_positions(case: unittest.TestCase, relative: str,
     for call in REALM_CALLS:
         index = text.find(call)
         case.assertNotEqual(
-            index, -1,
+            index,
+            -1,
             f"{relative} no longer contains `{call}`, so nothing in it judges "
-            "a deployed realm")
+            "a deployed realm"
+        )
         found.append(index)
     return found
 
@@ -2890,8 +2936,7 @@ class TheRolloutStillCallsThisGate(unittest.TestCase):
 
     def test_all_three_calls_are_there_and_in_that_order(self):
         found = self.positions()
-        self.assertEqual(found, sorted(found),
-                         "the rollout derives, fetches and judges out of order")
+        self.assertEqual(found, sorted(found), "the rollout derives, fetches and judges out of order")
 
     def test_they_run_before_the_first_command_that_changes_the_cluster(self):
         """The check is upstream of every mutation, whichever comes first.
@@ -2931,9 +2976,7 @@ class TheRolloutStillCallsThisGate(unittest.TestCase):
         for command in commands:
             pins = command.count(
                 '--set-string identity.authority="$CHECKED_AUTHORITY"')
-            self.assertEqual(
-                pins, 1,
-                f"{pins} authority pin(s) on: {command[:120]}")
+            self.assertEqual(pins, 1, f"{pins} authority pin(s) on: {command[:120]}")
 
 
 class TheScheduleStillCallsThisGate(unittest.TestCase):
@@ -2960,8 +3003,7 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
         """One job's lines, from its key to the next job's key or the end."""
         text = self.workflow()
         start = text.find(f"\n  {name}:")
-        self.assertNotEqual(start, -1,
-                            f"{realm_check.WORKFLOW_PATH} has no `{name}` job")
+        self.assertNotEqual(start, -1, f"{realm_check.WORKFLOW_PATH} has no `{name}` job")
         following = re.search(r"\n  [A-Za-z0-9_-]+:", text[start + 1:])
         return text[start:start + 1 + following.start()] if following else text[start:]
 
@@ -3011,8 +3053,7 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
 
     def test_all_three_calls_are_there_and_in_that_order(self):
         found = realm_call_positions(self, realm_check.WORKFLOW_PATH, self.job())
-        self.assertEqual(found, sorted(found),
-                         "the scheduled job derives, fetches and judges out of order")
+        self.assertEqual(found, sorted(found), "the scheduled job derives, fetches and judges out of order")
 
     def test_the_negatives_run_before_the_judgement_in_this_job_too(self):
         job = self.job()
@@ -3112,8 +3153,12 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
         """What a red run DOES. Guarded on the judge step's own outcome, so a
         dispatch refused for coming from a branch files nothing."""
         job = self.job()
-        match = re.search(r"^      - name: A drifted realm is an issue.*\n"
-                          r"        if: (.*)$", job, re.MULTILINE)
+        match = re.search(
+            r"^      - name: A drifted realm is an issue.*\n"
+            r"        if: (.*)$",
+            job,
+            re.MULTILINE
+        )
         self.assertIsNotNone(match, "a red run no longer files anything")
         self.assertIn("failure()", match.group(1))
         self.assertIn("steps.judge.outcome == 'failure'", match.group(1))

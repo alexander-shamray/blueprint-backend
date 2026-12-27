@@ -128,7 +128,12 @@ def sign(
 
 
 def ask(
-    method: str, url: str, access_key: str, secret_key: str, region: str, payload_sha256: str = EMPTY_SHA256
+    method: str,
+    url: str,
+    access_key: str,
+    secret_key: str,
+    region: str,
+    payload_sha256: str = EMPTY_SHA256
 ) -> tuple[int, str]:
     """The status and body of one request; an HTTP error status is an answer, a network failure is not."""
     now = datetime.datetime.now(datetime.timezone.utc)

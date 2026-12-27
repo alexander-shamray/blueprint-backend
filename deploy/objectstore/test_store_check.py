@@ -36,8 +36,11 @@ class Store:
         class Handler(http.server.BaseHTTPRequestHandler):
             def _answer(self):
                 owner.seen.append((self.command, self.path, self.headers.get("Authorization", "")))
-                owner.payloads.append((self.command, self.path, self.headers.get("x-amz-content-sha256", ""),
-                                       self.headers.get("Content-Length")))
+                owner.payloads.append((
+                    self.command,
+                    self.path,
+                    self.headers.get("x-amz-content-sha256", ""),
+                    self.headers.get("Content-Length")))
                 kind = "list" if "list-type" in self.path else self.command
                 if kind == "PUT" and "/products/" in self.path and "publish" in owner.answers:
                     kind = "publish"
@@ -123,8 +126,11 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(all("list the bucket" in v for v in violations))
 
     def test_a_pair_the_store_does_not_know_is_not_a_refusal(self):
-        _, violations = self.run_against({"PUT": UNKNOWN_KEY, "GET": UNKNOWN_KEY, "DELETE": UNKNOWN_KEY,
-                                          "list": UNKNOWN_KEY})
+        _, violations = self.run_against({
+            "PUT": UNKNOWN_KEY,
+            "GET": UNKNOWN_KEY,
+            "DELETE": UNKNOWN_KEY,
+            "list": UNKNOWN_KEY})
         # The sentinel's refused write, and no read of what was never written, then the seven probes.
         self.assertEqual(len(violations), 8)
         self.assertTrue(all("InvalidAccessKeyId" in v for v in violations))
@@ -161,8 +167,10 @@ class PublicWriteTests(unittest.TestCase):
         for answer in (("200", ""), HASH_MISMATCH):
             with self.subTest(answer=answer[0]):
                 _, violations = self.run_against({**HOLDING, "publish": answer})
-                self.assertEqual(violations, [f"bff pair, write under products/: answered {answer[0]}, "
-                                              "so the pair is not refused it"])
+                self.assertEqual(
+                    violations,
+                    [f"bff pair, write under products/: answered {answer[0]}, "
+                     "so the pair is not refused it"])
 
     def test_a_write_refused_with_another_code_is_a_violation(self):
         _, violations = self.run_against({**HOLDING, "publish": UNKNOWN_KEY})
@@ -215,8 +223,9 @@ class ControlTests(unittest.TestCase):
 
     def test_an_existing_bucket_the_pairs_have_no_grant_on_fails(self):
         # Every request refused AccessDenied, which the six probes alone could not tell from the right bucket.
-        store, violations = self.run_against({"PUT": DENIED, "GET": DENIED, "DELETE": DENIED, "list": DENIED},
-                                             **{store_check.BUCKET: "another-accounts-bucket"})
+        store, violations = self.run_against(
+            {"PUT": DENIED, "GET": DENIED, "DELETE": DENIED, "list": DENIED},
+            **{store_check.BUCKET: "another-accounts-bucket"})
 
         self.assertEqual(len(violations), 1, violations)
         self.assertIn("bff pair, write a sentinel under uploads/: answered 403 AccessDenied", violations[0])
@@ -224,13 +233,17 @@ class ControlTests(unittest.TestCase):
 
     def test_a_write_by_a_pair_the_store_does_not_know_does_not_blame_the_bucket(self):
         _, violations = self.run_against({**HOLDING, "PUT": UNKNOWN_KEY})
-        self.assertEqual(violations, ["bff pair, write a sentinel under uploads/: refused with InvalidAccessKeyId, "
-                                      "so the store does not know the pair"])
+        self.assertEqual(
+            violations,
+            ["bff pair, write a sentinel under uploads/: refused with InvalidAccessKeyId, "
+             "so the store does not know the pair"])
 
     def test_a_write_answered_otherwise_names_the_status(self):
         _, violations = self.run_against({**HOLDING, "PUT": ("500", "")})
-        self.assertEqual(violations, ["bff pair, write a sentinel under uploads/: answered 500, "
-                                      "so the pair is not allowed it"])
+        self.assertEqual(
+            violations,
+            ["bff pair, write a sentinel under uploads/: answered 500, "
+             "so the pair is not allowed it"])
 
     def test_a_refused_write_asks_for_no_read(self):
         store, _ = self.run_against({**HOLDING, "PUT": DENIED})
@@ -239,8 +252,10 @@ class ControlTests(unittest.TestCase):
 
     def test_a_read_refused_after_the_write_fails(self):
         _, violations = self.run_against({**HOLDING, "GET": DENIED})
-        self.assertEqual(violations, ["catalog pair, read the sentinel back: answered 403 AccessDenied, "
-                                      "so this is not a bucket the pair may read"])
+        self.assertEqual(
+            violations,
+            ["catalog pair, read the sentinel back: answered 403 AccessDenied, "
+             "so this is not a bucket the pair may read"])
 
     def test_a_read_that_finds_a_body_fails(self):
         _, violations = self.run_against({**HOLDING, "GET": ("200", "an object the check never wrote")})
@@ -343,10 +358,12 @@ class AddressingTests(unittest.TestCase):
         self.assertEqual(urls[2], "https://product-images.s3.example:9000/?list-type=2&max-keys=1")
 
     def test_the_sentinel_is_named_by_the_same_addressing(self):
-        self.assertRegex(store_check.sentinel("https://s3.example:9000/", "product-images", "virtual"),
-                         r"^https://product-images\.s3\.example:9000/uploads/check-[0-9a-f]{32}$")
-        self.assertRegex(store_check.sentinel("https://s3.example:9000/", "product-images", "path"),
-                         r"^https://s3\.example:9000/product-images/uploads/check-[0-9a-f]{32}$")
+        self.assertRegex(
+            store_check.sentinel("https://s3.example:9000/", "product-images", "virtual"),
+            r"^https://product-images\.s3\.example:9000/uploads/check-[0-9a-f]{32}$")
+        self.assertRegex(
+            store_check.sentinel("https://s3.example:9000/", "product-images", "path"),
+            r"^https://s3\.example:9000/product-images/uploads/check-[0-9a-f]{32}$")
 
     def test_the_signed_host_is_the_virtual_host(self):
         now = datetime.datetime(2026, 10, 13, 8, 0, 0, tzinfo=datetime.timezone.utc)
@@ -464,8 +481,12 @@ class FilingTests(unittest.TestCase):
 
     def test_the_judge_id_is_on_the_step_that_asks_the_store(self):
         job = deployed_job()
-        match = re.search(r"^      - name: [^\n]*\n        id: judge\n(?:        [^\n]*\n)*?"
-                          r"        run: python deploy/objectstore/store_check\.py check$", job, re.MULTILINE)
+        match = re.search(
+            r"^      - name: [^\n]*\n        id: judge\n(?:        [^\n]*\n)*?"
+            r"        run: python deploy/objectstore/store_check\.py check$",
+            job,
+            re.MULTILINE
+        )
         self.assertIsNotNone(match, "`judge` is not the step that runs store_check.py check")
 
     def test_the_issue_is_filed_once_and_commented_on_after(self):
@@ -501,8 +522,12 @@ class HeartbeatStepTests(unittest.TestCase):
 
     def step(self):
         job = deployed_job()
-        match = re.search(r"^      - name: [^\n]*\n(?:        [^\n]*\n)*?        run: python deploy/objectstore/"
-                          r"store_check\.py heartbeat\n(?:        [^\n]*\n)*", job, re.MULTILINE)
+        match = re.search(
+            r"^      - name: [^\n]*\n(?:        [^\n]*\n)*?        run: python deploy/objectstore/"
+            r"store_check\.py heartbeat\n(?:        [^\n]*\n)*",
+            job,
+            re.MULTILINE
+        )
         self.assertIsNotNone(match, "no step runs store_check.py heartbeat")
         return job, match
 

@@ -13,11 +13,29 @@ from pathlib import Path
 
 from analysis import PROMOTE, SIGNALS, _shout, analyse, plan, required_stable
 from descriptor_model import (
-    DEPLOYABLES, PlanError, SHARED_KEY, _ABSENT, _value_at, empty_until, entries, load_plan,
-    migrated_by, migrates, off_ladder, shared_values, values_agree, values_named, workload_images,
+    DEPLOYABLES,
+    PlanError,
+    SHARED_KEY,
+    _ABSENT,
+    _value_at,
+    empty_until,
+    entries,
+    load_plan,
+    migrated_by,
+    migrates,
+    off_ladder,
+    shared_values,
+    values_agree,
+    values_named,
+    workload_images,
 )
 from release_inputs import (
-    attested_image, image_revision, installed_tag, migration_prefix, validate_digest, validate_tag,
+    attested_image,
+    image_revision,
+    installed_tag,
+    migration_prefix,
+    validate_digest,
+    validate_tag,
     verified_digest,
 )
 from repo_gate import check
@@ -35,23 +53,18 @@ def main(argv: list[str]) -> int:
     checker = sub.add_parser("check", help="validate the plan and its descriptors against the repository")
     # Absent on a pull request, where there is no image: the plan is then
     # checked against the checkout, which is the only tree there is.
+    checker.add_argument("--source", type=Path, help="the tree the deployed image was built from (ADR-050)")
+    checker.add_argument("--workload", help="whose image --source is, and the only one read from it")
     checker.add_argument(
-        "--source", type=Path,
-        help="the tree the deployed image was built from (ADR-050)")
-    checker.add_argument(
-        "--workload", help="whose image --source is, and the only one read from it")
-    checker.add_argument(
-        "--installed-source", type=Path,
+        "--installed-source",
+        type=Path,
         help="the tree the release being replaced was built from (ADR-050)")
 
     revision = sub.add_parser("revision", help="the commit an image tag names")
     revision.add_argument("--value", required=True)
 
-    installed = sub.add_parser(
-        "installed-tag", help="the tag the running release was installed with")
-    installed.add_argument(
-        "--values", required=True, type=Path,
-        help="a `helm get values --all -o json` document")
+    installed = sub.add_parser("installed-tag", help="the tag the running release was installed with")
+    installed.add_argument("--values", required=True, type=Path, help="a `helm get values --all -o json` document")
 
     # The workflow asks this BEFORE the first step, because §15.5's 5% is not
     # expressible at §15.3's replicaCount of 3 and scaling up is the operator's
@@ -77,20 +90,23 @@ def main(argv: list[str]) -> int:
     digest = sub.add_parser("validate-digest", help="refuse a digest Helm would read as two assignments")
     digest.add_argument("--value", required=True)
 
-    verified = sub.add_parser(
-        "verified-digest", help="the digest a `cosign verify -o json` document verified")
+    verified = sub.add_parser("verified-digest", help="the digest a `cosign verify -o json` document verified")
     verified.add_argument("--file", required=True, type=Path)
 
     attested = sub.add_parser(
-        "attested-image", help="refuse a `gh attestation verify --format json` document for another image")
+        "attested-image",
+        help="refuse a `gh attestation verify --format json` document for another image")
     attested.add_argument("--file", required=True, type=Path)
     attested.add_argument("--image", required=True, help="registry and name, with no tag")
     attested.add_argument("--digest", required=True)
 
     images = sub.add_parser("images", help="the image names a workload's chart pulls")
     images.add_argument("--workload", required=True)
-    images.add_argument("--role", required=True, choices=("api", "migrator"),
-                        help="empty output for a migrator the chart has none of")
+    images.add_argument(
+        "--role",
+        required=True,
+        choices=("api", "migrator"),
+        help="empty output for a migrator the chart has none of")
 
     # Separate from `plan` on purpose: the chart a workload deploys is a fact
     # about the plan, and `plan` REFUSES when the step's weight is not
@@ -118,7 +134,10 @@ def main(argv: list[str]) -> int:
     agreeing = sub.add_parser("values-agree", help="whether one key agrees between two releases' values")
     agreeing.add_argument("--key", required=True)
     agreeing.add_argument(
-        "--values", required=True, type=Path, help="the values this release will be installed with, as JSON")
+        "--values",
+        required=True,
+        type=Path,
+        help="the values this release will be installed with, as JSON")
     agreeing.add_argument("--peer", required=True, type=Path, help="the peer's `helm get values --all -o json`")
     agreeing.add_argument("--peer-name", required=True)
 
@@ -131,7 +150,10 @@ def main(argv: list[str]) -> int:
     emptying = sub.add_parser("values-empty", help="whether one key is empty in a release's values")
     emptying.add_argument("--key", required=True)
     emptying.add_argument(
-        "--values", required=True, type=Path, help="the values this release will be installed with, as JSON")
+        "--values",
+        required=True,
+        type=Path,
+        help="the values this release will be installed with, as JSON")
 
     # One name per line, for the shell loop in which `realm.yml`'s scheduled
     # job judges each release's realm (ADR-043).
@@ -177,8 +199,7 @@ def main(argv: list[str]) -> int:
         return 0
 
     if args.command == "check":
-        failures = check(document, source=args.source, workload=args.workload,
-                         installed=args.installed_source)
+        failures = check(document, source=args.source, workload=args.workload, installed=args.installed_source)
         if failures:
             print(f"canary: {len(failures)} problem(s) with the rollout plan:\n", file=sys.stderr)
             for failure in failures:

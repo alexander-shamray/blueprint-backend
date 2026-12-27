@@ -40,8 +40,7 @@ class ConsumerScanTests(unittest.TestCase):
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(
-            any("inventory-api" in f and "consume" in f for f in failures), failures)
+        self.assertTrue(any("inventory-api" in f and "consume" in f for f in failures), failures)
 
     def test_an_argued_exemption_is_accepted(self) -> None:
         """Catalog's is the shipped one, and the plan passing is the proof."""
@@ -80,8 +79,7 @@ class ConsumerScanTests(unittest.TestCase):
 
                 failures = repo_gate.check(document)
 
-                self.assertTrue(
-                    any("gateway" in f and signal in f for f in failures), failures)
+                self.assertTrue(any("gateway" in f and signal in f for f in failures), failures)
 
     def test_an_exemption_beside_a_declared_consume_signal_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
@@ -215,8 +213,7 @@ class SagaScanTests(unittest.TestCase):
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(
-            any("ordering-api" in f and "saga" in f for f in failures), failures)
+        self.assertTrue(any("ordering-api" in f and "saga" in f for f in failures), failures)
 
     def test_an_argued_saga_exemption_is_accepted(self) -> None:
         document = json.loads(json.dumps(self.document))

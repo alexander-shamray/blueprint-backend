@@ -76,8 +76,14 @@ def query(base_url: str, expression: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def read(base_url: str, workload: str, window: str, plan: dict,
-         candidate: Path = ROOT, installed: Path | None = None) -> dict:
+def read(
+    base_url: str,
+    workload: str,
+    window: str,
+    plan: dict,
+    candidate: Path = ROOT,
+    installed: Path | None = None
+) -> dict:
     """Both tracks' readings of the signals `workload` declares, and no others.
 
     Selected by the descriptor's telemetry name (ADR-153); an unknown workload raises KeyError. Each track's
@@ -115,11 +121,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--window", required=True, help="the step's dwell, as a PromQL duration")
     # ADR-050. Absent, the probe routes excluded are whatever tree this
     # process is running out of, which is the checkout and not either image.
+    parser.add_argument("--source", type=Path, default=ROOT, help="the tree the candidate image was built from")
     parser.add_argument(
-        "--source", type=Path, default=ROOT,
-        help="the tree the candidate image was built from")
-    parser.add_argument(
-        "--installed-source", type=Path, default=None,
+        "--installed-source",
+        type=Path,
+        default=None,
         help="the tree the release being replaced was built from")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv[1:])
@@ -132,8 +138,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     try:
-        readings = read(base_url, args.workload, args.window, load_plan(),
-                        args.source, args.installed_source)
+        readings = read(base_url, args.workload, args.window, load_plan(), args.source, args.installed_source)
     except KeyError as error:
         print(f"read_prometheus: no workload or signal {error} in the plan", file=sys.stderr)
         return 1

@@ -123,8 +123,7 @@ def analyse(readings: dict, thresholds: dict, signals: dict) -> dict:
             return _verdict(ROLLBACK, f"no readings for the {track} track")
 
     if not signals:
-        return _verdict(
-            ROLLBACK, "the workload declares no signal, so there is nothing to judge it on")
+        return _verdict(ROLLBACK, "the workload declares no signal, so there is nothing to judge it on")
 
     for track in TRACKS:
         present = set(readings[track])

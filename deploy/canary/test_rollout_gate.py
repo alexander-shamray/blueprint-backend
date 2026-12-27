@@ -138,13 +138,16 @@ class SharedValuesTests(unittest.TestCase):
         self.assertEqual(
             [("notifications-api", "jurisdiction.required"), ("web-bff", "push.apps")],
             descriptor_model.shared_values("notifications", plan))
-        self.assertEqual([("notifications", "jurisdiction.required")], descriptor_model.shared_values("notifications-api", plan))
+        self.assertEqual(
+            [("notifications", "jurisdiction.required")],
+            descriptor_model.shared_values("notifications-api", plan))
         assistant = sorted(descriptor_model.entries(plan["workloads"])["web-bff-assistant"]["sharesValues"]["web-bff"])
         self.assertEqual(
             [("notifications", "push.apps")] + [("web-bff-assistant", key) for key in assistant],
             descriptor_model.shared_values("web-bff", plan))
-        self.assertEqual([("web-bff", key) for key in assistant],
-                         descriptor_model.shared_values("web-bff-assistant", plan))
+        self.assertEqual(
+            [("web-bff", key) for key in assistant],
+            descriptor_model.shared_values("web-bff-assistant", plan))
         # ADR-153: the two releases of one host are given its accounts and Secrets, so each is held to the other.
         self.assertIn("identity.clientSecretRef", assistant)
         self.assertEqual([], descriptor_model.shared_values("catalog-api", plan))
@@ -154,8 +157,12 @@ class SharedValuesTests(unittest.TestCase):
         plan = descriptor_model.load_plan()
         keys = [f"paymentProvider.{key}" for key in ("apiKeySecretRef", "baseUrl", "channels", "defaultChannel")]
 
-        self.assertEqual([("payments-worker", key) for key in keys], descriptor_model.shared_values("payments-api", plan))
-        self.assertEqual([("payments-api", key) for key in keys], descriptor_model.shared_values("payments-worker", plan))
+        self.assertEqual(
+            [("payments-worker", key) for key in keys],
+            descriptor_model.shared_values("payments-api", plan))
+        self.assertEqual(
+            [("payments-api", key) for key in keys],
+            descriptor_model.shared_values("payments-worker", plan))
 
     def test_both_charts_of_a_pair_ship_every_key_it_shares(self) -> None:
         """A path neither chart ships is refused at every rollout that leaves it unstated, so each ships a default."""
@@ -170,7 +177,9 @@ class SharedValuesTests(unittest.TestCase):
                             self.assertIn(key, paths)
 
     def test_the_path_reader_nests_by_indent_and_skips_comments(self) -> None:
-        self.assertEqual({"a", "a.b", "a.b.c", "a.d", "e"}, self._paths("a:\n  b:\n    c: 1\n  # x: 1\n  d: {}\ne: ~\n"))
+        self.assertEqual(
+            {"a", "a.b", "a.b.c", "a.d", "e"},
+            self._paths("a:\n  b:\n    c: 1\n  # x: 1\n  d: {}\ne: ~\n"))
 
     @staticmethod
     def _paths(text: str) -> set[str]:
@@ -256,7 +265,11 @@ class SharedValuesTests(unittest.TestCase):
 
     def test_a_path_neither_release_holds_is_refused_and_not_agreed(self) -> None:
         """A misspelt key would otherwise pass every rollout, since `--all` carries every default."""
-        differences = descriptor_model.values_agree("push.app", {"push": {"apps": []}}, {"push": {"apps": []}}, "web-bff")
+        differences = descriptor_model.values_agree(
+            "push.app",
+            {"push": {"apps": []}},
+            {"push": {"apps": []}},
+            "web-bff")
 
         self.assertEqual(1, len(differences), differences)
         self.assertIn("neither this release's values nor web-bff's hold", differences[0])
@@ -275,12 +288,34 @@ class SharedValuesTests(unittest.TestCase):
             self.assertEqual(0, canary.main([*argv, "--values", str(same), "--peer", str(same)]))
             self.assertEqual(1, canary.main([*argv, "--values", str(same), "--peer", str(other)]))
             self.assertEqual(2, canary.main([*argv, "--values", str(same), "--peer", str(broken)]))
-            self.assertEqual(2, canary.main(
-                ["canary", "values-agree", "--key", "push.app", "--peer-name", "web-bff",
-                 "--values", str(same), "--peer", str(same)]))
-            self.assertEqual(2, canary.main(
-                ["canary", "values-agree", "--key", "push..apps", "--peer-name", "web-bff",
-                 "--values", str(same), "--peer", str(same)]))
+            self.assertEqual(
+                2,
+                canary.main(
+                    [
+                        "canary",
+                        "values-agree",
+                        "--key",
+                        "push.app",
+                        "--peer-name",
+                        "web-bff",
+                        "--values",
+                        str(same),
+                        "--peer",
+                        str(same)]))
+            self.assertEqual(
+                2,
+                canary.main(
+                    [
+                        "canary",
+                        "values-agree",
+                        "--key",
+                        "push..apps",
+                        "--peer-name",
+                        "web-bff",
+                        "--values",
+                        str(same),
+                        "--peer",
+                        str(same)]))
         self.assertIn("push.apps differs from web-bff's", err.getvalue())
 
     def test_the_shipped_workflow_compares_the_pairs(self) -> None:
@@ -338,8 +373,14 @@ class SharedValuesTests(unittest.TestCase):
     def test_no_spelling_of_a_set_flag_hides_a_key_it_pins(self) -> None:
         """A superset: a list member may read as a key, which refuses; a pinned key never reads as none."""
         for argument in [
-            "a=x{y,push.apps=z", "a=x{y,push.apps=z}", "a=}x,push.apps=z,c={", "a=b={x,push.apps=y}",
-            "'x=a" + chr(92) + ",push.apps=c'", "x={a,b},push.apps=1", '"push.apps"=x', 'push."apps"=x',
+            "a=x{y,push.apps=z",
+            "a=x{y,push.apps=z}",
+            "a=}x,push.apps=z,c={",
+            "a=b={x,push.apps=y}",
+            "'x=a" + chr(92) + ",push.apps=c'",
+            "x={a,b},push.apps=1",
+            '"push.apps"=x',
+            'push."apps"=x',
         ]:
             with self.subTest(argument=argument):
                 self.assertIn("push.apps", rollout_gate._pinned_keys([f"helm upgrade r c --set {argument}"]))
@@ -378,14 +419,16 @@ class SharedValuesTests(unittest.TestCase):
             with self.subTest(mutation=mutation[0]):
                 self.assertIn(mutation[0], self.shipped)
                 failures = rollout_gate._rollout_holds_shared_values(
-                    self.workloads, self._workflow(self.shipped.replace(*mutation)))
+                    self.workloads,
+                    self._workflow(self.shipped.replace(*mutation)))
 
                 self.assertEqual(1, len(failures), failures)
                 self.assertIn("checked-out chart's", failures[0])
 
     def test_a_commented_out_question_is_no_question(self) -> None:
         commented = self.shipped.replace(
-            "python deploy/canary/canary.py shared-values", "# python deploy/canary/canary.py shared-values")
+            "python deploy/canary/canary.py shared-values",
+            "# python deploy/canary/canary.py shared-values")
 
         failures = rollout_gate._rollout_holds_shared_values(self.workloads, self._workflow(commented))
 
@@ -438,7 +481,8 @@ class EmptyUntilTests(unittest.TestCase):
             ],
             descriptor_model.empty_until("notifications", plan))
         self.assertEqual(
-            [("privacy.workerResponders", self.SUBJECT_KIND)], descriptor_model.empty_until("privacy-api", plan))
+            [("privacy.workerResponders", self.SUBJECT_KIND)],
+            descriptor_model.empty_until("privacy-api", plan))
         self.assertEqual(
             [
                 ("jurisdiction.tax.rates", self.LINE_TAX),
@@ -559,14 +603,18 @@ class EmptyUntilTests(unittest.TestCase):
         del workloads["payments-worker"]["sharesValues"]
         self.assertEqual([], rollout_gate._rollout_holds_shared_values(workloads, self._workflow("")))
         for mutation, message in [
-            (('-n "$NAMESPACE" -o yaml > "$RUNNER_TEMP/overrides.yaml"',
-              '-n "$NAMESPACE" --all -o yaml > "$RUNNER_TEMP/overrides.yaml"'), "own overrides"),
+            (
+                (
+                    '-n "$NAMESPACE" -o yaml > "$RUNNER_TEMP/overrides.yaml"',
+                    '-n "$NAMESPACE" --all -o yaml > "$RUNNER_TEMP/overrides.yaml"'),
+                "own overrides"),
             (('cp "deploy/helm/$CHART/values.yaml"', 'touch "deploy/helm/$CHART/values.yaml"'), "checked-out chart's"),
         ]:
             with self.subTest(mutation=mutation[0]):
                 self.assertIn(mutation[0], self.shipped)
                 failures = rollout_gate._rollout_keeps_values_empty(
-                    workloads, self._workflow(self.shipped.replace(*mutation)))
+                    workloads,
+                    self._workflow(self.shipped.replace(*mutation)))
 
                 self.assertEqual(1, len(failures), failures)
                 self.assertIn(message, failures[0])
@@ -577,8 +625,10 @@ class EmptyUntilTests(unittest.TestCase):
         for written in ('> "$RUNNER_TEMP/overrides.yaml"', '> "$RUNNER_TEMP/candidate.json"'):
             line = next(line for line in self.shipped.splitlines() if written in line)
             again = self.shipped.replace(line, f"{line}\n          helm get values --all \"$WORKLOAD\" {written}")
-            for check, adr in ((rollout_gate._rollout_holds_shared_values, "ADR-125"),
-                               (rollout_gate._rollout_keeps_values_empty, "ADR-126")):
+            for check, adr in (
+                (rollout_gate._rollout_holds_shared_values, "ADR-125"),
+                (rollout_gate._rollout_keeps_values_empty, "ADR-126")
+            ):
                 with self.subTest(written=written, check=check.__name__):
                     failures = check(self.workloads, self._workflow(again))
 
@@ -613,13 +663,15 @@ class EmptyUntilTests(unittest.TestCase):
         conjunction = '"$STABLE_REVISION" && git merge-base'
         for mutation in [
             (conjunction, '"$STABLE_REVISION" || git merge-base'),
-            ("            if git merge-base --is-ancestor \"$SINCE\" \"$STABLE_REVISION\"",
-             "            if true || git merge-base --is-ancestor \"$SINCE\" \"$STABLE_REVISION\""),
+            (
+                "            if git merge-base --is-ancestor \"$SINCE\" \"$STABLE_REVISION\"",
+                "            if true || git merge-base --is-ancestor \"$SINCE\" \"$STABLE_REVISION\""),
         ]:
             with self.subTest(mutation=mutation[1]):
                 self.assertIn(mutation[0], self.shipped)
                 failures = rollout_gate._rollout_keeps_values_empty(
-                    self.workloads, self._workflow(self.shipped.replace(*mutation)))
+                    self.workloads,
+                    self._workflow(self.shipped.replace(*mutation)))
 
                 self.assertEqual(1, len(failures), failures)
                 self.assertIn("without both tracks", failures[0])
@@ -647,14 +699,18 @@ class EmptyUntilTests(unittest.TestCase):
             "above the skip": without.replace(skip, refusal + skip),
             # The branch that runs when the stable track carries the revision must be the one that exits.
             "exit 1 under else": self.shipped.replace(
-                refusal, refusal.replace(refuses, "              true\n            else\n" + refuses)),
+                refusal,
+                refusal.replace(refuses, "              true\n            else\n" + refuses)),
             # Bash reads no indent, so an `else` at the body's depth still starts a branch.
             "exit 1 under an else at the body's depth": self.shipped.replace(
-                refusal, refusal.replace(refuses, "              true\n              else\n" + refuses)),
+                refusal,
+                refusal.replace(refuses, "              true\n              else\n" + refuses)),
             "exit 1 under an else with a trailing comment": self.shipped.replace(
-                refusal, refusal.replace(refuses, "              true\n              else  # note\n" + refuses)),
+                refusal,
+                refusal.replace(refuses, "              true\n              else  # note\n" + refuses)),
             "exit 1 in a nested block": self.shipped.replace(
-                refusal, refusal.replace(refuses, "              if false; then\n  " + refuses + "              fi\n")),
+                refusal,
+                refusal.replace(refuses, "              if false; then\n  " + refuses + "              fi\n")),
         }.items():
             with self.subTest(name):
                 self.assertNotEqual(self.shipped, mutated)
@@ -674,7 +730,8 @@ class EmptyUntilTests(unittest.TestCase):
 
     def test_a_commented_out_question_is_no_question(self) -> None:
         commented = self.shipped.replace(
-            "python deploy/canary/canary.py empty-until", "# python deploy/canary/canary.py empty-until")
+            "python deploy/canary/canary.py empty-until",
+            "# python deploy/canary/canary.py empty-until")
 
         failures = rollout_gate._rollout_keeps_values_empty(self.workloads, self._workflow(commented))
 
@@ -723,8 +780,7 @@ class RolloutBindingTests(unittest.TestCase):
         """The other half, and the reason each is mutated separately: a run
         that removed both would report one diagnostic and leave the branch
         that produced the other unproved."""
-        without = self.shipped.replace(
-            '--source "$IMAGE_SOURCE" --installed-source', "--installed-source")
+        without = self.shipped.replace('--source "$IMAGE_SOURCE" --installed-source', "--installed-source")
 
         failures = rollout_gate._rollout_reads_the_image_source(self._workflow(without))
 
@@ -771,8 +827,7 @@ class RolloutBindingTests(unittest.TestCase):
 
         failures = rollout_gate._rollout_reads_the_image_source(self._workflow(near))
 
-        self.assertTrue(
-            any("read_prometheus.py" in f for f in failures), failures)
+        self.assertTrue(any("read_prometheus.py" in f for f in failures), failures)
 
     def test_a_dropped_installed_source_fails_on_its_own(self) -> None:
         """The stable track's tree is a second argument and goes missing the
@@ -797,8 +852,7 @@ class RolloutBindingTests(unittest.TestCase):
 
         failures = rollout_gate._rollout_reads_the_image_source(self._workflow(swapped))
 
-        self.assertTrue(any("no `git archive` writes" in f for f in failures),
-                        failures)
+        self.assertTrue(any("no `git archive` writes" in f for f in failures), failures)
 
     def test_a_later_export_of_the_checkout_fails(self) -> None:
         """The runner applies the last write to GITHUB_ENV, so a second export is the one the rollout reads."""
@@ -807,7 +861,8 @@ class RolloutBindingTests(unittest.TestCase):
                 export = f'echo "{variable}=$RUNNER_TEMP/{tree}" >> "$GITHUB_ENV"'
                 self.assertIn(export, self.shipped)
                 again = self.shipped.replace(
-                    export, f'{export}\n          echo "{variable}=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"')
+                    export,
+                    f'{export}\n          echo "{variable}=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"')
 
                 failures = rollout_gate._rollout_reads_the_image_source(self._workflow(again))
 
@@ -822,15 +877,12 @@ class RolloutBindingTests(unittest.TestCase):
         as `HEAD` is, which a denylist of checkout spellings could not do."""
         for revision in ("HEAD", "$GITHUB_SHA", "$OTHER_REVISION", "v1.2.3"):
             with self.subTest(revision=revision):
-                swapped = self.shipped.replace(
-                    'git archive "$REVISION" src', f"git archive {revision} src")
+                swapped = self.shipped.replace('git archive "$REVISION" src', f"git archive {revision} src")
 
                 failures = rollout_gate._rollout_reads_the_image_source(
                     self._workflow(swapped))
 
-                self.assertTrue(
-                    any(f"rather than {rollout_gate.RESOLVED_REVISION}" in f
-                        for f in failures), failures)
+                self.assertTrue(any(f"rather than {rollout_gate.RESOLVED_REVISION}" in f for f in failures), failures)
 
     def test_the_right_name_with_the_wrong_value_fails(self) -> None:
         """One level deeper, and the last place the binding can be true in
@@ -838,7 +890,8 @@ class RolloutBindingTests(unittest.TestCase):
         sets that variable from the checkout rather than from the tag."""
         swapped = self.shipped.replace(
             'REVISION=$(python deploy/canary/canary.py revision --value "$TAG")',
-            "REVISION=$GITHUB_SHA", 1)
+            "REVISION=$GITHUB_SHA",
+            1)
 
         failures = rollout_gate._rollout_reads_the_image_source(self._workflow(swapped))
 
@@ -853,10 +906,14 @@ class RolloutBindingTests(unittest.TestCase):
         not merely the same file."""
         # The canary.py check run alone: read_prometheus.py's failure names the flag too.
         for original, dropped, cost in (
-            (' --installed-source "$INSTALLED_SOURCE" ' + chr(92) + "\n            --workload",
-             " " + chr(92) + "\n            --workload", "the release it replaces"),
-            ('"$INSTALLED_SOURCE" ' + chr(92) + '\n            --workload "$WORKLOAD"\n',
-             '"$INSTALLED_SOURCE"\n', "the workload it answers for"),
+            (
+                ' --installed-source "$INSTALLED_SOURCE" ' + chr(92) + "\n            --workload",
+                " " + chr(92) + "\n            --workload",
+                "the release it replaces"),
+            (
+                '"$INSTALLED_SOURCE" ' + chr(92) + '\n            --workload "$WORKLOAD"\n',
+                '"$INSTALLED_SOURCE"\n',
+                "the workload it answers for"),
         ):
             with self.subTest(cost=cost):
                 self.assertEqual(self.shipped.count(original), 1, original)
@@ -871,8 +928,7 @@ class RolloutBindingTests(unittest.TestCase):
     def test_a_revision_resolved_from_the_wrong_value_fails(self) -> None:
         """One level below the archive again: `canary.py revision` is
         invoked, and handed something that is not the tag."""
-        swapped = self.shipped.replace(
-            'revision --value "$TAG"', 'revision --value "$GITHUB_SHA"', 1)
+        swapped = self.shipped.replace('revision --value "$TAG"', 'revision --value "$GITHUB_SHA"', 1)
 
         failures = rollout_gate._rollout_reads_the_image_source(self._workflow(swapped))
 
@@ -885,7 +941,8 @@ class RolloutBindingTests(unittest.TestCase):
         release's or it is a name somebody put there."""
         swapped = self.shipped.replace(
             'TAG=$(python deploy/canary/canary.py installed-tag',
-            'TAG=$(echo installed-tag', 1)
+            'TAG=$(echo installed-tag',
+            1)
 
         failures = rollout_gate._rollout_reads_the_image_source(self._workflow(swapped))
 
@@ -975,8 +1032,10 @@ class OffLadderTests(unittest.TestCase):
         """Read as part of the step above, it would inherit that step's condition and pass without its own."""
         climb = f"      - name: Climb the ladder\n        {rollout_gate.LADDER_ON}\n"
         self.assertIn(climb, self.shipped)
-        for opener in ("- id: climb\n        name: Climb the ladder\n",
-                       "- if: always()\n        name: Climb the ladder\n"):
+        for opener in (
+            "- id: climb\n        name: Climb the ladder\n",
+            "- if: always()\n        name: Climb the ladder\n"
+        ):
             with self.subTest(opener=opener.split("\n")[0]):
                 reopened = self.shipped.replace(climb, f"      {opener}")
 

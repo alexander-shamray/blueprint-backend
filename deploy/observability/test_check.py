@@ -75,7 +75,8 @@ class InstrumentUnitTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         (root / "src").mkdir()
         (root / "src" / "Metrics.cs").write_text(
-            f'_d = meter.CreateHistogram<double>("request.duration", unit: "{unit}");\n', encoding="utf-8")
+            f'_d = meter.CreateHistogram<double>("request.duration", unit: "{unit}");\n',
+            encoding="utf-8")
         with (
             mock.patch.object(check, "ROOT", root),
             mock.patch.object(check, "failures", []) as failures,
@@ -110,7 +111,8 @@ class InstrumentUnitTests(unittest.TestCase):
         (root / "src").mkdir()
         (root / "src" / "Metrics.cs").write_text(
             '_c = meter.CreateCounter<long>("relay.unavailable", unit: "{attempt}",\n'
-            '    description: "A \\"fault; the row backs off.");\n', encoding="utf-8")
+            '    description: "A \\"fault; the row backs off.");\n',
+            encoding="utf-8")
         with (
             mock.patch.object(check, "ROOT", root),
             mock.patch.object(check, "failures", []) as failures,
@@ -146,8 +148,11 @@ class InstrumentUnitTests(unittest.TestCase):
         self.assertIn("relay_sent_total", names)
 
     def test_an_instrument_named_otherwise_than_first_is_counted_and_refused(self) -> None:
-        for call in ('meter.CreateCounter<long>(name: "relay.sent");', "meter.CreateCounter<long>(RelaySent);",
-                     '[meter.CreateCounter<long>("relay.sent", unit: "{send}")];'):
+        for call in (
+            'meter.CreateCounter<long>(name: "relay.sent");',
+            "meter.CreateCounter<long>(RelaySent);",
+            '[meter.CreateCounter<long>("relay.sent", unit: "{send}")];'
+        ):
             with self.subTest(call=call):
                 _, found = self.declared(f"_c = {call}\n")
 
@@ -315,8 +320,12 @@ class PublishedImageTests(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
 
     def test_a_missing_or_unreadable_copy_is_refused(self) -> None:
-        for copies in (self.RULES, "", self.RULES + self.DASHBOARDS + "COPY --chown=1 a b /c/\n",
-                       self.RULES + self.DASHBOARDS + "ADD docs/ /docs/\n"):
+        for copies in (
+            self.RULES,
+            "",
+            self.RULES + self.DASHBOARDS + "COPY --chown=1 a b /c/\n",
+            self.RULES + self.DASHBOARDS + "ADD docs/ /docs/\n"
+        ):
             with self.subTest(copies=copies):
                 self.assertEqual(len(self.failures_for(copies)), 1)
 
@@ -382,7 +391,8 @@ class CorrelationDashboardTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         (root / "dashboards").mkdir()
         (root / "dashboards" / "old.json").write_text(
-            '{"panels": [{"datasource": "Loki", "targets": [{"expr": "x"}]}]}', encoding="utf-8")
+            '{"panels": [{"datasource": "Loki", "targets": [{"expr": "x"}]}]}',
+            encoding="utf-8")
 
         with (
             mock.patch.object(check, "OBSERVABILITY", root),

@@ -111,26 +111,22 @@ SHARED_RUNBOOKS = {
 # solution's own instruments — a name plus a suffix that kind never exports is
 # still a typo, wherever it is published from.
 EXTERNAL_METRICS = {
-    "http_server_request_duration_seconds": (
-        "Histogram", "ASP.NET Core instrumentation, enabled in §13.2"),
+    "http_server_request_duration_seconds": ("Histogram", "ASP.NET Core instrumentation, enabled in §13.2"),
     "rabbitmq_queue_messages": (
-        "Gauge", "the broker's rabbitmq_prometheus plugin, per-object, scraped "
-                 "by §14.1's collector; §13.6's error-queue, skipped-queue "
-                 "and queue-backlog alerts read it"),
-    "rabbitmq_queue_consumers": (
-        "Gauge", "the same plugin, per-object — how many consumers a queue has"),
-    "kube_deployment_spec_replicas": (
-        "Gauge", "kube-state-metrics — zero on a release ADR-104 suspends"),
+        "Gauge",
+        "the broker's rabbitmq_prometheus plugin, per-object, scraped "
+        "by §14.1's collector; §13.6's error-queue, skipped-queue "
+        "and queue-backlog alerts read it"),
+    "rabbitmq_queue_consumers": ("Gauge", "the same plugin, per-object — how many consumers a queue has"),
+    "kube_deployment_spec_replicas": ("Gauge", "kube-state-metrics — zero on a release ADR-104 suspends"),
     "kube_job_failed": (
-        "Gauge", "kube-state-metrics — the Job's Failed CONDITION, which is "
-                 "retries exhausted. `kube_job_status_failed` counts failed "
-                 "pods and goes above zero mid-retry under `backoffLimit: 2`"),
-    "kube_job_created": (
-        "Gauge", "kube-state-metrics — which migration Job of a workload is the newest"),
-    "kube_job_status_start_time": (
-        "Gauge", "kube-state-metrics — the stuck half of §13.6's migration alert"),
-    "kube_job_status_completion_time": (
-        "Gauge", "kube-state-metrics — present once a Job has succeeded"),
+        "Gauge",
+        "kube-state-metrics — the Job's Failed CONDITION, which is "
+        "retries exhausted. `kube_job_status_failed` counts failed "
+        "pods and goes above zero mid-retry under `backoffLimit: 2`"),
+    "kube_job_created": ("Gauge", "kube-state-metrics — which migration Job of a workload is the newest"),
+    "kube_job_status_start_time": ("Gauge", "kube-state-metrics — the stuck half of §13.6's migration alert"),
+    "kube_job_status_completion_time": ("Gauge", "kube-state-metrics — present once a Job has succeeded"),
 }
 
 # The cache row has no predicate here: it is owed an instrument, and a host calling `AddRedisConnections`
@@ -151,9 +147,22 @@ OUTBOX_METRICS_EXEMPT: dict[str, str] = {}
 
 # PromQL keywords that survive the stripping below and are not metric names.
 PROMQL_KEYWORDS = {
-    "and", "or", "unless", "by", "without", "on", "ignoring",
-    "group_left", "group_right", "offset", "bool", "le", "inf", "nan",
-    "start", "end",
+    "and",
+    "or",
+    "unless",
+    "by",
+    "without",
+    "on",
+    "ignoring",
+    "group_left",
+    "group_right",
+    "offset",
+    "bool",
+    "le",
+    "inf",
+    "nan",
+    "start",
+    "end",
 }
 
 # Suffixes the OpenTelemetry Prometheus exporter appends. Stripped
@@ -949,7 +958,11 @@ def check_source_inputs_covers_reads() -> None:
         reads.add("/".join(part for part in segments if part))
 
     for problem in workflow_paths.check_reads_declared(
-            reads, SOURCE_INPUTS + ["deploy/observability"], reader="check.py", label=WORKFLOW.name):
+        reads,
+        SOURCE_INPUTS + ["deploy/observability"],
+        reader="check.py",
+        label=WORKFLOW.name
+    ):
         fail(problem)
 
 
@@ -958,7 +971,10 @@ def check_workflow_covers_inputs() -> None:
     # is an assertion about this file, so a filter that does not rebuild on
     # a change to it can let the filter rot untested.
     for problem in workflow_paths.check_workflow_covers_inputs(
-            WORKFLOW, SOURCE_INPUTS + ["deploy/observability", WORKFLOW_PATH], reader="check.py"):
+        WORKFLOW,
+        SOURCE_INPUTS + ["deploy/observability", WORKFLOW_PATH],
+        reader="check.py"
+    ):
         fail(problem)
 
 

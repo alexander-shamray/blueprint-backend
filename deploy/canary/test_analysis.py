@@ -193,8 +193,7 @@ class VerdictTests(unittest.TestCase):
         """Five per cent of a quiet ten minutes can be four requests, and four
         requests cannot tell a 1% error rate from a 0% one. Promoting there is
         promoting on no evidence and reporting a green analysis."""
-        verdict = analysis.analyse(
-            readings(canary={"http": {"requests": 40.0}}), THRESHOLDS, HTTP)
+        verdict = analysis.analyse(readings(canary={"http": {"requests": 40.0}}), THRESHOLDS, HTTP)
 
         self.assertEqual(verdict["decision"], analysis.ROLLBACK)
         self.assertIn("40", verdict["reason"])
@@ -203,7 +202,9 @@ class VerdictTests(unittest.TestCase):
         """A NaN minimum answers False to every comparison, so the question is
         asked as whether the count is enough, not whether it falls short."""
         verdict = analysis.analyse(
-            readings(canary={"http": {"requests": 40.0}}), THRESHOLDS | {"minimumRequests": float("nan")}, HTTP)
+            readings(canary={"http": {"requests": 40.0}}),
+            THRESHOLDS | {"minimumRequests": float("nan")},
+            HTTP)
 
         self.assertEqual(verdict["decision"], analysis.ROLLBACK)
         self.assertIn("calls enough to judge", verdict["reason"])
@@ -231,8 +232,7 @@ class VerdictTests(unittest.TestCase):
     def test_breaching_the_alert_threshold_rolls_back(self) -> None:
         """The absolute check is §13.6's own number. A canary tuned looser
         would promote a release and then page about it."""
-        verdict = analysis.analyse(
-            readings(canary={"http": {"errorRate": 0.02}}), THRESHOLDS, HTTP)
+        verdict = analysis.analyse(readings(canary={"http": {"errorRate": 0.02}}), THRESHOLDS, HTTP)
 
         self.assertEqual(verdict["decision"], analysis.ROLLBACK)
         self.assertIn("pages", verdict["reason"])
@@ -274,8 +274,7 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("saga", verdict["reason"])
 
     def test_breaching_the_latency_threshold_rolls_back(self) -> None:
-        verdict = analysis.analyse(
-            readings(canary={"http": {"latencyP99Seconds": 1.5}}), THRESHOLDS, HTTP)
+        verdict = analysis.analyse(readings(canary={"http": {"latencyP99Seconds": 1.5}}), THRESHOLDS, HTTP)
 
         self.assertEqual(verdict["decision"], analysis.ROLLBACK)
 
@@ -308,8 +307,7 @@ class VerdictTests(unittest.TestCase):
         stable track's error rate is a bad release even while both are under
         the number that pages."""
         verdict = analysis.analyse(
-            readings(canary={"http": {"errorRate": 0.008}},
-                     baseline={"http": {"errorRate": 0.001}}),
+            readings(canary={"http": {"errorRate": 0.008}}, baseline={"http": {"errorRate": 0.001}}),
             THRESHOLDS,
             HTTP,
         )
@@ -322,8 +320,7 @@ class VerdictTests(unittest.TestCase):
         baseline of 0.0001 against a canary of 0.0004 is four times worse and
         is two requests."""
         verdict = analysis.analyse(
-            readings(canary={"http": {"errorRate": 0.0004}},
-                     baseline={"http": {"errorRate": 0.0001}}),
+            readings(canary={"http": {"errorRate": 0.0004}}, baseline={"http": {"errorRate": 0.0001}}),
             THRESHOLDS,
             HTTP,
         )
@@ -392,11 +389,13 @@ class TemplateTests(unittest.TestCase):
         grpc = self.counted(f"{self.HTTP}_count", where + ', rpc_grpc_status_code=~"2|4|12|13|14|15"')
         buckets = self.counted(f"{self.HTTP}_bucket", where + ', http_response_streamed!="true"')
         attempts = f"sum({self.counted(f'{self.HTTP}_count', where)})"
-        self.assertEqual(self.rendered("http"), {
-            "errorRate": f"(sum({server} or {grpc}) or vector(0)) / {attempts}",
-            "latencyP99Seconds": f"histogram_quantile(0.99, sum by (le) ({buckets}))",
-            "requests": attempts,
-        })
+        self.assertEqual(
+            self.rendered("http"),
+            {
+                "errorRate": f"(sum({server} or {grpc}) or vector(0)) / {attempts}",
+                "latencyP99Seconds": f"histogram_quantile(0.99, sum by (le) ({buckets}))",
+                "requests": attempts,
+            })
 
     def test_the_message_queries(self) -> None:
         for signal in ("consume", "saga"):
@@ -405,11 +404,13 @@ class TemplateTests(unittest.TestCase):
                 faults = self.counted(f"{series}_errors_ea_total", self.WHERE)
                 attempts = f"sum({self.counted(f'{series}_ea_total', self.WHERE)})"
                 buckets = self.counted(f"{series}_duration_milliseconds_bucket", self.WHERE)
-                self.assertEqual(self.rendered(signal), {
-                    "errorRate": f"(sum({faults}) or vector(0)) / {attempts}",
-                    "latencyP99Seconds": f"histogram_quantile(0.99, sum by (le) ({buckets})) / 1000",
-                    "requests": attempts,
-                })
+                self.assertEqual(
+                    self.rendered(signal),
+                    {
+                        "errorRate": f"(sum({faults}) or vector(0)) / {attempts}",
+                        "latencyP99Seconds": f"histogram_quantile(0.99, sum by (le) ({buckets})) / 1000",
+                        "requests": attempts,
+                    })
 
     def test_every_selector_carries_exactly_the_workload_and_track(self) -> None:
         """Equality on both, once each, and nothing else but the probe
@@ -492,8 +493,7 @@ class TemplateTests(unittest.TestCase):
         duration is judged against the stable track only."""
         self.assertEqual(
             {name: set(signal["absolute"]) for name, signal in analysis.SIGNALS.items()},
-            {"http": {"errorRate", "latencyP99Seconds"},
-             "consume": {"errorRate"}, "saga": {"errorRate"}},
+            {"http": {"errorRate", "latencyP99Seconds"}, "consume": {"errorRate"}, "saga": {"errorRate"}},
         )
         for signal in analysis.SIGNALS.values():
             self.assertTrue(set(signal["absolute"]) <= set(analysis.ABSOLUTE))
@@ -501,7 +501,10 @@ class TemplateTests(unittest.TestCase):
     def test_every_series_the_templates_read_is_vouched_for(self) -> None:
         self.assertEqual(
             repo_gate._metrics_are_vouched_for(
-                sorted(analysis.series_read()), descriptor_model.ROOT, descriptor_model.ROOT), [])
+                sorted(analysis.series_read()),
+                descriptor_model.ROOT,
+                descriptor_model.ROOT),
+            [])
         self.assertIn("messaging_masstransit_saga_errors_ea_total", analysis.series_read())
 
 
@@ -595,8 +598,7 @@ class FetchTests(unittest.TestCase):
         original = read_prometheus.query
         read_prometheus.query = record
         try:
-            return read_prometheus.read(
-                "http://prometheus.invalid", workload, "10m", descriptor_model.load_plan())
+            return read_prometheus.read("http://prometheus.invalid", workload, "10m", descriptor_model.load_plan())
         finally:
             read_prometheus.query = original
 
@@ -635,8 +637,7 @@ class FetchTests(unittest.TestCase):
         original = read_prometheus.query
         read_prometheus.query = record
         try:
-            read_prometheus.read(
-                "http://x", "inventory-api", "10m", descriptor_model.load_plan())
+            read_prometheus.read("http://x", "inventory-api", "10m", descriptor_model.load_plan())
         finally:
             read_prometheus.query = original
 
