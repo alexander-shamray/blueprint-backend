@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Common.Assistant.Protocol;
 using Common.Assistant.Providers;
 using Common.Assistant.Tools;
 using Shouldly;
@@ -359,9 +360,10 @@ public sealed class RequestTests
         TurnRequest request = Given.Request(
             new UserMessage("where are the logs?"),
             new AssistantMessage(
-                "Opening.",
-                [new ToolCall("toolu_1", "open_screen", new JsonObject { ["path"] = "logs" })],
-                []),
+            [
+                new TextDelta("Opening."),
+                new ToolCall("toolu_1", "open_screen", new JsonObject { ["path"] = "logs" }),
+            ]),
             new ToolResultsMessage([new ToolResult("toolu_1", Ok: true, "Opened Logs.")]));
 
         JsonArray messages = (await SentFor(request)).Body!["messages"]!.AsArray();
@@ -374,19 +376,20 @@ public sealed class RequestTests
     }
 
     [Fact]
-    public async Task The_history_is_replayed_with_the_reasoning_first_and_every_result_in_one_user_message()
+    public async Task The_history_is_replayed_with_the_reasoning_whole_and_every_result_in_one_user_message()
     {
         JsonObject thinking = JsonNode.Parse("""{"type":"thinking","thinking":"hm","signature":"sig=="}""")!.AsObject();
         JsonObject redacted = JsonNode.Parse("""{"type":"redacted_thinking","data":"opaque=="}""")!.AsObject();
         TurnRequest request = Given.Request(
             new UserMessage("two things"),
             new AssistantMessage(
-                "On it.",
-                [
-                    new ToolCall("toolu_1", "open_screen", new JsonObject { ["path"] = "logs" }),
-                    new ToolCall("toolu_2", "stack_status", [])
-                ],
-                [thinking, redacted]),
+            [
+                new Opaque(thinking),
+                new Opaque(redacted),
+                new TextDelta("On it."),
+                new ToolCall("toolu_1", "open_screen", new JsonObject { ["path"] = "logs" }),
+                new ToolCall("toolu_2", "stack_status", []),
+            ]),
             new ToolResultsMessage([
                 new ToolResult("toolu_1", true, "ok"),
                 new ToolResult("toolu_2", false, "the host did not answer")
@@ -411,11 +414,55 @@ public sealed class RequestTests
     }
 
     [Fact]
+    public async Task A_reply_that_thinks_between_text_and_calls_goes_back_in_the_order_it_came()
+    {
+        // The API refuses a turn whose thinking blocks moved (its "thinking troubleshooting" page), so this runs the
+        // core's loop too: the order has to survive from one round's stream to the next round's request.
+        FakeHttp http = new FakeHttp().Stream("interleaved-thinking").Stream("text-with-cache");
+        AnthropicProvider provider = new(http.Client(), AnthropicSettings.Default, TimeProvider.System);
+        using AssistantCore core = new(
+            provider,
+            [],
+            ToolPolicy.ReadOnly,
+            new KeepingRedactor(),
+            "",
+            new AssistantLimits(),
+            TimeProvider.System);
+        OpenConversation opened = new(new ClientInfo("test", "1"), "en-US", [], [], null);
+        AssistantSession session = core.Open(new Caller("operator", "Operator"), opened).ShouldNotBeNull();
+
+        session.TryStart(new StartTurn("open the logs", null, null, null)).ShouldBeTrue();
+        await foreach ((long _, AssistantEvent value) in session.Events(0, TestContext.Current.CancellationToken))
+        {
+            if (value is TurnEndedEvent)
+            {
+                break;
+            }
+        }
+
+        http.Requests.Count.ShouldBe(2);
+        JsonArray reply = http.Requests[1].Body!["messages"]![1]!["content"]!.AsArray();
+        reply.Select(b => b!["type"]!.GetValue<string>())
+            .ShouldBe(["thinking", "text", "thinking", "tool_use", "thinking", "tool_use"]);
+        reply[0]!["signature"]!.GetValue<string>().ShouldBe("sig-first==");
+        reply[1]!["text"]!.GetValue<string>().ShouldBe("Opening Logs.");
+        reply[2]!["signature"]!.GetValue<string>().ShouldBe("sig-second==");
+        reply[3]!["id"]!.GetValue<string>().ShouldBe("toolu_01Open");
+        reply[4]!["signature"]!.GetValue<string>().ShouldBe("sig-third==");
+        reply[5]!["id"]!.GetValue<string>().ShouldBe("toolu_02Status");
+    }
+
+    private sealed class KeepingRedactor : IRedactor
+    {
+        public string Redact(string text, Caller caller) => text;
+    }
+
+    [Fact]
     public async Task A_rounds_whitespace_only_text_is_left_out_of_the_replay_and_its_tool_call_kept()
     {
         TurnRequest request = Given.Request(
             new UserMessage("status?"),
-            new AssistantMessage("\n\n", [new ToolCall("toolu_1", "stack_status", [])], []),
+            new AssistantMessage([new TextDelta("\n\n"), new ToolCall("toolu_1", "stack_status", [])]),
             new ToolResultsMessage([new ToolResult("toolu_1", true, "up")]));
 
         JsonArray assistant = (await SentFor(request)).Body!["messages"]![1]!["content"]!.AsArray();
@@ -429,9 +476,11 @@ public sealed class RequestTests
         TurnRequest request = Given.Request(
             new UserMessage("hi"),
             new AssistantMessage(
-                "Hello.",
-                [],
-                [JsonNode.Parse("""{"type":"something_else"}""")!, JsonValue.Create("not an object")!]));
+            [
+                new Opaque(JsonNode.Parse("""{"type":"something_else"}""")!),
+                new Opaque(JsonValue.Create("not an object")!),
+                new TextDelta("Hello."),
+            ]));
 
         JsonArray assistant = (await SentFor(request)).Body!["messages"]![1]!["content"]!.AsArray();
 
