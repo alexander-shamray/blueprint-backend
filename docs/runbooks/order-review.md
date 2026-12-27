@@ -187,12 +187,15 @@ Work it in this order:
    assume it**:
    `GET /api/v1/payments/{orderId}` through the gateway with a
    `payments:admin` token lists the void or the refund in `refunds`. A
-   refund that reads `Accepted` is on its way, and one that reads `Failed`
-   has raised a `refund_failed` row, whose [section](#refund_failed) is the
-   procedure. An intent that reads `OnDelivery` held nothing (ADR-271), so
-   its empty `refunds` is the right answer. The saga finalised on the
-   timeout, so its own copy of that `OrderCancelled` finds no instance and
-   faults: [`error-queue.md`](error-queue.md) expects it.
+   refund that reads `Accepted` is on its way, unless Payments has had no
+   answer to it, which its `AwaitsAnswer` tells:
+   [`payment-refund-overdue.md`](payment-refund-overdue.md) *Fix it* reads
+   that. One that reads `Failed` has raised a `refund_failed` row, whose
+   [section](#refund_failed) is the procedure. An intent that reads
+   `OnDelivery` held nothing (ADR-271), so its empty `refunds` is the right
+   answer. The saga finalised on the timeout, so its own copy of that
+   `OrderCancelled` finds no instance and faults:
+   [`error-queue.md`](error-queue.md) expects it.
 
 ### `stock_not_released`
 
@@ -774,8 +777,11 @@ instruction, and `CurrentState` is half of it**:
      missing instruction on Ordering's. Check that service's error queue
      and replay the consumer, because one that succeeds on retry voids the
      authorisation and duplicates anything paid by hand. A refund of
-     captured money that step 1 shows `Accepted` is not this case: it
-     publishes `PaymentRefunded` when it settles (ADR-258). Refund manually
+     captured money that step 1 shows `Accepted` publishes `PaymentRefunded`
+     when it settles (ADR-258), so it is this case only where its
+     `AwaitsAnswer` is 1 and the replay is what asks for it (ADR-407):
+     [`payment-refund-overdue.md`](payment-refund-overdue.md) *Fix it* reads
+     that. Refund manually
      only if the authorisation cannot wait for that, record it, and own the
      reconciliation — the same terms as every other manual refund here.
 
