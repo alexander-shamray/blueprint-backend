@@ -175,11 +175,12 @@ alert's own window.
 Every script has a restore that works from a fresh process, so none is hidden
 from a console for want of one.
 
-**Two restores read the stack to know whether the cause ran.** A grant still
-held means `address-refused` and `contact-refused` took nothing, and the worker
-is not restarted for nothing. A running `web-bff` means the backlog half never
-stopped it, and the queue is not purged, because the purge takes every message
-and a stack nobody broke has real ones. `error-queue` and `skipped-queue` find
+**Two restores read the stack to know what is owed.** `address-refused` and
+`contact-refused` restart the worker when its grant was gone or the worker is
+down, and leave it alone when the grant is held and the worker runs. A running
+`web-bff` means the backlog half never stopped it, and the queue is not purged,
+because the purge takes every message and a stack nobody broke has real ones.
+`error-queue` and `skipped-queue` find
 their messages by the envelope's `sourceAddress`, which only `Broker.publish`
 sets, and leave the queue's others.
 
