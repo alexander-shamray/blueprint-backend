@@ -117,6 +117,12 @@ the difference is not refunded only on the capture's own unit. Where that unit
 faulted and the provider's report recorded the capture, the despatch delivered
 again asks for it, under the same id while the order's revision has not moved.
 
+**Amended by
+[ADR-406](ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)**:
+the difference is saved as a refund by the unit that decides it and asked for
+by one after, so a refund whose answer was lost is counted by whatever comes
+next. "The refund returns the rest on the same unit" no longer holds.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

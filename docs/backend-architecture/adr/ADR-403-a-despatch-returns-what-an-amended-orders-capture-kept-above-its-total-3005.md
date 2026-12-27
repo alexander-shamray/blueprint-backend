@@ -69,6 +69,17 @@ leaves it, for a person.
 Receipts reads the late refund as ADR-399 says of one a person makes: the
 capture stated nothing, so the refund can get a receipt of its own.
 
+**Amended by
+[ADR-406](ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)**:
+a refund whose answer was lost is on record, so an amendment, another refund or
+a supplement in between counts it, and the redelivery asks for the same amount
+under the same id. The two paragraphs above that open "A refund whose answer was
+lost" and "Another refund recorded in between" hold no longer. Nor is the
+difference "refunded in the capture's own unit": that unit saves the refund, and
+a later one asks for it. A refund the provider still refuses as another keeps
+its row, and the message fails once the order's other refunds and captures are
+done.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

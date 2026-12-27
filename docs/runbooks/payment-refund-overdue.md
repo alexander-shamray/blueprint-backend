@@ -15,6 +15,11 @@ said neither that the money went back nor that it did not. The refund is
 `Accepted`, no `PaymentRefunded` has been published, and the order does not
 show as refunded.
 
+**An amendment's refund may not have been asked for yet.** Payments saves it
+before it asks the provider, so a message that ran out of retries leaves the
+row `Accepted` with its `AwaitsAnswer` set
+([ADR-406](../backend-architecture/adr/ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)).
+
 Payments' worker goes on asking the provider about the payment, with no bound
 while its money is held as taken; a cancelled payment's checks can end with the
 refund still accepted
@@ -109,7 +114,30 @@ Read the refund at the provider, by `RefundId` and by the payment's
 |---|---|
 | Still being made | Take it up with the provider, with the `RefundId`. Tell the customer their refund is late and not lost |
 | Made, or failed | Payments was not told, or did not apply what it was told: read its notifications, below |
-| Not at all | The provider took the request and lost it. Have it report the refund failed; until it does, the refund's amount counts as money on its way and cannot be refunded again here |
+| Not at all, and the row's `AwaitsAnswer` is 1 | Payments has no answer to it, below |
+| Not at all, and the row's `AwaitsAnswer` is 0 | The provider took the request and lost it. Have it report the refund failed; until it does, the refund's amount counts as money on its way and cannot be refunded again here |
+
+Read `AwaitsAnswer` for the refund:
+
+```sql
+SELECT r.RefundId, r.AwaitsAnswer
+FROM payments.Refunds r
+WHERE r.RefundId = '<RefundId>';
+```
+
+Where it is 1 the message that asks for the refund is in the
+`payments-events_error` or `payments-commands_error` queue, and
+[`error-queue.md`](error-queue.md) says how to send it again: the refund is
+then asked for under the same id, and one the provider did make is only
+recorded. Where the message failed with *PaymentMismatchException*, the
+provider holds that id for another amount and refuses this one every time. Have
+the provider report this refund failed, as a new event for the row's amount,
+and then return whatever is still owed as a refund under an id of its own.
+
+Where neither queue holds the message, an instance of the release before took
+it during a rolling deployment and did not ask. The next despatch, amendment or
+cancellation of the order asks for the refund. Where none is due, have the
+provider report the refund failed and return what is owed, as above.
 
 For a refund the provider has made or failed, read what it has reported:
 
