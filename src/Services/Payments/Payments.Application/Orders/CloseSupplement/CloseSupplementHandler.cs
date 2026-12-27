@@ -1,5 +1,4 @@
 using Common.Application;
-using Microsoft.Extensions.Logging;
 using Payments.Application.Intents;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
@@ -18,8 +17,7 @@ public sealed class CloseSupplementHandler(
     IPaymentIntentRepository intents,
     IRefundRepository refunds,
     IPaymentChannels channels,
-    TimeProvider clock,
-    ILogger<CloseSupplementHandler> log)
+    TimeProvider clock)
     : ICommandHandler<CloseSupplementCommand, Result>
 {
     public async Task<Result> HandleAsync(CloseSupplementCommand command, CancellationToken ct)
@@ -32,7 +30,7 @@ public sealed class CloseSupplementHandler(
         if (await intents.GetAsync(payment, ct) is { } intent)
         {
             await PaymentEnding.EndAsync(
-                intent, DeclineReasons.ProposalClosed, refunds, channels, clock.GetUtcNow(), log, ct);
+                intent, DeclineReasons.ProposalClosed, refunds, channels, clock.GetUtcNow(), ct);
         }
 
         return Result.Success();
