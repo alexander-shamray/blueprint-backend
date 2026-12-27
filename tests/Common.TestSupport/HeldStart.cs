@@ -17,7 +17,7 @@ namespace Common.TestSupport;
 /// </remarks>
 public static class HeldStart
 {
-    /// <summary>The body of a factory's <c>CreateHost</c>, unless it calls <c>UseKestrel</c>.</summary>
+    /// <summary>The body of a factory's <c>CreateHost</c>; one on Kestrel names its address in its settings.</summary>
     public static IHost Create(IHostBuilder builder)
     {
         PipelineLimiters limiters = new();
