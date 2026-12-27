@@ -158,6 +158,9 @@ namespace Exchange.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FailingSince")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<DateTimeOffset?>("FirstTriedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<bool>("Full")
                         .HasColumnType("bit");
 
