@@ -29,9 +29,10 @@ has captured, the provider's notification moves the intent to `Captured`
 ([ADR-257](ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)),
 and the despatch delivered again found it captured and stopped. The difference
 stayed with the shop, and nothing said so. That delivery carries the message the
-faulted unit was handling, so it finishes the unit's work: while the order's
-record has not moved, the refund's amount and id are the ones the unit asked
-with, and a refund the provider did make is replayed and only recorded.
+faulted unit was handling, so it finishes the unit's work: where no amendment
+and no other refund came between, the refund's amount and id are the ones the
+unit asked with, and a refund the provider did make is replayed and only
+recorded.
 
 Asking for the refund where the notification is applied was rejected: that unit
 answers the provider and calls none
@@ -52,9 +53,16 @@ redelivery asks under another id for the whole new difference, and the first
 refund goes back as well. A hold the redelivery captures again has the same
 window.
 
+Another refund recorded in between, or a supplement applied, changes the amount
+and not the id. A provider that already refunded under that id refuses the
+second amount, which no retry mends. The despatch then logs the error line and
+goes on, so the order's supplements are still captured. The first refund is the
+provider's alone until a person acts on the line, and a supplement taken
+meanwhile returns its part of a difference that refund already covered.
+
 A channel that returns only the whole of a payment is still not asked for a part
-of one, and the error line is logged on every such delivery. An order never amended that was
-captured above its total keeps it, as
+of one, and the error line is logged on every such delivery. An order never
+amended that was captured above its total keeps it, as
 [ADR-387](ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)
 leaves it, for a person.
 
