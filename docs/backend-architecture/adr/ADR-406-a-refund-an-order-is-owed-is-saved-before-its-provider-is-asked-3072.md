@@ -63,6 +63,13 @@ The refund that ends a payment, on a cancellation or a closed supplement, is
 still asked for inside its unit, and so are a refund a person asks for and a
 void. Each keeps the rule it had.
 
+**Amended by
+[ADR-407](ADR-407-the-refund-that-ends-a-payment-is-saved-before-its-provider-is-asked-3129.md)**:
+the refund that ends a payment, on a cancellation or a closed supplement, is no
+longer asked for inside its unit. It is saved first as well, and the unit that
+asks also runs at the end of a closed proposal. A refund a person asks for and a
+void keep the rule they had.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

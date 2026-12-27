@@ -413,6 +413,7 @@ decision looks wrong.
 | **ADR-404** | [The rollout holds an image to the commit its tag names (#3099), amending ADR-109 and ADR-201](adr/ADR-404-the-rollout-holds-an-image-to-the-commit-its-tag-names-3099-amending-adr-109-and-adr-201.md) |
 | **ADR-405** | [A seller keeps a bounded number of drafts, and the search index's first read takes only what the search finds (#3098), amending ADR-293, ADR-306, ADR-362 and ADR-392](adr/ADR-405-a-seller-keeps-a-bounded-number-of-drafts-and-the-search-first-reads-only-what-it-finds-3098.md) |
 | **ADR-406** | [A refund an order is owed is saved before its provider is asked (#3072), amending ADR-322, ADR-399 and ADR-403](adr/ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md) |
+| **ADR-407** | [The refund that ends a payment is saved before its provider is asked (#3129), amending ADR-406](adr/ADR-407-the-refund-that-ends-a-payment-is-saved-before-its-provider-is-asked-3129.md) |
 
 ---
 

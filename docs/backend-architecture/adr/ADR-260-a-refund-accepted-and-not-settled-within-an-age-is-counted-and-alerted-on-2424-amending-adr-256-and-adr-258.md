@@ -49,6 +49,11 @@ lists as owed.
 [ADR-261](ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)**:
 "A capture still has no metric and no alert" above no longer holds.
 
+**Amended by
+[ADR-406](ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)**:
+the age of a refund that is saved before its provider is asked is counted from
+the save, not from when it was asked for.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
