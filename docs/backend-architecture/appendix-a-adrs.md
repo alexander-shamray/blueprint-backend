@@ -408,6 +408,7 @@ decision looks wrong.
 | **ADR-399** | [A capture says how much of it goes back at once, and a sale receipt waits for it (#3074), amending ADR-354](adr/ADR-399-a-capture-says-how-much-of-it-goes-back-at-once-and-a-sale-receipt-waits-for-it-3074-amending-adr-354.md) |
 | **ADR-400** | [A skipped publish is owed by the filters its push matched (#3102), amending ADR-396](adr/ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md) |
 | **ADR-401** | [A despatch that finds no saga still ships its order (#3004)](adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md) |
+| **ADR-402** | [A switch file that does not parse keeps the switches last read (#3077), amending ADR-113, ADR-115 and ADR-119](adr/ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md) |
 
 ---
 
