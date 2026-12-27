@@ -54,12 +54,10 @@ end_of_line = lf
 indent_size = 4
 tab_width = 4
 
-# The threshold the wrapping rule turns on, so an editor ruler shows the
-# boundary the rule is written against. Roslyn has no wrapping engine, so this
-# value is a declaration and docs/style-guide.md carries the rule.
-# csharp_new_line_before_open_brace is deliberately unset: the default, `all`,
-# is the house rule for braces, and csharp_preserve_single_line_blocks below
-# keeps `{ get; init; }` and `o => { /* §11.3 */ }` on one line under it.
+# The width docs/harness/list-shape.md gives a list, declared so that an editor draws its ruler there: Roslyn has no
+# wrapping engine. csharp_new_line_before_open_brace is deliberately unset: the default, `all`, is the house rule for
+# braces, and csharp_preserve_single_line_blocks below keeps `{ get; init; }` and `o => { /* §11.3 */ }` on one line
+# under it.
 max_line_length = 120
 
 # --- Wrapping: what a formatter must not undo ---
