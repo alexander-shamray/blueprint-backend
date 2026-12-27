@@ -12,7 +12,7 @@ namespace Web.Bff.Tests;
 [Collection(nameof(AssistantHeldMemoryCollection))]
 public sealed class AssistantHeldMemoryTests
 {
-    // The heap also holds earlier tests' hosts and drifts by megabytes, which this many share out below the bound.
+    // The process's own heap drifts by megabytes, which this many share out below the bound.
     private const int Customers = 32;
 
     // Far under what the same tools hold as parsed nodes, with room for the event ring and the session.
@@ -34,7 +34,7 @@ public sealed class AssistantHeldMemoryTests
 
         // The first open pays for the pipeline and the serialiser, which are not the conversation's.
         await OpenAsync(factory, Guid.CreateVersion7(), opening);
-        long before = GC.GetTotalMemory(forceFullCollection: true);
+        long before = await SettledHeapAsync();
 
         for (int i = 0; i < Customers; i++)
         {
@@ -48,6 +48,28 @@ public sealed class AssistantHeldMemoryTests
 
         ids.Distinct().Count().ShouldBe(Customers * perCustomer);
         (held / ids.Count).ShouldBeLessThan(MostPerConversation);
+    }
+
+    // An earlier test's host let go between the two readings would hide what the conversations hold, and work it
+    // left unwinding can hold one for seconds after its dispose.
+    private static async Task<long> SettledHeapAsync()
+    {
+        const long Drift = 1024 * 1024;
+        long lowest = GC.GetTotalMemory(forceFullCollection: true);
+        long fell = TimeProvider.System.GetTimestamp();
+
+        while (TimeProvider.System.GetElapsedTime(fell) < TimeSpan.FromSeconds(6))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+            long now = GC.GetTotalMemory(forceFullCollection: true);
+
+            if (lowest - now > Drift)
+                fell = TimeProvider.System.GetTimestamp();
+
+            lowest = Math.Min(lowest, now);
+        }
+
+        return lowest;
     }
 
     private static async Task<string> OpenAsync(AssistantFactory factory, Guid customer, string opening)
