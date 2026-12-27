@@ -224,6 +224,35 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task The_gauges_count_an_open_request_past_its_due_time_that_no_sweep_has_marked()
+    {
+        Guid unmarked = await RaiseAsync();
+        await RaiseAsync(Guid.CreateVersion7());
+        Guid closed = await RaiseAsync(Guid.CreateVersion7());
+        await MakeDueAsync(unmarked);
+        await MakeDueAsync(closed);
+        await fixture.ExecuteAsync(
+            "UPDATE privacy.ErasureRequests SET Status = 'Closed', SubjectId = NULL WHERE RequestId = {0}",
+            closed);
+        (await StatusAsync(unmarked)).ShouldBe("Open", "no pass ran");
+
+        IErasureStats stats = fixture.Factory.Services.GetRequiredService<IErasureStats>();
+
+        stats.OverdueCount().ShouldBe(1);
+        stats.OverdueMissingByResponder().ShouldBe(
+            new Dictionary<string, int>
+            {
+                ["ordering"] = 1,
+                ["payments"] = 1,
+                ["shipping"] = 1,
+                ["notifications"] = 1,
+                ["bff"] = 1,
+                ["receipts"] = 1
+            },
+            ignoreOrder: true);
+    }
+
+    [Fact]
     public void The_gauges_report_zero_when_nothing_is_overdue_and_name_no_holder()
     {
         (IReadOnlyList<(string Name, int Value, string? Responder)> seen, _) = Observe(
