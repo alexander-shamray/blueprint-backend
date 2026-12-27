@@ -66,6 +66,12 @@ Compose builds Keycloak from `deploy/keycloak/phone-sign-in/` as well, so a
 consumer builds two images, not the broker alone;
 [§14.1](../14-local-development.md) owns the procedure.
 
+**Note, 2026-12-27.** `main`'s published history was rewritten on this day, so
+the commits its tags named then are ancestors of nothing built since. The step
+lists those commits and moves the tag over them as over an older build's (#3171);
+any other commit that neither contains the build nor is contained in it is an
+error.
+
 **Amended by
 [ADR-331](ADR-331-a-compose-model-starts-on-the-images-already-published-and-a-smoke-leg-holds-it-2720.md)**,
 which holds the Compose model to the images already published, so a model line

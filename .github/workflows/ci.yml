@@ -2117,6 +2117,14 @@ jobs:
               echo "::error::The main tag of ${{ matrix.image }} could not be read, so it is not known to be older than this build: $config"
               exit 1
             fi
+            # The two commits the tags named when main's history was rewritten on 2026-12-27 (ADR-134). Listed, since
+            # git relates neither to this build, and any other commit it cannot place stays an error.
+            case "$named" in
+              17596132be8b7fb6798b2f3333ff6f7b3a580312 | 02b2c7d4eb6355797768a53b30d70bf049191138)
+                echo "::notice::The main tag of ${{ matrix.image }} names $named, of main's history before its rewrite, so it is older than this build."
+                named=""
+                ;;
+            esac
             if [ -n "$named" ]; then
               # The label is whatever the image holding the tag says, so it is held to a commit's shape before git reads it.
               if ! [[ "$named" =~ ^[0-9a-f]{40}$ ]]; then

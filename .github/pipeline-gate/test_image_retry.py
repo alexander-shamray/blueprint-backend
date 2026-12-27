@@ -14,6 +14,12 @@ WORKFLOW = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
 DIGEST = "sha256:" + "a" * 64
 NEWER_DIGEST = "sha256:" + "b" * 64
 
+# What the main tags named when main's history was rewritten on 2026-12-27 (ADR-134).
+BEFORE_THE_REWRITE = (
+    "17596132be8b7fb6798b2f3333ff6f7b3a580312",
+    "02b2c7d4eb6355797768a53b30d70bf049191138",
+)
+
 # A registry of one tag, kept as `<revision> <digest>`. A failed push may leave the tag to a newer build.
 DOCKER = r"""#!/usr/bin/env bash
 case "$1 ${2:-}" in
@@ -260,13 +266,36 @@ class MoveTheMainTagTests(unittest.TestCase):
         self.assertEqual(self.pushes(), 1)
         self.assertEqual(self.tag.read_text(encoding="utf-8").split(), [self.newer, NEWER_DIGEST])
 
+    def test_a_tag_a_newer_build_already_holds_stays(self) -> None:
+        self.tag.write_text(f"{self.newer} {NEWER_DIGEST}\n", encoding="utf-8")
+
+        result = self.move()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("a newer build finished first", result.stdout)
+        self.assertEqual(self.pushes(), 0)
+        self.assertEqual(self.tag.read_text(encoding="utf-8").split(), [self.newer, NEWER_DIGEST])
+
+    def test_a_tag_of_the_history_before_the_rewrite_is_moved_over(self) -> None:
+        """This history holds neither commit, as a runner's does once GitHub stops serving them."""
+        for named in BEFORE_THE_REWRITE:
+            with self.subTest(named=named):
+                self.tag.write_text(f"{named} {NEWER_DIGEST}\n", encoding="utf-8")
+
+                result = self.move()
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("before its rewrite", result.stdout)
+                self.assertEqual(self.tag.read_text(encoding="utf-8").split(), [self.built, DIGEST])
+
     def test_a_tag_whose_commit_main_never_held_fails_the_step(self) -> None:
         """Read as a newer build, it would keep every later build off the tag."""
         self.git(self.origin, "checkout", "--quiet", "-b", "aside", self.older)
         # Its own message, or it is built's twin made in the same second, and has the same id.
         aside = self.commit("aside")
 
-        for named in (aside, "abc123"):
+        # A commit of another line, one no remote gives, and a label that is no commit id.
+        for named in (aside, "f" * 40, "abc123"):
             with self.subTest(named=named):
                 self.tag.write_text(f"{named} {NEWER_DIGEST}\n", encoding="utf-8")
 
