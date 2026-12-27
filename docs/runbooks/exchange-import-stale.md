@@ -86,7 +86,16 @@ two owners look the same on the alert**:
 - **No connection from one environment alone**: the address in `erp.baseUrl`, or
   the peer in `networkPolicy.erp`, in that environment's values.
 
-For stock there is a second line, when Inventory cannot say which locations are
+A read the connector dropped between two pages logs another line, and begins
+again from its first page:
+
+```logql
+{service_name="Exchange.Api"} |= "no longer holds the read"
+```
+
+Where it repeats, the read never ends. It is the connector's to mend.
+
+For stock there is one more line, when Inventory cannot say which locations are
 the ERP's:
 
 ```logql
@@ -104,7 +113,9 @@ outage. Watch the pages end:
 sum by (flow, outcome) (rate(exchange_import_page_duration_seconds_count[10m]))
 ```
 
-`taken` above zero is a read that is moving, and the alert clears when it ends.
+`taken` above zero is a read that is moving, and the alert clears when it ends,
+unless `cursor_lost` recurs beside it: then the read is starting over, and
+*A read that fails* has it.
 One that is always this long needs larger pages from the connector, or a longer
 interval for that flow.
 
