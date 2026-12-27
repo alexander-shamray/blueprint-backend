@@ -182,6 +182,34 @@ class ADryRunIsTheDefault(unittest.TestCase):
         self.assertIn("--message-id ID (repeatable) or take them all with --all", err)
 
 
+class TheTerminal(unittest.TestCase):
+    """Whoever wrote the message wrote its ids, headers and body, and the operator's terminal obeys what it prints."""
+
+    hostile = "a\x1b]0;t\x07\r\nb\x7f\x9b2J"
+
+    def queues(self):
+        return FakeApi({"ordering-commands_error": [message(self.hostile, body=self.hostile, headers={
+            "MT-Fault-Message": self.hostile})]})
+
+    def test_text_output_escapes_every_control_character_the_broker_supplied(self):
+        for verb in (["inspect"], ["discard", "--all"]):
+            with self.subTest(verb):
+                _, out, _ = run(self.queues(), verb[0], "ordering-commands_error", *verb[1:])
+                self.assertNotRegex(out, r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
+                self.assertIn(r"a\x1b]0;t\x07\x0d\x0ab\x7f\x9b2J", out)
+
+    def test_json_output_holds_the_values_as_they_were(self):
+        _, out, _ = run(self.queues(), "inspect", "ordering-commands_error", "--json")
+        self.assertEqual(self.hostile, json.loads(out)["messages"][0]["message_id"])
+
+    def test_an_error_the_broker_worded_is_escaped_too(self):
+        def refuses(*_):
+            raise dead_letters.Refused("HTTP 500 \x1b[2J")
+
+        _, _, err = run(refuses, "list")
+        self.assertIn(r"HTTP 500 \x1b[2J", err)
+
+
 class AReplayIsTheSameMessage(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -392,6 +420,47 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         code, _, _ = run(api, "replay", "bff-order-events_skipped", "--all", "--execute", "--record", self.record)
         self.assertEqual(0, code)
         self.assertEqual(1, len(api.queues["bff-order-events"]))
+
+    def test_every_copy_of_a_named_id_is_acted_on_as_the_dry_run_lists_it(self):
+        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2"), message("m-1")],
+                       "ordering-commands": []})
+        _, dry, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1", "--json")
+        self.assertEqual(2, len(json.loads(dry)["actions"]))
+        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1", "--execute",
+                           "--record", self.record, "--json")
+        self.assertEqual(0, code)
+        self.assertEqual(["replayed", "returned", "replayed"], [a["action"] for a in json.loads(out)["actions"]])
+        self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]])
+
+    def test_two_unselected_messages_sharing_an_id_do_not_read_as_the_queue_coming_round(self):
+        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-1"), message("m-2")],
+                       "ordering-commands": []})
+        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-2", "--execute",
+                           "--record", self.record, "--json")
+        document = json.loads(out)
+        self.assertEqual((0, []), (code, document["not_found"]))
+        self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands"]])
+
+    def test_a_copy_left_when_the_run_stops_is_not_reached(self):
+        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-1")], "ordering-commands": []},
+                      unbound={"ordering-commands"})
+        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1", "--execute",
+                           "--record", self.record, "--json")
+        self.assertEqual(1, code)
+        self.assertEqual(["m-1"], json.loads(out)["not_reached"])
+
+    def test_a_refused_message_that_cannot_be_returned_fails_the_run_and_stops_it(self):
+        elsewhere = "rabbitmq://h/inventory-commands"
+        api = FakeApi({"ordering-commands_error": [message("m-1", input_address=elsewhere),
+                                                   message("m-2", input_address=elsewhere)],
+                       "ordering-commands": []}, unbound={"ordering-commands_error"})
+        code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--execute", "--record", self.record,
+                           "--json")
+        self.assertEqual(1, code)
+        [failed] = json.loads(out)["actions"]
+        self.assertEqual(("m-1", "failed"), (failed["message_id"], failed["action"]))
+        self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]],
+                         "the run stopped at the first loss")
 
     def test_an_id_not_on_the_queue_is_reported_and_fails_the_run(self):
         api = FakeApi({"ordering-commands_error": [message("m-1")], "ordering-commands": []})

@@ -75,15 +75,18 @@ stderr on a line beginning `unrecorded`, and that line is the last copy.
 
 A run takes at most as many messages as `--limit` bounds (100 by default;
 `--all` reads the queue's whole depth unless `--limit` says otherwise), and
-stops early once every named id is handled, or when a message it returned comes
-round again. A read that found a message past its bound says so on a
-`truncated` line, and a run that asked for `--all` exits 1 on it. A run that
-stopped on a failure lists the ids it had left as `not reached`, which is not
-the same as not found.
+stops early once every copy of every named id its first read listed is handled.
+A read that found a message past its bound says so on a `truncated` line, and a
+run that asked for `--all` exits 1 on it. A run that stopped on a failure lists
+the ids it had left as `not reached`, which is not the same as not found.
 
-A message the run did not select that cannot be returned, or whose return's
-answer was lost, is `failed`, not `returned`, and stops the run: it is off the
-queue or may be, and the record holds it.
+A message the run did not select, or whose replay it refused, that cannot be
+returned, or whose return's answer was lost, is `failed`, not `returned`, and
+stops the run: it is off the queue or may be, and the record holds it.
+
+The text a run prints shows a control character as `\xNN`, since a message's
+content is its sender's and a terminal obeys what it is sent; `--json` is
+escaped by JSON itself.
 
 A replay is refused, and the message returned, when MassTransit's
 `MT-Fault-InputAddress` names an endpoint other than the one the queue name
