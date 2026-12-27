@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,7 @@ public static class OperatorSwitchExtensions
             .Bind(section);
         services.AddSingleton<OperatorSwitches>();
         services.AddSingleton<ReceiveEndpointSwitch>();
+        services.AddSingleton<OperatorSwitchMetrics>();
 
         // Tagged ready so a loop that is off shows in readiness; Degraded keeps the pod in service (ADR-115).
         services
@@ -50,6 +52,10 @@ public static class OperatorSwitchExtensions
         endpointSwitch.Attach(services, topologyBus);
         cfg.ConnectEndpointConfigurationObserver(new SwitchEveryEndpoint(endpointSwitch));
         cfg.ConnectBusObserver(new DeclareDeferredOnStart(endpointSwitch));
+
+        // Asked for here, as nothing else does. A suite's bus may have no meter factory, and then no gauge either.
+        if (services.GetService<IMeterFactory>() is not null)
+            services.GetRequiredService<OperatorSwitchMetrics>();
     }
 
     /// <summary>
