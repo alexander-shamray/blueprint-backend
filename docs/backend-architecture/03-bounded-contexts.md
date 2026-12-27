@@ -148,7 +148,10 @@ redelivery
 ([ADR-403](adr/ADR-403-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)).
 Each of these refunds is saved by the unit that decides it, and its provider is
 asked once that unit has committed
-([ADR-406](adr/ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)).
+([ADR-406](adr/ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)),
+and so is the refund that ends a captured payment, on a cancellation or a closed
+proposal
+([ADR-407](adr/ADR-407-the-refund-that-ends-a-payment-is-saved-before-its-provider-is-asked-3129.md)).
 
 **That record also settles why the subject is omitted and the other two are
 not, and it is not because only they can be checked.** Once the payer is in
