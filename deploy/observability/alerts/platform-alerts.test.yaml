@@ -62,6 +62,167 @@ tests:
         exp_samples:
           - value: 1
 
+  - name: one failure in twenty requests does not page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: 100x20 119x40
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="500"}
+        values: 0x20 1x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: two failures in twenty requests page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: 100x20 118x40
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="500"}
+        values: 0x20 2x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+", alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - value: 1
+
+  - name: two failures six minutes apart page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: 100x20 118x40
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="500"}
+        values: 0x20 1x5 2x34
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+", alertstate="firing"})
+        eval_time: 34m
+        exp_samples:
+          - value: 1
+
+  - name: two failures in a new pod's first export page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: _x20 18x40
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="503"}
+        values: _x20 2x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+", alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - value: 1
+
+  - name: two failed gRPC calls under HTTP 200 page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200", rpc_grpc_status_code="14"}
+        values: 0x20 2x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+", alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - value: 1
+
+  - name: a gateway's failures page the platform's rule alone
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route="/v1/orders", http_response_status_code="502"}
+        values: 0x20 2x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="ErrorRateGateway", alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - value: 1
+
+  - name: a failing probe does not page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: 100+1x60
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/health/ready", http_response_status_code="503"}
+        values: 0+6x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: a service's probes do not dilute its failures
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: 100+100x60
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/health/live", http_response_status_code="200"}
+        values: 0+1000x60
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="500"}
+        values: 0+2x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+", alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - value: 1
+
+  - name: one failure in a hundred and one of a steady load does not page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="200"}
+        values: 0+100x60
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders", http_response_status_code="500"}
+        values: 0+1x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"ErrorRate.+"})
+        eval_time: 30m
+        exp_samples: []
+
+  - name: one slow request in ten does not page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/v1/orders", le="1"}
+        values: 0x20 9x40
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/v1/orders", le="2.5"}
+        values: 0x20 10x40
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/v1/orders", le="+Inf"}
+        values: 0x20 10x40
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders"}
+        values: 0x20 10x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="Latency"})
+        eval_time: 28m
+        exp_samples: []
+
+  - name: two slow requests in ten page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/v1/orders", le="1"}
+        values: 0x20 8x40
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/v1/orders", le="2.5"}
+        values: 0x20 10x40
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/v1/orders", le="+Inf"}
+        values: 0x20 10x40
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/v1/orders"}
+        values: 0x20 10x40
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="Latency", alertstate="firing"})
+        eval_time: 28m
+        exp_samples:
+          - value: 1
+
+  - name: a slow probe does not page
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/health/ready", le="1"}
+        values: 0x60
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/health/ready", le="2.5"}
+        values: 0+6x60
+      - series: http_server_request_duration_seconds_bucket{service_name="Ordering.Api", http_route="/health/ready", le="+Inf"}
+        values: 0+6x60
+      - series: http_server_request_duration_seconds_count{service_name="Ordering.Api", http_route="/health/ready"}
+        values: 0+6x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="Latency"})
+        eval_time: 28m
+        exp_samples: []
+
   # No sample from minute 101 to 110, and each rule read a window later.
   - name: a telemetry gap a window ago does not make an old count new
     interval: 1m

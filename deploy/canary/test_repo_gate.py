@@ -644,7 +644,7 @@ class AlertMatcherTests(unittest.TestCase):
     TAGS = "src/BuildingBlocks/Common.Web/RequestMetricTags.cs"
 
     def failures_with(self, path: str, old: str, new: str, count: int = -1) -> list[str]:
-        """The gate over this repository's two files, `old` replaced in the one at `path`."""
+        """The gate over this repository's two files and a host's probe routes, `old` replaced in the one at `path`."""
         root = Path(tempfile.mkdtemp())
         for name in (self.RULES, self.TAGS):
             text = (descriptor_model.ROOT / name).read_text(encoding="utf-8")
@@ -653,6 +653,10 @@ class AlertMatcherTests(unittest.TestCase):
                 text = text.replace(old, new, count)
             (root / name).parent.mkdir(parents=True)
             (root / name).write_text(text, encoding="utf-8")
+        routes = sorted(csharp_sources.health_routes(descriptor_model.ROOT))
+        host = root / "src" / "Host" / "Program.cs"
+        host.parent.mkdir(parents=True)
+        host.write_text("".join(f'app.MapHealthChecks("{route}");\n' for route in routes), encoding="utf-8")
         return repo_gate._matchers_match_alerts(root)
 
     def test_the_real_repository_agrees(self) -> None:
@@ -665,10 +669,33 @@ class AlertMatcherTests(unittest.TestCase):
         self.assertIn("ErrorRateGateway", failures[0])
 
     def test_a_latency_alert_that_times_the_streams_fails(self) -> None:
-        failures = self.failures_with(self.RULES, '{http_response_streamed!="true"}', "")
+        failures = self.failures_with(self.RULES, 'http_response_streamed!="true", ', "")
 
         self.assertEqual(len(failures), 1, failures)
         self.assertIn("Latency", failures[0])
+
+    def test_an_alert_that_counts_the_probes_fails(self) -> None:
+        exclusion = f'http_route!~"{csharp_sources.probe_exclusion(descriptor_model.ROOT)}"'
+        for spelled, alert in ((f'service_name="Gateway.Api", {exclusion}', "ErrorRateGateway"),
+                               (f'service_name!="Gateway.Api", {exclusion}', "ErrorRateService"),
+                               (f'http_response_streamed!="true", {exclusion}', "Latency")):
+            with self.subTest(alert=alert):
+                failures = self.failures_with(self.RULES, spelled, spelled.split(",")[0], count=1)
+
+                self.assertEqual(len(failures), 1, failures)
+                self.assertIn(alert, failures[0])
+
+    def test_matchers_in_another_order_agree(self) -> None:
+        self.assertEqual(
+            repo_gate._request_matchers('service_name="A", b!="2", a=~"1|2"'),
+            repo_gate._request_matchers('a=~"1|2",b!="2", le="1"'))
+
+    def test_routes_no_scan_finds_fail(self) -> None:
+        with mock.patch.object(repo_gate, "probe_exclusion", side_effect=descriptor_model.PlanError("no route")):
+            failures = repo_gate._matchers_match_alerts(descriptor_model.ROOT)
+
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("no route", failures[0])
 
     def test_a_missing_alert_fails(self) -> None:
         failures = self.failures_with(self.RULES, "alert: ErrorRateService", "alert: Renamed")

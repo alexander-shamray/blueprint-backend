@@ -25,9 +25,9 @@ from analysis import (
 )
 from csharp_sources import (
     CONSUMER_REGISTRATION, SAGA_REGISTRATION, _host_assemblies, _literal_arguments,
-    _probe_routes_are_readable, _registers,
+    _probe_routes_are_readable, _registers, probe_exclusion,
 )
-from descriptor_model import ROOT, SHARED_KEY, entries, telemetry_name
+from descriptor_model import ROOT, SHARED_KEY, PlanError, entries, telemetry_name
 from release_inputs import IMAGE_REVISION, RELEASE_NAME
 from rollout_gate import (
     _rollout_follows_the_migrator, _rollout_holds_shared_values, _rollout_keeps_values_empty,
@@ -496,8 +496,9 @@ def _thresholds_match_alerts(thresholds: dict, root: Path) -> list[str]:
 
 
 def _matchers_match_alerts(root: Path) -> list[str]:
-    """What the canary calls a failure and leaves out of latency, against the
-    alerts of the same condition and the tags Common.Web puts on the metric.
+    """What the canary calls a failure, leaves out of latency and counts as no
+    traffic, against the alerts of the same condition and the tags Common.Web
+    puts on the metric.
     """
     rules = root / "deploy" / "observability" / "alerts" / "platform-alerts.yaml"
     tags = root / "src" / "BuildingBlocks" / "Common.Web" / "RequestMetricTags.cs"
@@ -509,21 +510,27 @@ def _matchers_match_alerts(root: Path) -> list[str]:
         }
     except OSError as error:
         return [f"a file check 3 reads is not readable, so no matcher can be checked: {error}"]
+    try:
+        no_probe = f'http_route!~"{probe_exclusion(root)}"'
+    except PlanError as error:
+        return [f"the probe exclusion cannot be derived, so no matcher can be checked: {error}"]
 
     failures = []
-    # One selector per failure class and one for the denominator, or the quantile's one.
-    for alert, expected in (
-        ("ErrorRateService", sorted([*HTTP_FAILURES, ""])),
-        ("ErrorRateGateway", sorted([*HTTP_FAILURES, ""])),
-        ("Latency", [NOT_STREAMED]),
+    requests = [no_probe, *(f"{no_probe}, {failure}" for failure in HTTP_FAILURES)]
+    for alert, selectors in (
+        ("ErrorRateService", requests),
+        ("ErrorRateGateway", requests),
+        ("Latency", [f"{no_probe}, {NOT_STREAMED}"]),
     ):
-        found = sorted(
-            re.sub(r'service_name!?="[^"]*"(?:,\s*)?', "", braces)
+        expected = {_request_matchers(selector) for selector in selectors}
+        # A set, as a rule repeats a selector to count a new series: one that differs is still one more.
+        found = {
+            _request_matchers(braces)
             for braces in re.findall(rf"{HTTP_HISTOGRAM}_\w+(?:{{([^}}]*)}})?", expressions.get(alert, ""))
-        )
+        }
         if found != expected:
             failures.append(
-                f"{alert} selects {found} and the canary {expected}, so the two "
+                f"{alert} selects {sorted(found)} and the canary {sorted(expected)}, so the two "
                 "disagree on which requests fail or are timed"
             )
     for matcher in (*HTTP_FAILURES, NOT_STREAMED):
@@ -532,6 +539,12 @@ def _matchers_match_alerts(root: Path) -> list[str]:
         if label != "http_response_status_code" and label not in declared:
             failures.append(f"the canary selects on {label}, and {tags.name} declares no tag of that name")
     return failures
+
+
+def _request_matchers(selector: str) -> tuple[str, ...]:
+    """The matchers saying which requests a selector counts, in one order: not whose they are, nor how slow."""
+    matchers = re.findall(r'(\w+)\s*((?:!=|=~|!~|=)\s*"(?:[^"\\]|\\.)*")', selector)
+    return tuple(sorted(label + rest for label, rest in matchers if label not in ("service_name", "le")))
 
 
 def _alert_threshold(text: str, alert: str) -> float | None:

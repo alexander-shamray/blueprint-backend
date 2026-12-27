@@ -13,14 +13,27 @@ groups:
       # carries one static `owner`. `Gateway.Api` is the assembly name, which §13.2
       # makes the service.name; the chart's `gateway` would match no series here and
       # exclude none below. deploy/canary's check 3 holds what fails, not the service.
+
+      # The first half of each `or` counts a series born inside the window at its
+      # value, since a pod's first export may already hold its failures. The floor
+      # on the requests makes the ratio pass 1% on two failures and never on one.
+      # The window is longer than the `for:`, so failures minutes apart add up.
       - alert: ErrorRateGateway
         expr: |
           sum by (service_name) (
-            rate(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_response_status_code=~"5.."}[5m])
-            or rate(http_server_request_duration_seconds_count{service_name="Gateway.Api", rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])
+            (last_over_time(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[15m]) unless last_over_time(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[1h] offset 15m))
+            or increase(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[15m])
+            or (last_over_time(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[15m]) unless last_over_time(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[1h] offset 15m))
+            or increase(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[15m])
           )
           /
-          sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name="Gateway.Api"}[5m]))
+          clamp_min(
+            sum by (service_name) (
+              (last_over_time(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup"}[15m]) unless last_over_time(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup"}[1h] offset 15m))
+              or increase(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup"}[15m])
+            ),
+            150
+          )
           > 0.01
         for: 5m
         labels:
@@ -37,11 +50,19 @@ groups:
       - alert: ErrorRateService
         expr: |
           sum by (service_name) (
-            rate(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_response_status_code=~"5.."}[5m])
-            or rate(http_server_request_duration_seconds_count{service_name!="Gateway.Api", rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])
+            (last_over_time(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[15m]) unless last_over_time(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[1h] offset 15m))
+            or increase(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[15m])
+            or (last_over_time(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[15m]) unless last_over_time(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[1h] offset 15m))
+            or increase(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[15m])
           )
           /
-          sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name!="Gateway.Api"}[5m]))
+          clamp_min(
+            sum by (service_name) (
+              (last_over_time(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup"}[15m]) unless last_over_time(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup"}[1h] offset 15m))
+              or increase(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_route!~"/health/live|/health/ready|/health/startup"}[15m])
+            ),
+            150
+          )
           > 0.01
         for: 5m
         labels:
@@ -54,13 +75,21 @@ groups:
             errors now.
           runbook_url: docs/runbooks/error-rate.md
 
+      # The second half asks for two slow requests, as DeliveryLagHigh does for late
+      # messages: with fewer than a hundred requests, one alone is the p99.
       - alert: Latency
         expr: |
           histogram_quantile(
             0.99,
-            sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m]))
+            sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true", http_route!~"/health/live|/health/ready|/health/startup"}[10m]))
           ) > 1
-        for: 10m
+          and
+          1.5 < (
+            sum by (service_name) (increase(http_server_request_duration_seconds_count{http_response_streamed!="true", http_route!~"/health/live|/health/ready|/health/startup"}[10m]))
+            -
+            sum by (service_name) (increase(http_server_request_duration_seconds_bucket{http_response_streamed!="true", http_route!~"/health/live|/health/ready|/health/startup", le=~"1(\\.0)?"}[10m]))
+          )
+        for: 5m
         labels:
           severity: page
           owner: service

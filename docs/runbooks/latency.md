@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `Latency`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | p99 > 1 s over 10 minutes, per service, event streams left out ([§13.6](../backend-architecture/13-observability.md)) |
+| Condition | p99 > 1 s over 10 minutes, per service, by at least two requests that slow, event streams and health probes left out ([§13.6](../backend-architecture/13-observability.md)) |
 | Signal | `http.server.request.duration`, ASP.NET Core instrumentation ([§13.2](../backend-architecture/13-observability.md)) |
 | Owner | The service team ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -27,7 +27,7 @@ A service-wide p99 is almost always one route.
 histogram_quantile(
   0.99,
   sum by (service_name, http_route, le) (
-    rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m])
+    rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true", http_route!~"/health/live|/health/ready|/health/startup"}[10m])
   )
 )
 ```
@@ -159,6 +159,6 @@ canary watches p99 for exactly this reason and should have held it.
 
 ## Closing it
 
-The alert clears after ten minutes below the threshold. Confirm the p99 came
-down **at the route that caused it**, not on the service average — a quiet hour
-flatters a service-wide quantile while the bad route is still bad.
+The alert clears once the slow requests have left its ten-minute window. Confirm
+the p99 came down **at the route that caused it**, not on the service average —
+a quiet hour flatters a service-wide quantile while the bad route is still bad.

@@ -1,4 +1,4 @@
-"""docs/runbooks/latency.md. Alert: Latency, p99 over 1s on a 10-minute window, `for: 10m`, under the traffic loop.
+"""docs/runbooks/latency.md. Alert: Latency, p99 over 1s on a 10-minute window, `for: 5m`, under the traffic loop.
 Cause:      `pause sql` under the loop, held past the `for:`; requests that reach a database wait out their command.
 First step: the per-route p99 query and its shape, then *Everything is slow*'s reads, Translated from kubectl to docker.
 Restore:    unpause sql, then wait for the slow requests to leave the 10-minute window and the alert to resolve.
@@ -17,7 +17,7 @@ RUNBOOK = "latency.md"
 IMPACT = "outage"
 SUSTAINED = True
 ALERT = "Latency"
-FOR_SECONDS = 600
+FOR_SECONDS = 300
 # A request held by a paused database ends when its command times out (30 seconds), and the quantile needs two of them
 # in about a hundred (one in a hundred is the threshold): the first completes after the timeout and the second three
 # seconds of loop later, so a minute is the ceiling for the signal.
@@ -29,10 +29,11 @@ WARM_SECONDS = 2 * harness.EXPORT_INTERVAL_SECONDS + harness.EVALUATION_INTERVAL
 BLOCKING_SECONDS = WARM_SECONDS
 
 # The runbook's query, verbatim apart from its layout.
+TIMED = 'http_response_streamed!="true", http_route!~"/health/live|/health/ready|/health/startup"'
 FIRST_QUERY = ('histogram_quantile(0.99, sum by (service_name, http_route, le) ('
-               'rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m])))')
+               f'rate(http_server_request_duration_seconds_bucket{{{TIMED}}}[10m])))')
 SERVICE_QUERY = ('histogram_quantile(0.99, sum by (service_name, le) ('
-                 'rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m])))')
+                 f'rate(http_server_request_duration_seconds_bucket{{{TIMED}}}[10m])))')
 
 
 def cause(world: harness.World) -> None:

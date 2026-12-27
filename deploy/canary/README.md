@@ -116,8 +116,8 @@ because a branch driven by the file it judges asserts nothing. Every value
 3. The absolute thresholds **are** §13.6's alert thresholds, read out of
    `platform-alerts.yaml` rather than restated. A canary tuned looser than the
    alert promotes a release and then pages about it. So are the selectors for
-   what fails and what is timed, whose tags `Common.Web`'s `RequestMetricTags`
-   must declare.
+   what fails, what is timed and which routes are probes, in any order; the
+   tags they read `Common.Web`'s `RequestMetricTags` must declare.
 4. Each workload's key is a Helm release name, its `serviceName` is an entry
    assembly this solution builds, its `chart` is a chart under `deploy/helm`
    that no other descriptor names, its `source` holds that assembly's

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alerts | `ErrorRateGateway` and `ErrorRateService`, in `deploy/observability/alerts/platform-alerts.yaml` — one condition, split by §13.8's ownership |
-| Condition | Failed requests > 1% of all over 5 minutes, per service: a 5xx, or a gRPC status that is the server's fault ([§13.6](../backend-architecture/13-observability.md)) |
+| Condition | Failed requests > 1% of all over 15 minutes, per service, the health probes left out: a 5xx, or a gRPC status that is the server's fault. One failure alone never fires it, however few the requests ([§13.6](../backend-architecture/13-observability.md)) |
 | Signal | `http.server.request.duration`, ASP.NET Core instrumentation ([§13.2](../backend-architecture/13-observability.md)) |
 | Owner | Platform for the gateway, the service team for a service ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -30,10 +30,15 @@ auth, or a backend that is not answering, never business logic.
 
 ```promql
 sum by (service_name, http_route) (
-  rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])
-  or rate(http_server_request_duration_seconds_count{rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])
+  rate(http_server_request_duration_seconds_count{http_route!~"/health/live|/health/ready|/health/startup", http_response_status_code=~"5.."}[15m])
+  or rate(http_server_request_duration_seconds_count{http_route!~"/health/live|/health/ready|/health/startup", rpc_grpc_status_code=~"2|4|12|13|14|15"}[15m])
 )
 ```
+
+**A new pod's first failures read 0 here.** `rate` needs a series to grow, and a
+pod that failed before its first export starts with those failures already
+counted. The alert counts them, so where this shows nothing for the service it
+names, drop the `rate` and the window and read the counts themselves.
 
 If `service_name` is the gateway **and** a backend is also alerting, work the
 backend first: the edge is reporting its downstream, and fixing the downstream
@@ -97,12 +102,13 @@ two buy time and must be reverted in the same incident.
 
 ## Closing it
 
-The alert clears on its own once the ratio drops below 1% for five minutes.
+The alert clears on its own once the failures of the last fifteen minutes are 1%
+of the requests or fewer, so up to fifteen minutes after the last of them.
 Before closing, check that the errors stopped rather than the *traffic* stopped:
 a service nobody can reach has an excellent error rate.
 
 ```promql
-sum by (service_name) (rate(http_server_request_duration_seconds_count[5m]))
+sum by (service_name) (rate(http_server_request_duration_seconds_count{http_route!~"/health/live|/health/ready|/health/startup"}[15m]))
 ```
 
 If that has collapsed too, this is [`business-volume.md`](business-volume.md)

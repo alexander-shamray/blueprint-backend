@@ -15,12 +15,12 @@ IMPACT = "outage"
 SUSTAINED = True
 ALERT = "ErrorRateGateway"
 GATEWAY = "Gateway.Api"
-# The rules are `> 0.01` over a 5-minute `rate`, `for: 5m`. The ratio crosses 1% within the first export of failures:
-# half the loop's requests fail, and the window holds about 100.
+# The rules are `> 0.01` over 15 minutes, `for: 5m`, on 150 requests at least. The window holds 300 for the gateway and
+# half the loop's requests fail, one every 6 seconds, so the ratio crosses 1% within half a minute.
 FOR_SECONDS = 300
-DEADLINE = harness.Deadline(signal_seconds=0, for_seconds=FOR_SECONDS)
-# The 5xx leave a 5-minute window five minutes after the last, and the loop keeps the window populated while they do.
-SETTLE = harness.Deadline(signal_seconds=300)
+DEADLINE = harness.Deadline(signal_seconds=30, for_seconds=FOR_SECONDS)
+# The 5xx leave the window fifteen minutes after the last, and the loop keeps it populated while they do.
+SETTLE = harness.Deadline(signal_seconds=900)
 # The loop is bounded: warm-up, the cause's longest wait, the settle, and a margin.
 TRAFFIC_SECONDS = 300 + DEADLINE.seconds + SETTLE.seconds + 300
 # The window must be populated before the cause, or a quiet start says nothing: two exports and an evaluation.
@@ -29,15 +29,17 @@ SQL_BACK_SECONDS = 180
 BLOCKING_SECONDS = WARM_SECONDS
 
 # The runbook's query, verbatim apart from its layout.
+NO_PROBE = 'http_route!~"/health/live|/health/ready|/health/startup"'
 FIRST_QUERY = ('sum by (service_name, http_route) ('
-               'rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]) '
-               'or rate(http_server_request_duration_seconds_count{rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m]))')
+               f'rate(http_server_request_duration_seconds_count{{{NO_PROBE}, http_response_status_code=~"5.."}}[15m]) '
+               f'or rate(http_server_request_duration_seconds_count{{{NO_PROBE}, '
+               'rpc_grpc_status_code=~"2|4|12|13|14|15"}[15m]))')
 
 
 def _served(service: str, negate: bool = False) -> str:
     match = "!=" if negate else "="
-    selector = f'service_name{match}"{service}"'
-    return f"sum by (service_name) (rate(http_server_request_duration_seconds_count{{{selector}}}[5m]))"
+    selector = f'service_name{match}"{service}", {NO_PROBE}'
+    return f"sum by (service_name) (rate(http_server_request_duration_seconds_count{{{selector}}}[15m]))"
 
 
 def _warm(world: harness.World, negate: bool) -> None:
