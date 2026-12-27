@@ -1,7 +1,12 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
+using Common.TestSupport;
 using Grpc.Core;
+using Grpc.Core.Interceptors;
 using Grpc.Net.Client;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Notifications.Api.Grpc;
@@ -123,6 +128,63 @@ public sealed class PreferencesTransportTests : IDisposable
         RpcException reached = await RefusedAsync(Valid(), Caller());
 
         reached.StatusCode.ShouldNotBe(StatusCode.InvalidArgument, reached.Status.Detail);
+    }
+
+    [Fact]
+    public async Task A_failed_call_is_an_http_200_whose_request_metric_carries_the_grpc_status()
+    {
+        // The label the error-rate queries read (§13.6), off a call this service really fails.
+        using RecordedRequests requests = new(_authenticated.Services);
+
+        RpcException failed = await RefusedAsync(Valid(), Caller());
+        IReadOnlyDictionary<string, object?> tags = await requests.NextAsync(TestContext.Current.CancellationToken);
+
+        failed.StatusCode.ShouldBe(StatusCode.Unknown);
+        tags["http.response.status_code"].ShouldBe(200);
+        tags["rpc.grpc.status_code"].ShouldBe((int)StatusCode.Unknown);
+    }
+
+    /// <summary>A call the server is still in when its caller gives up.</summary>
+    private sealed class HeldCall : Interceptor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
+            TRequest request, ServerCallContext context, UnaryServerMethod<TRequest, TResponse> continuation)
+        {
+            Entered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, context.CancellationToken);
+
+            return await continuation(request, context);
+        }
+    }
+
+    [Fact]
+    public async Task A_call_its_caller_cancels_is_not_tagged_as_the_servers_failure()
+    {
+        HeldCall held = new();
+        await using WebApplicationFactory<Program> host = _authenticated.WithWebHostBuilder(web =>
+            web.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(held);
+                services.AddGrpc(options => options.Interceptors.Add<HeldCall>());
+            }));
+        using GrpcChannel channel = GrpcChannel.ForAddress(
+            host.Server.BaseAddress,
+            new GrpcChannelOptions { HttpHandler = host.Server.CreateHandler() });
+        using RecordedRequests requests = new(host.Services);
+        using CancellationTokenSource caller = new();
+
+        Task call = new PreferencesGrpc.PreferencesClient(channel)
+            .SetAsync(Valid(), Caller(), cancellationToken: caller.Token)
+            .ResponseAsync;
+        await held.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await caller.CancelAsync();
+
+        // The status the caller reads depends on which end is first, so the metric is the assertion.
+        await Should.ThrowAsync<RpcException>(() => call);
+        IReadOnlyDictionary<string, object?> tags = await requests.NextAsync(TestContext.Current.CancellationToken);
+        tags["rpc.grpc.status_code"].ShouldBe((int)StatusCode.Cancelled);
     }
 
     [Fact]
