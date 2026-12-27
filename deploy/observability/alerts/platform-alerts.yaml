@@ -475,7 +475,9 @@ groups:
           runbook_url: docs/runbooks/business-volume.md
 
       # Any line counts, whatever its reason (ADR-340). The second branch is a
-      # series born inside the window, as PaymentNeedsAPerson's is.
+      # series born inside the window, as PaymentNeedsAPerson's is: one with no
+      # sample in the day before it, since a telemetry gap at a single instant
+      # would make an old count look new.
       - alert: LinesTaxedByDefault
         expr: |
           sum by (service_name, reason) (increase(orders_lines_taxed_by_default_total[1h])) > 0
@@ -483,7 +485,7 @@ groups:
           sum by (service_name, reason) (
             orders_lines_taxed_by_default_total
             unless
-            orders_lines_taxed_by_default_total offset 1h
+            last_over_time(orders_lines_taxed_by_default_total[1d] offset 1h)
           ) > 0
         labels:
           severity: ticket
@@ -508,7 +510,7 @@ groups:
           sum by (service_name, call) (
             ordering_pricing_reservations_given_up_total
             unless
-            ordering_pricing_reservations_given_up_total offset 1h
+            last_over_time(ordering_pricing_reservations_given_up_total[1d] offset 1h)
           ) > 0
         labels:
           severity: ticket
@@ -535,7 +537,7 @@ groups:
           sum by (service_name, outcome) (
             receipts_ended_total{outcome=~"refused|abandoned"}
             unless
-            receipts_ended_total{outcome=~"refused|abandoned"} offset 60m
+            last_over_time(receipts_ended_total{outcome=~"refused|abandoned"}[1d] offset 60m)
           ) > 0
         labels:
           severity: ticket
@@ -689,7 +691,7 @@ groups:
           sum by (service_name, channel, outcome) (
             payments_reconciliation_total{outcome=~"mismatch|conflict|unapplied|unreturned"}
             unless
-            payments_reconciliation_total{outcome=~"mismatch|conflict|unapplied|unreturned"} offset 30m
+            last_over_time(payments_reconciliation_total{outcome=~"mismatch|conflict|unapplied|unreturned"}[1d] offset 30m)
           ) > 0
         labels:
           severity: ticket
@@ -831,7 +833,7 @@ groups:
           sum by (service_name, channel, outcome) (
             payments_captures_total{outcome=~"declined|voided"}
             unless
-            payments_captures_total{outcome=~"declined|voided"} offset 30m
+            last_over_time(payments_captures_total{outcome=~"declined|voided"}[1d] offset 30m)
           ) > 0
         labels:
           severity: ticket
