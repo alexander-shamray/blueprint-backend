@@ -417,6 +417,7 @@ decision looks wrong.
 | **ADR-408** | [A proved telephone number lapses unless it signs in again (#3096), amending ADR-052, ADR-270, ADR-285, ADR-303 and ADR-313](adr/ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md) |
 | **ADR-409** | [A failed gRPC call is a failure to the alerts and the canary, and an event stream is no latency (#3081, #3082, #3087), amending ADR-047](adr/ADR-409-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md) |
 | **ADR-410** | [Ordering bounds the amount held by what a capture kept (#3112), amending ADR-398](adr/ADR-410-ordering-bounds-the-amount-held-by-what-a-capture-kept-3112-amending-adr-398.md) |
+| **ADR-411** | [A packing names the supplements paid for its order, and a sale receipt waits for the capture of each (#3114), amending ADR-354 and ADR-399](adr/ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md) |
 
 ---
 
