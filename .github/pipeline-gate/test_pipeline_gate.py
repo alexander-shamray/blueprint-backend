@@ -1153,6 +1153,26 @@ class GrantTests(unittest.TestCase):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn("job `build`", problems[0])
 
+    def test_a_grant_beside_a_checkout_is_caught_under_a_commented_or_quoted_jobs_key(self) -> None:
+        for key in ("jobs: # every job", "'jobs':", '"jobs":  # every job'):
+            with self.subTest(key=key):
+                self.write(GRANTED.replace(
+                    "jobs:\n  build:\n    steps:",
+                    f"{key}\n  build:\n    permissions:\n      packages: write\n    steps:"))
+
+                problems = pipeline_gate.check_grants(self.root)
+
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("job `build`", problems[0])
+
+    def test_a_jobs_block_the_reader_cannot_read_is_refused(self) -> None:
+        self.write("on: pull_request\njobs: { build: { permissions: write-all } }\n", "flow.yml")
+
+        problems = pipeline_gate.check_grants(self.root)
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("flow.yml holds no `jobs:` block this check can read", problems[0])
+
     def test_a_grant_beside_a_reusable_workflow_call_on_a_pull_request_is_caught(self) -> None:
         """The called workflow's trigger is workflow_call, so the caller is the one place the grant is judged."""
         for call in ("./.github/workflows/build.yml", "octo/tools/.github/workflows/build.yml@v1"):
@@ -2712,6 +2732,16 @@ class ShardTests(Fixture):
         self.assertEqual(
             shards[1], ("ordering", "FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments."))
 
+    def test_every_folded_line_is_part_of_the_value(self) -> None:
+        """The runner filters on all of them, so a term on a later line is one the cascade judges."""
+        self.write(WORKFLOW + SHARDS.replace(
+            "&FullyQualifiedName!~Payments.\n          - shard: rest",
+            "&FullyQualifiedName!~Payments.\n\n              &Category=Slow\n          - shard: rest"))
+
+        self.assertIn(("ordering", "FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments. &Category=Slow"),
+                      pipeline_gate.read_shards(pipeline_gate.WORKFLOW.read_text(encoding="utf-8")))
+        self.assertTrue(any("Category=Slow" in problem for problem in pipeline_gate.check_shards()))
+
     def test_a_remainder_missing_an_exclusion_runs_tests_twice(self) -> None:
         self.write(WORKFLOW + SHARDS.replace("FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.", "FullyQualifiedName!~Payments."))
 
@@ -3068,15 +3098,20 @@ class CodeTests(unittest.TestCase):
                 'var b = Path.Combine(root, "docs",\n    "sub",\n    "b.md");\n'
                 'var c = Locate("docs/c.md");\n'
                 'var d = Path.Combine(root, "docs", name);\n'
-                'var e = Locate(".github/e.yml");\n',
+                'var e = Locate(".github/e.yml");\n'
+                'var g = $"{root}/docs/g.md";\n'
+                'var h = $"{root}docs/h.md";\n',
                 encoding="utf-8",
             )
-            (source / "A.csproj").write_text('<None Include="..\\..\\docs\\f.md" />\n', encoding="utf-8")
+            (source / "A.csproj").write_text(
+                '<None Include="..\\..\\docs\\f.md" />\n<None Include="$(MSBuildThisFileDirectory)docs/i.md" />\n',
+                encoding="utf-8")
             code = pipeline_gate.read_filters_by_name(self.text)[pipeline_gate.CODE_FILTER]
             named = {path for _source, path in pipeline_gate.read_tested_paths(root, code)}
         self.assertEqual(
             named,
-            {"docs/a.md", "docs/sub/b.md", "docs/c.md", "docs/?", ".github/e.yml", "docs/f.md"},
+            {"docs/a.md", "docs/sub/b.md", "docs/c.md", "docs/?", ".github/e.yml", "docs/f.md", "docs/g.md",
+             "docs/h.md", "docs/i.md"},
         )
 
     def test_a_path_built_from_a_variable_is_refused_as_unlisted(self) -> None:
