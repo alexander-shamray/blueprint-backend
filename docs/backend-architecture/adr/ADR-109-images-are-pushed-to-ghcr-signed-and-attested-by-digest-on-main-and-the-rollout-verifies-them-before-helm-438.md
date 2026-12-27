@@ -79,6 +79,12 @@ longer held on one. This record is otherwise unchanged.
 the rollout tags each digest it verified, before Helm, and holds
 `packages: write` for it.
 
+**Amended by
+[ADR-404](ADR-404-the-rollout-holds-an-image-to-the-commit-its-tag-names-3099-amending-adr-109-and-adr-201.md)**:
+the rollout's checks also hold each image to the commit its tag names and the
+provenance to the image asked for. Until then, "an overwritten tag cannot run
+other bytes" did not hold for an older image `ci.yml` had signed on `main`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
