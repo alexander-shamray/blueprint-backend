@@ -477,8 +477,10 @@ recording where the risk was: `KeycloakIdentityTests` pins the audience on the
 BFF's token, the absent `permission` claim, that a host running the real
 `AddJwtAuthentication` accepts it, and that a client without the scope is
 refused. The login half is `RealmImportTests`, which reads the export and
-starts nothing — so no standing test mints a password-grant token for `demo` or
-`browser`, and the claims those logins carry were verified once, by hand.
+starts nothing — so no xUnit suite mints a password-grant token for `demo` or
+`browser`. `compose.yml`'s smoke walk takes one for `demo` and places an order
+with it, asserting none of its claims, so the claims those logins carry were
+verified once, by hand.
 [Appendix B](backend-architecture/appendix-b-licences.md) names the suites that
 start an identity provider.
 
