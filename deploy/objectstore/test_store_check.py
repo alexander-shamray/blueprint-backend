@@ -444,6 +444,14 @@ def deployed_job() -> str:
     return text[start:]
 
 
+class ConcurrencyTests(unittest.TestCase):
+    def test_a_dispatch_off_main_does_not_share_the_deployed_key(self):
+        """The job refuses it, so under the shared key it would cancel a judgement and make none."""
+        group = re.search(r"^  group: (.*)$", commands(), re.MULTILINE)
+        self.assertIsNotNone(group, "the workflow has no concurrency group")
+        self.assertIn("&& github.ref == 'refs/heads/main' && 'deployed' ||", group.group(1))
+
+
 class FilingTests(unittest.TestCase):
     """A red run files an issue, because a notification is read once (ADR-110)."""
 

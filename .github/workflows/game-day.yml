@@ -42,8 +42,9 @@ on:
 permissions:
   contents: read
 
+# A dispatch has a group of its own: a game day of one runbook is no newer version of another's.
 concurrency:
-  group: game-day-${{ github.event_name }}-${{ github.ref }}
+  group: game-day-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 # compose.yml's layer cache, which its `layer-cache` job writes from main.
