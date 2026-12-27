@@ -1194,9 +1194,8 @@ def compose_included(repo_root: Path) -> list[tuple[int, str]]:
 def update_compose(repo_root: Path, names: Names, port: int | None) -> str:
     """The index gains one line, and nothing else in it moves.
 
-    The port check reads every Compose file, an optional overlay the index does
-    not include among them: its port collides on the day the overlay is raised.
-    The pattern carries the host-IP prefix §14.1 gives every mapping.
+    The port check reads every Compose file, the optional overlays included, and
+    its pattern carries the host-IP prefix §14.1 gives every mapping.
     """
     entries = compose_included(repo_root)
 
