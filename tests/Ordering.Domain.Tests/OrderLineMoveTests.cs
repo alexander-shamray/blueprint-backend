@@ -136,8 +136,7 @@ public class OrderLineMoveTests
     {
         Order order = AnOrder(SubstitutionPolicy.Ask, withMilk: true);
         var proposal = Guid.CreateVersion7();
-        OrderAddition oatMilk = new(
-            ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "EUR"), order.Lines[1].Id);
+        OrderAddition oatMilk = new(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "EUR"), order.Lines[1].Id);
 
         order.Propose(
             proposal,

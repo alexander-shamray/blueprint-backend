@@ -43,13 +43,26 @@ public static class NotificationReasons
     public static IReadOnlySet<string> All { get; } =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            NoSuchCustomer, RecipientRefused, NotAMailbox, NoNumber, NoMailbox, NotDelivered, GaveUp, Erased, NoDevice
+            NoSuchCustomer,
+            RecipientRefused,
+            NotAMailbox,
+            NoNumber,
+            NoMailbox,
+            NotDelivered,
+            GaveUp,
+            Erased,
+            NoDevice
         };
 
     /// <summary>Every reason an undeliverable push delivery may carry (the push design's section 3).</summary>
     public static IReadOnlySet<string> Delivery { get; } =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            Unregistered, Malformed, InvalidToken, Rejected, NoDevice, GaveUp
+            Unregistered,
+            Malformed,
+            InvalidToken,
+            Rejected,
+            NoDevice,
+            GaveUp
         };
 }

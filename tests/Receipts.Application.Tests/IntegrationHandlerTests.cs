@@ -57,7 +57,16 @@ public class IntegrationHandlerTests
         command.Content.PricesIncludeTax.ShouldBe(true);
         command.Content.Lines.ShouldHaveSingleItem().ShouldBe(
             new Domain.Orders.PackedLine(
-                line.LineId, line.ProductId, "Apples", "kg", 1.25m, 73.60m, 7m, "standard", 0.2m, 14.17m),
+                line.LineId,
+                line.ProductId,
+                "Apples",
+                "kg",
+                1.25m,
+                73.60m,
+                7m,
+                "standard",
+                0.2m,
+                14.17m),
             "the receipt states what was packed, not what was ordered");
         command.Content.Charges.ShouldHaveSingleItem().ShouldBe(
             new Domain.Orders.PackedCharge("delivery", 5m, 0m, "standard", 0.2m, 0.83m));

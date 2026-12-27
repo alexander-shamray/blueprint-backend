@@ -41,14 +41,18 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task It_hears_a_platform_event_and_publishes_one_of_its_own()
     {
-        await RunAsync(new Received(), async (_, received) =>
-        {
-            OrderConfirmed confirmed = Confirmed();
-            await PublishAsOrderingAsync(confirmed);
+        await RunAsync(
+            new Received(),
+            async (_, received) =>
+            {
+                OrderConfirmed confirmed = Confirmed();
+                await PublishAsOrderingAsync(confirmed);
 
-            await EventuallyAsync(() => received.Earned.Contains(confirmed.OrderId), "its own event came back to it");
-            received.Confirmed.ShouldContain(confirmed.OrderId);
-        });
+                await EventuallyAsync(
+                    () => received.Earned.Contains(confirmed.OrderId),
+                    "its own event came back to it");
+                received.Confirmed.ShouldContain(confirmed.OrderId);
+            });
     }
 
     [Theory]
@@ -56,34 +60,38 @@ public sealed class OutsideServiceTests(ServiceFixture fixture) : IAsyncLifetime
     [InlineData(nameof(PointsEarned))]
     public async Task Its_failure_on_either_event_publishes_a_fault(string failing)
     {
-        await RunAsync(new Received { Failing = failing }, async (_, received) =>
-        {
-            OrderConfirmed confirmed = Confirmed();
-            await PublishAsOrderingAsync(confirmed);
+        await RunAsync(
+            new Received { Failing = failing },
+            async (_, received) =>
+            {
+                OrderConfirmed confirmed = Confirmed();
+                await PublishAsOrderingAsync(confirmed);
 
-            await EventuallyAsync(
-                () => received.Faults.Contains((failing, confirmed.OrderId)),
-                $"the fault of {failing} reached its exchange");
-        });
+                await EventuallyAsync(
+                    () => received.Faults.Contains((failing, confirmed.OrderId)),
+                    $"the fault of {failing} reached its exchange");
+            });
     }
 
     [Fact]
     public async Task A_platform_event_through_its_own_exchange_is_refused_by_the_source_check()
     {
-        await RunAsync(new Received(), async (bus, received) =>
-        {
-            OrderConfirmed forged = Confirmed();
-            OrderConfirmed genuine = Confirmed();
+        await RunAsync(
+            new Received(),
+            async (bus, received) =>
+            {
+                OrderConfirmed forged = Confirmed();
+                OrderConfirmed genuine = Confirmed();
 
-            ISendEndpoint own = await bus.GetSendEndpoint(new Uri($"exchange:{OwnExchange}"));
-            await own.Send(forged, TestContext.Current.CancellationToken);
-            await PublishAsOrderingAsync(genuine);
+                ISendEndpoint own = await bus.GetSendEndpoint(new Uri($"exchange:{OwnExchange}"));
+                await own.Send(forged, TestContext.Current.CancellationToken);
+                await PublishAsOrderingAsync(genuine);
 
-            await EventuallyAsync(
-                () => received.Skipped.Contains(forged.OrderId) && received.Confirmed.Contains(genuine.OrderId),
-                "the forged event is parked and the genuine one consumed");
-            received.Confirmed.ShouldNotContain(forged.OrderId, "the exchange it came through is not the type's");
-        });
+                await EventuallyAsync(
+                    () => received.Skipped.Contains(forged.OrderId) && received.Confirmed.Contains(genuine.OrderId),
+                    "the forged event is parked and the genuine one consumed");
+                received.Confirmed.ShouldNotContain(forged.OrderId, "the exchange it came through is not the type's");
+            });
     }
 
     [Fact]

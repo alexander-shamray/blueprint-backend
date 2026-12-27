@@ -66,8 +66,13 @@ public sealed class NotificationGaugeTests(ServiceFixture fixture) : IAsyncLifet
 
         ReadGauge("notifications.waiting").ShouldBe(
             [
-                ("step=order_record", 2), ("step=contact", 2), ("step=relay", 1), ("step=sms", 1),
-                ("step=devices", 1), ("step=fcm", 1), ("step=apns", 1)
+                ("step=order_record", 2),
+                ("step=contact", 2),
+                ("step=relay", 1),
+                ("step=sms", 1),
+                ("step=devices", 1),
+                ("step=fcm", 1),
+                ("step=apns", 1)
             ],
             ignoreOrder: true);
     }
@@ -139,8 +144,13 @@ public sealed class NotificationGaugeTests(ServiceFixture fixture) : IAsyncLifet
 
         ReadGauge("notifications.waiting").ShouldBe(
             [
-                ("step=order_record", 0), ("step=contact", 0), ("step=relay", 0), ("step=sms", 0),
-                ("step=devices", 0), ("step=fcm", 0), ("step=apns", 0)
+                ("step=order_record", 0),
+                ("step=contact", 0),
+                ("step=relay", 0),
+                ("step=sms", 0),
+                ("step=devices", 0),
+                ("step=fcm", 0),
+                ("step=apns", 0)
             ],
             ignoreOrder: true,
             "every step reports, as a step missing from a max reads as a healthy zero");

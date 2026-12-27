@@ -278,8 +278,15 @@ public class NotificationTests
         // could misspell.
         NotificationReasons.All.ShouldBe(
             [
-                "no_such_customer", "recipient_refused", "not_a_mailbox", "no_number", "no_mailbox", "not_delivered",
-                "gave_up", "erased", "no_device"
+                "no_such_customer",
+                "recipient_refused",
+                "not_a_mailbox",
+                "no_number",
+                "no_mailbox",
+                "not_delivered",
+                "gave_up",
+                "erased",
+                "no_device"
             ],
             ignoreOrder: true);
         NotificationReasons.Delivery.ShouldBe(

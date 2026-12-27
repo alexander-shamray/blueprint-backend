@@ -133,7 +133,9 @@ public sealed class SagaInboxCleanupTests(ServiceFixture fixture) : IAsyncLifeti
         await consumer.OpenAsync(TestContext.Current.CancellationToken);
         await using SqlTransaction transaction = consumer.BeginTransaction();
         await using (SqlCommand hold = new(
-            "UPDATE ordering.InboxState SET ReceiveCount = ReceiveCount + 1 WHERE Id = 5;", consumer, transaction))
+            "UPDATE ordering.InboxState SET ReceiveCount = ReceiveCount + 1 WHERE Id = 5;",
+            consumer,
+            transaction))
             await hold.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
 
         // A delete that waited on the open transaction would wait until this token, not pass.

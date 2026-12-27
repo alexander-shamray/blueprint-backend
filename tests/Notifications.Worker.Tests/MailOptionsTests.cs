@@ -65,7 +65,8 @@ public sealed class MailOptionsTests
         using NotificationsWorkerFactory factory = new(Unreachable.Sql, Unreachable.Rabbit);
         using WebApplicationFactory<Program> production =
             factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext(
-                "Notifications", "RabbitMq"));
+                "Notifications",
+                "RabbitMq"));
 
         Should
             .Throw<InvalidOperationException>(() => production.Services)

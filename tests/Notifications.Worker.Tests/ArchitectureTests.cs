@@ -73,8 +73,12 @@ public class ArchitectureTests
     /// <summary>§4.2's building blocks by name, because Common.TestSupport is named like one and is not.</summary>
     private static readonly string[] BuildingBlocks =
     [
-        "Common.Application", "Common.Contracts", "Common.Domain", "Common.Infrastructure",
-        "Common.Infrastructure.Messaging", "Common.Web"
+        "Common.Application",
+        "Common.Contracts",
+        "Common.Domain",
+        "Common.Infrastructure",
+        "Common.Infrastructure.Messaging",
+        "Common.Web"
     ];
 
     [Fact]

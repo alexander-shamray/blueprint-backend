@@ -72,9 +72,9 @@ public sealed class RedisAclTests(RedisFixture fixture)
 
         await using RedisContainer redis = new RedisBuilder(ComposeImage.Of("redis-coordination"))
             .WithResourceMapping(
-                FilePath.Of(DocumentedRedisGrant.PathOf("users.conf")), DirectoryPath.Of("/usr/local/etc/redis/"))
-            .WithResourceMapping(
-                Encoding.UTF8.GetBytes(user), FilePath.Of($"{outside}loyalty.conf"))
+                FilePath.Of(DocumentedRedisGrant.PathOf("users.conf")),
+                DirectoryPath.Of("/usr/local/etc/redis/"))
+            .WithResourceMapping(Encoding.UTF8.GetBytes(user), FilePath.Of($"{outside}loyalty.conf"))
             .WithCommand("/usr/local/etc/redis/users.conf")
             .Build();
         await DaemonRetry.StartAsync(redis, TestContext.Current.CancellationToken);

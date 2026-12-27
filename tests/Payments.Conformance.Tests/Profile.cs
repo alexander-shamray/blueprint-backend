@@ -26,14 +26,24 @@ public sealed class Profile
     /// <summary>Every scenario an amount selects; a profile names each or excuses it.</summary>
     public static readonly IReadOnlyList<string> Scenarios =
     [
-        Authorised, Declined, Captured, ActionApproved, ActionDeclined, ActionUnanswered, RefundSucceeded,
+        Authorised,
+        Declined,
+        Captured,
+        ActionApproved,
+        ActionDeclined,
+        ActionUnanswered,
+        RefundSucceeded,
         RefundFailed
     ];
 
     /// <summary>The checks no amount selects, which a profile may excuse and nothing else does.</summary>
     public static readonly IReadOnlyList<string> Rules =
     [
-        KeyReuse, ReadFollowsWrites, FindByKey, RefusedRedelivery, UnansweredRedelivery
+        KeyReuse,
+        ReadFollowsWrites,
+        FindByKey,
+        RefusedRedelivery,
+        UnansweredRedelivery
     ];
 
     private readonly Dictionary<string, long> _amounts;

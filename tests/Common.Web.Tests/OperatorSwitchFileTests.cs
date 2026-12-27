@@ -16,7 +16,9 @@ public sealed class OperatorSwitchFileTests : IDisposable
     [Fact]
     public void The_switch_names_bind_and_every_other_key_in_the_file_is_left_out()
     {
-        File.WriteAllText(FilePath, """
+        File.WriteAllText(
+            FilePath,
+            """
             {
               "Switches": { "Off": [ "notifications-email" ] },
               "ConnectionStrings": { "Notifications": "Server=elsewhere" },
@@ -37,7 +39,9 @@ public sealed class OperatorSwitchFileTests : IDisposable
         File.WriteAllText(FilePath, """{ "Switches": { "Off": [ "a" ] } }""");
         IConfigurationRoot configuration = Build();
 
-        File.WriteAllText(FilePath, """
+        File.WriteAllText(
+            FilePath,
+            """
             { "Switches": { "Off": [ "b" ] }, "ConnectionStrings": { "Notifications": "Server=elsewhere" } }
             """);
         configuration.Reload();

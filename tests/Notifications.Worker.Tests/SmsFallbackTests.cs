@@ -211,7 +211,12 @@ public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first,
 
         Result<PreferenceWrite> written = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
             new SetPreferenceCommand(
-                customer, TemplateKeys.OrderPlaced, ConsentVocabulary.Sms, optedIn, readVersion, "app"),
+                customer,
+                TemplateKeys.OrderPlaced,
+                ConsentVocabulary.Sms,
+                optedIn,
+                readVersion,
+                "app"),
             Ct);
 
         return written.Value;

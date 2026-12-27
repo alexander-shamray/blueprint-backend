@@ -296,7 +296,11 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
                                     new { value = Guid.CreateVersion7().ToString("N") }),
                                 credentialData = JsonSerializer.Serialize(new
                                 {
-                                    subType = "totp", digits = 6, counter = 0, period = 30, algorithm = "HmacSHA1"
+                                    subType = "totp",
+                                    digits = 6,
+                                    counter = 0,
+                                    period = 30,
+                                    algorithm = "HmacSHA1"
                                 })
                             }
                         }

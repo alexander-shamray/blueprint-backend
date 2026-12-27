@@ -168,13 +168,15 @@ public sealed class AssistantSessionTests
         // a server call alone and times out its second: inheriting the count, it would be two silent rounds running.
         FakeTimeProvider time = new();
         TaskCompletionSource slowStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        ScriptedTools slow = new(("slow", async (_, _, ct) =>
-        {
-            slowStarted.TrySetResult();
-            await Task.Delay(Timeout.Infinite, ct);
+        ScriptedTools slow = new((
+            "slow",
+            async (_, _, ct) =>
+            {
+                slowStarted.TrySetResult();
+                await Task.Delay(Timeout.Infinite, ct);
 
-            return new ToolOutcome(true, "unreachable");
-        }
+                return new ToolOutcome(true, "unreachable");
+            }
         ));
         ScriptedTools quick = new(("quick", (_, _, _) => Task.FromResult(new ToolOutcome(true, "done"))));
         ScriptedProvider provider = new ScriptedProvider()
@@ -359,12 +361,14 @@ public sealed class AssistantSessionTests
     [Fact]
     public async Task Every_result_of_a_round_server_and_client_goes_back_in_one_message_in_call_order()
     {
-        ScriptedTools tools = new(("stack_status", async (_, _, ct) =>
-        {
-            await Task.Delay(50, ct);
+        ScriptedTools tools = new((
+            "stack_status",
+            async (_, _, ct) =>
+            {
+                await Task.Delay(50, ct);
 
-            return new ToolOutcome(true, "up");
-        }
+                return new ToolOutcome(true, "up");
+            }
         ));
         ScriptedProvider provider = new ScriptedProvider()
             .Round(
@@ -455,7 +459,9 @@ public sealed class AssistantSessionTests
     {
         ScriptedTools tools = new(("stack_status", (_, _, _) => Task.FromResult(new ToolOutcome(true, "up"))));
         ScriptedProvider provider = new ScriptedProvider()
-            .Round(new TextDelta(new string('x', 4000)), new ToolCall("c1", "stack_status", []),
+            .Round(
+                new TextDelta(new string('x', 4000)),
+                new ToolCall("c1", "stack_status", []),
                 new RoundEnd(ProviderStop.Done));
         AssistantSession session =
             Open(Core(provider, new AssistantLimits { CallerHistoryChars = 3000 }, sources: tools));
@@ -1017,12 +1023,14 @@ public sealed class AssistantSessionTests
         session.TryStart(Given.Turn("my password is hunter22"));
         await Given.UntilEnded(session);
 
-        string sent = string.Join('\n', provider.Requests[1].History.Select(m => m switch
-        {
-            UserMessage user => user.Content,
-            ToolResultsMessage results => string.Join('\n', results.Results.Select(r => r.Content)),
-            _ => "",
-        }));
+        string sent = string.Join(
+            '\n',
+            provider.Requests[1].History.Select(m => m switch
+            {
+                UserMessage user => user.Content,
+                ToolResultsMessage results => string.Join('\n', results.Results.Select(r => r.Content)),
+                _ => "",
+            }));
         sent.ShouldNotContain("hunter22");
         sent.ShouldContain("<redacted>");
     }
@@ -1031,8 +1039,10 @@ public sealed class AssistantSessionTests
     public async Task What_a_tool_shows_reaches_the_client_whole_and_the_provider_not_at_all()
     {
         ScriptedTools tools = new(
-            ("stack_status", (_, _, _) => Task.FromResult(
-                new ToolOutcome(true, "up", new JsonObject { ["owner"] = "hunter22" }))),
+            (
+                "stack_status",
+                (_, _, _) => Task.FromResult(
+                    new ToolOutcome(true, "up", new JsonObject { ["owner"] = "hunter22" }))),
             ("stack_ports", (_, _, _) => Task.FromResult(new ToolOutcome(true, "8080"))));
         ScriptedProvider provider = new ScriptedProvider()
             .Round(
@@ -1104,8 +1114,10 @@ public sealed class AssistantSessionTests
     [Fact]
     public async Task A_tool_result_cut_inside_a_surrogate_pair_keeps_no_half_character()
     {
-        ScriptedTools tools = new(("stack_status", (_, _, _) =>
-            Task.FromResult(new ToolOutcome(true, new string('x', 99) + "\U0001F600" + new string('y', 50)))));
+        ScriptedTools tools = new((
+            "stack_status",
+            (_, _, _) =>
+                Task.FromResult(new ToolOutcome(true, new string('x', 99) + "\U0001F600" + new string('y', 50)))));
         ScriptedProvider provider = new ScriptedProvider()
             .Round(new ToolCall("c1", "stack_status", []), new RoundEnd(ProviderStop.Done))
             .Round(new RoundEnd(ProviderStop.Done));
@@ -1270,8 +1282,10 @@ public sealed class AssistantSessionTests
     public async Task A_redactor_that_throws_on_a_tool_result_withholds_it_and_the_turn_goes_on()
     {
         ScriptedTools tools =
-            new(("stack_status", (_, _, _) => Task.FromResult(
-                new ToolOutcome(true, "UNREDACTABLE output", new JsonObject { ["shown"] = true }))));
+            new((
+                "stack_status",
+                (_, _, _) => Task.FromResult(
+                    new ToolOutcome(true, "UNREDACTABLE output", new JsonObject { ["shown"] = true }))));
         ScriptedProvider provider = new ScriptedProvider()
             .Round(new ToolCall("c1", "stack_status", []), new RoundEnd(ProviderStop.Done))
             .Round(new TextDelta("It is withheld."), new RoundEnd(ProviderStop.Done));

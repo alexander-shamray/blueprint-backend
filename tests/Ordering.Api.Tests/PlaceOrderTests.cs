@@ -254,10 +254,12 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         Guid id = await IdOfAsync(response);
         // 1.75 raised by a tenth is 1.925, within the unit's three places; 12.40 times it is 23.87 half to even.
         (await fixture.ScalarAsync<decimal>(
-            "SELECT Value = UpperBound FROM ordering.OrderLines WHERE OrderId = {0}", id))
+            "SELECT Value = UpperBound FROM ordering.OrderLines WHERE OrderId = {0}",
+            id))
             .ShouldBe(1.925m);
         (await fixture.ScalarAsync<decimal>(
-            "SELECT Value = AuthorisationAmount FROM ordering.Orders WHERE Id = {0}", id))
+            "SELECT Value = AuthorisationAmount FROM ordering.Orders WHERE Id = {0}",
+            id))
             .ShouldBe(23.87m);
 
         OutboxMessage placed = (await fixture.OutboxAsync())
@@ -394,7 +396,9 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         await SeedPriceAsync(product, 5m, "EUR");
         await fixture.ExecuteAsync("DELETE FROM ordering.PersonalDataErasures;");
         await RecordErasureAsync(
-            Guid.CreateVersion7(), Caller, closedAgo: PersonalDataErasure.ClockMargin + TimeSpan.FromHours(1));
+            Guid.CreateVersion7(),
+            Caller,
+            closedAgo: PersonalDataErasure.ClockMargin + TimeSpan.FromHours(1));
 
         Guid id = await IdOfAsync(await PlaceAsync(product));
 

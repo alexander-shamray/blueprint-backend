@@ -120,7 +120,12 @@ public class OrderTests
     {
         Guid request = Guid.CreateVersion7();
         Order order = Order.Place(
-            new CustomerId(Guid.CreateVersion7()), AnAddress(), [AnItem()], "EUR", [request], Now);
+            new CustomerId(Guid.CreateVersion7()),
+            AnAddress(),
+            [AnItem()],
+            "EUR",
+            [request],
+            Now);
 
         order.Cancel(CancellationReason.CustomerRequest, CancellationOrigin.User, Now);
 

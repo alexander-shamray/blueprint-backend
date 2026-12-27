@@ -534,11 +534,13 @@ public sealed class HttpPricingStepTests : IDisposable
     {
         foreach (string client in (string[])[ExternalPricingHop.ClientName, ExternalPricingHop.SettlementClientName])
         {
-            services.PostConfigure<HttpStandardResilienceOptions>($"{client}-standard", options =>
-            {
-                options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-                options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-            });
+            services.PostConfigure<HttpStandardResilienceOptions>(
+                $"{client}-standard",
+                options =>
+                {
+                    options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                    options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                });
             services.AddHttpClient(client, http => http.Timeout = Timeout.InfiniteTimeSpan);
         }
 

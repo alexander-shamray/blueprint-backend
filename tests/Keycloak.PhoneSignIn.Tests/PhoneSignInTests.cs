@@ -299,7 +299,8 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
 
         // Typed as a person types it: the page removes the spaces and the dashes.
         return await browser.PostAsync(
-            page.Action(NumberForm), Form("phoneNumber", $"{number[..4]} {number[4..8]}-{number[8..]}"));
+            page.Action(NumberForm),
+            Form("phoneNumber", $"{number[..4]} {number[4..8]}-{number[8..]}"));
     }
 
     private static DateTimeOffset ProvedUntil(JsonElement user) =>

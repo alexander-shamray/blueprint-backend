@@ -23,7 +23,8 @@ public class RequestMetricTagsTests
 
     /// <summary>The tags of the one request <paramref name="answer"/> served.</summary>
     private static async Task<IReadOnlyDictionary<string, object?>> TagsOfAsync(
-        RequestDelegate answer, bool throws = false)
+        RequestDelegate answer,
+        bool throws = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();

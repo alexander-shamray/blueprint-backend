@@ -156,8 +156,22 @@ public sealed class DeliveryAddressStoreTests(ServiceFixture fixture) : IAsyncLi
 
         columns.ShouldBe(
             [
-                "OrderId", "CustomerId", "Line1", "Line2", "City", "PostalCode", "Country", "Apartment", "Entrance",
-                "Floor", "EntryCode", "CourierComment", "LeaveAtDoor", "Latitude", "Longitude", "FetchedAt"
+                "OrderId",
+                "CustomerId",
+                "Line1",
+                "Line2",
+                "City",
+                "PostalCode",
+                "Country",
+                "Apartment",
+                "Entrance",
+                "Floor",
+                "EntryCode",
+                "CourierComment",
+                "LeaveAtDoor",
+                "Latitude",
+                "Longitude",
+                "FetchedAt"
             ],
             ignoreOrder: true,
             "the shipment's own record holds no personal data, so a column added here is a decision");

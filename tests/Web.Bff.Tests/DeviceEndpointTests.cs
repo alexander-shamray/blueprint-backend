@@ -187,8 +187,7 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
         using HttpClient client = Caller();
 
         using HttpResponseMessage response =
-            await client.PutAsJsonAsync(
-                Path, new DeviceRegistration(platform, appId, token, sequence, DeviceKey), Ct);
+            await client.PutAsJsonAsync(Path, new DeviceRegistration(platform, appId, token, sequence, DeviceKey), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 

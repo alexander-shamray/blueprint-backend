@@ -79,8 +79,9 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
             attempts.Add(context);
             await channels
                 .For(context.Message.Channel)
-                .VoidAsync(new VoidRequest(
-                    PaymentIntentId.First(new OrderId(Guid.CreateVersion7())).Key, "psp_x"), context.CancellationToken);
+                .VoidAsync(
+                    new VoidRequest(PaymentIntentId.First(new OrderId(Guid.CreateVersion7())).Key, "psp_x"),
+                    context.CancellationToken);
 
             attempts.Voided.TrySetResult();
         }
@@ -139,8 +140,9 @@ public sealed class ProviderChannelRedeliveryTests : IDisposable
         for (int call = 0; call < 2; call++)
         {
             await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-                channels.For("default").VoidAsync(new VoidRequest(
-                    PaymentIntentId.First(new OrderId(Guid.CreateVersion7())).Key, "psp_x"), ct));
+                channels.For("default").VoidAsync(
+                    new VoidRequest(PaymentIntentId.First(new OrderId(Guid.CreateVersion7())).Key, "psp_x"),
+                    ct));
         }
 
         Attempts attempts = new();

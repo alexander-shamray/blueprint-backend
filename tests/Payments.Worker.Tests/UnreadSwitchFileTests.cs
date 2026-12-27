@@ -20,7 +20,9 @@ public sealed class UnreadSwitchFileTests : IDisposable
     public async Task A_file_that_reloads_broken_keeps_its_name_off_and_is_degraded_until_it_is_mended()
     {
         await File.WriteAllTextAsync(
-            FilePath, """{ "Switches": { "Off": [ "a-loop" ] } }""", TestContext.Current.CancellationToken);
+            FilePath,
+            """{ "Switches": { "Off": [ "a-loop" ] } }""",
+            TestContext.Current.CancellationToken);
         IConfigurationRoot configuration = new ConfigurationBuilder().AddOperatorSwitchFile(FilePath).Build();
         ServiceCollection services = new();
         services.AddLogging();
@@ -38,7 +40,9 @@ public sealed class UnreadSwitchFileTests : IDisposable
         broken.Description.ShouldContain("a-loop");
 
         await File.WriteAllTextAsync(
-            FilePath, """{ "Switches": { "Off": [] } }""", TestContext.Current.CancellationToken);
+            FilePath,
+            """{ "Switches": { "Off": [] } }""",
+            TestContext.Current.CancellationToken);
         configuration.Reload();
 
         switches.IsOff("a-loop").ShouldBeFalse();

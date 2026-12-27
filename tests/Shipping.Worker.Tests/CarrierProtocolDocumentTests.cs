@@ -68,7 +68,13 @@ public sealed partial class CarrierProtocolDocumentTests
         // The adapter's own request lines, read from its source.
         string adapter = File.ReadAllText(
             Path.Combine(
-                Root, "src", "Services", "Shipping", "Shipping.Infrastructure", "Carrier", "HttpCarrierGateway.cs"));
+                Root,
+                "src",
+                "Services",
+                "Shipping",
+                "Shipping.Infrastructure",
+                "Carrier",
+                "HttpCarrierGateway.cs"));
         string[] called = [.. AdapterRoute()
             .Matches(adapter)
             .Select(m => m.Groups["method"].Value.ToUpperInvariant() + " /" +

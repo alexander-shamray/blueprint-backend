@@ -114,7 +114,11 @@ public static class ProtocolChecks
         foreach (string act in (string[])["A cancellation", "A cancellation replayed"])
         {
             Answered(
-                await target.Carrier.CancelAsync(offer, reference, ct), HttpStatusCode.OK, "cancelled", act, "code");
+                await target.Carrier.CancelAsync(offer, reference, ct),
+                HttpStatusCode.OK,
+                "cancelled",
+                act,
+                "code");
         }
     }
 

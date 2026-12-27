@@ -285,7 +285,10 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
             if (!pass.Delivered.IsEmpty)
             {
                 await WriteAsync(
-                    connection, "complete", _completeSql, new { Ids = JsonSerializer.Serialize(pass.Delivered) });
+                    connection,
+                    "complete",
+                    _completeSql,
+                    new { Ids = JsonSerializer.Serialize(pass.Delivered) });
             }
 
             if (!pass.HandedBack.IsEmpty)
@@ -301,7 +304,11 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
         if (!paused)
         {
             PublishBlocked(
-                _log, BrokerDeadline.Limit.TotalSeconds, pass.HandedBack.Count, BrokerPauseSeconds, pass.Blocked);
+                _log,
+                BrokerDeadline.Limit.TotalSeconds,
+                pass.HandedBack.Count,
+                BrokerPauseSeconds,
+                pass.Blocked);
         }
 
         // One lease for all, as one claim statement reads the engine's clock once.

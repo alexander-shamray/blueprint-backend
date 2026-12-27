@@ -175,13 +175,23 @@ public class OrderTaxTests
         OrderLine apples = order.Lines[0];
         OrderLine lamp = order.Lines[1];
         OrderAddition candle = new(
-            ProductId.New(), UnitsOfMeasure.Piece, 2m, Money.Of(3m, "EUR"), lamp.Id, "Candle", Standard);
+            ProductId.New(),
+            UnitsOfMeasure.Piece,
+            2m,
+            Money.Of(3m, "EUR"),
+            lamp.Id,
+            "Candle",
+            Standard);
 
         order.Propose(Guid.CreateVersion7(), [(apples.Id, 2.5m)], Now, TimeSpan.FromMinutes(5), [candle]);
 
         OrderAmendmentProposedDomainEvent proposed = Raised<OrderAmendmentProposedDomainEvent>(order);
         proposed.Breakdown.ShouldBe(new OrderBreakdown(
-            Money.Of(16m, "EUR"), Money.Of(1.70m, "EUR"), false, Money.Zero("EUR"), Money.Zero("EUR")));
+            Money.Of(16m, "EUR"),
+            Money.Of(1.70m, "EUR"),
+            false,
+            Money.Zero("EUR"),
+            Money.Zero("EUR")));
         proposed.Total.ShouldBe(Money.Of(17.70m, "EUR"));
         proposed.Lines.Select(l => (l.ProductName, l.Tax!.Amount.Amount))
             .ShouldBe([("Apples", 0.50m), ("Lamp", 0m), ("Candle", 1.20m)]);

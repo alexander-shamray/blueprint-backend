@@ -102,8 +102,19 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
             ignoreOrder: true);
         root.GetProperty("address").EnumerateObject().Select(p => p.Name).ShouldBe(
             [
-                "line1", "line2", "city", "postalCode", "country", "apartment", "entrance", "floor", "entryCode",
-                "courierComment", "leaveAtDoor", "latitude", "longitude"
+                "line1",
+                "line2",
+                "city",
+                "postalCode",
+                "country",
+                "apartment",
+                "entrance",
+                "floor",
+                "entryCode",
+                "courierComment",
+                "leaveAtDoor",
+                "latitude",
+                "longitude"
             ],
             ignoreOrder: true);
         root.GetProperty("shipmentId").GetGuid().ShouldBe(shipment.Value);
@@ -662,8 +673,7 @@ public sealed class HttpCarrierGatewayTests : IClassFixture<HttpCarrierGatewayTe
     {
         using ShippingWorkerFactory factory = new(Unreachable.Sql, Unreachable.Rabbit, address);
         using WebApplicationFactory<Program> production =
-            factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext(
-                "Shipping", "RabbitMq"));
+            factory.WithWebHostBuilder(b => b.UseEnvironment("Production").AcceptPlaintext("Shipping", "RabbitMq"));
 
         if (starts)
             production.Services.GetRequiredService<ICarrierGateway>().ShouldNotBeNull();

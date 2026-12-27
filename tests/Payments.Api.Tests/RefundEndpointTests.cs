@@ -40,7 +40,9 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
         using HttpClient client = Admin();
 
         PaymentView view = await RefundedAsync(
-            client, order, new RefundPaymentRequest(refund, 42.10m, "EUR", "goods_returned"));
+            client,
+            order,
+            new RefundPaymentRequest(refund, 42.10m, "EUR", "goods_returned"));
 
         RefundView row = view.Refunds.ShouldHaveSingleItem();
         row.RefundId.ShouldBe(refund);
@@ -91,7 +93,9 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
 
         await RefundedAsync(client, order, new RefundPaymentRequest(Guid.CreateVersion7(), 30m, "EUR", "goodwill"));
         PaymentView view = await RefundedAsync(
-            client, order, new RefundPaymentRequest(Guid.CreateVersion7(), 12.10m, "EUR", "goods_returned"));
+            client,
+            order,
+            new RefundPaymentRequest(Guid.CreateVersion7(), 12.10m, "EUR", "goods_returned"));
 
         view.Refunds.Select(r => r.Amount).ShouldBe([30m, 12.10m]);
         (await StagedAsync(nameof(PaymentRefunded))).Count.ShouldBe(2, "one for each refund, with its own amount");
@@ -191,7 +195,9 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
         using HttpClient client = Admin();
 
         PaymentView asked = await RefundedAsync(
-            client, order, new RefundPaymentRequest(refund, 12.50m, "EUR", "goodwill"));
+            client,
+            order,
+            new RefundPaymentRequest(refund, 12.50m, "EUR", "goodwill"));
 
         asked.Refunds.ShouldHaveSingleItem().Status.ShouldBe("Accepted");
         asked.Refunds[0].SettledAt.ShouldBeNull();
@@ -261,7 +267,9 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
 
         // Under a new id: the failed one's would replay its first answer for ever.
         PaymentView view = await RefundedAsync(
-            client, order, new RefundPaymentRequest(Guid.CreateVersion7(), 42.10m, "EUR", "goodwill"));
+            client,
+            order,
+            new RefundPaymentRequest(Guid.CreateVersion7(), 42.10m, "EUR", "goodwill"));
         view.Refunds.Select(r => r.Status).ShouldBe(["Failed", "Accepted"]);
     }
 
@@ -273,7 +281,9 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
         using HttpClient client = Admin();
 
         PaymentView view = await RefundedAsync(
-            client, order, new RefundPaymentRequest(Guid.CreateVersion7(), 42.10m, "EUR", "goodwill"));
+            client,
+            order,
+            new RefundPaymentRequest(Guid.CreateVersion7(), 42.10m, "EUR", "goodwill"));
 
         RefundView row = view.Refunds.ShouldHaveSingleItem();
         row.Status.ShouldBe("Failed");

@@ -246,7 +246,11 @@ public sealed class HttpErpConnectorTests
         HttpErpConnector connector = new(new StubHandler(_ => (answered, "{}")).Client());
 
         await Should.ThrowAsync<ConnectorFaultException>(() => connector.PutDocumentAsync(
-            code, 1, new OrderId(Guid.CreateVersion7()), Content(Line("SIM-LAMP", 1m)), Ct));
+            code,
+            1,
+            new OrderId(Guid.CreateVersion7()),
+            Content(Line("SIM-LAMP", 1m)),
+            Ct));
     }
 
     [Theory]

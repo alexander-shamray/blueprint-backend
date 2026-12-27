@@ -79,7 +79,14 @@ public sealed class ErasureJourney(FirstJurisdictionWorld world)
         // A new database fails here until someone has decided what the choreography owes it.
         (await world.DatabasesAsync()).ShouldBe(
             [
-                "Bff", "Catalog", "Inventory", "Notifications", "Ordering", "Payments", "Privacy", "Receipts",
+                "Bff",
+                "Catalog",
+                "Inventory",
+                "Notifications",
+                "Ordering",
+                "Payments",
+                "Privacy",
+                "Receipts",
                 "Shipping"
             ]);
 

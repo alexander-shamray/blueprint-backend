@@ -97,7 +97,10 @@ public sealed class CarrierPacingOptionsTests
     {
         string[] unread =
         [
-            "CarrierPacing_TrackingTick", "CarrierPacing__", "Carrier-Pacing__TrackingTick", "TrackingTick",
+            "CarrierPacing_TrackingTick",
+            "CarrierPacing__",
+            "Carrier-Pacing__TrackingTick",
+            "TrackingTick",
             "CarrierPacing:TrackingTick",
         ];
 
@@ -110,11 +113,16 @@ public sealed class CarrierPacingOptionsTests
         // Single quotes, and a bare value holding a space, still put the key before the judge.
         string[] spelledOtherwise =
         [
-            "      'CarrierPacing_TrackingTick': '00:00:01'", "      CarrierPacing_TrackingTick: 00:00:01 extra",
-            "      - CarrierPacing_TrackingTick=a b", "      - 'CarrierPacing_TrackingTick=00:00:01'",
-            "      CarrierPacing_TrackingTick: it's", "      - CarrierPacing_TrackingTick=it's",
-            "      'CarrierPacing_TrackingTick': 'it''s'", "      - \"CarrierPacing_TrackingTick=a #b\"",
-            "      - \"CarrierPacing_TrackingTick=a\\\"b\"", "      CarrierPacing_TrackingTick: \"a\\\"b\"",
+            "      'CarrierPacing_TrackingTick': '00:00:01'",
+            "      CarrierPacing_TrackingTick: 00:00:01 extra",
+            "      - CarrierPacing_TrackingTick=a b",
+            "      - 'CarrierPacing_TrackingTick=00:00:01'",
+            "      CarrierPacing_TrackingTick: it's",
+            "      - CarrierPacing_TrackingTick=it's",
+            "      'CarrierPacing_TrackingTick': 'it''s'",
+            "      - \"CarrierPacing_TrackingTick=a #b\"",
+            "      - \"CarrierPacing_TrackingTick=a\\\"b\"",
+            "      CarrierPacing_TrackingTick: \"a\\\"b\"",
         ];
 
         foreach (string line in spelledOtherwise)
@@ -126,7 +134,8 @@ public sealed class CarrierPacingOptionsTests
         // A well-formed key whose double-quoted value holds an escape YAML would unescape is refused, not kept raw.
         string[] escaped =
         [
-            "      CarrierPacing__TrackingTick: \"a\\\"b\"", "      - \"CarrierPacing__TrackingTick=a\\\\b\"",
+            "      CarrierPacing__TrackingTick: \"a\\\"b\"",
+            "      - \"CarrierPacing__TrackingTick=a\\\\b\"",
             "      CarrierPacing__TrackingTick: \"00:00:01\\n\"",
         ];
 

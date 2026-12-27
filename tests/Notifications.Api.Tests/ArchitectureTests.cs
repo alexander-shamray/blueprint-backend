@@ -59,8 +59,12 @@ public class ArchitectureTests
     /// <summary>§4.2's building blocks by name, because Common.TestSupport is named like one and is not.</summary>
     private static readonly string[] BuildingBlocks =
     [
-        "Common.Application", "Common.Contracts", "Common.Domain", "Common.Infrastructure",
-        "Common.Infrastructure.Messaging", "Common.Web"
+        "Common.Application",
+        "Common.Contracts",
+        "Common.Domain",
+        "Common.Infrastructure",
+        "Common.Infrastructure.Messaging",
+        "Common.Web"
     ];
 
     /// <summary>The first-party references outside the allow-lists above.</summary>
@@ -87,8 +91,11 @@ public class ArchitectureTests
     {
         AssemblyName[] references =
         [
-            new("Notifications.Infrastructure"), new("Notifications.Worker"), new("Notifications.Migrator"),
-            new("Notifications.TestSupport"), new("Common.Web")
+            new("Notifications.Infrastructure"),
+            new("Notifications.Worker"),
+            new("Notifications.Migrator"),
+            new("Notifications.TestSupport"),
+            new("Common.Web")
         ];
 
         Foreign(references).ShouldBe(["Notifications.Migrator", "Notifications.TestSupport", "Notifications.Worker"]);

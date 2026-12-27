@@ -42,8 +42,7 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     private Task<DeviceWrite> RegisterAsync(Guid subject, Guid installation, string token, long sequence) =>
         RegisterAsync(subject, installation, token, sequence, KeyOf(installation));
 
-    private Task<DeviceWrite> RegisterAsync(
-        Guid subject, Guid installation, string token, long sequence, byte[] key) =>
+    private Task<DeviceWrite> RegisterAsync(Guid subject, Guid installation, string token, long sequence, byte[] key) =>
         SendAsync(new RegisterDeviceCommand(subject, installation, Platform, App, token, sequence, key));
 
     private Task<DeviceWrite> SignOutAsync(Guid? subject, Guid installation, long sequence) =>
@@ -51,15 +50,18 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
 
     private Task<string?> TokenAsync(Guid installation) =>
         fixture.ScalarAsync<string?>(
-            "SELECT Value = Token FROM notifications.DeviceInstallations WHERE InstallationId = {0}", installation);
+            "SELECT Value = Token FROM notifications.DeviceInstallations WHERE InstallationId = {0}",
+            installation);
 
     private Task<Guid?> SubjectAsync(Guid installation) =>
         fixture.ScalarAsync<Guid?>(
-            "SELECT Value = SubjectId FROM notifications.DeviceInstallations WHERE InstallationId = {0}", installation);
+            "SELECT Value = SubjectId FROM notifications.DeviceInstallations WHERE InstallationId = {0}",
+            installation);
 
     private Task<long> SequenceAsync(Guid installation) =>
         fixture.ScalarAsync<long>(
-            "SELECT Value = Sequence FROM notifications.DeviceInstallations WHERE InstallationId = {0}", installation);
+            "SELECT Value = Sequence FROM notifications.DeviceInstallations WHERE InstallationId = {0}",
+            installation);
 
     private Task<DateTimeOffset> LastSeenAsync(Guid installation) =>
         fixture.ScalarAsync<DateTimeOffset>(
@@ -100,7 +102,9 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     [InlineData(5, "token-b", "equal to the row's but asking for something else")]
     [InlineData(1006, "token-b", "past the step above the row's")]
     public async Task A_stale_registration_changes_nothing_and_is_told_the_rows_sequence(
-        long sequence, string token, string because)
+        long sequence,
+        string token,
+        string because)
     {
         Guid subject = Guid.CreateVersion7();
         Guid installation = Guid.CreateVersion7();
@@ -134,7 +138,10 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     [InlineData(true, false, 6, "the caller's own live row")]
     [InlineData(false, true, 7, "a row a sign-out cleared, which keeps its key")]
     public async Task A_registration_under_another_key_is_refused_and_told_no_sequence(
-        bool callerHoldsIt, bool signedOut, long sequence, string because)
+        bool callerHoldsIt,
+        bool signedOut,
+        long sequence,
+        string because)
     {
         Guid holder = Guid.CreateVersion7();
         Guid installation = Guid.CreateVersion7();
@@ -162,7 +169,8 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
         byte[] first = KeyOf(Guid.CreateVersion7());
         await RegisterAsync(subject, installation, "token-a", 1);
         await fixture.ExecuteAsync(
-            "UPDATE notifications.DeviceInstallations SET KeyHash = NULL WHERE InstallationId = {0}", installation);
+            "UPDATE notifications.DeviceInstallations SET KeyHash = NULL WHERE InstallationId = {0}",
+            installation);
 
         (await RegisterAsync(subject, installation, "token-a", 2, first)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
 
@@ -211,7 +219,8 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
         (await TokenAsync(installations[0])).ShouldBeNull("ten is DeviceTokenOptions.MaxPerSubject's default");
         (await TokenAsync(installations[1])).ShouldBe("token-1");
         (await fixture.ScalarAsync<int>(
-                "SELECT Value = COUNT(*) FROM notifications.DeviceInstallations WHERE SubjectId = {0}", subject))
+            "SELECT Value = COUNT(*) FROM notifications.DeviceInstallations WHERE SubjectId = {0}",
+            subject))
             .ShouldBe(10);
     }
 
@@ -426,7 +435,8 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
 
         devices.ShouldBe(1, "thirty days is DeviceTokenOptions.StaleAfter's default");
         (await fixture.ScalarAsync<int>(
-                "SELECT Value = COUNT(*) FROM notifications.DeviceInstallations WHERE InstallationId = {0}", stale))
+            "SELECT Value = COUNT(*) FROM notifications.DeviceInstallations WHERE InstallationId = {0}",
+            stale))
             .ShouldBe(0);
         (await TokenAsync(fresher)).ShouldBe("token-b");
     }

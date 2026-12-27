@@ -115,7 +115,12 @@ public class PreferenceHandlerTests
         states.Single(s => s is { Topic: "order-placed", Channel: "email" }).Source
             .ShouldBe(PreferenceSource.Required);
         states.Single(s => s is { Topic: "shipment-dispatched", Channel: "push" })
-            .ShouldBe(new PreferenceState("shipment-dispatched", "push", false, PreferenceSource.Set, Now,
+            .ShouldBe(new PreferenceState(
+                "shipment-dispatched",
+                "push",
+                false,
+                PreferenceSource.Set,
+                Now,
                 withdrawn.EntryId));
         states.Where(s => s.Topic == "order-amendment-proposed").Select(s => s.Source)
             .ShouldBe([PreferenceSource.Required, PreferenceSource.Required, PreferenceSource.Required]);
