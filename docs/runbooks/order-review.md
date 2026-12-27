@@ -176,9 +176,10 @@ Work it in this order:
    `OrderId`:
 
    ```bash
-   curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-     -d '{"reason": "customer_request"}' \
-     "$GATEWAY/api/v1/orders/$ORDER_ID/cancel"
+   printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+     curl -X POST -H @- -H "Content-Type: application/json" \
+       -d '{"reason": "customer_request"}' \
+       "$GATEWAY/api/v1/orders/$ORDER_ID/cancel"
    ```
 
    Payments voids the authorisation off the `OrderCancelled` the order then
@@ -1137,9 +1138,10 @@ them all.
    ```
 
    ```bash
-   curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-     -d "{\"refundId\": \"$REFUND_ID\", \"amount\": 12.50, \"currency\": \"EUR\", \"reason\": \"goods_returned\"}" \
-     "$GATEWAY/api/v1/payments/$ORDER_ID/refunds"
+   printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+     curl -X POST -H @- -H "Content-Type: application/json" \
+       -d "{\"refundId\": \"$REFUND_ID\", \"amount\": 12.50, \"currency\": \"EUR\", \"reason\": \"goods_returned\"}" \
+       "$GATEWAY/api/v1/payments/$ORDER_ID/refunds"
    ```
 
    The same refund id is the same refund, so a retry asks the provider
