@@ -177,6 +177,10 @@ class Detects(unittest.TestCase):
                       'Tr0ub"4dor', "Tr0ub[4dor", "Tr0ub<4>dor"):
             with self.subTest(value):
                 self.assertEqual(found("env-assignment", f"SQL_PASSWORD={value}"), [value])
+        # So is a `!` that no member read follows, and a prefixed string that is plain text.
+        for value in ("P!ssw0rd(1)", "Tr0ub(4)!", 'b"Tr0ub4dor"', '$"Tr0ub4dor"'):
+            with self.subTest(value):
+                self.assertEqual(found("env-assignment", f"SQL_PASSWORD={value}"), [value])
 
     def test_yaml_credential_value(self):
         self.assertEqual(found("yaml-credential-value", "password: Tr0ub4dor"), ["Tr0ub4dor"])
@@ -190,7 +194,8 @@ class Detects(unittest.TestCase):
             found("yaml-credential-value", "      SQL_PASSWORD: ${SQL_PASSWORD:-Tr0ub4dor}"), ["Tr0ub4dor"])
         # A value contained in its key name is still a value here, unlike a field storing its parameter.
         self.assertEqual(found("yaml-credential-value", "KC_BOOTSTRAP_ADMIN_PASSWORD: admin"), ["admin"])
-        for value in ("Tr0ub;4dor", "Tr0ub,4dor", "Tr0ub(4)dor", "Tr0ub'4dor", 'Tr0ub"4dor'):
+        for value in ("Tr0ub;4dor", "Tr0ub,4dor", "Tr0ub(4)dor", "Tr0ub'4dor", 'Tr0ub"4dor', "Tr0ub!4dor(",
+                      '$"Tr0ub4dor"'):
             with self.subTest(value):
                 self.assertEqual(found("yaml-credential-value", f"password: {value}"), [value])
 
