@@ -209,6 +209,11 @@ class Agents(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no entry for PR 5 at h9"):
             qs.review_findings("claude", entries, 5, "h9")
 
+    def test_every_git_call_admits_a_path_past_the_windows_limit(self):
+        with mock.patch.object(qs, "run") as call:
+            qs.git("worktree", "add", "x")
+        self.assertEqual(call.call_args.args, ("git", "-c", "core.longpaths=true", "worktree", "add", "x"))
+
     def test_git_runs_in_the_checkout_the_script_stands_in_unless_told_otherwise(self):
         with mock.patch.object(qs.subprocess, "run", return_value=mock.Mock(returncode=0)) as call:
             qs.run("git", "status")
