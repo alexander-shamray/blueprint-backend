@@ -186,8 +186,9 @@ def _backlog_settled(world: harness.World) -> tuple[bool, str]:
     # The stopped consumer raised the next phase's alert too, which has to go before that phase causes it.
     lost = world.alerts.state(LOST_ALERT)
     depth, consumers = world.broker.queues().get(QUEUE, (0, 0))
-    return (state == "inactive" and lost == "inactive" and consumers > 0,
-            f"{BACKLOG_ALERT} is {state}, {LOST_ALERT} is {lost}, {QUEUE} holds {depth} with {consumers} consumers")
+    return (
+        state == "inactive" and lost == "inactive" and consumers > 0,
+        f"{BACKLOG_ALERT} is {state}, {LOST_ALERT} is {lost}, {QUEUE} holds {depth} with {consumers} consumers")
 
 
 LOST_ALERT = "QueueWithoutConsumer"
@@ -228,9 +229,21 @@ def _lost_settled(world: harness.World) -> tuple[bool, str]:
 
 
 NEXT = SimpleNamespace(
-    RUNBOOK=RUNBOOK, IMPACT="data", SUSTAINED=True, ALERT=BACKLOG_ALERT, DEADLINE=BACKLOG_DEADLINE,
+    RUNBOOK=RUNBOOK,
+    IMPACT="data",
+    SUSTAINED=True,
+    ALERT=BACKLOG_ALERT,
+    DEADLINE=BACKLOG_DEADLINE,
     cause=_backlog_cause,
-    first_step=_backlog_first_step, restore=_backlog_restore, settled=_backlog_settled,
+    first_step=_backlog_first_step,
+    restore=_backlog_restore,
+    settled=_backlog_settled,
     NEXT=SimpleNamespace(
-        RUNBOOK=RUNBOOK, IMPACT="outage", ALERT=LOST_ALERT, DEADLINE=LOST_DEADLINE, cause=_lost_cause,
-        first_step=_lost_first_step, restore=_lost_restore, settled=_lost_settled))
+        RUNBOOK=RUNBOOK,
+        IMPACT="outage",
+        ALERT=LOST_ALERT,
+        DEADLINE=LOST_DEADLINE,
+        cause=_lost_cause,
+        first_step=_lost_first_step,
+        restore=_lost_restore,
+        settled=_lost_settled))

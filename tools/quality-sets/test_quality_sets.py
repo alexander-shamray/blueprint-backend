@@ -30,9 +30,16 @@ def sweep_body(affected, found=f"Found by the #433 security sweep (round 6) at {
 
 
 def comment(cid, pr, path="a.cs", line=10, login="Copilot", head="h1", reply=None, original_line=None):
-    return {"id": cid, "user": {"login": login}, "pull_request_url": f"https://api.github.com/repos/o/r/pulls/{pr}",
-            "path": path, "line": line, "original_line": original_line, "original_commit_id": head,
-            "body": "  a\n  finding ", "in_reply_to_id": reply}
+    return {
+        "id": cid,
+        "user": {"login": login},
+        "pull_request_url": f"https://api.github.com/repos/o/r/pulls/{pr}",
+        "path": path,
+        "line": line,
+        "original_line": original_line,
+        "original_commit_id": head,
+        "body": "  a\n  finding ",
+        "in_reply_to_id": reply}
 
 
 class Sweeps(unittest.TestCase):
@@ -101,8 +108,17 @@ class Reviews(unittest.TestCase):
 
     def test_a_top_level_reviewer_comment_on_a_merged_pr_becomes_an_entry(self):
         got = qs.review_entries([comment(1, 5)], {5: "base5"})
-        self.assertEqual(got, [{"id": 1, "pr": 5, "base": "base5", "head": "h1", "reviewer": "Copilot",
-                                "path": "a.cs", "line": 10, "text": "a finding"}])
+        self.assertEqual(
+            got,
+            [{
+                "id": 1,
+                "pr": 5,
+                "base": "base5",
+                "head": "h1",
+                "reviewer": "Copilot",
+                "path": "a.cs",
+                "line": 10,
+                "text": "a finding"}])
 
     def test_the_line_is_the_one_the_head_was_reviewed_at_not_the_latest_commits(self):
         moved = comment(1, 5, line=55, original_line=40)
@@ -112,8 +128,12 @@ class Reviews(unittest.TestCase):
         self.assertEqual(qs.review_entries([comment(3, 5, line=12)], {5: "b"})[0]["line"], 12)
 
     def test_replies_other_authors_unmerged_prs_and_lost_commits_are_dropped(self):
-        comments = [comment(1, 5, reply=99), comment(2, 5, login="alexander-shamray"),
-                    comment(3, 6), comment(4, 5, head="gone"), comment(5, 5, line=None)]
+        comments = [
+            comment(1, 5, reply=99),
+            comment(2, 5, login="alexander-shamray"),
+            comment(3, 6),
+            comment(4, 5, head="gone"),
+            comment(5, 5, line=None)]
         self.assertEqual(qs.review_entries(comments, {5: "b"}), [])
 
     def test_a_value_after_a_password_key_is_masked_in_any_spacing_and_case(self):
@@ -134,10 +154,15 @@ class Reviews(unittest.TestCase):
 
 
 class Scoring(unittest.TestCase):
-    sweeps = [{"issue": 1, "commit": SHA, "paths": ["a.py"]}, {"issue": 2, "commit": SHA, "paths": ["b.py", "c.py"]},
-              {"issue": 3, "commit": "f" * 40, "paths": ["a.py"]}, {"issue": 4, "commit": SHA, "paths": []}]
-    reviews = [{"id": 1, "head": "h1", "path": "a.cs", "line": 10}, {"id": 2, "head": "h1", "path": "a.cs", "line": 90},
-               {"id": 3, "head": "h2", "path": "a.cs", "line": 10}]
+    sweeps = [
+        {"issue": 1, "commit": SHA, "paths": ["a.py"]},
+        {"issue": 2, "commit": SHA, "paths": ["b.py", "c.py"]},
+        {"issue": 3, "commit": "f" * 40, "paths": ["a.py"]},
+        {"issue": 4, "commit": SHA, "paths": []}]
+    reviews = [
+        {"id": 1, "head": "h1", "path": "a.cs", "line": 10},
+        {"id": 2, "head": "h1", "path": "a.cs", "line": 90},
+        {"id": 3, "head": "h2", "path": "a.cs", "line": 10}]
 
     def test_a_sweep_entry_is_found_by_any_finding_in_any_of_its_files(self):
         got = qs.score(self.sweeps, [{"file": "c.py", "line": 1}], SHA)
@@ -204,9 +229,13 @@ class Agents(unittest.TestCase):
         self.assertIsNone(qs.agent_json('{"status": "ok", "findings": null}'))
 
     def test_a_reply_that_says_nothing_was_read_is_refused_rather_than_taken_as_clean(self):
-        for agent, reply in (("bug-auditor", {"status": "unreadable-root"}), ("bug-auditor", {"status": "empty-scope"}),
-                             ("security-auditor", {}), ("branch-reviewer", {"read": ["a"], "skipped": ["bar"]}),
-                             ("branch-reviewer", {"read": [], "skipped": []})):
+        for agent, reply in (
+            ("bug-auditor", {"status": "unreadable-root"}),
+            ("bug-auditor", {"status": "empty-scope"}),
+            ("security-auditor", {}),
+            ("branch-reviewer", {"read": ["a"], "skipped": ["bar"]}),
+            ("branch-reviewer", {"read": [], "skipped": []})
+        ):
             done = mock.Mock(stdout=json.dumps({**reply, "findings": []}), returncode=0)
             with self.subTest(agent=agent, reply=reply), mock.patch.object(qs, "run", return_value=done), \
                     self.assertRaisesRegex(SystemExit, "did not read"):
@@ -275,7 +304,10 @@ class Agents(unittest.TestCase):
         self.assertEqual([c.kwargs["cwd"] for c in call.call_args_list], [qs.REPO, "elsewhere"])
 
     def test_an_agents_definition_is_the_checkouts_own_with_its_tool_grant(self):
-        for name, tools in (("branch-reviewer", ["Read", "Grep", "Glob"]), ("security-auditor", ["Read", "Grep", "Glob"])):
+        for name, tools in (
+            ("branch-reviewer", ["Read", "Grep", "Glob"]),
+            ("security-auditor", ["Read", "Grep", "Glob"])
+        ):
             got = json.loads(qs.agent_definition(name))[name]
             self.assertEqual(got["tools"], tools)
             self.assertTrue(got["description"] and got["prompt"])

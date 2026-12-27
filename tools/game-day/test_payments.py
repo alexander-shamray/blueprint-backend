@@ -79,8 +79,14 @@ class World:
                     raise harness.GameDayError("not routed")
                 return "sent-1"
 
-        self.world = harness.World(Compose(), Alerts(), None, Logs(), lambda message: None, broker=Broker(),
-                                   ingress=Ingress())
+        self.world = harness.World(
+            Compose(),
+            Alerts(),
+            None,
+            Logs(),
+            lambda message: None,
+            broker=Broker(),
+            ingress=Ingress())
 
 
 class Plants(unittest.TestCase):
@@ -154,9 +160,11 @@ class RefundOverdue(unittest.TestCase):
         self.assertEqual("Payments", database)
         self.assertIn(f"('{refund.ORDER_ID}', N'Captured',", payment)
         self.assertIn(f"('{refund.REFUND_ID}', '{refund.ORDER_ID}', 'Refund', 'Accepted',", planted)
-        self.assertEqual([("payments.Refunds", "RefundId", refund.REFUND_ID),
-                          ("payments.PaymentIntents", "OrderId", refund.ORDER_ID)],
-                         re.findall(r"DELETE FROM ([\w.]+) WHERE (\w+) = '([0-9a-f-]+)';", remove))
+        self.assertEqual(
+            [
+                ("payments.Refunds", "RefundId", refund.REFUND_ID),
+                ("payments.PaymentIntents", "OrderId", refund.ORDER_ID)],
+            re.findall(r"DELETE FROM ([\w.]+) WHERE (\w+) = '([0-9a-f-]+)';", remove))
         self.assertNotIn(refund.ORDER_ID, {module.ORDER_ID for module in (pending, review, faults)})
 
     def test_every_planted_column_is_one_its_table_has(self):
@@ -207,8 +215,9 @@ class CollectionOverdue(unittest.TestCase):
         self.assertEqual("Payments", database)
         self.assertIn(f"('{collection.ORDER_ID}', N'OnDelivery',", plant)
         self.assertEqual(f"DELETE FROM payments.PaymentIntents WHERE OrderId = '{collection.ORDER_ID}';", remove)
-        self.assertNotIn(collection.ORDER_ID,
-                         {module.ORDER_ID for module in (pending, review, faults, refund, capture)})
+        self.assertNotIn(
+            collection.ORDER_ID,
+            {module.ORDER_ID for module in (pending, review, faults, refund, capture)})
 
     def test_every_planted_column_is_one_the_table_has_and_no_check_is_owed(self):
         model = source("Payments.Infrastructure", "Persistence", "Migrations", "PaymentsDbContextModelSnapshot.cs")
@@ -249,8 +258,9 @@ class CaptureFailed(unittest.TestCase):
         self.assertEqual("Payments", database)
         self.assertIn(f"('{capture.ORDER_ID}', N'Authorised', 42.10, 'EUR',", plant)
         self.assertEqual((("broker", "open"), ("broker", "close")), (opened, closed))
-        self.assertEqual((capture.ENDPOINT, capture.MESSAGE_TYPE,
-                          {"orderId": capture.ORDER_ID, "amount": 42.10, "currency": "EUR"}), sent)
+        self.assertEqual(
+            (capture.ENDPOINT, capture.MESSAGE_TYPE, {"orderId": capture.ORDER_ID, "amount": 42.10, "currency": "EUR"}),
+            sent)
         self.assertNotIn(capture.ORDER_ID, {module.ORDER_ID for module in (pending, review, faults, refund)})
 
     def test_a_publish_that_was_not_routed_still_clears_the_password(self):
@@ -263,8 +273,10 @@ class CaptureFailed(unittest.TestCase):
         stack = World()
         capture.restore(stack.world)
         self.assertEqual(
-            [("Payments", f"DELETE FROM payments.PaymentIntents WHERE OrderId = '{capture.ORDER_ID}';"),
-             ("Ordering", f"DELETE FROM ordering.OrderReviews WHERE OrderId = '{capture.ORDER_ID}';")], stack.sent)
+            [
+                ("Payments", f"DELETE FROM payments.PaymentIntents WHERE OrderId = '{capture.ORDER_ID}';"),
+                ("Ordering", f"DELETE FROM ordering.OrderReviews WHERE OrderId = '{capture.ORDER_ID}';")],
+            stack.sent)
 
     def test_every_planted_column_is_one_the_table_has_and_no_check_is_owed(self):
         model = source("Payments.Infrastructure", "Persistence", "Migrations", "PaymentsDbContextModelSnapshot.cs")
@@ -281,8 +293,9 @@ class CaptureFailed(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("namespace Common.Contracts.Payments.V1;", contract)
         self.assertIn("record CapturePayment(Guid OrderId, decimal Amount, string Currency);", contract)
-        self.assertIn(f'CommandsQueue = "{capture.ENDPOINT}";',
-                      source("Payments.Infrastructure", "Messaging", "DependencyInjection.cs"))
+        self.assertIn(
+            f'CommandsQueue = "{capture.ENDPOINT}";',
+            source("Payments.Infrastructure", "Messaging", "DependencyInjection.cs"))
 
     def test_the_reference_is_one_the_simulator_declines_the_capture_of(self):
         mapping = (harness.ROOT / "deploy/compose/psp-simulator/mappings/capture-declined.json").read_text(
@@ -292,19 +305,22 @@ class CaptureFailed(unittest.TestCase):
         self.assertIn("N'psp_07_gameday'", capture._PLANT)
 
     def test_the_rule_counts_the_ends_that_took_no_money_of_the_counter_the_host_records(self):
-        outcomes = dict(re.findall(r'const string (\w+) = "(\w+)";', source(
-            "Payments.Application", "Intents", "TakeCapture", "TakeCaptureCommand.cs")))
+        outcomes = dict(re.findall(
+            r'const string (\w+) = "(\w+)";',
+            source("Payments.Application", "Intents", "TakeCapture", "TakeCaptureCommand.cs")))
         self.assertEqual({"Captured", "Declined", "Voided", "Unchanged"}, set(outcomes))
         matched = set(re.findall(r'payments_captures_total\{outcome=~"([\w|]+)"', rule(capture.ALERT)))
         self.assertEqual({f"{outcomes['Declined']}|{outcomes['Voided']}"}, matched)
-        self.assertIn('"payments.captures"', source(
-            "Payments.Application", "Intents", "CapturePayment", "CaptureMetrics.cs"))
+        self.assertIn(
+            '"payments.captures"',
+            source("Payments.Application", "Intents", "CapturePayment", "CaptureMetrics.cs"))
 
     def test_the_query_and_the_log_line_are_the_runbooks(self):
         self.assertIn(squash(capture._REFUSED), squash(runbook(capture.RUNBOOK)))
         self.assertIn("The capture for order … of payment … failed", squash(runbook(capture.RUNBOOK)))
-        self.assertIn("The capture for order {OrderId} of payment {Reference} failed", source(
-            "Payments.Application", "Intents", "TakeCapture", "TakeCaptureHandler.cs"))
+        self.assertIn(
+            "The capture for order {OrderId} of payment {Reference} failed",
+            source("Payments.Application", "Intents", "TakeCapture", "TakeCaptureHandler.cs"))
 
     def test_the_first_step_needs_the_planted_payment_refused_for_the_simulators_reason(self):
         row = (f"{capture.ORDER_ID.upper()}|Authorised|default|psp_07_gameday|42.1000|EUR|2026-12-07 10:00|"
@@ -324,10 +340,12 @@ class Review(unittest.TestCase):
     def test_the_pattern_is_the_runbooks_and_the_three_sources(self):
         self.assertIn(review.NOT_APPLIED, runbook(review.RUNBOOK))
         applied, found, unreturned = review.NOT_APPLIED.split("|")
-        self.assertIn(unreturned, source(
-            "Payments.Application", "Reconciliation", "RecordLateReturn", "RecordLateReturnHandler.cs"))
-        self.assertIn(applied, source(
-            "Payments.Application", "Reconciliation", "ApplyProviderStatus", "ApplyProviderStatusHandler.cs"))
+        self.assertIn(
+            unreturned,
+            source("Payments.Application", "Reconciliation", "RecordLateReturn", "RecordLateReturnHandler.cs"))
+        self.assertIn(
+            applied,
+            source("Payments.Application", "Reconciliation", "ApplyProviderStatus", "ApplyProviderStatusHandler.cs"))
         self.assertIn(found, source("Payments.Infrastructure", "Reconciliation", "ReconciliationWorker.cs"))
 
     def test_the_first_step_needs_a_line_that_names_the_planted_order(self):
@@ -360,8 +378,9 @@ class Faults(unittest.TestCase):
         worker = source("Payments.Infrastructure", "Reconciliation", "ReconciliationWorker.cs")
         self.assertIn("Reconciling the payment for order {OrderId} on channel {Channel} failed;", worker)
         self.assertIn("Reconciling the payment for order {OrderId} was refused with {Code};", worker)
-        self.assertIn("No payment channel named '{channel}' is configured.",
-                      source("Payments.Application", "Provider", "UnknownPaymentChannelException.cs"))
+        self.assertIn(
+            "No payment channel named '{channel}' is configured.",
+            source("Payments.Application", "Provider", "UnknownPaymentChannelException.cs"))
 
     def test_the_first_step_needs_the_line_and_the_exception_that_names_the_channel(self):
         line = "Reconciling the payment for order x on channel gameday failed; the row backs off."
@@ -406,9 +425,10 @@ class Refused(unittest.TestCase):
 
     def test_the_first_step_needs_more_refused_than_taken(self):
         def rows(refused_count, taken):
-            return [{"metric": {"channel": "default", "outcome": "refused"}, "value": [0, str(refused_count)]},
-                    {"metric": {"channel": "default", "outcome": "taken"}, "value": [0, str(taken)]},
-                    {"metric": {"channel": "other", "outcome": "refused"}, "value": [0, "99"]}]
+            return [
+                {"metric": {"channel": "default", "outcome": "refused"}, "value": [0, str(refused_count)]},
+                {"metric": {"channel": "default", "outcome": "taken"}, "value": [0, str(taken)]},
+                {"metric": {"channel": "other", "outcome": "refused"}, "value": [0, "99"]}]
         self.assertTrue(refused.first_step(World(rows=rows(10, 2)).world)[0])
         self.assertFalse(refused.first_step(World(rows=rows(2, 10)).world)[0])
         self.assertFalse(refused.first_step(World().world)[0])
@@ -433,18 +453,21 @@ class TheIngress(unittest.TestCase):
         self.assertFalse({name for name in headers if name.lower().startswith("x-signature")})
 
     def test_the_path_and_the_headers_it_leaves_out_are_the_hosts(self):
-        self.assertIn('"/v1/payments/notifications/{channel}"',
-                      source("Payments.Api", "Endpoints", "NotificationEndpoints.cs"))
+        self.assertIn(
+            '"/v1/payments/notifications/{channel}"',
+            source("Payments.Api", "Endpoints", "NotificationEndpoints.cs"))
         signature = source("Payments.Infrastructure", "Provider", "NotificationSignature.cs")
         self.assertIn('TimestampHeader = "X-Signature-Timestamp"', signature)
         self.assertIn('SignatureHeader = "X-Signature"', signature)
 
     def test_its_address_is_the_simulators_and_composes(self):
-        self.assertIn('LocalPayments = "http://localhost:5104/"',
-                      (harness.ROOT / "tools/psp-simulator/SimulatorCommand.cs").read_text(encoding="utf-8"))
+        self.assertIn(
+            'LocalPayments = "http://localhost:5104/"',
+            (harness.ROOT / "tools/psp-simulator/SimulatorCommand.cs").read_text(encoding="utf-8"))
         self.assertEqual("http://localhost:5104", harness.PAYMENTS)
-        self.assertIn('"127.0.0.1:5104:8080"',
-                      (harness.ROOT / "deploy/compose/services/payments.yml").read_text(encoding="utf-8"))
+        self.assertIn(
+            '"127.0.0.1:5104:8080"',
+            (harness.ROOT / "deploy/compose/services/payments.yml").read_text(encoding="utf-8"))
 
 
 class TheOneWithNoScript(unittest.TestCase):

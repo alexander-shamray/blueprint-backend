@@ -157,7 +157,10 @@ def update_dockerfile(repo_root: Path, names: Names, port: int | None) -> str:
     """The host's closure in the restore layer, and the port its unit publishes."""
     text, newline = read(repo_root, COMPOSITE_DOCKERFILE)
     layers = ("Application", "Infrastructure", API_HOST) if names.pure_consumer else (
-        "Domain", "Application", "Infrastructure", API_HOST)
+        "Domain",
+        "Application",
+        "Infrastructure",
+        API_HOST)
     copies = [
         template_line(
             text,
@@ -244,15 +247,16 @@ def update_compose(repo_root: Path, names: Names, port: int | None, unit: str) -
     # Bottom up, so no insertion moves a line a later one is placed by.
     lines.insert(mapping(lines, DEPENDS_KEY, start, end, COMPOSITE_COMPOSE)[1], names.rename(wait).rstrip("\n"))
     if port is not None:
-        lines.insert(
-            mapping(lines, PORTS_KEY, start, end, COMPOSITE_COMPOSE)[1], f'      - "{LOOPBACK}:{port}:{port}"')
+        lines.insert(mapping(lines, PORTS_KEY, start, end, COMPOSITE_COMPOSE)[1], f'      - "{LOOPBACK}:{port}:{port}"')
 
     rendered = unit.replace("\r\n", "\n").split("\n")
     shared = dict(environment(lines, start, end, COMPOSITE_COMPOSE))
     own = [
         f"      {prefix}{key}: {value}"
         for key, value in environment(
-            rendered, *service_block(rendered, f"  {host}:", compose_unit(names)), compose_unit(names))
+            rendered,
+            *service_block(rendered, f"  {host}:", compose_unit(names)),
+            compose_unit(names))
         if shared.get(key) != value
     ]
     if not own:

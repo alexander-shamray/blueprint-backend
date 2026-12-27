@@ -46,23 +46,38 @@ class Stack:
         self.renamed = False
         self.contacts_dropped = False
         self.roles = {}
-        for module in (importlib.import_module("scenarios.address_refused"),
-                       importlib.import_module("scenarios.contact_refused")):
+        for module in (
+            importlib.import_module("scenarios.address_refused"),
+            importlib.import_module("scenarios.contact_refused")
+        ):
             self.roles[(module.GRANT.account, module.GRANT.client)] = {module.GRANT.role}
-        self.queues = {"ordering-commands_error": [("real-1", "elsewhere")],
-                       "ordering-stock-events_skipped": [("real-2", "elsewhere")], BACKLOG_QUEUE: []}
+        self.queues = {
+            "ordering-commands_error": [("real-1", "elsewhere")],
+            "ordering-stock-events_skipped": [("real-2", "elsewhere")],
+            BACKLOG_QUEUE: []}
         self.account_open = False
         self.orders = 0
         self.deliveries = 0
         self.serial = 0
-        self.world = harness.World(self.compose(), self.alerts(), self.order_book(), None, lambda message: None,
-                                   realm=self.realm(), traffic=self.traffic(), broker=self.broker(),
-                                   ingress=self.ingress())
+        self.world = harness.World(
+            self.compose(),
+            self.alerts(),
+            self.order_book(),
+            None,
+            lambda message: None,
+            realm=self.realm(),
+            traffic=self.traffic(),
+            broker=self.broker(),
+            ingress=self.ingress())
 
     def snapshot(self):
-        return (dict(self.services), frozenset(self.rows), self.renamed,
-                {key: frozenset(value) for key, value in self.roles.items()},
-                {name: tuple(messages) for name, messages in self.queues.items()}, self.account_open)
+        return (
+            dict(self.services),
+            frozenset(self.rows),
+            self.renamed,
+            {key: frozenset(value) for key, value in self.roles.items()},
+            {name: tuple(messages) for name, messages in self.queues.items()},
+            self.account_open)
 
     def verbs(self):
         return [call[0] for call in self.calls]
@@ -199,8 +214,10 @@ class Stack:
                 outer.queues[queue] = []
 
             def queues(self):
-                return {name: (len(messages), 1 if name == BACKLOG_QUEUE and outer.services["web-bff"] == "running"
-                               else 0) for name, messages in outer.queues.items()}
+                return {name: (
+                    len(messages),
+                    1 if name == BACKLOG_QUEUE and outer.services["web-bff"] == "running"
+                    else 0) for name, messages in outer.queues.items()}
 
         return Broker()
 
@@ -225,11 +242,18 @@ class Apart(unittest.TestCase):
         # The cause the detached child would run, in this process and not waiting for the alert.
         spawn = lambda runbook, alert: self.child(phase, stack) or 4242
         # The lag half's cause is a loop of pauses, and --restore exists for the process killed inside the first.
-        patches = [mock.patch.object(module, "SUSTAIN_SECONDS", 1e9 if dying else 0, create=True),
-                   mock.patch.object(harness.time, "sleep", side_effect=Killed if dying else None)]
+        patches = [
+            mock.patch.object(module, "SUSTAIN_SECONDS", 1e9 if dying else 0, create=True),
+            mock.patch.object(harness.time, "sleep", side_effect=Killed if dying else None)]
         with patches[0], patches[1]:
-            self.assertEqual([], game_day.cause_only(phase, stack.world, spawn=spawn, held=lambda runbook: None,
-                                                     landed=lambda runbook: []))
+            self.assertEqual(
+                [],
+                game_day.cause_only(
+                    phase,
+                    stack.world,
+                    spawn=spawn,
+                    held=lambda runbook: None,
+                    landed=lambda runbook: []))
         self.assertTrue(before != stack.snapshot() or stack.deliveries, f"{name}: the cause changed nothing")
         if hasattr(module, "_top_up"):
             self.addCleanup(module._top_up.halt.set)
@@ -259,8 +283,7 @@ class Apart(unittest.TestCase):
                 before = stack.snapshot()
                 self.assertEqual([], game_day.restore_only(fresh(name), stack.world, end=lambda runbook: None))
                 self.assertEqual(before, stack.snapshot())
-                self.assertFalse({"restart", "purge", "discard", "stop", "pause"} & set(stack.verbs()),
-                                 stack.calls)
+                self.assertFalse({"restart", "purge", "discard", "stop", "pause"} & set(stack.verbs()), stack.calls)
 
     def test_restore_twice_after_a_cause_is_the_same_as_once(self):
         for name in sorted(coverage.scripts()):
@@ -271,8 +294,10 @@ class Apart(unittest.TestCase):
                 self.assertEqual(before, stack.snapshot())
 
     def test_a_game_days_messages_are_discarded_and_another_s_on_the_same_queue_stay(self):
-        for name, queue, real in (("error_queue", "ordering-commands_error", "real-1"),
-                                  ("skipped_queue", "ordering-stock-events_skipped", "real-2")):
+        for name, queue, real in (
+            ("error_queue", "ordering-commands_error", "real-1"),
+            ("skipped_queue", "ordering-stock-events_skipped", "real-2")
+        ):
             with self.subTest(name):
                 stack = self.roundtrip(name, 0)
                 self.assertEqual([real], [ident for ident, _ in stack.queues[queue]])
@@ -325,15 +350,22 @@ class CauseOnly(unittest.TestCase):
                 handed = []
                 spawn = lambda runbook, alert: handed.append((runbook, alert)) or 99
                 with mock.patch.object(module, "SUSTAIN_SECONDS", 0, create=True):
-                    self.assertEqual([], game_day.cause_only(module, stack.world, spawn=spawn,
-                                                             held=lambda runbook: None, landed=lambda runbook: []))
+                    self.assertEqual(
+                        [],
+                        game_day.cause_only(
+                            module,
+                            stack.world,
+                            spawn=spawn,
+                            held=lambda runbook: None,
+                            landed=lambda runbook: []))
                 if getattr(module, "SUSTAINED", False):
                     self.assertEqual([(module.RUNBOOK, module.ALERT)], handed)
                     self.assertEqual([], stack.calls, "a sustained cause waits for its child")
                 else:
                     self.assertEqual([], handed)
-                    self.assertTrue(Stack().snapshot() != stack.snapshot() or stack.deliveries,
-                                    "a plain cause has done its work")
+                    self.assertTrue(
+                        Stack().snapshot() != stack.snapshot() or stack.deliveries,
+                        "a plain cause has done its work")
 
     def test_the_sustained_causes_are_the_ones_that_need_a_loop_to_stay_a_cause(self):
         sustained = {name for name in coverage.scripts() if getattr(fresh(name), "SUSTAINED", False)}
@@ -357,7 +389,9 @@ class CauseOnly(unittest.TestCase):
     def test_a_cause_that_raises_half_way_is_a_finding_that_points_at_restore(self):
         stack = Stack()
         module = types.SimpleNamespace(
-            RUNBOOK="a.md", ALERT="A", DEADLINE=harness.Deadline(signal_seconds=1),
+            RUNBOOK="a.md",
+            ALERT="A",
+            DEADLINE=harness.Deadline(signal_seconds=1),
             cause=mock.Mock(side_effect=harness.GameDayError("docker stop exited 1")))
         found = game_day.cause_only(module, stack.world)
         self.assertIn("--restore", found[0])
@@ -366,8 +400,13 @@ class CauseOnly(unittest.TestCase):
     def test_it_does_not_wait_run_the_step_or_restore(self):
         stack = Stack()
         module = types.SimpleNamespace(
-            RUNBOOK="a.md", ALERT="A", DEADLINE=harness.Deadline(signal_seconds=1), cause=mock.Mock(),
-            first_step=mock.Mock(), restore=mock.Mock(), settled=mock.Mock())
+            RUNBOOK="a.md",
+            ALERT="A",
+            DEADLINE=harness.Deadline(signal_seconds=1),
+            cause=mock.Mock(),
+            first_step=mock.Mock(),
+            restore=mock.Mock(),
+            settled=mock.Mock())
         self.assertEqual([], game_day.cause_only(module, stack.world))
         module.cause.assert_called_once()
         module.first_step.assert_not_called()
@@ -406,8 +445,10 @@ class RestoreOnly(unittest.TestCase):
         module = fresh("address_refused")
         with mock.patch.object(harness.time, "sleep", side_effect=AssertionError("it waited")):
             self.assertEqual([], game_day.restore_only(module, stack.world, end=lambda runbook: None))
-        self.assertTrue(any("is firing after the restore; its window clears it within 1980s" in line
-                            for line in said), said)
+        self.assertTrue(
+            any("is firing after the restore; its window clears it within 1980s" in line
+                for line in said),
+            said)
 
     def test_it_ends_the_process_a_cause_left_running_first(self):
         order = []
@@ -431,8 +472,15 @@ class Holding(unittest.TestCase):
 
             pid = game_day.spawn_hold("error-rate.md", "ErrorRateService", state, popen)
             self.assertEqual(31337, pid)
-            self.assertEqual(["-u", str(Path(game_day.__file__).resolve()), "error-rate.md", "--hold", "--phase",
-                              "ErrorRateService"], seen["argv"][1:])
+            self.assertEqual(
+                [
+                    "-u",
+                    str(Path(game_day.__file__).resolve()),
+                    "error-rate.md",
+                    "--hold",
+                    "--phase",
+                    "ErrorRateService"],
+                seen["argv"][1:])
             self.assertEqual(subprocess.DEVNULL, seen["stdin"])
             if os.name == "nt":
                 self.assertTrue(seen["creationflags"] & subprocess.DETACHED_PROCESS)
@@ -480,18 +528,23 @@ class Holding(unittest.TestCase):
                 self.assertIn("5150", game_day.release("latency", state, run=mock.Mock()))
 
     def test_a_process_is_ours_by_its_command_line_and_not_by_being_python(self):
-        for shown, ours in (("python -u C:/x/game_day.py latency.md --hold --phase Latency", True),
-                            ('python.exe -u "C:\\a b\\game_day.py" latency.md --hold --phase Latency', True),
-                            ("python -m http.server", False), ("", False)):
+        for shown, ours in (
+            ("python -u C:/x/game_day.py latency.md --hold --phase Latency", True),
+            ('python.exe -u "C:\\a b\\game_day.py" latency.md --hold --phase Latency', True),
+            ("python -m http.server", False),
+            ("", False)
+        ):
             with self.subTest(shown):
                 run = mock.Mock(return_value=types.SimpleNamespace(stdout=shown))
                 self.assertEqual(ours, game_day._is_ours(5150, "latency.md", run))
 
     def test_a_reused_pid_that_is_another_game_day_is_not_ours(self):
-        for shown in ("python C:/x/game_day.py latency.md",  # a person's own full run
-                      "python C:/x/game_day.py error-rate.md --hold --phase ErrorRateService",
-                      "python C:/x/game_day.py latency.md --cause",
-                      "python C:/x/game_day.py not-latency.md --hold"):
+        for shown in (
+            "python C:/x/game_day.py latency.md",  # a person's own full run
+            "python C:/x/game_day.py error-rate.md --hold --phase ErrorRateService",
+            "python C:/x/game_day.py latency.md --cause",
+            "python C:/x/game_day.py not-latency.md --hold"
+        ):
             with self.subTest(shown):
                 run = mock.Mock(return_value=types.SimpleNamespace(stdout=shown))
                 self.assertFalse(game_day._is_ours(5150, "latency.md", run))
@@ -657,14 +710,23 @@ class Landing(unittest.TestCase):
     def test_a_child_that_never_reports_is_a_finding_at_the_limit(self):
         with tempfile.TemporaryDirectory() as directory:
             clock = iter(range(0, 100000, 40))
-            found = game_day.await_landing("latency.md", Path(directory), sleep=lambda s: None,
-                                           clock=lambda: next(clock), alive=lambda r, s: 1, limit=100)
+            found = game_day.await_landing(
+                "latency.md",
+                Path(directory),
+                sleep=lambda s: None,
+                clock=lambda: next(clock),
+                alive=lambda r, s: 1,
+                limit=100)
             self.assertIn("has not landed after 100s", found[0])
 
     def test_cause_returns_what_the_child_reported(self):
         stack = Stack()
-        found = game_day.cause_only(fresh("latency"), stack.world, spawn=lambda runbook, alert: 5,
-                                    held=lambda runbook: None, landed=lambda runbook: ["the cause failed half-way"])
+        found = game_day.cause_only(
+            fresh("latency"),
+            stack.world,
+            spawn=lambda runbook, alert: 5,
+            held=lambda runbook: None,
+            landed=lambda runbook: ["the cause failed half-way"])
         self.assertEqual(["the cause failed half-way"], found)
 
     def test_a_new_child_and_a_release_clear_the_last_one_s_report(self):
@@ -713,17 +775,23 @@ class Inspected(unittest.TestCase):
         self.assertEqual(harness.SOURCE_ADDRESS, sent["sourceAddress"])
 
     def test_a_refused_inspect_is_an_error_and_not_an_empty_queue(self):
-        refused = harness.Broker(types.SimpleNamespace(), base="http://broker:15672",
-                                 run=lambda *a, **k: types.SimpleNamespace(returncode=2, stderr="", stdout=json.dumps(
-                                     {"error": "401"})))
+        refused = harness.Broker(
+            types.SimpleNamespace(),
+            base="http://broker:15672",
+            run=lambda *a, **k: types.SimpleNamespace(returncode=2, stderr="", stdout=json.dumps({"error": "401"})))
         with self.assertRaises(harness.GameDayError):
             refused.ours("q")
 
     def test_a_queue_never_declared_holds_nothing_of_ours(self):
         # The endpoint has faulted nothing yet, so MassTransit has declared no _error queue for it.
-        absent = harness.Broker(types.SimpleNamespace(), base="http://broker:15672",
-                                run=lambda *a, **k: types.SimpleNamespace(returncode=2, stderr="", stdout=json.dumps(
-                                    {"error": "POST /api/queues/%2F/q_error/get: HTTP 404 Object Not Found"})))
+        absent = harness.Broker(
+            types.SimpleNamespace(),
+            base="http://broker:15672",
+            run=lambda *a, **k: types.SimpleNamespace(
+                returncode=2,
+                stderr="",
+                stdout=json.dumps(
+                    {"error": "POST /api/queues/%2F/q_error/get: HTTP 404 Object Not Found"})))
         self.assertEqual([], absent.ours("q_error"))
 
     def test_discard_ours_opens_discards_what_is_ours_and_closes_even_when_it_fails(self):
@@ -765,8 +833,9 @@ class Console(unittest.TestCase):
         code, out, _ = self.run_main("--list", "--json")
         self.assertEqual(0, code)
         rows = json.loads(out)
-        self.assertEqual(sorted(name.removesuffix(".md") for name in coverage.runbooks()),
-                         [row["runbook"] for row in rows])
+        self.assertEqual(
+            sorted(name.removesuffix(".md") for name in coverage.runbooks()),
+            [row["runbook"] for row in rows])
         self.assertTrue(all(row["alerts"] for row in rows), "every runbook has a rule that names it")
         unscripted = {row["runbook"]: row["reason"] for row in rows if not row["script"]}
         self.assertEqual({name.removesuffix(".md") for name in coverage.NOT_ON_COMPOSE}, set(unscripted))
@@ -821,8 +890,12 @@ class Console(unittest.TestCase):
         self.assertIn("ErrorRateGateway, ErrorRateService", err)
 
     def test_the_flags_that_do_not_belong_together_are_refused(self):
-        for argv in (("latency", "--cause", "--restore"), ("latency", "--phase", "Latency"), ("latency", "--json"),
-                     ("--cause",)):
+        for argv in (
+            ("latency", "--cause", "--restore"),
+            ("latency", "--phase", "Latency"),
+            ("latency", "--json"),
+            ("--cause",)
+        ):
             with self.subTest(argv):
                 self.assertEqual(2, self.run_main(*argv)[0])
 

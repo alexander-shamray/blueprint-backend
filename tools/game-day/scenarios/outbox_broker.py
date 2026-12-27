@@ -25,7 +25,9 @@ def cause(world: harness.World) -> None:
 def first_step(world: harness.World) -> tuple[bool, str]:
     claim = world.logs.search(LOG_SERVICE, "Outbox claim failed", world.since_cause())
     message = world.logs.search(
-        LOG_SERVICE, r"Outbox message .* on lane Broker failed, attempt [0-9]+ of [0-9]+", world.since_cause())
+        LOG_SERVICE,
+        r"Outbox message .* on lane Broker failed, attempt [0-9]+ of [0-9]+",
+        world.since_cause())
     stdout = world.compose.logs(SERVICE, "10m").strip()
     note = "" if stdout else " (the container's stdout is empty, as §13.4 has it, and the runbook reads Loki)"
     if claim:

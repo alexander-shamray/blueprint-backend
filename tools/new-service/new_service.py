@@ -160,8 +160,14 @@ class Plan:
     updated: dict[str, str] = field(default_factory=dict)
 
 
-def plan(repo_root: Path, name: str, port: int | None, migration_id: str,
-         host: str = API_HOST, pure_consumer: bool = False) -> Plan:
+def plan(
+    repo_root: Path,
+    name: str,
+    port: int | None,
+    migration_id: str,
+    host: str = API_HOST,
+    pure_consumer: bool = False
+) -> Plan:
     """Everything the run would write, validated. Nothing is written here."""
     if not NAME.fullmatch(name):
         raise ScaffoldError(f"'{name}' is not a PascalCase service name")
@@ -356,8 +362,7 @@ def plan(repo_root: Path, name: str, port: int | None, migration_id: str,
     # and it is still asked before anything is written: the file it returns is
     # a value like every other, and `apply` remains the one thing that touches
     # disk.
-    allowed = update_allowed_secrets(
-        repo_root, names, created, updated, SCAN_REASONS, TOOL_ROOT)
+    allowed = update_allowed_secrets(repo_root, names, created, updated, SCAN_REASONS, TOOL_ROOT)
     if allowed is not None:
         updated.update(allowed)
 
@@ -393,8 +398,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="new_service.py",
         description="Render a new service from the Catalog template (Appendix C, PR-11).",
     )
-    parser.add_argument(
-        "name", nargs="?", help="the service name, PascalCase — Ordering, Inventory, Payments")
+    parser.add_argument("name", nargs="?", help="the service name, PascalCase — Ordering, Inventory, Payments")
     parser.add_argument(
         "--port",
         type=int,

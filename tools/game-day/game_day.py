@@ -63,8 +63,11 @@ def run(scenario: ModuleType, world: harness.World, *, clock=time.monotonic, sle
         scenario.cause(world)
         try:
             took = harness.wait_until(
-                lambda: _is(world, alert, "firing"), scenario.DEADLINE.seconds, f"{alert} firing",
-                clock=clock, sleep=sleep)
+                lambda: _is(world, alert, "firing"),
+                scenario.DEADLINE.seconds,
+                f"{alert} firing",
+                clock=clock,
+                sleep=sleep)
             fired = True
             say(f"{alert} fired after {took:.0f}s")
         except harness.Timeout as error:
@@ -120,8 +123,12 @@ def _restore(scenario: ModuleType, world: harness.World, fired: bool, clock, sle
                 return False, f"{observed}, but the alert was never seen firing and may not have reported yet"
             return ok, observed
 
-        harness.wait_until(quiet, bound + (0 if fired else harness.REPORT_LAG_SECONDS),
-                           f"{scenario.ALERT} resolving after the restore", clock=clock, sleep=sleep)
+        harness.wait_until(
+            quiet,
+            bound + (0 if fired else harness.REPORT_LAG_SECONDS),
+            f"{scenario.ALERT} resolving after the restore",
+            clock=clock,
+            sleep=sleep)
     except Exception as error:  # noqa: BLE001 - a restore that fails for any reason is the finding
         return [f"the restore did not settle, so the next scenario starts poisoned: {error}"]
     world.say(f"{scenario.ALERT} resolved; the stack is back")
@@ -170,8 +177,11 @@ def _is_ours(pid: int, runbook: str, run=subprocess.run) -> bool:
     """Whether `pid` is this runbook's --hold child, because a pid file outlives a reboot and the number may be
     anyone's, a person's own game_day.py run included."""
     if os.name == "nt":
-        argv = ["powershell", "-NoProfile", "-Command",
-                f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"]
+        argv = [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"]
     else:
         argv = ["ps", "-p", str(pid), "-o", "command="]
     shown = run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False).stdout
@@ -200,8 +210,13 @@ def spawn_hold(runbook: str, alert: str, state: Path = STATE, popen=subprocess.P
     else:
         options["start_new_session"] = True
     with (state / f"{coverage.module_name(runbook)}.log").open("ab") as log:
-        child = popen([sys.executable, "-u", str(Path(__file__).resolve()), runbook, "--hold", "--phase", alert],
-                      stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True, **options)
+        child = popen(
+            [sys.executable, "-u", str(Path(__file__).resolve()), runbook, "--hold", "--phase", alert],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            close_fds=True,
+            **options)
     _pid_file(runbook, state).write_text(str(child.pid), encoding="utf-8")
     return child.pid
 
@@ -231,8 +246,15 @@ def report_landing(runbook: str, findings: list[str], state: Path = STATE) -> No
     scratch.replace(target)
 
 
-def await_landing(runbook: str, state: Path = STATE, *, sleep=time.sleep, clock=time.monotonic,
-                  alive=holder, limit: float = LANDING_SECONDS) -> list[str]:
+def await_landing(
+    runbook: str,
+    state: Path = STATE,
+    *,
+    sleep=time.sleep,
+    clock=time.monotonic,
+    alive=holder,
+    limit: float = LANDING_SECONDS
+) -> list[str]:
     """What the detached child reports of its cause: no findings once it landed, else why it did not."""
     def reported() -> list[str] | None:
         try:
@@ -255,8 +277,14 @@ def await_landing(runbook: str, state: Path = STATE, *, sleep=time.sleep, clock=
     return [f"{runbook}: the background cause has not landed after {limit:.0f}s; --restore, and see {log}"]
 
 
-def cause_only(scenario: ModuleType, world: harness.World, *, spawn=spawn_hold, held=holder,
-               landed=await_landing) -> list[str]:
+def cause_only(
+    scenario: ModuleType,
+    world: harness.World,
+    *,
+    spawn=spawn_hold,
+    held=holder,
+    landed=await_landing
+) -> list[str]:
     """--cause: the quiet start and the cause, then out. The stack stays broken until --restore.
 
     A SUSTAINED cause goes to a detached child and this returns once the child says it landed; the others are done
@@ -281,9 +309,16 @@ def cause_only(scenario: ModuleType, world: harness.World, *, spawn=spawn_hold, 
     return []
 
 
-def hold(scenario: ModuleType, world: harness.World, *, sleep=time.sleep, clock=time.monotonic,
-         limit: float = HOLD_LIMIT_SECONDS, report=lambda findings: None,
-         grace: float | None = None) -> list[str]:
+def hold(
+    scenario: ModuleType,
+    world: harness.World,
+    *,
+    sleep=time.sleep,
+    clock=time.monotonic,
+    limit: float = HOLD_LIMIT_SECONDS,
+    report=lambda findings: None,
+    grace: float | None = None
+) -> list[str]:
     """--hold, the detached child: the cause, then alive for as long as a thread of the cause's has work to do.
 
     `report` tells the --cause once whether the cause landed: when it returns or raises or, for a loop, after `grace`
@@ -358,10 +393,13 @@ def catalog() -> list[dict]:
         if coverage.module_name(name) in coverage.scripts():
             row["script"] = True
             row["phases"] = [
-                {"alert": phase.ALERT, "impact": phase.IMPACT, "confirmation": harness.CONFIRMATION[phase.IMPACT],
-                 "sustained": bool(getattr(phase, "SUSTAINED", False)),
-                 "fires_within_seconds": phase.DEADLINE.seconds,
-                 "clears_within_seconds": getattr(phase, "SETTLE", phase.DEADLINE).seconds}
+                {
+                    "alert": phase.ALERT,
+                    "impact": phase.IMPACT,
+                    "confirmation": harness.CONFIRMATION[phase.IMPACT],
+                    "sustained": bool(getattr(phase, "SUSTAINED", False)),
+                    "fires_within_seconds": phase.DEADLINE.seconds,
+                    "clears_within_seconds": getattr(phase, "SETTLE", phase.DEADLINE).seconds}
                 for phase in phases(load(name))]
         else:
             row["script"] = False
@@ -430,8 +468,15 @@ def main(argv: list[str] | None = None) -> int:
 
     orders = harness.Orders()
     compose = harness.Compose()
-    world = harness.World(compose, harness.Alerts(), orders, harness.Logs(), print, realm=harness.Realm(),
-                          traffic=harness.Traffic(token=orders.token), broker=harness.Broker(compose))
+    world = harness.World(
+        compose,
+        harness.Alerts(),
+        orders,
+        harness.Logs(),
+        print,
+        realm=harness.Realm(),
+        traffic=harness.Traffic(token=orders.token),
+        broker=harness.Broker(compose))
     label = "cause" if args.cause else "restore" if args.restore else None
     started = time.monotonic()
     if args.hold:
@@ -457,8 +502,11 @@ def main(argv: list[str] | None = None) -> int:
 def _held(args: argparse.Namespace, world: harness.World) -> int:
     """The detached child's whole life: the cause, the wait, and its pid file removed on the way out."""
     try:
-        for finding in hold(phase_of(load(args.runbook), args.phase), world,
-                            report=lambda found: report_landing(args.runbook, found)):
+        for finding in hold(
+            phase_of(load(args.runbook), args.phase),
+            world,
+            report=lambda found: report_landing(args.runbook, found)
+        ):
             print(f"FINDING: {finding}", file=sys.stderr)
     finally:
         pid_file = _pid_file(args.runbook, STATE)

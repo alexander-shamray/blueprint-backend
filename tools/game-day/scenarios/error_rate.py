@@ -47,7 +47,8 @@ def _warm(world: harness.World, negate: bool) -> None:
     world.traffic.start(TRAFFIC_SECONDS)
     harness.wait_until(
         lambda: _read(world, _served(GATEWAY, negate)),
-        WARM_SECONDS, "the loop's requests reaching Prometheus before the cause")
+        WARM_SECONDS,
+        "the loop's requests reaching Prometheus before the cause")
 
 
 def _read(world: harness.World, query: str) -> tuple[bool, str]:
@@ -128,6 +129,14 @@ def _service_settled(world: harness.World) -> tuple[bool, str]:
 
 
 NEXT = SimpleNamespace(
-    RUNBOOK=RUNBOOK, IMPACT=IMPACT, SUSTAINED=SUSTAINED, ALERT="ErrorRateService", DEADLINE=DEADLINE, SETTLE=SETTLE,
+    RUNBOOK=RUNBOOK,
+    IMPACT=IMPACT,
+    SUSTAINED=SUSTAINED,
+    ALERT="ErrorRateService",
+    DEADLINE=DEADLINE,
+    SETTLE=SETTLE,
     BLOCKING_SECONDS=WARM_SECONDS + SQL_BACK_SECONDS,
-    cause=_service_cause, first_step=_service_first_step, restore=_service_restore, settled=_service_settled)
+    cause=_service_cause,
+    first_step=_service_first_step,
+    restore=_service_restore,
+    settled=_service_settled)

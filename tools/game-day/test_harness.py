@@ -61,14 +61,17 @@ class WaitUntil(unittest.TestCase):
 class Deadlines(unittest.TestCase):
     def test_the_sum_is_every_term_and_says_so(self):
         deadline = harness.Deadline(signal_seconds=120, for_seconds=600)
-        self.assertEqual(120 + 600 + harness.EXPORT_INTERVAL_SECONDS + 2 * harness.EVALUATION_INTERVAL_SECONDS,
-                         deadline.seconds)
+        self.assertEqual(
+            120 + 600 + harness.EXPORT_INTERVAL_SECONDS + 2 * harness.EVALUATION_INTERVAL_SECONDS,
+            deadline.seconds)
         self.assertIn(f"= {deadline.seconds}s", deadline.derivation)
 
     def test_an_alert_is_reported_one_evaluation_after_the_one_that_saw_it(self):
         deadline = harness.Deadline(signal_seconds=0)
-        self.assertEqual(harness.EXPORT_INTERVAL_SECONDS + harness.REPORT_LAG_SECONDS
-                         + harness.EVALUATION_INTERVAL_SECONDS, deadline.seconds)
+        self.assertEqual(
+            harness.EXPORT_INTERVAL_SECONDS + harness.REPORT_LAG_SECONDS
+            + harness.EVALUATION_INTERVAL_SECONDS,
+            deadline.seconds)
         self.assertEqual(harness.EVALUATION_INTERVAL_SECONDS, harness.REPORT_LAG_SECONDS)
         self.assertIn("reporting", deadline.derivation)
 
@@ -77,17 +80,24 @@ class Deadlines(unittest.TestCase):
         for tree in ("src", "deploy/compose", "deploy/helm"):
             for path in (harness.ROOT / tree).rglob("*"):
                 if path.suffix in {".cs", ".yml", ".yaml", ".json"} and path.is_file():
-                    self.assertNotIn("OTEL_METRIC_EXPORT_INTERVAL", path.read_text(encoding="utf-8", errors="ignore"),
-                                     str(path))
+                    self.assertNotIn(
+                        "OTEL_METRIC_EXPORT_INTERVAL",
+                        path.read_text(encoding="utf-8", errors="ignore"),
+                        str(path))
 
 
 class Route(unittest.TestCase):
     def test_it_is_walk_an_order_sh_s_route(self):
         script = (harness.ROOT / "deploy" / "compose" / "walk-an-order.sh").read_text(encoding="utf-8")
         for expected in (
-                'gateway=${GATEWAY:-http://localhost:5000}', 'keycloak=${KEYCLOAK:-http://localhost:8080}',
-                f'product=${{PRODUCT:-{harness.PRODUCT}}}', "/realms/commerce/protocol/openid-connect/token",
-                "client_id=web-app", "username=demo", "/api/v1/orders"):
+            'gateway=${GATEWAY:-http://localhost:5000}',
+            'keycloak=${KEYCLOAK:-http://localhost:8080}',
+            f'product=${{PRODUCT:-{harness.PRODUCT}}}',
+            "/realms/commerce/protocol/openid-connect/token",
+            "client_id=web-app",
+            "username=demo",
+            "/api/v1/orders"
+        ):
             self.assertIn(expected, script)
         self.assertEqual("http://localhost:5000", harness.GATEWAY)
         self.assertEqual("http://localhost:8080", harness.KEYCLOAK)
@@ -172,8 +182,9 @@ class ComposeArgv(unittest.TestCase):
         compose.start("rabbitmq")
         compose.pause("sql")
         compose.unpause("sql")
-        self.assertEqual([["stop", "rabbitmq"], ["start", "rabbitmq"], ["pause", "sql"], ["unpause", "sql"]],
-                         [argv[4:] for argv, _ in calls])
+        self.assertEqual(
+            [["stop", "rabbitmq"], ["start", "rabbitmq"], ["pause", "sql"], ["unpause", "sql"]],
+            [argv[4:] for argv, _ in calls])
         self.assertTrue(all(argv[:3] == ["docker", "compose", "-f"] and argv[3].endswith("docker-compose.yml")
                             for argv, _ in calls))
 
@@ -296,8 +307,13 @@ class Fake:
             return state == "inactive", state
 
         self.scenario = types.SimpleNamespace(
-            ALERT="A", RUNBOOK="a.md", DEADLINE=harness.Deadline(signal_seconds=30), cause=cause,
-            first_step=first_step, restore=restore, settled=settled)
+            ALERT="A",
+            RUNBOOK="a.md",
+            DEADLINE=harness.Deadline(signal_seconds=30),
+            cause=cause,
+            first_step=first_step,
+            restore=restore,
+            settled=settled)
 
     def run(self):
         return game_day.run(self.scenario, self.world, clock=self.clock, sleep=self.clock.sleep)
@@ -507,8 +523,9 @@ class Scenarios(unittest.TestCase):
     def test_broker_first_step_passes_on_a_failed_attempt_line_and_fails_on_a_claim_failure(self):
         from scenarios import outbox_broker
         attempt = "Outbox message 1 on lane Broker failed, attempt 3 of 10."
-        self.assertFalse(outbox_broker.first_step(self.world(loki=[attempt.replace("Broker", "Local")])[0])[0],
-                         "an earlier scenario's lane must not pass for this one")
+        self.assertFalse(
+            outbox_broker.first_step(self.world(loki=[attempt.replace("Broker", "Local")])[0])[0],
+            "an earlier scenario's lane must not pass for this one")
         ok, detail = outbox_broker.first_step(self.world(loki=[attempt])[0])
         self.assertTrue(ok)
         self.assertIn("stdout is empty", detail)
@@ -552,7 +569,8 @@ class Scenarios(unittest.TestCase):
         from scenarios import projection_lag
         line = "Outbox message 1 on lane Local failed, attempt 1 of 10."
         self.assertTrue(projection_lag.first_step(self.world(
-            sql_result="Local|Invalid object name 'ordering.OrderSummaries'", loki=[line])[0])[0])
+            sql_result="Local|Invalid object name 'ordering.OrderSummaries'",
+            loki=[line])[0])[0])
         self.assertFalse(projection_lag.first_step(self.world(sql_result="", loki=[line])[0])[0])
         self.assertFalse(projection_lag.first_step(self.world(sql_result="x", loki=[])[0])[0])
 
@@ -561,8 +579,9 @@ class Scenarios(unittest.TestCase):
         from scenarios.outbox_abandoned import MESSAGE_ID
         self.assertIn("'Broker'", outbox_abandoned._PLANT)
         self.assertIn(", 10,", outbox_abandoned._PLANT)
-        self.assertEqual(f"DELETE FROM ordering.OutboxMessages WHERE MessageId = '{MESSAGE_ID}';",
-                         outbox_abandoned._REMOVE)
+        self.assertEqual(
+            f"DELETE FROM ordering.OutboxMessages WHERE MessageId = '{MESSAGE_ID}';",
+            outbox_abandoned._REMOVE)
 
     def test_the_ceiling_is_the_dispatchers(self):
         source = dispatcher_source()
@@ -579,8 +598,9 @@ class Scenarios(unittest.TestCase):
         source = dispatcher_source()
         self.assertIn("Outbox claim failed; retrying next tick.", source)
         self.assertIn("Outbox publish blocked: ", source)
-        self.assertTrue(re.search(r"Outbox message \{MessageId\} on lane \{Lane\} failed, attempt \{Attempt\} of \{Max\}",
-                                  source))
+        self.assertTrue(re.search(
+            r"Outbox message \{MessageId\} on lane \{Lane\} failed, attempt \{Attempt\} of \{Max\}",
+            source))
 
 
 if __name__ == "__main__":

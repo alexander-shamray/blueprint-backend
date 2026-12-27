@@ -234,8 +234,16 @@ def load_credential(path: str | None, environ: dict) -> tuple[str, str]:
 class Run:
     """One invocation's broker, output streams and audit trail."""
 
-    def __init__(self, broker: Broker, args: argparse.Namespace, broker_user: str, out: TextIO, err: TextIO,
-                 clock: Callable[[], datetime.datetime], who: str) -> None:
+    def __init__(
+        self,
+        broker: Broker,
+        args: argparse.Namespace,
+        broker_user: str,
+        out: TextIO,
+        err: TextIO,
+        clock: Callable[[], datetime.datetime],
+        who: str
+    ) -> None:
         self.broker = broker
         self.args = args
         self.broker_user = broker_user
@@ -291,8 +299,11 @@ def command_list(run: Run) -> int:
         name = queue.get("name", "")
         for suffix, kind in SUFFIXES.items():
             if name.endswith(suffix) and len(name) > len(suffix):
-                queues.append({"name": name, "kind": kind, "endpoint": name[: -len(suffix)],
-                               "messages": int(queue.get("messages") or 0)})
+                queues.append({
+                    "name": name,
+                    "kind": kind,
+                    "endpoint": name[: -len(suffix)],
+                    "messages": int(queue.get("messages") or 0)})
     lines = [f"{q['messages']:>8}  {q['kind']:<8} {q['name']}" for q in queues] or ["no dead-letter queues"]
     run.emit({"schema": SCHEMA, "command": "list", "vhost": run.broker.vhost, "queues": queues}, lines)
     return 0
@@ -310,8 +321,16 @@ def command_inspect(run: Run) -> int:
                 lines.append(f"    {label}: {m[label]}")
         lines.append(f"    body: {m['body'] if m['body'] is not None else '(binary, see --json body_base64)'}")
     lines.append(f"{len(messages)} message(s) read from {queue} and requeued, now flagged redelivered")
-    run.emit({"schema": SCHEMA, "command": "inspect", "vhost": run.broker.vhost, "queue": queue,
-              "kind": kind, "endpoint": endpoint, "messages": messages}, lines)
+    run.emit(
+        {
+            "schema": SCHEMA,
+            "command": "inspect",
+            "vhost": run.broker.vhost,
+            "queue": queue,
+            "kind": kind,
+            "endpoint": endpoint,
+            "messages": messages},
+        lines)
     return 0
 
 
@@ -344,8 +363,7 @@ def command_move(run: Run, verb: str) -> int:
     actions: list[dict] = []
 
     def act(message: dict, action: str, reason: str | None = None, to: str | None = destination) -> None:
-        actions.append({"message_id": message_id(message), "action": action, "destination": to,
-                        "reason": reason})
+        actions.append({"message_id": message_id(message), "action": action, "destination": to, "reason": reason})
 
     if not args.execute:
         for message in snapshot:
@@ -353,8 +371,17 @@ def command_move(run: Run, verb: str) -> int:
                 reason = refusal(message, endpoint) if verb == "replay" else None
                 act(message, "would-refuse" if reason else f"would-{verb}", reason)
         found = {message_id(m) for m in snapshot}
-        return finish(run, verb, queue, kind, endpoint, actions, sorted((wanted or set()) - found), dry_run=True,
-                      truncated=truncated, partial=partial)
+        return finish(
+            run,
+            verb,
+            queue,
+            kind,
+            endpoint,
+            actions,
+            sorted((wanted or set()) - found),
+            dry_run=True,
+            truncated=truncated,
+            partial=partial)
 
     pending = set(wanted or ())
     # Counted, since two messages may share an id and the dry run lists both.
@@ -378,8 +405,7 @@ def command_move(run: Run, verb: str) -> int:
         try:
             run.record(queue, message)
         except OSError as error:
-            put_back(run, queue, message, "failed", f"--record could not be written: {error}", actions,
-                     recorded=False)
+            put_back(run, queue, message, "failed", f"--record could not be written: {error}", actions, recorded=False)
             break
         identity = message_id(message)
         if wanted is not None and identity not in wanted:
@@ -418,8 +444,18 @@ def command_move(run: Run, verb: str) -> int:
     # A run that stopped on a failure never looked for the ids it had left, so they are unreached and not absent.
     stopped = any(a["action"] == "failed" for a in actions)
     left = sorted(pending | set(+copies)) if stopped and wanted is not None else []
-    return finish(run, verb, queue, kind, endpoint, actions, [] if stopped else sorted(pending), dry_run=False,
-                  truncated=truncated, partial=partial, unreached=left)
+    return finish(
+        run,
+        verb,
+        queue,
+        kind,
+        endpoint,
+        actions,
+        [] if stopped else sorted(pending),
+        dry_run=False,
+        truncated=truncated,
+        partial=partial,
+        unreached=left)
 
 
 def refusal(message: dict, endpoint: str) -> str | None:
@@ -430,8 +466,15 @@ def refusal(message: dict, endpoint: str) -> str | None:
     return None
 
 
-def put_back(run: Run, queue: str, message: dict, action: str, reason: str, actions: list[dict],
-             recorded: bool = True) -> None:
+def put_back(
+    run: Run,
+    queue: str,
+    message: dict,
+    action: str,
+    reason: str,
+    actions: list[dict],
+    recorded: bool = True
+) -> None:
     """Return a taken message to the queue it came from, unchanged, at its tail."""
     held = "the --record file holds it" if recorded else "--record does not hold it, so it is written whole to stderr"
     try:
@@ -454,9 +497,19 @@ def put_back(run: Run, queue: str, message: dict, action: str, reason: str, acti
     run.audit(queue, message, action, queue, reason)
 
 
-def finish(run: Run, verb: str, queue: str, kind: str, endpoint: str, actions: list[dict],
-           not_found: list[str], dry_run: bool, truncated: int = 0, partial: bool = False,
-           unreached: list[str] | None = None) -> int:
+def finish(
+    run: Run,
+    verb: str,
+    queue: str,
+    kind: str,
+    endpoint: str,
+    actions: list[dict],
+    not_found: list[str],
+    dry_run: bool,
+    truncated: int = 0,
+    partial: bool = False,
+    unreached: list[str] | None = None
+) -> int:
     lines = []
     for a in actions:
         target = f" -> {a['destination']}" if a["destination"] else ""
@@ -472,9 +525,20 @@ def finish(run: Run, verb: str, queue: str, kind: str, endpoint: str, actions: l
                      f"requeued what it saw, flagged redelivered")
     failed = any(a["action"] in ("failed", "refused") for a in actions) or bool(not_found) or (
         partial and truncated > 0)
-    run.emit({"schema": SCHEMA, "command": verb, "vhost": run.broker.vhost, "queue": queue, "kind": kind,
-              "endpoint": endpoint, "dry_run": dry_run, "actions": actions, "not_found": not_found,
-              "not_reached": unreached or [], "truncated": truncated}, lines)
+    run.emit(
+        {
+            "schema": SCHEMA,
+            "command": verb,
+            "vhost": run.broker.vhost,
+            "queue": queue,
+            "kind": kind,
+            "endpoint": endpoint,
+            "dry_run": dry_run,
+            "actions": actions,
+            "not_found": not_found,
+            "not_reached": unreached or [],
+            "truncated": truncated},
+        lines)
     return 1 if failed else 0
 
 
@@ -498,8 +562,11 @@ def parser() -> argparse.ArgumentParser:
         selection = move.add_mutually_exclusive_group()
         selection.add_argument("--message-id", action="append", default=[])
         selection.add_argument("--all", action="store_true")
-        move.add_argument("--limit", type=int, default=None,
-                          help=f"messages read at most (default {DEFAULT_LIMIT}; with --all, the queue's depth)")
+        move.add_argument(
+            "--limit",
+            type=int,
+            default=None,
+            help=f"messages read at most (default {DEFAULT_LIMIT}; with --all, the queue's depth)")
         if verb == "replay":
             move.add_argument("--to", help="the endpoint to replay to, when it is not the one the queue name gives")
         move.add_argument("--execute", action="store_true", help="carry it out; without it nothing moves")
@@ -507,9 +574,16 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def main(argv: list[str] | None = None, *, environ: dict | None = None, send: Send | None = None,
-         out: TextIO | None = None, err: TextIO | None = None,
-         clock: Callable[[], datetime.datetime] | None = None, who: str | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    environ: dict | None = None,
+    send: Send | None = None,
+    out: TextIO | None = None,
+    err: TextIO | None = None,
+    clock: Callable[[], datetime.datetime] | None = None,
+    who: str | None = None
+) -> int:
     args = parser().parse_args(argv)
     environ = os.environ if environ is None else environ
     out = out or sys.stdout
@@ -521,8 +595,14 @@ def main(argv: list[str] | None = None, *, environ: dict | None = None, send: Se
         user, password = load_credential(args.credentials, environ)
         url = args.url or environ.get("DEAD_LETTERS_URL") or DEFAULT_URL
         broker = Broker(send or http_transport(url, user, password), args.vhost)
-        run = Run(broker, args, user, out, err, clock or (lambda: datetime.datetime.now(datetime.timezone.utc)),
-                  who or operator_name())
+        run = Run(
+            broker,
+            args,
+            user,
+            out,
+            err,
+            clock or (lambda: datetime.datetime.now(datetime.timezone.utc)),
+            who or operator_name())
         if args.audit_log:
             run.writable(args.audit_log)
         if args.command == "list":

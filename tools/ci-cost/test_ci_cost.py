@@ -25,8 +25,13 @@ def job(started, completed, labels=("ubuntu-latest",), name="build"):
 
 
 def run(run_id, created, name="CI", event="pull_request", sha="a", conclusion="success"):
-    return {"id": run_id, "created_at": created, "name": name, "event": event, "head_sha": sha,
-            "conclusion": conclusion}
+    return {
+        "id": run_id,
+        "created_at": created,
+        "name": name,
+        "event": event,
+        "head_sha": sha,
+        "conclusion": conclusion}
 
 
 class FakeApi:
@@ -103,10 +108,13 @@ class RunnerOs(unittest.TestCase):
 
 class Measure(unittest.TestCase):
     def test_minutes_are_split_by_os_and_priced_at_each_rate(self):
-        api = FakeApi([run(1, "2026-10-10T05:00:00Z"), run(2, "2026-10-11T23:59:59Z", event="push", sha="b")], {
-            1: [job("2026-10-10T05:00:00Z", "2026-10-10T05:04:30Z"),
-                job("2026-10-10T05:00:00Z", "2026-10-10T05:02:00Z", ["windows-latest"])],
-            2: [job("2026-10-11T23:59:59Z", "2026-10-12T00:00:59Z", ["macos-latest"])]},
+        api = FakeApi(
+            [run(1, "2026-10-10T05:00:00Z"), run(2, "2026-10-11T23:59:59Z", event="push", sha="b")],
+            {
+                1: [
+                    job("2026-10-10T05:00:00Z", "2026-10-10T05:04:30Z"),
+                    job("2026-10-10T05:00:00Z", "2026-10-10T05:02:00Z", ["windows-latest"])],
+                2: [job("2026-10-11T23:59:59Z", "2026-10-12T00:00:59Z", ["macos-latest"])]},
             prs=["2026-10-12T00:00:00Z", "2026-10-11T08:00:00Z", "2026-10-10T08:00:00Z", "2026-10-09T08:00:00Z"])
         usage = ci_cost.measure(api, REPO, A, workers=1)
         self.assertEqual((usage.runs, usage.jobs, usage.pushes, usage.prs), (2, 3, 1, 2))
@@ -116,12 +124,17 @@ class Measure(unittest.TestCase):
 
     def test_the_main_workflow_is_broken_down_by_head_conclusion_and_job(self):
         started, ended = "2026-10-10T05:00:00Z", "2026-10-10T05:02:00Z"
-        api = FakeApi([run(1, started, sha="a"), run(2, started, sha="a", conclusion="cancelled"),
-                       run(3, started, sha="b", event="push"), run(4, started, name="Helm", sha="c")], {
-            1: [job(started, ended, name="integration (1)"), job(started, ended, name="integration (2)")],
-            2: [job(started, ended, ["macos-latest"], name="edit-target-guard (macos-latest)")],
-            3: [job(started, ended, name="build")],
-            4: [job(started, ended, name="template")]})
+        api = FakeApi(
+            [
+                run(1, started, sha="a"),
+                run(2, started, sha="a", conclusion="cancelled"),
+                run(3, started, sha="b", event="push"),
+                run(4, started, name="Helm", sha="c")],
+            {
+                1: [job(started, ended, name="integration (1)"), job(started, ended, name="integration (2)")],
+                2: [job(started, ended, ["macos-latest"], name="edit-target-guard (macos-latest)")],
+                3: [job(started, ended, name="build")],
+                4: [job(started, ended, name="template")]})
         usage = ci_cost.measure(api, REPO, A, workers=1)
         self.assertEqual((usage.main_pr_runs, usage.main_pr_heads), (2, {"a"}))
         self.assertEqual(usage.main_conclusions, {"success": 2, "cancelled": 1})
@@ -134,16 +147,21 @@ class Measure(unittest.TestCase):
 
     def test_a_job_counts_its_runs_once_however_many_legs_or_attempts_and_a_skipped_one_not_at_all(self):
         started, ended = "2026-10-10T05:00:00Z", "2026-10-10T05:02:00Z"
-        api = FakeApi([run(1, started), run(2, started)], {
-            1: [job(started, ended, name="guard (windows)"), job(started, ended, name="guard (macos)")],
-            2: [job(started, started, name="guard (windows)")]})
+        api = FakeApi(
+            [run(1, started), run(2, started)],
+            {
+                1: [job(started, ended, name="guard (windows)"), job(started, ended, name="guard (macos)")],
+                2: [job(started, started, name="guard (windows)")]})
         self.assertEqual(ci_cost.measure(api, REPO, A, workers=1).main_runs_by_job, {"guard": 1})
 
     def test_minutes_are_summed_by_the_day_a_job_started(self):
-        api = FakeApi([run(1, "2026-10-10T23:59:00Z"), run(2, "2026-10-11T01:00:00Z")], {
-            1: [job("2026-10-10T23:59:00Z", "2026-10-11T00:01:00Z")],
-            2: [job("2026-10-11T01:00:00Z", "2026-10-11T01:03:00Z"),
-                job("2026-10-11T01:00:00Z", "2026-10-11T01:01:00Z", ["windows-latest"])]})
+        api = FakeApi(
+            [run(1, "2026-10-10T23:59:00Z"), run(2, "2026-10-11T01:00:00Z")],
+            {
+                1: [job("2026-10-10T23:59:00Z", "2026-10-11T00:01:00Z")],
+                2: [
+                    job("2026-10-11T01:00:00Z", "2026-10-11T01:03:00Z"),
+                    job("2026-10-11T01:00:00Z", "2026-10-11T01:01:00Z", ["windows-latest"])]})
         usage = ci_cost.measure(api, REPO, A, workers=1)
         self.assertEqual(usage.linux_minutes_by_day, {"2026-10-10": 2, "2026-10-11": 3})
         self.assertAlmostEqual(usage.equivalent_by_day["2026-10-11"], 3 + 0.010 / 0.006)
@@ -199,14 +217,16 @@ class Measure(unittest.TestCase):
 
     def test_a_package_name_with_a_slash_is_one_path_segment(self):
         api = FakeApi([], {}, packages={"blueprint-backend/gateway": 3})
-        self.assertEqual(ci_cost.measure(api, REPO, A, current=True, workers=1, manifest=no_manifests).packages,
-                         {"blueprint-backend/gateway": 3})
+        self.assertEqual(
+            ci_cost.measure(api, REPO, A, current=True, workers=1, manifest=no_manifests).packages,
+            {"blueprint-backend/gateway": 3})
         self.assertTrue(any("/container/blueprint-backend%2Fgateway/versions" in path for path in api.paths))
 
     def test_registry_bytes_counts_a_blob_two_images_share_once_and_owns_up_to_a_manifest_unread(self):
-        bodies = {"a@0": {"config": {"digest": "c1", "size": 1}, "layers": [{"digest": "shared", "size": 10}]},
-                  "b@0": {"config": {"digest": "c2", "size": 2}, "layers": [{"digest": "shared", "size": 10}]},
-                  "b@1": {"manifests": [{"digest": "child", "size": 99}]}}
+        bodies = {
+            "a@0": {"config": {"digest": "c1", "size": 1}, "layers": [{"digest": "shared", "size": 10}]},
+            "b@0": {"config": {"digest": "c2", "size": 2}, "layers": [{"digest": "shared", "size": 10}]},
+            "b@1": {"manifests": [{"digest": "child", "size": 99}]}}
 
         def manifest(package, reference):
             if reference == "b@2":
@@ -219,28 +239,32 @@ class Measure(unittest.TestCase):
         self.assertIn("0.00 GB, a floor: 1 manifests unread", ci_cost.table([usage], "Free"))
 
     def test_actions_storage_sums_live_artifacts_and_reads_the_caches(self):
-        artifacts = [{"id": 1, "size_in_bytes": 3_000_000_000, "expired": False},
-                     {"id": 2, "size_in_bytes": 960_000_000, "expired": False},
-                     {"id": 3, "size_in_bytes": 5_000_000_000, "expired": True}]
+        artifacts = [
+            {"id": 1, "size_in_bytes": 3_000_000_000, "expired": False},
+            {"id": 2, "size_in_bytes": 960_000_000, "expired": False},
+            {"id": 3, "size_in_bytes": 5_000_000_000, "expired": True}]
         usage = ci_cost.measure(FakeApi([], {}, artifacts=artifacts), REPO, A, current=True, workers=1)
-        self.assertEqual(usage.actions_storage,
-                         {"artifacts": 2, "artifact_bytes": 3_960_000_000, "cache_bytes": 7_560_000_000})
+        self.assertEqual(
+            usage.actions_storage,
+            {"artifacts": 2, "artifact_bytes": 3_960_000_000, "cache_bytes": 7_560_000_000})
         text = ci_cost.table([usage], "Free")
         self.assertIn("| Actions artifacts live, at the window's end | 2 holding 3.96 GB |", text)
         self.assertIn("| Actions caches, at the window's end | 7.56 GB |", text)
 
     def test_label_events_are_counted_inside_the_window_only(self):
-        events = [{"created_at": "2026-10-12T00:00:00Z", "event": "labeled"},
-                  {"created_at": "2026-10-11T10:00:00Z", "event": "unlabeled"},
-                  {"created_at": "2026-10-10T10:00:00Z", "event": "closed"},
-                  {"created_at": "2026-10-09T10:00:00Z", "event": "labeled"}]
+        events = [
+            {"created_at": "2026-10-12T00:00:00Z", "event": "labeled"},
+            {"created_at": "2026-10-11T10:00:00Z", "event": "unlabeled"},
+            {"created_at": "2026-10-10T10:00:00Z", "event": "closed"},
+            {"created_at": "2026-10-09T10:00:00Z", "event": "labeled"}]
         self.assertEqual(ci_cost.measure(FakeApi([], {}, events), REPO, A, workers=1).label_events, 1)
 
     def test_packages_are_read_only_for_a_window_ending_now(self):
         api = FakeApi([], {}, packages={"catalog": 3, "ordering": 2})
         self.assertIsNone(ci_cost.measure(api, REPO, A, workers=1).packages)
-        self.assertEqual(ci_cost.measure(api, REPO, A, current=True, workers=1, manifest=no_manifests).packages,
-                         {"catalog": 3, "ordering": 2})
+        self.assertEqual(
+            ci_cost.measure(api, REPO, A, current=True, workers=1, manifest=no_manifests).packages,
+            {"catalog": 3, "ordering": 2})
 
     def test_the_repository_is_matched_whatever_its_case_and_a_listing_with_none_of_its_packages_is_a_note(self):
         api = FakeApi([], {}, packages={"catalog": 3})
@@ -270,18 +294,20 @@ class Gh(unittest.TestCase):
         return [mock.Mock(returncode=code, stdout=out, stderr=err) for code, out, err in bodies]
 
     def test_an_exhausted_rate_limit_waits_for_its_reset_then_retries(self):
-        replies = self.answers((1, "", "gh: API rate limit exceeded for user ID 1. (HTTP 403)"),
-                               (0, '{"resources": {"core": {"remaining": 0, "reset": 1300}}}', ""),
-                               (0, '{"ok": true}', ""))
+        replies = self.answers(
+            (1, "", "gh: API rate limit exceeded for user ID 1. (HTTP 403)"),
+            (0, '{"resources": {"core": {"remaining": 0, "reset": 1300}}}', ""),
+            (0, '{"ok": true}', ""))
         with mock.patch("subprocess.run", side_effect=replies), mock.patch("time.time", return_value=1000), \
                 mock.patch("time.sleep") as slept:
             self.assertEqual(ci_cost.gh("repos/owner/repo"), {"ok": True})
         slept.assert_called_once_with(301)
 
     def test_a_secondary_limit_waits_a_minute_while_the_hour_has_requests_left(self):
-        replies = self.answers((1, "", "gh: You have exceeded a secondary rate limit. (HTTP 403)"),
-                               (0, '{"resources": {"core": {"remaining": 4000, "reset": 3000}}}', ""),
-                               (0, "{}", ""))
+        replies = self.answers(
+            (1, "", "gh: You have exceeded a secondary rate limit. (HTTP 403)"),
+            (0, '{"resources": {"core": {"remaining": 4000, "reset": 3000}}}', ""),
+            (0, "{}", ""))
         with mock.patch("subprocess.run", side_effect=replies), mock.patch("time.time", return_value=1000), \
                 mock.patch("time.sleep") as slept:
             ci_cost.gh("repos/owner/repo")
@@ -293,17 +319,19 @@ class Gh(unittest.TestCase):
         self.assertEqual(called.call_args.args[0][:4], ["gh", "api", "--method", "DELETE"])
 
     def test_a_rate_limit_read_that_fails_waits_a_minute_rather_than_crashing(self):
-        replies = self.answers((1, "", "gh: API rate limit exceeded for user ID 1. (HTTP 403)"),
-                               (1, "", "dial tcp: i/o timeout"),
-                               (0, "{}", ""))
+        replies = self.answers(
+            (1, "", "gh: API rate limit exceeded for user ID 1. (HTTP 403)"),
+            (1, "", "dial tcp: i/o timeout"),
+            (0, "{}", ""))
         with mock.patch("subprocess.run", side_effect=replies), mock.patch("time.sleep") as slept:
             ci_cost.gh("repos/owner/repo")
         slept.assert_called_once_with(ci_cost.SECONDARY_WAIT)
 
     def test_a_dropped_connection_or_a_server_error_is_retried(self):
-        replies = self.answers((1, "", 'Get "https://api.github.com/x": dial tcp 140.82.121.6:443: connectex'),
-                               (1, "", "gh: Server Error (HTTP 502)"),
-                               (0, "{}", ""))
+        replies = self.answers(
+            (1, "", 'Get "https://api.github.com/x": dial tcp 140.82.121.6:443: connectex'),
+            (1, "", "gh: Server Error (HTTP 502)"),
+            (0, "{}", ""))
         with mock.patch("subprocess.run", side_effect=replies), mock.patch("time.sleep") as slept:
             self.assertEqual(ci_cost.gh("repos/owner/repo"), {})
         self.assertEqual(slept.call_count, 2)

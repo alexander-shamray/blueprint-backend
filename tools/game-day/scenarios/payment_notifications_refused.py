@@ -37,8 +37,10 @@ def _refuse(world: harness.World, count: int) -> None:
 def cause(world: harness.World) -> None:
     _refuse(world, 1)
     # `increase` reads a series' first sample as nothing, so the refusals the rule counts wait for the series.
-    harness.wait_until(lambda: (bool(world.alerts.query(SERIES)), "no refused series for the channel yet"),
-                       SERIES_SECONDS, "the opening refusal reaching Prometheus")
+    harness.wait_until(
+        lambda: (bool(world.alerts.query(SERIES)), "no refused series for the channel yet"),
+        SERIES_SECONDS,
+        "the opening refusal reaching Prometheus")
     _refuse(world, REFUSALS)
     world.say(f"sent {REFUSALS + 1} unsigned deliveries to the `{CHANNEL}` channel's ingress")
 

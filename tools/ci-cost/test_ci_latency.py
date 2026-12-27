@@ -25,8 +25,14 @@ def moment(hour, minute=0, second=0, day=10):
 
 
 def job(created, started, completed, name="build", conclusion="success", steps=()):
-    return {"name": name, "created_at": created, "started_at": started, "completed_at": completed,
-            "conclusion": conclusion, "labels": ["ubuntu-latest"], "steps": list(steps)}
+    return {
+        "name": name,
+        "created_at": created,
+        "started_at": started,
+        "completed_at": completed,
+        "conclusion": conclusion,
+        "labels": ["ubuntu-latest"],
+        "steps": list(steps)}
 
 
 def step(name, started, completed, conclusion="success"):
@@ -34,8 +40,16 @@ def step(name, started, completed, conclusion="success"):
 
 
 def run(run_id, created, started, updated, workflow=1, name="CI", conclusion="success"):
-    return {"id": run_id, "created_at": created, "run_started_at": started, "updated_at": updated, "name": name,
-            "event": "pull_request", "head_sha": "a", "conclusion": conclusion, "workflow_id": workflow}
+    return {
+        "id": run_id,
+        "created_at": created,
+        "run_started_at": started,
+        "updated_at": updated,
+        "name": name,
+        "event": "pull_request",
+        "head_sha": "a",
+        "conclusion": conclusion,
+        "workflow_id": workflow}
 
 
 class WorkflowApi(FakeApi):
@@ -77,9 +91,10 @@ class Percentile(unittest.TestCase):
 
 class Weekly(unittest.TestCase):
     def test_a_successful_run_counts_in_the_week_it_was_created(self):
-        runs = [run(1, moment(1, day=4), moment(1, day=4), moment(1, 10, day=4)),
-                run(2, moment(1, day=8), moment(1, day=8), moment(1, 20, day=8)),
-                run(3, moment(1, day=3), moment(1, day=3), moment(1, 5, day=3), conclusion="failure")]
+        runs = [
+            run(1, moment(1, day=4), moment(1, day=4), moment(1, 10, day=4)),
+            run(2, moment(1, day=8), moment(1, day=8), moment(1, 20, day=8)),
+            run(3, moment(1, day=3), moment(1, day=3), moment(1, 5, day=3), conclusion="failure")]
         self.assertEqual(ci_latency.weekly(runs), {"2026-11-02": [600.0, 1200.0]})
 
     def test_a_week_starts_on_monday_in_utc(self):
@@ -89,8 +104,10 @@ class Weekly(unittest.TestCase):
 
 class CriticalPath(unittest.TestCase):
     def test_time_goes_to_the_first_job_across_the_jobs_and_beyond_the_longest(self):
-        jobs = [job(moment(1), moment(1, 1), moment(1, 4), "a"), job(moment(1), moment(1, 2), moment(1, 11), "b"),
-                job(moment(1), moment(1, 3), moment(1, 3), "skipped", conclusion="skipped")]
+        jobs = [
+            job(moment(1), moment(1, 1), moment(1, 4), "a"),
+            job(moment(1), moment(1, 2), moment(1, 11), "b"),
+            job(moment(1), moment(1, 3), moment(1, 3), "skipped", conclusion="skipped")]
         path = ci_latency.critical_path(run(1, moment(1), moment(1), moment(1, 11)), jobs)
         self.assertEqual(path, {"lag": 60.0, "span": 600.0, "longest": 540.0, "beyond": 60.0})
 
@@ -107,11 +124,16 @@ class CriticalPath(unittest.TestCase):
 
 class Sampled(unittest.TestCase):
     def test_queue_wait_and_the_slowest_steps_are_read_per_job_without_the_matrix_leg(self):
-        slow = [step("Restore", moment(1, 1), moment(1, 2)), step("Test", moment(1, 2), moment(1, 9)),
-                step("Skipped", moment(1, 9), moment(1, 9), "skipped")]
+        slow = [
+            step("Restore", moment(1, 1), moment(1, 2)),
+            step("Test", moment(1, 2), moment(1, 9)),
+            step("Skipped", moment(1, 9), moment(1, 9), "skipped")]
         runs = [run(1, moment(1), moment(1), moment(1, 9)), run(2, moment(2), moment(2), moment(2, 9))]
-        api = WorkflowApi(runs, {1: [job(moment(1), moment(1, 1), moment(1, 9), "unit (1)", steps=slow)],
-                                 2: [job(moment(2), moment(2, 3), moment(2, 9), "unit (2)", steps=slow)]})
+        api = WorkflowApi(
+            runs,
+            {
+                1: [job(moment(1), moment(1, 1), moment(1, 9), "unit (1)", steps=slow)],
+                2: [job(moment(2), moment(2, 3), moment(2, 9), "unit (2)", steps=slow)]})
         result = ci_latency.sampled(api, REPO, runs, 40, 1, 1)
         self.assertEqual(result["sampled"], 2)
         self.assertEqual(result["jobs"]["unit"]["wait"], {"n": 2, "p50": 60.0, "p90": 180.0})
@@ -132,9 +154,10 @@ class Sampled(unittest.TestCase):
 class RepoLatency(unittest.TestCase):
     def test_each_workflow_is_listed_on_its_own_and_one_without_runs_is_left_out(self):
         runs = [run(1, moment(1), moment(1), moment(1, 9)), run(2, moment(2), moment(2), moment(2, 4), 2, "Helm")]
-        api = WorkflowApi(runs, {1: [job(moment(1), moment(1, 1), moment(1, 9))],
-                                 2: [job(moment(2), moment(2, 1), moment(2, 4))]},
-                          workflows=((1, "CI"), (2, "Helm"), (3, "Idle")))
+        api = WorkflowApi(
+            runs,
+            {1: [job(moment(1), moment(1, 1), moment(1, 9))], 2: [job(moment(2), moment(2, 1), moment(2, 4))]},
+            workflows=((1, "CI"), (2, "Helm"), (3, "Idle")))
         result = ci_latency.repo_latency(api, REPO, WINDOW, workers=1)
         self.assertEqual(sorted(result["workflows"]), ["CI", "Helm"])
         self.assertEqual(result["workflows"]["CI"]["weekly"]["2026-11-09"], {"n": 1, "p50": 540.0, "p90": 540.0})
@@ -156,7 +179,9 @@ class RepoLatency(unittest.TestCase):
 
 def slot(created, started, completed):
     stamp = lambda second: datetime(2026, 11, 10, 0, 0, tzinfo=timezone.utc).replace(
-        hour=second // 3600, minute=second % 3600 // 60, second=second % 60)
+        hour=second // 3600,
+        minute=second % 3600 // 60,
+        second=second % 60)
     return {"created": stamp(created), "started": stamp(started), "completed": stamp(completed)}
 
 
@@ -187,8 +212,10 @@ class Replay(unittest.TestCase):
 
 class Day(unittest.TestCase):
     def test_the_day_counts_jobs_peak_and_waits_actual_and_replayed(self):
-        runs = [run(1, moment(1), moment(1), moment(1, 30)), run(2, moment(1, 1), moment(1, 1), moment(1, 30)),
-                run(3, moment(1, day=11), moment(1, day=11), moment(1, 30, day=11))]
+        runs = [
+            run(1, moment(1), moment(1), moment(1, 30)),
+            run(2, moment(1, 1), moment(1, 1), moment(1, 30)),
+            run(3, moment(1, day=11), moment(1, day=11), moment(1, 30, day=11))]
         wait = [job(moment(1), moment(1, 5), moment(1, 15)), job(moment(1), moment(1), moment(1, 10))]
         api = WorkflowApi(runs, {1: wait[:1], 2: wait[1:], 3: wait[:1]})
         result = ci_latency.day_latency(api, [REPO], DAY, caps=(1, 5), workers=1)
@@ -202,16 +229,20 @@ class Day(unittest.TestCase):
 
     def test_a_job_that_never_ran_is_not_a_slot(self):
         runs = [run(1, moment(1), moment(1), moment(1, 30))]
-        api = WorkflowApi(runs, {1: [job(moment(1), None, None, conclusion=None),
-                                     job(moment(1), moment(1), moment(1), conclusion="skipped")]})
+        api = WorkflowApi(
+            runs,
+            {1: [
+                job(moment(1), None, None, conclusion=None),
+                job(moment(1), moment(1), moment(1), conclusion="skipped")]})
         self.assertEqual(ci_latency.day_latency(api, [REPO], DAY, workers=1)["jobs"], 0)
 
 
 class Report(unittest.TestCase):
     def api(self):
         slow = [step("Test", moment(1, 2), moment(1, 9))]
-        return WorkflowApi([run(1, moment(1), moment(1), moment(1, 9))],
-                           {1: [job(moment(1), moment(1, 1), moment(1, 9), steps=slow)]})
+        return WorkflowApi(
+            [run(1, moment(1), moment(1), moment(1, 9))],
+            {1: [job(moment(1), moment(1, 1), moment(1, 9), steps=slow)]})
 
     def main(self, *argv):
         out = io.StringIO()
@@ -222,8 +253,12 @@ class Report(unittest.TestCase):
 
     def test_the_tables_name_the_week_the_path_the_wait_and_the_step(self):
         text = self.main("--window", "A=2026-11-02:2026-11-12")
-        for expected in ("| CI | 2026-11-09 | 1 | 9m 00s / 9m 00s |", "| Run start to first job",
-                         "| CI | build | 1 | 1m 00s / 1m 00s |", "| CI | build | Test | 1 | 7m 00s / 7m 00s |"):
+        for expected in (
+            "| CI | 2026-11-09 | 1 | 9m 00s / 9m 00s |",
+            "| Run start to first job",
+            "| CI | build | 1 | 1m 00s / 1m 00s |",
+            "| CI | build | Test | 1 | 7m 00s / 7m 00s |"
+        ):
             self.assertIn(expected, text)
 
     def test_a_day_alone_prints_the_replay_and_no_window(self):
@@ -238,8 +273,10 @@ class Report(unittest.TestCase):
 
     def test_a_cap_below_one_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            ci_cost.main(["--latency", "--repo", REPO, "--day", "2026-11-10", "--cap", "0"], fetch=self.api(),
-                         today=date(2026, 11, 12))
+            ci_cost.main(
+                ["--latency", "--repo", REPO, "--day", "2026-11-10", "--cap", "0"],
+                fetch=self.api(),
+                today=date(2026, 11, 12))
 
     def test_the_latency_flags_are_refused_without_latency(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

@@ -205,9 +205,11 @@ class Stack:
             def unpause(self, service): outer.calls.append(("unpause", service))
             def running(self, service): return running
             def logs(self, service, since): return stdout
-            def stats(self): return [{"name": "sql", "cpu": "1.5%", "memory": "1GiB / 8GiB"},
-                                     {"name": "ordering-api", "cpu": "--", "memory": "0B / 0B"},
-                                     {"name": "catalog-api", "cpu": "42.0%", "memory": "200MiB / 8GiB"}]
+            def stats(self): return [
+                {"name": "sql", "cpu": "1.5%", "memory": "1GiB / 8GiB"},
+                {"name": "ordering-api", "cpu": "--", "memory": "0B / 0B"},
+                {"name": "catalog-api", "cpu": "42.0%", "memory": "200MiB / 8GiB"}
+            ]
             def host(self): return 8, 8589934592
 
             def limits(self, service):
@@ -235,7 +237,13 @@ class Stack:
                 return query(expression) if query else []
 
         self.keycloak = keycloak
-        self.world = harness.World(Compose(), Alerts(), Orders(), Logs(), lambda message: None, realm=harness.Realm(keycloak))
+        self.world = harness.World(
+            Compose(),
+            Alerts(),
+            Orders(),
+            Logs(),
+            lambda message: None,
+            realm=harness.Realm(keycloak))
         self.world.caused_at = time.time() - 100
 
     def verbs(self):
@@ -260,8 +268,10 @@ class Refusals(unittest.TestCase):
                 module.cause(stack.world)
                 self.assertEqual([], stack.keycloak.held, "the grant was not taken")
                 steps = [call for call in stack.calls if call[0] in ("revoke", "restart", "place")]
-                self.assertEqual([("revoke",), ("restart", module.WORKER), ("place",)], steps,
-                                 "the order must meet a token issued after the revoke")
+                self.assertEqual(
+                    [("revoke",), ("restart", module.WORKER), ("place",)],
+                    steps,
+                    "the order must meet a token issued after the revoke")
 
     def test_each_restore_gives_the_grant_back_reads_it_back_and_restarts_the_worker(self):
         for module in self.modules():
@@ -277,8 +287,9 @@ class Refusals(unittest.TestCase):
                 with self.subTest(module.RUNBOOK, running=running):
                     stack = Stack(held=[module.GRANT.role], running=running)
                     module.restore(stack.world)
-                    self.assertEqual([] if running else [("restart", module.WORKER)],
-                                     [call for call in stack.calls if call[0] == "restart"])
+                    self.assertEqual(
+                        [] if running else [("restart", module.WORKER)],
+                        [call for call in stack.calls if call[0] == "restart"])
 
     def test_a_restore_that_leaves_a_wider_grant_is_an_error_and_not_a_pass(self):
         for module in self.modules():
@@ -336,13 +347,20 @@ class Refusals(unittest.TestCase):
         from scenarios import address_refused, contact_refused
         fulfilment = (harness.ROOT / "src/Services/Shipping/Shipping.Infrastructure/Fulfilment/FulfilmentWorker.cs").read_text(
             encoding="utf-8")
-        self.assertIn("Fulfilment pass for shipment {ShipmentId} on order {OrderId} failed; the row backs off.", fulfilment)
-        self.assertTrue(re.search(address_refused.PASS_FAILED, "Fulfilment pass for shipment 1 on order 2 failed; the row backs off."))
+        self.assertIn(
+            "Fulfilment pass for shipment {ShipmentId} on order {OrderId} failed; the row backs off.",
+            fulfilment)
+        self.assertTrue(re.search(
+            address_refused.PASS_FAILED,
+            "Fulfilment pass for shipment 1 on order 2 failed; the row backs off."))
         send = " ".join((harness.ROOT / "src/Services/Notifications/Notifications.Infrastructure/Delivery/SendWorker.cs")
                         .read_text(encoding="utf-8").replace('"', " ").split())
-        self.assertIn("The contact read for notification {NotificationId} on order {OrderId} was refused over this host's", send)
-        self.assertTrue(re.search(contact_refused.CONTACT_REFUSED,
-                                  "The contact read for notification 1 on order 2 was refused over this host's credential; the row"))
+        self.assertIn(
+            "The contact read for notification {NotificationId} on order {OrderId} was refused over this host's",
+            send)
+        self.assertTrue(re.search(
+            contact_refused.CONTACT_REFUSED,
+            "The contact read for notification 1 on order 2 was refused over this host's credential; the row"))
 
     def test_the_contact_cause_forgets_the_stored_contacts_in_the_notifications_database_first(self):
         from scenarios import contact_refused as module
@@ -367,7 +385,9 @@ class Planted(unittest.TestCase):
         age_days = int(re.search(r"FirstScanAge = TimeSpan\.FromDays\((\d+)\)", source).group(1))
         plant = " ".join(module._PLANT.split())
         self.assertIn("N'Booked'", plant)
-        self.assertGreater(int(re.search(r"DATEADD\(day, -(\d+), SYSDATETIMEOFFSET\(\)\)\);", plant).group(1)), age_days)
+        self.assertGreater(
+            int(re.search(r"DATEADD\(day, -(\d+), SYSDATETIMEOFFSET\(\)\)\);", plant).group(1)),
+            age_days)
         self.assertRegex(plant, r"DATEADD\(day, 1, SYSDATETIMEOFFSET\(\)\), DATEADD\(day, -")
         stack = Stack()
         module.cause(stack.world)
@@ -403,7 +423,9 @@ class Planted(unittest.TestCase):
         from scenarios import unattributed_order as module
         plant = " ".join(module._PLANT.split())
         self.assertIn("VALUES ('" + module.ORDER_ID + "', NULL, N'EUR', SYSDATETIMEOFFSET(), 1.00,", plant)
-        self.assertIn("(OrderId, CustomerId, PaymentCurrency, AuthorisedAt, AuthorisedAmount, FirstSeenAt, AsOf)", plant)
+        self.assertIn(
+            "(OrderId, CustomerId, PaymentCurrency, AuthorisedAt, AuthorisedAmount, FirstSeenAt, AsOf)",
+            plant)
 
     def test_unattributed_first_step_runs_the_runbooks_branch_for_an_order_ordering_never_had(self):
         from scenarios import unattributed_order as module
@@ -468,8 +490,9 @@ class QueueBacklog(unittest.TestCase):
         from scenarios import queue_backlog as module
         rules = (harness.ROOT / "deploy/observability/alerts/platform-alerts.yaml").read_text(encoding="utf-8")
         # The whole number, so 2.5 is not read as 2.
-        target = float(re.search(r"\(messaging_delivery_lag_seconds_bucket\[10m\]\)\)\s*\)\s*> (\d+(?:\.\d+)?)(?![\d.])",
-                                 rules).group(1))
+        target = float(re.search(
+            r"\(messaging_delivery_lag_seconds_bucket\[10m\]\)\)\s*\)\s*> (\d+(?:\.\d+)?)(?![\d.])",
+            rules).group(1))
         self.assertGreater(module.HOLD_SECONDS, 5 * target)
 
     def test_the_queries_are_the_runbooks_and_the_rules(self):
@@ -513,7 +536,9 @@ class ErasureOverdue(unittest.TestCase):
         from scenarios import erasure_overdue as module
         plant = " ".join(module._PLANT.split())
         self.assertIn("N'Open'", plant)
-        self.assertRegex(plant, r"DATEADD\(day, -1, SYSDATETIMEOFFSET\(\)\), N'ordering,payments,shipping,notifications,bff,receipts'")
+        self.assertRegex(
+            plant,
+            r"DATEADD\(day, -1, SYSDATETIMEOFFSET\(\)\), N'ordering,payments,shipping,notifications,bff,receipts'")
         stack = Stack()
         module.cause(stack.world)
         self.assertEqual("Privacy", stack.calls[0][1])

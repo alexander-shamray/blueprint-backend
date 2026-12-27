@@ -31,12 +31,28 @@ class RealTree(unittest.TestCase):
         self.assertEqual(len(list(coverage.RUNBOOKS.glob("*.md"))) - 1, len(names))
 
     def test_the_series_delivers_these_scripts(self):
-        self.assertTrue({"outbox_broker", "projection_lag", "outbox_abandoned", "queue_backlog", "address_refused",
-                         "contact_refused", "unscanned_shipment", "unattributed_order", "erasure_overdue",
-                         "error_rate", "latency", "outbox_growth", "error_queue", "skipped_queue",
-                         "payment_pending", "payment_review", "payment_reconciliation_faults",
-                         "payment_notifications_refused", "payment_refund_overdue", "payment_capture_failed",
-                         "stuck_saga"}
+        self.assertTrue({
+            "outbox_broker",
+            "projection_lag",
+            "outbox_abandoned",
+            "queue_backlog",
+            "address_refused",
+            "contact_refused",
+            "unscanned_shipment",
+            "unattributed_order",
+            "erasure_overdue",
+            "error_rate",
+            "latency",
+            "outbox_growth",
+            "error_queue",
+            "skipped_queue",
+            "payment_pending",
+            "payment_review",
+            "payment_reconciliation_faults",
+            "payment_notifications_refused",
+            "payment_refund_overdue",
+            "payment_capture_failed",
+            "stuck_saga"}
                         <= coverage.scripts())
 
     def test_every_runbook_without_a_script_is_one_that_cannot_run_on_compose(self):
@@ -146,12 +162,14 @@ class Problems(unittest.TestCase):
         rules = {"a.md": {"First", "Second"}}
         found = self.problems({"a.md"}, {"a"}, rules=rules, causes={"a": {"First"}})
         self.assertEqual(
-            ["a.md: a loaded rule sends Second here and its script does not cause it; add a phase as NEXT"], found)
+            ["a.md: a loaded rule sends Second here and its script does not cause it; add a phase as NEXT"],
+            found)
         self.assertEqual([], self.problems({"a.md"}, {"a"}, rules=rules, causes={"a": {"First", "Second"}}))
 
     def test_a_rule_whose_runbook_cannot_run_on_compose_needs_no_cause(self):
-        self.assertEqual([], self.problems({"a.md"}, not_on_compose={"a.md": "no kube-state-metrics here"},
-                                           rules={"a.md": {"First"}}))
+        self.assertEqual(
+            [],
+            self.problems({"a.md"}, not_on_compose={"a.md": "no kube-state-metrics here"}, rules={"a.md": {"First"}}))
 
     def test_the_causes_are_read_through_next(self):
         causes = coverage.caused({"error_rate", "outbox_broker"})

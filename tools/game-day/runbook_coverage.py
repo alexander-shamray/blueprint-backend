@@ -97,8 +97,13 @@ def scripts(directory: Path = SCENARIOS) -> set[str]:
     return {path.stem for path in directory.glob("*.py") if path.stem != "__init__"}
 
 
-def problems(runbook_names: set[str], script_names: set[str], not_on_compose: dict[str, str],
-             rules: dict[str, set[str]], causes: dict[str, set[str]]) -> list[str]:
+def problems(
+    runbook_names: set[str],
+    script_names: set[str],
+    not_on_compose: dict[str, str],
+    rules: dict[str, set[str]],
+    causes: dict[str, set[str]]
+) -> list[str]:
     found: list[str] = []
     for name in sorted(runbook_names):
         has_script = module_name(name) in script_names
