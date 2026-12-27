@@ -33,7 +33,9 @@ TAKES_ON = {"INNER", "LEFT", "RIGHT", "FULL"}
 ON_WORD = re.compile(r"(?<![\w.])ON(?![\w.])")
 ON_LINE = re.compile(r"^\s*ON\s")
 CONNECTOR = re.compile(r"(?<![\w.])(AND|OR)(?![\w.])")
+BETWEEN = re.compile(r"(?<![\w.])BETWEEN(?![\w.])")
 FENCE = re.compile(r"^\s*(```|~~~)")
+QUOTE = re.compile(r"^\s*(?:>\s?)+")
 
 
 @dataclass(frozen=True)
@@ -47,13 +49,20 @@ class Finding:
 
 
 def sql_lines(path: str, text: str) -> list[tuple[int, str]]:
-    """Every line of a file, or of a Markdown file only the lines inside its fences."""
+    """Every line of a file, or of a Markdown file only the lines inside its fences, a blockquote's marker left out."""
     lines = text.splitlines()
     if not path.endswith(".md"):
         return list(enumerate(lines, start=1))
-    inside = False
+    inside = quoted = False
     kept: list[tuple[int, str]] = []
     for number, line in enumerate(lines, start=1):
+        marked = QUOTE.match(line) is not None
+        if inside and quoted and not marked:
+            inside = False
+        if not inside:
+            quoted = marked
+        if quoted:
+            line = QUOTE.sub("", line)
         if FENCE.match(line):
             inside = not inside
         elif inside:
@@ -62,9 +71,9 @@ def sql_lines(path: str, text: str) -> list[tuple[int, str]]:
 
 
 def connector_at_depth_zero(rest: str) -> str | None:
-    """The first AND or OR outside every parenthesis and quoted string of an ON line's predicate."""
+    """The first AND or OR outside every parenthesis and string of an ON line's predicate, bar a BETWEEN's own AND."""
     depth = 0
-    quoted = False
+    quoted = between = False
     for index, char in enumerate(rest):
         if char == "'":
             quoted = not quoted
@@ -74,8 +83,12 @@ def connector_at_depth_zero(rest: str) -> str | None:
             depth += 1
         elif char == ")":
             depth -= 1
+        elif depth == 0 and BETWEEN.match(rest, index):
+            between = True
         elif depth == 0 and (found := CONNECTOR.match(rest, index)):
-            return found.group(1)
+            if not between or found.group(1) == "OR":
+                return found.group(1)
+            between = False
     return None
 
 
