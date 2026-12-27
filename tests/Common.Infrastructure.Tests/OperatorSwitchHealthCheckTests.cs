@@ -2,6 +2,7 @@ using Common.Infrastructure.Switching;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Shouldly;
 using Xunit;
 
@@ -20,8 +21,17 @@ public class OperatorSwitchHealthCheckTests
         services.AddSingleton(configuration);
         services.AddLogging();
         services.AddOperatorSwitches(configuration);
+        services.AddHostedService<BookingLoop>();
 
         return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    /// <summary>The one name these hosts declare.</summary>
+    private sealed class BookingLoop : BackgroundService, ISwitchedWorker
+    {
+        public string SwitchName => "booking-loop";
+
+        protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
     }
 
     /// <summary>A provider whose whole contents the test replaces, which is what a reloaded file does.</summary>
@@ -119,6 +129,33 @@ public class OperatorSwitchHealthCheckTests
         HealthReportEntry entry = await Ready(provider);
 
         entry.Status.ShouldBe(HealthStatus.Degraded, "Degraded answers 200, so the pod stays in service");
-        entry.Description.ShouldNotBeNull().ShouldContain("booking-loop");
+        entry.Description.ShouldBe("Switched off by an operator: booking-loop.");
+    }
+
+    [Theory]
+    [InlineData(" booking-loop")]
+    [InlineData("booking-loop ")]
+    [InlineData("bookng-loop")]
+    public async Task A_name_nothing_declares_is_degraded_and_is_not_said_to_be_off(string name)
+    {
+        using ServiceProvider provider = Build(name);
+
+        HealthReportEntry entry = await Ready(provider);
+
+        entry.Status.ShouldBe(HealthStatus.Degraded, "a typo is what the operator wants to hear about (ADR-115)");
+        entry.Description.ShouldNotBeNull().ShouldNotContain("Switched off by an operator");
+        entry.Description.ShouldContain($"'{name}'", Case.Sensitive, "quoted, so a blank at either end shows");
+        entry.Description.ShouldContain("switches nothing off");
+    }
+
+    [Fact]
+    public async Task A_misspelt_name_beside_a_declared_one_is_reported_apart_from_it()
+    {
+        using ServiceProvider provider = Build("booking-loop", "bookng-loop");
+
+        HealthReportEntry entry = await Ready(provider);
+
+        entry.Description.ShouldNotBeNull().ShouldStartWith("Switched off by an operator: booking-loop. ");
+        entry.Description.ShouldContain("'bookng-loop'");
     }
 }
