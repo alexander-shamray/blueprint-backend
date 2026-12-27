@@ -90,6 +90,7 @@ Run it against the `Payments` database. The five days are the default of
 | Ahead, by no more than `ReconciliationOptions.MaxInterval` | The worker asks, and the answer does not settle the refund | The worker's lines for that `OrderId`, below, then the provider |
 | In the past, and staying there | Nothing is claiming the check: `payments-reconciliation` is switched off ([ADR-113](../backend-architecture/adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md)) or the worker is not running | Start it again; the refund may settle on the next pass |
 | Null | The payment's checks ended and the refund was left behind. Nothing here will ask about it again | The provider: only its notification can settle this one |
+| Null, and the refund's `AwaitsAnswer` is 1 | Its provider has not answered, so no check was ever owed for it | *Fix it*, below |
 
 Then read what the checks came to. One that finds the refund still accepted
 logs nothing:
