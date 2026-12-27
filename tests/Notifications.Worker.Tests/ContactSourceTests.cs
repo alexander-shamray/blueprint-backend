@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 using Common.Infrastructure.Identity;
@@ -230,15 +231,42 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
         if (verified is not null)
             user["attributes"]!["phoneNumberVerified"] = new JsonArray(verified);
 
+        user["attributes"]!["phoneNumberVerifiedUntil"] = new JsonArray("4102444800");
+
         (await ReadAsync(_texting, Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null, expected));
+    }
+
+    [Theory]
+    [InlineData("4102444800", "+77010000000")]
+    [InlineData("1", "")]
+    [InlineData("soon", "")]
+    [InlineData("-4102444800", "")]
+    [InlineData(null, "")]
+    public async Task A_number_is_kept_only_until_its_proof_lapses(string? until, string expected)
+    {
+        JsonObject user = Numbered(User(), "true");
+        user["attributes"]!.AsObject().Remove("phoneNumberVerifiedUntil");
+        if (until is not null)
+            user["attributes"]!["phoneNumberVerifiedUntil"] = new JsonArray(until);
+
+        (await ReadAsync(_texting, Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null, expected));
+    }
+
+    [Fact]
+    public async Task A_number_whose_proof_lapses_this_second_is_no_longer_kept()
+    {
+        JsonObject user = Numbered(User(), "true");
+        user["attributes"]!["phoneNumberVerifiedUntil"] =
+            new JsonArray(DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+
+        (await ReadAsync(_texting, Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null, string.Empty));
     }
 
     [Fact]
     public async Task A_host_that_names_no_sms_provider_reads_no_number()
     {
         JsonObject user = User();
-        user["attributes"]!["phoneNumber"] = new JsonArray("+77010000000");
-        user["attributes"]!["phoneNumberVerified"] = new JsonArray("true");
+        Numbered(user, "true");
 
         (await ReadAsync(Answer(user))).ShouldBe(new ContactLookup.Found(Mailbox, null, Number: null));
     }
@@ -350,6 +378,7 @@ public sealed class ContactSourceTests : IClassFixture<ContactSourceTests.Keyclo
     {
         user["attributes"]!["phoneNumber"] = new JsonArray("+77010000000");
         user["attributes"]!["phoneNumberVerified"] = new JsonArray(verified);
+        user["attributes"]!["phoneNumberVerifiedUntil"] = new JsonArray("4102444800");
 
         return user;
     }
