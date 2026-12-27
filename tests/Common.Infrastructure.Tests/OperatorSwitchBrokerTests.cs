@@ -5,6 +5,7 @@ using MassTransit;
 using Microsoft.Extensions.Configuration;
 using RabbitMQ.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 using Xunit;
 
@@ -16,6 +17,48 @@ namespace Common.Infrastructure.Tests;
 public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
 {
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
+
+    /// <summary>A first declaration abandoned at its latest, the wait before the next, and a budget for that one, so a
+    /// test proves the retry rather than racing it.</summary>
+    private static readonly TimeSpan TopologyBudget =
+        (ReceiveEndpointSwitch.TopologyTimeout * 2) + ReceiveEndpointSwitch.FirstRetry + Budget;
+
+    // Never disposed, since MassTransit's log context is static and outlives the host that set it.
+    private static readonly ILoggerFactory Logs = LoggerFactory.Create(
+        logging => logging.SetMinimumLevel(LogLevel.Debug).AddProvider(new TestOutput()));
+
+    /// <summary>Writes to the output of the test a line is logged in, so a failure names its cause.</summary>
+    private sealed class TestOutput : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            try
+            {
+                TestContext.Current.TestOutputHelper?.WriteLine(
+                    $"{DateTime.UtcNow:HH:mm:ss.fff} {logLevel} {formatter(state, exception)} {exception}");
+            }
+            catch (InvalidOperationException)
+            {
+                // The test this line belongs to has ended; its output takes no more.
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     public sealed record BrokerProbe(Guid Id);
 
@@ -30,9 +73,9 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         }
     }
 
-    private static async Task Until(Func<bool> condition)
+    private static async Task Until(Func<bool> condition, TimeSpan? budget = null)
     {
-        using CancellationTokenSource timeout = new(Budget);
+        using CancellationTokenSource timeout = new(budget ?? Budget);
         while (!condition())
             await Task.Delay(25, timeout.Token);
     }
@@ -58,6 +101,8 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         IConfiguration configuration = new ConfigurationBuilder().Add(source).Build();
         ServiceCollection services = new();
         services.AddSingleton(configuration);
+        LogContext.ConfigureCurrentLogContext(Logs);
+        services.AddSingleton(Logs);
         services.AddLogging();
         services.AddOperatorSwitches(configuration);
         services.AddMassTransit(x =>
@@ -172,7 +217,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
             // Start waits for every endpoint the bus configured, and the start's sweep has declared this one's
             // topology, the branch that leaves it unconnected.
             await Until(() => endpoints.IsStopped(queue));
-            await Until(() => endpoints.TopologyPending.Count == 0);
+            await Until(() => endpoints.TopologyPending.Count == 0, TopologyBudget);
 
             QueueDeclareOk held = await QueueAsync(queue);
             held.ConsumerCount.ShouldBe(0u, "an endpoint off at start is never given a consumer");
@@ -204,7 +249,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
         await BoundedBus.StartAsync(bus);
         try
         {
-            await Until(() => endpoints.TopologyPending.Count == 0);
+            await Until(() => endpoints.TopologyPending.Count == 0, TopologyBudget);
 
             Guid routed = Guid.CreateVersion7();
             ISendEndpoint endpoint = await bus.GetSendEndpoint(new Uri($"exchange:{exchange}"));
