@@ -394,6 +394,13 @@ class Audit(unittest.TestCase):
         self.assertIn("MPL-2.0", findings[0])
         self.assertIn("outside the allow-list", findings[0])
 
+    def test_fails_a_package_two_rows_register(self):
+        # The later row would otherwise stand for both, and the first one's licence never be judged.
+        rows = register("| `Dapper` | MPL 2.0 | Data |\n| `Dapper` | Apache 2.0 | Data |")
+        findings = licence_gate.audit({"Dapper"}, rows, ALLOWED)
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("Dapper is registered by 2 rows", findings[0])
+
     def test_fails_a_registered_pin_whose_licence_cell_names_nothing(self):
         # spdx() drops empty parts, so an empty or slash-only cell is no licences, which nothing below refused.
         for cell in ("", " ", "/", " / "):
