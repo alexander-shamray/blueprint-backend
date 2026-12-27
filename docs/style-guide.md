@@ -373,7 +373,8 @@ file and a reviewer are the only things that do.
   ([`.github/comment-gate/`](../.github/comment-gate/README.md)). Generated
   migrations and designers are exempt.
 - **`[` and `{` each take a line of their own**, at the column of the construct
-  they open, and their closers do too. **`(` is the single exception**: it ends
+  they open, and their closers do too, a block's braces as much as the list
+  brackets `list-shape.md` places. **`(` is the single exception**: it ends
   the line it opens, and `)` trails the last element — `);`, not a line of its
   own:
 
@@ -443,28 +444,8 @@ file and a reviewer are the only things that do.
   `WriteAsJsonAsync(new ProblemDetails { … }, ct)` is the same shape with an
   object initialiser in the lambda's place.
 
-  **Three greps narrow this down and none closes it.** The arrow —
-  `\(.+,\s*\w+\s*=>\s*$` — catches a lambda hanging off a call with a leading
-  argument. The closer — `^\s*[]})],\s*\S` — catches a bracket closing at the
-  head of a line with an element still after it. Neither sees the plain one, a
-  continuation line carrying two ordinary arguments, so the third is
-  multiline (`rg -U`): a `(` ending its line, then a comma after a first
-  element whose strings and brackets it steps over:
-
-  ```text
-  \(\r?\n +(?:[^(){}\[\]<>"$\n/,]|\$"(?:[^"\n{]|\{[^}\n]*\})*"|"[^"\n]*"|\([^()\n]*\)|\{[^{}\n]*\}|\[[^\[\]\n]*\]|<[^<>\n]*>)+, +[^ /]
-  ```
-
-  It found 198 of the 205 sites one pass rewrapped, and nothing else; the
-  rest open with a nested bracket it does not step over. Treat all three as a
-  sieve, not a proof.
-
-  **Write the closer for the tool you are running it in.** Ripgrep reads `\]`
-  as an escaped bracket and builds the class `}` `]` `)`; POSIX `grep` treats a
-  backslash inside a bracket expression as literal, so the class closes at the
-  first `]` and the pattern matches nothing, ever — reporting zero and exiting
-  1, which reads exactly like a clean sweep. Put the `]` first — `[]})]` — and
-  it means the same thing in both.
+  **The list-shape gate finds these, and no grep stands in for it**: it reads tokens, so nesting and strings do not
+  mislead it. `.github/list-shape-gate/README.md` has the run over a branch, the sweep of a tree and the fixer.
 - Continuations indent **four**, never to a bracket column. A list wrapped under
   its opening bracket is a leftover from an older style. Two things keep this
   from being mechanical: a line comment on an element forces the broken form
