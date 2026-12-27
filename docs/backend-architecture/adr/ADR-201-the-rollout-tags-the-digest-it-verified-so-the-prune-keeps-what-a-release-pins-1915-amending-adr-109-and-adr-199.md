@@ -44,6 +44,11 @@ whose rollout now tags each image it verified, and
 [ADR-199](ADR-199-a-scheduled-prune-keeps-what-a-rollout-named-1900-amending-adr-071-and-adr-134.md),
 whose rebuilt-tag consequence holds now only for the releases named above.
 
+**Amended by
+[ADR-404](ADR-404-the-rollout-holds-an-image-to-the-commit-its-tag-names-3099-amending-adr-109-and-adr-201.md)**:
+the digest the rollout pins is one signed for the commit its tag names. Until
+then, a tag pushed over a commit's could make an older signed image roll.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
