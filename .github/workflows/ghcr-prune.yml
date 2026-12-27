@@ -79,14 +79,16 @@ jobs:
 
           The scheduled prune of the container registry ended \`$RESULT\`: $RUN_URL
 
-          Either a deletion failed, or more is owed than one run may delete, so
-          the backlog grows (ADR-391). The run's log says which.
+          A read or a deletion was refused, more is owed than one run may delete,
+          so the backlog grows (ADR-391), or the run did not finish. Its log says
+          which.
 
           ## What to do
 
-          A failed deletion that the next run repeats is the registry's answer to
-          read. A backlog that grows wants the cap or the schedule moved, which
-          ADR-391 leaves to the owner. Close this issue on a green scheduled run.
+          A refusal that the next run repeats is an answer to read in the log, and
+          so is a run that again does not finish. A backlog that grows wants the
+          cap or the schedule moved, which ADR-391 leaves to the owner. Close this
+          issue on a green scheduled run.
 
           ## Severity
 
