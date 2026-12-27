@@ -387,9 +387,15 @@ def markdown_read(tool: str, given) -> list[tuple[str, Span]]:
         return []
     found: list[tuple[str, Span]] = []
     lines = unquoted_split(SHELL_COMMAND, command)
+    directory: str | None = ""
     for line in lines:
         piped: list[int] = []
-        for stage in unquoted_split(SHELL_PIPE, line):
+        stages = unquoted_split(SHELL_PIPE, line)
+        # A pipe runs its cd in a shell of its own, so only a cd alone moves the reads after it.
+        if len(stages) == 1 and (words := SHELL_WORD.findall(line)) and words[0].lower() == "cd":
+            directory = moved(directory, words[1:])
+            continue
+        for stage in stages:
             words = [w.strip("\"'") for w in SHELL_WORD.findall(stage)]
             if not words:
                 continue
@@ -400,6 +406,7 @@ def markdown_read(tool: str, given) -> list[tuple[str, Span]]:
             printed = next((i for i, w in enumerate(words) if ">" in w), len(words))
             files = [w for w in words[1:printed] if w.lower().endswith(".md") and not w.startswith("-")] \
                 if words[0].lower() in SHELL_READERS else []
+            files = [path for path in (under(directory, file) for file in files) if path is not None]
             if files:
                 piped = list(range(len(found), len(found) + len(files)))
                 found += [(file, stage_span(words[:printed])) for file in files]
@@ -411,6 +418,23 @@ def markdown_read(tool: str, given) -> list[tuple[str, Span]]:
     if len(printing) > 1:
         found = [(path, None if isinstance(span, Grepped) else span) for path, span in found]
     return found
+
+
+def moved(directory: str | None, given: list[str]) -> str | None:
+    """Where `cd` leaves the shell, relative to the call's own directory unless absolute; None when its words do not
+    say."""
+    given = [word.strip("\"'") for word in given[:next((i for i, w in enumerate(given) if ">" in w), len(given))]]
+    if len(given) != 1 or re.match(r"[-~]", given[0]) or re.search(r"[$`]", given[0]):
+        return None
+    # Git Bash spells a drive /c/, which a checkout's own path does not.
+    return under(directory, re.sub(r"^/([A-Za-z])(?=/)", lambda m: m[1].upper() + ":", given[0]))
+
+
+def under(directory: str | None, path: str) -> str | None:
+    """A path as the shell in that directory reads it; None for a relative one where the directory is unknown."""
+    if not directory or rooted(path):
+        return path if rooted(path) or directory is not None else None
+    return directory.rstrip("/") + "/" + slashed(path)
 
 
 def silent(words: list[str]) -> bool:
@@ -585,10 +609,14 @@ def slashed(path: str) -> str:
     return path.replace("\\", "/")
 
 
+def rooted(path: str) -> bool:
+    return re.match(r"/|[A-Za-z]:/", slashed(path)) is not None
+
+
 def absolute(path: str, cwd: str) -> str:
     """A path with forward slashes, made absolute against the call's working directory."""
     path = slashed(path)
-    if not (path.startswith("/") or re.match(r"[A-Za-z]:/", path)):
+    if not rooted(path):
         path = slashed(cwd).rstrip("/") + "/" + path
     return posixpath.normpath(path)
 

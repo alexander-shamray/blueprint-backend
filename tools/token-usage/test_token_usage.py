@@ -402,7 +402,7 @@ class DocsTests(unittest.TestCase):
         self.assertEqual(read("Read", {"file_path": "/r/repo/docs/a.md"}), ["/r/repo/docs/a.md"])
         self.assertEqual(read("Read", {"file_path": "/r/repo/src/A.cs"}), [])
         self.assertEqual(read("Bash", {"command": "cd x && sed -n 1,5p docs/a.md | head -3; cat 'docs/b.md'"}),
-                         ["docs/a.md", "docs/b.md"])
+                         ["x/docs/a.md", "x/docs/b.md"])
         self.assertEqual(read("Bash", {"command": "grep -n x docs/a.md"}), [])
         self.assertEqual(read("PowerShell", {"command": "Get-Content docs\\c.md"}), ["docs\\c.md"])
         self.assertEqual(read("Grep", {"path": "docs/a.md"}), [])
@@ -410,6 +410,18 @@ class DocsTests(unittest.TestCase):
         self.assertEqual(read("Bash", {"command": "sed -ni p docs/a.md; sed --in-place=.bak p docs/a.md"}), [])
         self.assertEqual(read("Bash", {"command": "sed -n 1p docs/a.md"}), ["docs/a.md"])
         self.assertEqual(read("Bash", {"command": "cat docs/a.md > docs/b.md; cat > docs/c.md <<EOF"}), ["docs/a.md"])
+
+    def test_a_read_after_cd_is_a_path_under_that_directory(self):
+        def read(command):
+            return [path for path, _ in token_usage.markdown_read("Bash", {"command": command})]
+        self.assertEqual(read("cat a.md; cd x && cd 'y z' && cat a.md /r/b.md"), ["a.md", "x/y z/a.md", "/r/b.md"])
+        self.assertEqual(read("cd /c/r/repo && cat a.md"), ["C:/r/repo/a.md"])
+        self.assertEqual(read("cd x 2>/dev/null && cat a.md"), ["x/a.md"])
+        # Where the shell went is unknown, so a relative path after it names no file; an absolute cd names one again.
+        for elsewhere in ("cd", "cd -", "cd ~/r", 'cd "$ROOT"', "cd $(pwd)", "cd `pwd`"):
+            with self.subTest(elsewhere):
+                self.assertEqual(read(f"{elsewhere}; cat a.md /r/b.md; cd /r && cat c.md"), ["/r/b.md", "/r/c.md"])
+        self.assertEqual(read("cd x | cat; cat a.md"), ["a.md"])
 
     def test_each_read_carries_the_span_it_printed(self):
         read = token_usage.markdown_read
@@ -450,9 +462,12 @@ class DocsTests(unittest.TestCase):
         self.assertEqual(read("Bash", {"command": "cat a.md | grep -n x; grep -n y b.md"}), [("a.md", None)])
         self.assertEqual(read("Bash", {"command": "cat a.md | grep -n x && cat src/X.cs"}), [("a.md", None)])
         quiet = "cd docs && set -e && set -euo pipefail && set +u && export A=1 B=2 && cat a.md | grep -n x"
-        self.assertEqual(read("Bash", {"command": quiet}), [("a.md", Grepped((1, None), True))])
-        for noisy in ("set", "export", "cd -", "export -p", "set -o", "set -x", "set +o", "set -eo", "cd a b"):
+        self.assertEqual(read("Bash", {"command": quiet}), [("docs/a.md", Grepped((1, None), True))])
+        for noisy in ("set", "export", "export -p", "set -o", "set -x", "set +o", "set -eo"):
             self.assertEqual(read("Bash", {"command": noisy + "; cat a.md | grep -n x"}), [("a.md", None)])
+        # Where these two left the shell is unknown, so only an absolute path after them names a file.
+        for noisy in ("cd -", "cd a b"):
+            self.assertEqual(read("Bash", {"command": noisy + "; cat a.md /r/a.md | grep -n x"}), [("/r/a.md", None)])
         piped = "sed -n '/a/,/b/p' a.md | head -3; head -40 b.md | sed -n '/x/p'; tail -50 c.md | head -10"
         self.assertEqual(read("Bash", {"command": piped}),
                          [("a.md", Piped(Addressed("a", "b"), (1, 3))),
