@@ -77,6 +77,17 @@ class SettingsTest {
     }
 
     @Test
+    void an_address_naming_no_host_is_refused_at_startup() {
+        for (String address : new String[] {"https:///sms", "https:sms.example", "https://sms_provider/"}) {
+            IllegalStateException refused = assertThrows(
+                IllegalStateException.class,
+                () -> read(Map.of("smsBaseUrl", address, "smsApiKey", "k"), false),
+                address);
+            assertTrue(refused.getMessage().contains("names no host"), refused.getMessage());
+        }
+    }
+
+    @Test
     void calling_codes_are_read_with_or_without_their_plus_sign() {
         assertEquals(Set.of("7", "999"), read(Map.of("countryCodes", " +7, 999 "), false).countryCodes());
     }

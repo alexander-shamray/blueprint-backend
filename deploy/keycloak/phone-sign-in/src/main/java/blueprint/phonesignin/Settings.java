@@ -75,7 +75,11 @@ record Settings(
             throw new IllegalStateException("phone-sign-in's sms-base-url is not an address.", e);
         }
 
+        // java.net.URI reads a host it cannot parse as none, and the send would fail at the first code asked for.
         String scheme = url.getScheme();
+        if (("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) && url.getHost() == null)
+            throw new IllegalStateException("phone-sign-in's sms-base-url names no host.");
+
         if ("https".equalsIgnoreCase(scheme))
             return url;
 
