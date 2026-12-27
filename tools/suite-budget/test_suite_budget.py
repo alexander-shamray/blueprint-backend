@@ -101,6 +101,25 @@ class Runs(unittest.TestCase):
         time.sleep(8)
         self.assertFalse(mark.exists(), "the module's grandchild outlived the kill")
 
+    def test_an_interrupted_run_stops_the_module_it_started(self):
+        real, children = subprocess.Popen.wait, []
+
+        def interrupted(child, timeout=None):
+            if child in children:
+                return real(child, timeout)
+            children.append(child)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(suite_budget.subprocess.Popen, "wait", interrupted), \
+                self.assertRaises(KeyboardInterrupt):
+            suite_budget.run(self.directory, "test_sleeping.py", 30)
+        module = children[0]
+        try:
+            self.assertIsNotNone(module.poll(), "the module outlived the interrupt")
+        finally:
+            module.kill()
+            module.wait()
+
     def test_the_modules_timed_are_the_ones_discover_loads(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for name in ("testbudgetnoscore.py", "test_budget_scored.py", "budget_helper.py", "budget_test.py"):
