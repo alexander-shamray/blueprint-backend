@@ -151,12 +151,10 @@ csharp_style_expression_bodied_accessors = true:silent
 csharp_style_expression_bodied_lambdas = true:silent
 
 [*.cs]
-# The formatting rule. IDE0055 is an aggregate: it reports every formatting
-# option in this file a source file disagrees with, which is what turns the
-# settings above into build failures. It reaches only as far as Roslyn's
-# formatter does — the wrapping rules stay review's — and column alignment
-# (`TotalAmount  { get; init; }`) is a violation it does report; a trailing
-# `//` comment may sit in any column.
+# IDE0055 reports every formatting option in this file a source file disagrees with, which makes the settings above
+# build failures. It reaches only as far as Roslyn's formatter: a list's shape is .github/list-shape-gate/'s to hold,
+# and the other wrapping rules stay review's. Column alignment (`TotalAmount  { get; init; }`) it does report; a
+# trailing `//` comment may sit in any column.
 dotnet_diagnostic.IDE0055.severity = warning
 
 # Trailing, not leading. A wrapped condition reads as a sequence of lines each
