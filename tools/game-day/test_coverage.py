@@ -104,8 +104,9 @@ class WorkflowPaths(unittest.TestCase):
         # So that a scan which stops reaching a read is a failure.
         self.assertLessEqual({"src", "docs/runbooks", "tools/psp-simulator/SimulatorCommand.cs"}, reads)
         workflow = coverage.ROOT / ".github" / "workflows" / "game-day.yml"
-        self.assertEqual([], workflow_paths.check_workflow_covers_inputs(
-            workflow, sorted(reads), reader="the game day's suite"))
+        self.assertEqual(
+            [],
+            workflow_paths.check_workflow_covers_inputs(workflow, sorted(reads), reader="the game day's suite"))
 
 
 class Problems(unittest.TestCase):
