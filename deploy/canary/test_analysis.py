@@ -379,42 +379,52 @@ class TemplateTests(unittest.TestCase):
             for role, template in analysis.queries(signal).items()
         }
 
+    @staticmethod
+    def counted(series: str, where: str) -> str:
+        """What a series counted in the window, one born inside it included."""
+        chosen = f"{series}{{{where}}}"
+        return (f"((last_over_time({chosen}[10m]) unless {chosen} offset 10m) "
+                f"or increase({chosen}[10m]))")
+
     def test_the_http_queries(self) -> None:
         where = f"{self.WHERE}, {self.PROBES}"
+        server = self.counted(f"{self.HTTP}_count", where + ', http_response_status_code=~"5.."')
+        grpc = self.counted(f"{self.HTTP}_count", where + ', rpc_grpc_status_code=~"2|4|12|13|14|15"')
+        buckets = self.counted(f"{self.HTTP}_bucket", where + ', http_response_streamed!="true"')
+        attempts = f"sum({self.counted(f'{self.HTTP}_count', where)})"
         self.assertEqual(self.rendered("http"), {
-            "errorRate":
-                f"(sum(rate({self.HTTP}_count{{{where}, "
-                'http_response_status_code=~"5.."}[10m])) or vector(0)) '
-                f"/ sum(rate({self.HTTP}_count{{{where}}}[10m]))",
-            "latencyP99Seconds":
-                f"histogram_quantile(0.99, sum by (le) "
-                f"(rate({self.HTTP}_bucket{{{where}}}[10m])))",
-            "requests": f"sum(increase({self.HTTP}_count{{{where}}}[10m]))",
+            "errorRate": f"(sum({server} or {grpc}) or vector(0)) / {attempts}",
+            "latencyP99Seconds": f"histogram_quantile(0.99, sum by (le) ({buckets}))",
+            "requests": attempts,
         })
 
     def test_the_message_queries(self) -> None:
         for signal in ("consume", "saga"):
             with self.subTest(signal=signal):
                 series = f"messaging_masstransit_{signal}"
+                faults = self.counted(f"{series}_errors_ea_total", self.WHERE)
+                attempts = f"sum({self.counted(f'{series}_ea_total', self.WHERE)})"
+                buckets = self.counted(f"{series}_duration_milliseconds_bucket", self.WHERE)
                 self.assertEqual(self.rendered(signal), {
-                    "errorRate":
-                        f"(sum(rate({series}_errors_ea_total{{{self.WHERE}}}[10m])) "
-                        f"or vector(0)) / sum(rate({series}_ea_total{{{self.WHERE}}}[10m]))",
-                    "latencyP99Seconds":
-                        f"histogram_quantile(0.99, sum by (le) (rate("
-                        f"{series}_duration_milliseconds_bucket{{{self.WHERE}}}[10m]))) / 1000",
-                    "requests": f"sum(increase({series}_ea_total{{{self.WHERE}}}[10m]))",
+                    "errorRate": f"(sum({faults}) or vector(0)) / {attempts}",
+                    "latencyP99Seconds": f"histogram_quantile(0.99, sum by (le) ({buckets})) / 1000",
+                    "requests": attempts,
                 })
 
     def test_every_selector_carries_exactly_the_workload_and_track(self) -> None:
         """Equality on both, once each, and nothing else but the probe
-        exclusion on http and the server-error class on its numerator."""
+        exclusion on http, one failure class on each of its numerator's
+        selectors and the streams' exclusion on its quantile."""
         allowed = {
             ("service_name", "=", "$SERVICE"),
             ("deployment_track", "=", "$TRACK"),
         }
         probes = ("http_route", "!~", csharp_sources.probe_exclusion())
-        server_errors = ("http_response_status_code", "=~", "5..")
+        failures = {
+            ("http_response_status_code", "=~", "5.."),
+            ("rpc_grpc_status_code", "=~", "2|4|12|13|14|15"),
+        }
+        not_streamed = ("http_response_streamed", "!=", "true")
         for signal in analysis.SIGNALS:
             for role, template in analysis.queries(signal).items():
                 for series, matchers in selectors(template):
@@ -425,16 +435,20 @@ class TemplateTests(unittest.TestCase):
                         if signal == "http":
                             self.assertIn(probes, extra)
                             extra.discard(probes)
-                            if role == "errorRate" and server_errors in extra:
-                                extra.discard(server_errors)
+                            if role == "errorRate" and len(extra) == 1:
+                                extra -= failures
+                            if role == "latencyP99Seconds":
+                                self.assertIn(not_streamed, extra)
+                                extra.discard(not_streamed)
                         self.assertEqual(extra, set())
 
-    def test_only_the_http_numerator_selects_server_errors(self) -> None:
+    def test_only_the_http_numerator_selects_failures(self) -> None:
         template = analysis.queries("http")["errorRate"]
         numerator, denominator = template.split(" / ", 1)
 
-        self.assertIn('http_response_status_code=~"5.."', numerator)
-        self.assertNotIn("http_response_status_code", denominator)
+        for failure in analysis.HTTP_FAILURES:
+            self.assertIn(failure, numerator)
+            self.assertNotIn(failure, denominator)
 
     def test_the_templates_carry_all_three_substitutions(self) -> None:
         """A template that kept `$TRACK` literal matches no series, and an
