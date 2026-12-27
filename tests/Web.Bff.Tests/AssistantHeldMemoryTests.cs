@@ -12,7 +12,8 @@ namespace Web.Bff.Tests;
 [Collection(nameof(AssistantHeldMemoryCollection))]
 public sealed class AssistantHeldMemoryTests
 {
-    private const int Customers = 8;
+    // The heap also holds earlier tests' hosts and drifts by megabytes, which this many share out below the bound.
+    private const int Customers = 32;
 
     // Far under what the same tools hold as parsed nodes, with room for the event ring and the session.
     private const long MostPerConversation = 128 * 1024;
