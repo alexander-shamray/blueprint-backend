@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Gateway.Api.Tests;
 
@@ -29,6 +30,8 @@ public class GatewayFactory : WebApplicationFactory<Program>
             builder.UseSetting(key, value);
 
         builder.ConfigureServices(ConfigureAuthentication);
+        builder.ConfigureServices(services =>
+            services.AddSingleton<IForwarderHttpClientFactory, LoopbackClientFactory>());
     }
 
     /// <summary>Swaps the JWT scheme for <see cref="TestAuthHandler"/> (§12.4), fetching no OIDC metadata.</summary>
@@ -44,5 +47,28 @@ public class GatewayFactory : WebApplicationFactory<Program>
         services
             .AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+    }
+
+    /// <summary>Refuses every destination but a loopback one before its name is looked up.</summary>
+    /// <remarks>
+    /// Each cluster's health check (§10.2) dials its shipped name as soon as a host starts, and Windows asks the
+    /// whole network for a name without a dot.
+    /// </remarks>
+    private sealed class LoopbackClientFactory : ForwarderHttpClientFactory
+    {
+        protected override HttpMessageHandler WrapHandler(
+            ForwarderHttpClientContext context,
+            HttpMessageHandler handler) =>
+            new LoopbackHandler(base.WrapHandler(context, handler));
+    }
+
+    private sealed class LoopbackHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            request.RequestUri is { IsLoopback: true }
+                ? base.SendAsync(request, cancellationToken)
+                : throw new HttpRequestException($"A test reaches no {request.RequestUri?.Host}.");
     }
 }
