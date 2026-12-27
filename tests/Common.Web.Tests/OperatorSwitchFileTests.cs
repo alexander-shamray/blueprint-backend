@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
 using Shouldly;
 using Xunit;
 
@@ -115,6 +116,19 @@ public sealed class OperatorSwitchFileTests : IDisposable
 
         configuration["Switches:Off:0"].ShouldBe(off);
         configuration[OperatorSwitchFile.UnreadKey].ShouldBeNull();
+    }
+
+    /// <summary>Otherwise a stopped host goes on watching the directory, or the drive where it is absent.</summary>
+    [Fact]
+    public void The_directory_is_no_longer_watched_once_the_configuration_is_disposed()
+    {
+        IConfigurationRoot configuration = Build();
+        IFileProvider files = configuration.Providers.OfType<FileConfigurationProvider>().Single()
+            .Source.FileProvider.ShouldNotBeNull();
+
+        ((IDisposable)configuration).Dispose();
+
+        Should.Throw<ObjectDisposedException>(() => files.Watch("switches.json"));
     }
 
     [Fact]
