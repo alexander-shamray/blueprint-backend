@@ -151,7 +151,7 @@ public sealed class RecordOrderAmendedHandler(
                 payment.Status is PaymentIntentStatus.Authorised or PaymentIntentStatus.OnDelivery;
 
             if (toTake && record.Counts(payment.Id))
-                kept += PaymentShares.Of(payment, payments, record, total);
+                kept += await PaymentShares.OfAsync(payment, payments, record, total, refunds, ct);
         }
 
         if (total > kept && !known)
