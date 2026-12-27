@@ -687,6 +687,11 @@ def scan_text(path: str, text: str, rules: list[Rule]) -> list[Finding]:
 
 
 def scan_tree(root: Path, rules: list[Rule]) -> tuple[list[Finding], int]:
+    """Every match in the files `walk` names, and how many files were read.
+
+    A tracked file that cannot be opened raises, as an unreadable index does; an
+    untracked one, such as another program's locked log, is passed over.
+    """
     findings: list[Finding] = []
     scanned = 0
 
@@ -701,6 +706,8 @@ def scan_tree(root: Path, rules: list[Rule]) -> tuple[list[Finding], int]:
                     continue
                 blob = head + handle.read()
         except OSError:
+            if file_path in tracked_files(Path(root)):
+                raise
             continue
 
         # errors="replace" rather than a guess at the encoding. Every pattern
