@@ -963,8 +963,8 @@ def check_every_client(clients: list[dict], kind: str) -> list[str]:
                 problems.append(
                     f"client {name!r} sets {key} to something other than "
                     "\"false\". No obligation names that grant for any client, "
-                    "and on a confidential client it makes a leaked secret a "
-                    "token for whichever person approves the request")
+                    "and on a confidential client it lets a leaked secret help "
+                    "obtain a token that speaks for a person")
 
         if (kind == DEPLOYED and name not in NAMED_CLIENTS
                 and client.get("directAccessGrantsEnabled") is True):
