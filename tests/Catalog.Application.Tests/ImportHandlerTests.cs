@@ -10,6 +10,7 @@ using Catalog.Application.Products.PublishProduct;
 using Catalog.Application.Products.SetShelfLifeMargin;
 using Catalog.Application.Products.SetText;
 using Catalog.Application.Products.WithdrawProduct;
+using Catalog.Domain.Products;
 using Catalog.TestSupport;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
@@ -103,6 +104,29 @@ public sealed class ImportHandlerTests(ServiceFixture fixture) : IAsyncLifetime
         (await ColumnAsync<string>("AccountingName", id)).ShouldBe("LAMP DESK WALNUT 40W");
         (await ColumnAsync<string>("Unit", id)).ShouldBe("KGM");
         (await fixture.OutboxAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_import_drafts_nothing_past_the_sellers_bound_and_still_updates_what_they_have()
+    {
+        Guid known = await ImportedAsync();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO catalog.Products (Id, Name, PublishedAt, SellerId, Status)
+            SELECT TOP ({0}) NEWID(), N'Lamp', SYSDATETIMEOFFSET(), {1}, 'Draft'
+            FROM sys.all_objects a
+            CROSS JOIN sys.all_objects b
+            """,
+            Product.MaxDraftsPerSeller - 2,
+            Seller);
+
+        IReadOnlyList<ImportAnswer> answers =
+            await ImportAsync(Lamp("000-1743"), Lamp("000-1744"), Lamp() with { AccountingName = "LAMP DESK" });
+
+        answers.Select(a => a.Outcome).ShouldBe(
+            [nameof(ImportOutcome.Created), nameof(ImportOutcome.Refused), nameof(ImportOutcome.Updated)]);
+        answers[1].Reason.ShouldBe(ProductErrors.DraftsFull.Code);
+        answers[2].ProductId.ShouldBe(known);
     }
 
     [Fact]

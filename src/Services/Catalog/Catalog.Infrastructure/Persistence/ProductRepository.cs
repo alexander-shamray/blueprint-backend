@@ -94,4 +94,8 @@ internal sealed class ProductRepository(CatalogDbContext db) : IProductRepositor
     public Task<int> CountListedAsync(SellerId seller, CancellationToken ct) =>
         db.Set<Product>()
             .CountAsync(p => p.Seller == seller && p.Status == ProductStatus.Published && p.WithdrawnAt == null, ct);
+
+    public Task<int> CountDraftsAsync(SellerId seller, CancellationToken ct) =>
+        db.Set<Product>()
+            .CountAsync(p => p.Seller == seller && p.Status == ProductStatus.Draft && p.WithdrawnAt == null, ct);
 }
