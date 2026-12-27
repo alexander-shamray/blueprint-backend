@@ -241,6 +241,25 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
         RefundCalls().Count.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task A_cancellations_refund_goes_back_though_a_supplements_void_is_refused()
+    {
+        Guid order = await SeedAsync("psp_fault_r", total: 42.10m, revision: null);
+        await SeedSupplementAsync(order, "psp_fault_s");
+        await ReportCapturedAsync("psp_fault_r", 4210);
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/psp_fault_s/void").UsingPost())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithStatusCode(409));
+
+        await Should.ThrowAsync<PaymentMismatchException>(() => CancelAsync(order));
+
+        (await RefundsAsync(order)).ShouldBe("0:42.10:Succeeded", "the void's unit left nothing behind it");
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = Status FROM payments.PaymentIntents WHERE Reference = {0}",
+            "psp_fault_s")).ShouldBe("Authorised");
+    }
+
     /// <summary>A person's refund, through the host's own pipeline.</summary>
     private async Task<Result> RefundAsync(Guid order, decimal amount)
     {

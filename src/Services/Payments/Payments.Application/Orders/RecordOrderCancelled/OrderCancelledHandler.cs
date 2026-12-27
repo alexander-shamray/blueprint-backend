@@ -13,10 +13,27 @@ public sealed class OrderCancelledHandler(IDispatcher dispatcher) : IIntegration
         RecordOrderCancelledCommand first = new(integrationEvent.OrderId, integrationEvent.OccurredAt);
         Result<IReadOnlyList<int>> recorded = await dispatcher.SendAsync(first, ct);
 
-        foreach (int sequence in recorded.Value)
-            await dispatcher.SendAsync(first with { Sequence = sequence }, ct);
+        Task supplements = EndSupplementsAsync(first, recorded.Value, ct);
+        await supplements.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-        // The refunds the units above saved, and any an earlier message saved and did not ask for (ADR-406).
-        await SavedRefunds.AskAsync(dispatcher, integrationEvent.OrderId, ct);
+        try
+        {
+            // The refunds the units above saved, and any an earlier message saved and did not ask for (ADR-406).
+            await SavedRefunds.AskAsync(dispatcher, integrationEvent.OrderId, ct);
+        }
+        finally
+        {
+            // A supplement that cannot be ended keeps no refund waiting, and its fault is the one a retry goes by.
+            await supplements;
+        }
+    }
+
+    private async Task EndSupplementsAsync(
+        RecordOrderCancelledCommand first,
+        IReadOnlyList<int> sequences,
+        CancellationToken ct)
+    {
+        foreach (int sequence in sequences)
+            await dispatcher.SendAsync(first with { Sequence = sequence }, ct);
     }
 }
