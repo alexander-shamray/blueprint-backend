@@ -73,7 +73,8 @@ class StuckSaga(unittest.TestCase):
         module.restore(stack.world)
         self.assertEqual(["Ordering", "Ordering"], [database for database, _ in stack.sent])
         self.assertEqual(
-            f"DELETE FROM ordering.OrderFulfilmentStates WHERE CorrelationId = '{module.ORDER_ID}';", stack.sent[1][1])
+            f"DELETE FROM ordering.OrderFulfilmentStates WHERE CorrelationId = '{module.ORDER_ID}';",
+            stack.sent[1][1])
 
     def test_the_first_step_needs_the_planted_instance_in_its_state(self):
         row = f"{module.ORDER_ID.upper()}|AwaitingStock|2026-12-09|2026-12-09|55|NULL|0|0|0"

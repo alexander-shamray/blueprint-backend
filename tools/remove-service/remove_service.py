@@ -187,8 +187,10 @@ def without_env_block(repo_root: Path, names: Names, plan: Plan) -> str | None:
         return None
     start = mine[0]
     own = re.compile(rf"# {re.escape(names.pascal)}'s? ")
-    stop = next((i for i in range(start + 1, len(lines))
-                 if lines[i] and not lines[i - 1] and not own.match(lines[i])), len(lines))
+    stop = next(
+        (i for i in range(start + 1, len(lines))
+         if lines[i] and not lines[i - 1] and not own.match(lines[i])),
+        len(lines))
     rest = lines[:start] + lines[stop:]
     # Last in the file, the block leaves the blank line that separated it
     # from the one before: the scaffold's own append is "\n\n" + block.
@@ -266,7 +268,11 @@ def without_host_rows(repo_root: Path, names: Names, hosts: list[str], plan: Pla
 
 
 def without_host_defaults(
-    repo_root: Path, names: Names, hosts: list[str], plan: Plan, ports: set[int],
+    repo_root: Path,
+    names: Names,
+    hosts: list[str],
+    plan: Plan,
+    ports: set[int],
 ) -> str | None:
     """Each host's subtree out of composite.json, its ports collected for the files that restate them."""
     text, newline = read(repo_root, COMPOSITE_DEFAULTS)
@@ -302,14 +308,20 @@ def without_host_closure(repo_root: Path, names: Names, plan: Plan, ports: set[i
     if len(kept) == len(lines):
         plan.absent.append(f"{COMPOSITE_DOCKERFILE}: no {copy.strip()} lines")
         return None
-    return restore("\n".join(
-        "EXPOSE " + " ".join(port for port in line.split()[1:] if int(port) not in ports)
-        if EXPOSE.fullmatch(line) else line
-        for line in kept), newline)
+    return restore(
+        "\n".join(
+            "EXPOSE " + " ".join(port for port in line.split()[1:] if int(port) not in ports)
+            if EXPOSE.fullmatch(line) else line
+            for line in kept),
+        newline)
 
 
 def without_composite_block(
-    repo_root: Path, names: Names, hosts: list[str], plan: Plan, ports: set[int],
+    repo_root: Path,
+    names: Names,
+    hosts: list[str],
+    plan: Plan,
+    ports: set[int],
 ) -> str | None:
     """Every service the composite file extends from the unit, and each host's keys, port and waits.
 
@@ -477,7 +489,11 @@ def apply(repo_root: Path, rendered: Plan) -> None:
 
 
 def mentions(
-    repo_root: Path, names: Names, rendered: Plan, unread: list[str], unsearched: dict[str, int],
+    repo_root: Path,
+    names: Names,
+    rendered: Plan,
+    unread: list[str],
+    unsearched: dict[str, int],
 ) -> dict[str, list[int]]:
     """Files still naming the service once the plan is applied, with their line numbers.
 
@@ -524,10 +540,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("name", help="the service, PascalCase, as it is under src/Services")
     parser.add_argument(
-        "--dry-run", action="store_true",
+        "--dry-run",
+        action="store_true",
         help="print what would be deleted, edited and still mentioned, and change nothing")
     parser.add_argument(
-        "--repo-root", type=Path, default=Path(__file__).resolve().parents[2],
+        "--repo-root",
+        type=Path,
+        default=Path(__file__).resolve().parents[2],
         help="the repository root (default: inferred from this script's location)")
     args = parser.parse_args(argv)
 

@@ -955,8 +955,7 @@ def next_migration_id(migration_id: str, minutes: int = 1) -> str:
     return stamp.strftime("%Y%m%d%H%M%S")
 
 
-def render_projects(repo_root: Path, names: Names, migration_id: str,
-                    labels: tuple[str, ...]) -> dict[str, str]:
+def render_projects(repo_root: Path, names: Names, migration_id: str, labels: tuple[str, ...]) -> dict[str, str]:
     """The projects §4.1 gives the mode, the marker where one is owed, the migration and its snapshot."""
     created: dict[str, str] = {}
     csharp_newline = ""

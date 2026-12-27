@@ -58,8 +58,7 @@ class Scaffolded:
 
 
 def git(repo_root: Path, *args: str, stdin: bytes | None = None) -> bytes:
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), *args], input=stdin, capture_output=True, check=False)
+    result = subprocess.run(["git", "-C", str(repo_root), *args], input=stdin, capture_output=True, check=False)
     if result.returncode != 0:
         detail = result.stderr.decode("utf-8", errors="replace").strip()
         raise ScaffoldError(f"git {args[0]} failed: {detail}")
@@ -80,7 +79,8 @@ def resolve(repo_root: Path, commit: str) -> str:
     # The render runs the scaffold the parent carried, so only HEAD's own history.
     ancestry = subprocess.run(
         ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", full_sha, "HEAD"],
-        capture_output=True, check=False)
+        capture_output=True,
+        check=False)
     if ancestry.returncode != 0:
         raise ScaffoldError(f"{commit} is not in HEAD's history, and verifying it would run its parent's scaffold")
     return full_sha
@@ -100,8 +100,16 @@ def arguments(repo_root: Path, commit: str) -> Scaffolded:
             raise ScaffoldError(
                 f"{commit}'s parent is not in this checkout, whose history a shallow clone lacks") from None
         raise ScaffoldError(f"{commit} has no parent, so no scaffold rendered it") from None
-    added = paths(git(repo_root, "diff-tree", "-r", "-z", "--name-only", "--no-commit-id",
-                      "--diff-filter=A", parent, full))
+    added = paths(git(
+        repo_root,
+        "diff-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--no-commit-id",
+        "--diff-filter=A",
+        parent,
+        full))
     existing = set(paths(git(repo_root, "ls-tree", "-z", "--name-only", parent, SERVICES)))
     services = sorted({
         path.split("/")[2] for path in added
@@ -136,7 +144,8 @@ def landed(tool_root: Path, commit: str) -> bool:
     """Whether the commit is in the history of the main branch the script's own repository fetched."""
     ancestry = subprocess.run(
         ["git", "-C", str(tool_root), "merge-base", "--is-ancestor", commit, LANDED],
-        capture_output=True, check=False)
+        capture_output=True,
+        check=False)
     return ancestry.returncode == 0
 
 
@@ -181,8 +190,7 @@ def vouch(parent: str, directory: Path, tool_root: Path = TOOL_ROOT) -> None:
             f"checkout whose {SCAFFOLD} and template match, or once the parent has landed there.")
 
 
-def render(
-        repo_root: Path, scaffolded: Scaffolded, directory: Path, tool_root: Path = TOOL_ROOT) -> dict[str, bytes]:
+def render(repo_root: Path, scaffolded: Scaffolded, directory: Path, tool_root: Path = TOOL_ROOT) -> dict[str, bytes]:
     """Every file the parent's scaffold writes, rendered into the parent's own tree.
 
     A landed parent ran through review, so it stands as it is. Landed is asked of `tool_root` and
@@ -203,9 +211,18 @@ def render(
     # -B stops writing bytecode, not reading it; an empty prefix means no __pycache__ in the tree is read.
     with tempfile.TemporaryDirectory(prefix="scaffold-bytecode-") as bytecode:
         result = subprocess.run(
-            [sys.executable, "-B", "-X", f"pycache_prefix={bytecode}", str(script), *scaffolded.argv,
-             "--repo-root", str(directory)],
-            capture_output=True, check=False, env={**kept, "PYTHONUTF8": "1"})
+            [
+                sys.executable,
+                "-B",
+                "-X",
+                f"pycache_prefix={bytecode}",
+                str(script),
+                *scaffolded.argv,
+                "--repo-root",
+                str(directory)],
+            capture_output=True,
+            check=False,
+            env={**kept, "PYTHONUTF8": "1"})
     if result.returncode != 0:
         detail = result.stderr.decode("utf-8", errors="replace").strip()
         raise ScaffoldError(f"the scaffold at {scaffolded.parent[:8]} refused the render: {detail}")
@@ -241,8 +258,15 @@ def differences(repo_root: Path, scaffolded: Scaffolded) -> dict[str, str]:
     """Every path where the commit is not the render, with what differs."""
     with tempfile.TemporaryDirectory(prefix="scaffold-verify-") as directory:
         rendered = render(repo_root, scaffolded, Path(directory))
-    changed = paths(git(repo_root, "diff-tree", "-r", "-z", "--name-only", "--no-commit-id",
-                        scaffolded.parent, scaffolded.commit))
+    changed = paths(git(
+        repo_root,
+        "diff-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--no-commit-id",
+        scaffolded.parent,
+        scaffolded.commit))
     relatives = sorted(set(rendered) | set(changed))
     theirs = committed(repo_root, scaffolded.commit, relatives)
     found = {}

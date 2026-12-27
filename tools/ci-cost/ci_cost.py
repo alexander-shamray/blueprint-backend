@@ -49,10 +49,11 @@ MAIN_WORKFLOW = "CI"
 WINDOW = re.compile(r"(?:([^=]+)=)?(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})")
 
 # The registry answers a manifest in whichever form it holds only when the request accepts that form.
-MANIFEST_TYPES = ", ".join(("application/vnd.oci.image.index.v1+json",
-                            "application/vnd.oci.image.manifest.v1+json",
-                            "application/vnd.docker.distribution.manifest.list.v2+json",
-                            "application/vnd.docker.distribution.manifest.v2+json"))
+MANIFEST_TYPES = ", ".join((
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.docker.distribution.manifest.v2+json"))
 REGISTRY = "https://ghcr.io"
 REGISTRY_TIMEOUT = 30
 
@@ -293,8 +294,9 @@ def registry(repo: str) -> Manifest:
         if package not in tokens:
             secret = os.environ.get("GH_TOKEN")
             basic = base64.b64encode(f"token:{secret}".encode()).decode() if secret else None
-            tokens[package] = ask(f"{REGISTRY}/token?scope=repository:{owner}/{package}:pull",
-                                  {"Authorization": f"Basic {basic}"} if basic else {})["token"]
+            tokens[package] = ask(
+                f"{REGISTRY}/token?scope=repository:{owner}/{package}:pull",
+                {"Authorization": f"Basic {basic}"} if basic else {})["token"]
         return tokens[package]
 
     def manifest(package: str, reference: str) -> dict:
@@ -302,8 +304,9 @@ def registry(repo: str) -> Manifest:
         attempt = 1
         while True:
             try:
-                return ask(f"{REGISTRY}/v2/{owner}/{package}/manifests/{reference}",
-                           {"Authorization": f"Bearer {token(package)}", "Accept": MANIFEST_TYPES})
+                return ask(
+                    f"{REGISTRY}/v2/{owner}/{package}/manifests/{reference}",
+                    {"Authorization": f"Bearer {token(package)}", "Accept": MANIFEST_TYPES})
             except urllib.error.HTTPError as error:
                 # A registry token lasts minutes and a walk outlasts it, so one 401 asks for a fresh token at once,
                 # outside the tries; a 401 on a fresh token is a refusal, and waiting would not change it.
@@ -350,12 +353,21 @@ def registry_bytes(manifest: Manifest, versions: dict[str, list[dict]], workers:
 def storage(fetch: Fetch, repo: str) -> dict:
     """The live artifacts and the active caches, which Actions bills as a level."""
     live = [row for row in paged(fetch, f"repos/{repo}/actions/artifacts", "artifacts") if not row.get("expired")]
-    return {"artifacts": len(live), "artifact_bytes": sum(row["size_in_bytes"] for row in live),
-            "cache_bytes": fetch(f"repos/{repo}/actions/cache/usage")["active_caches_size_in_bytes"]}
+    return {
+        "artifacts": len(live),
+        "artifact_bytes": sum(row["size_in_bytes"] for row in live),
+        "cache_bytes": fetch(f"repos/{repo}/actions/cache/usage")["active_caches_size_in_bytes"]}
 
 
-def measure(fetch: Fetch, repo: str, window: Window, *, current: bool = False, workers: int = WORKERS,
-            manifest: Manifest | None = None) -> Usage:
+def measure(
+    fetch: Fetch,
+    repo: str,
+    window: Window,
+    *,
+    current: bool = False,
+    workers: int = WORKERS,
+    manifest: Manifest | None = None
+) -> Usage:
     usage = Usage(window)
     runs = runs_between(fetch, repo, window.start, window.end)
     usage.runs = len(runs)
@@ -441,51 +453,65 @@ def table(usages: list[Usage], plan: str) -> str:
         row(f"Billed minutes, {os}", lambda u, o=os: f"{u.minutes[o]:,}")
     row("Linux-equivalent minutes", lambda u: f"{u.linux_equivalent:,.0f}")
     row("Linux-equivalent minutes, per 30 days", lambda u: f"{u.monthly(u.linux_equivalent):,.0f}")
-    row(f"Share of the {plan} allowance, per 30 days",
+    row(
+        f"Share of the {plan} allowance, per 30 days",
         lambda u: f"{u.monthly(u.linux_equivalent) / ALLOWANCES[plan]:,.0%}")
     row("List price if private", lambda u: money(u.dollars))
     row("List price if private, per 30 days", lambda u: money(u.monthly(u.dollars)))
-    row(f"Over the {plan} allowance, per 30 days",
+    row(
+        f"Over the {plan} allowance, per 30 days",
         lambda u: money(max(0.0, u.monthly(u.dollars) - ALLOWANCES[plan] * RATES["Linux"])))
     row("PRs opened", lambda u: "n/a" if u.prs is None else f"{u.prs:,}")
     row("Commits pushed that ran a workflow", lambda u: f"{u.pushes:,}")
     row("Label events", lambda u: "n/a" if u.label_events is None else f"{u.label_events:,}")
     row("List price per run", lambda u: per(u.dollars, u.runs))
     row("List price per PR", lambda u: per(u.dollars, u.prs))
-    row("GHCR container versions, at the window's end",
+    row(
+        "GHCR container versions, at the window's end",
         lambda u: "n/a" if u.packages is None else f"{sum(u.packages.values()):,} in {len(u.packages)} packages")
     row("GHCR blobs, each counted once, at the window's end", package_size)
-    row("Actions artifacts live, at the window's end",
+    row(
+        "Actions artifacts live, at the window's end",
         lambda u: "n/a" if u.actions_storage is None else
         f"{u.actions_storage['artifacts']:,} holding {gigabytes(u.actions_storage['artifact_bytes'])}")
-    row("Actions caches, at the window's end",
+    row(
+        "Actions caches, at the window's end",
         lambda u: "n/a" if u.actions_storage is None else gigabytes(u.actions_storage["cache_bytes"]))
     row(f"{MAIN_WORKFLOW}'s runs on `pull_request`", lambda u: f"{u.main_pr_runs:,}")
-    row(f"{MAIN_WORKFLOW}'s `pull_request` runs per head commit",
+    row(
+        f"{MAIN_WORKFLOW}'s `pull_request` runs per head commit",
         lambda u: f"{u.main_pr_runs / len(u.main_pr_heads):.2f}" if u.main_pr_heads else "n/a")
     for conclusion in sorted({c for u in usages for c in u.main_conclusions}):
-        row(f"{MAIN_WORKFLOW}'s runs that ended `{conclusion}`, and their Linux-equivalent minutes",
+        row(
+            f"{MAIN_WORKFLOW}'s runs that ended `{conclusion}`, and their Linux-equivalent minutes",
             lambda u, c=conclusion: f"{u.main_conclusions[c]:,}, {u.main_minutes_by_conclusion[c]:,.0f}")
 
     workflows = sorted({w for u in usages for w in u.by_workflow}, key=lambda w: -usages[0].minutes_by_workflow[w])
-    lines += ["", "| Workflow | " + " | ".join(f"{u.window.name} runs | {u.window.name} Linux-eq. minutes"
-                                                for u in usages) + " |",
-              "|---" * (2 * len(usages) + 1) + "|"]
+    lines += [
+        "",
+        "| Workflow | " + " | ".join(f"{u.window.name} runs | {u.window.name} Linux-eq. minutes"
+                                      for u in usages) + " |",
+        "|---" * (2 * len(usages) + 1) + "|"]
     for workflow in workflows:
         lines.append(f"| {workflow} | " + " | ".join(
             f"{u.by_workflow[workflow]:,} | {u.minutes_by_workflow[workflow]:,.0f}" for u in usages) + " |")
-    main_jobs = sorted({j for u in usages for j in u.main_minutes_by_job},
-                       key=lambda j: -usages[0].main_minutes_by_job[j])
-    lines += ["", f"| {MAIN_WORKFLOW}'s job | "
-              + " | ".join(f"{u.window.name} Linux-eq. minutes | {u.window.name} runs it billed in" for u in usages)
-              + " |",
-              "|---" * (2 * len(usages) + 1) + "|"]
+    main_jobs = sorted(
+        {j for u in usages for j in u.main_minutes_by_job},
+        key=lambda j: -usages[0].main_minutes_by_job[j])
+    lines += [
+        "",
+        f"| {MAIN_WORKFLOW}'s job | "
+        + " | ".join(f"{u.window.name} Linux-eq. minutes | {u.window.name} runs it billed in" for u in usages)
+        + " |",
+        "|---" * (2 * len(usages) + 1) + "|"]
     for main_job in main_jobs:
         lines.append(f"| {main_job} | " + " | ".join(
             f"{u.main_minutes_by_job[main_job]:,.0f} | {u.main_runs_by_job[main_job]:,}" for u in usages) + " |")
     for usage in usages:
-        lines += ["", f"| {usage.window.name}'s day, by when a job started | Linux minutes | Linux-eq. minutes |",
-                  "|---|---|---|"]
+        lines += [
+            "",
+            f"| {usage.window.name}'s day, by when a job started | Linux minutes | Linux-eq. minutes |",
+            "|---|---|---|"]
         for day in sorted(usage.equivalent_by_day):
             lines.append(f"| {day} | {usage.linux_minutes_by_day[day]:,} | {usage.equivalent_by_day[day]:,.0f} |")
     notes = [f"{u.window.name}: {note}" for u in usages for note in u.unavailable]
@@ -493,27 +519,45 @@ def table(usages: list[Usage], plan: str) -> str:
 
 
 def as_json(usages: list[Usage], plan: str) -> str:
-    return json.dumps({"rates": RATES, "rates_read": RATES_READ, "plan": plan, "allowance": ALLOWANCES[plan],
-                       "windows": [{
-                           "name": u.window.name, "first": u.window.first.isoformat(),
-                           "last": u.window.last.isoformat(), "runs": u.runs, "by_event": dict(u.by_event),
-                           "by_workflow": dict(u.by_workflow), "jobs": u.jobs, "minutes": dict(u.minutes),
-                           "linux_equivalent_by_workflow": {k: round(v, 1) for k, v in u.minutes_by_workflow.items()},
-                           "linux_equivalent": round(u.linux_equivalent, 1), "dollars": round(u.dollars, 2),
-                           "linux_minutes_by_day": dict(u.linux_minutes_by_day),
-                           "linux_equivalent_by_day": {k: round(v, 1) for k, v in u.equivalent_by_day.items()},
-                           "prs": u.prs, "pushes": u.pushes, "label_events": u.label_events,
-                           "main_workflow": {
-                               "name": MAIN_WORKFLOW, "pr_runs": u.main_pr_runs, "pr_heads": len(u.main_pr_heads),
-                               "conclusions": dict(u.main_conclusions),
-                               "minutes_by_conclusion": {
-                                   k: round(v, 1) for k, v in u.main_minutes_by_conclusion.items()},
-                               "minutes_by_job": {k: round(v, 1) for k, v in u.main_minutes_by_job.items()},
-                               "runs_by_job": dict(u.main_runs_by_job)},
-                           "packages": u.packages, "package_bytes": u.package_bytes,
-                           "package_unread": u.package_unread, "actions_storage": u.actions_storage,
-                           "unavailable": u.unavailable}
-                           for u in usages]}, indent=2)
+    return json.dumps(
+        {
+            "rates": RATES,
+            "rates_read": RATES_READ,
+            "plan": plan,
+            "allowance": ALLOWANCES[plan],
+            "windows": [{
+                "name": u.window.name,
+                "first": u.window.first.isoformat(),
+                "last": u.window.last.isoformat(),
+                "runs": u.runs,
+                "by_event": dict(u.by_event),
+                "by_workflow": dict(u.by_workflow),
+                "jobs": u.jobs,
+                "minutes": dict(u.minutes),
+                "linux_equivalent_by_workflow": {k: round(v, 1) for k, v in u.minutes_by_workflow.items()},
+                "linux_equivalent": round(u.linux_equivalent, 1),
+                "dollars": round(u.dollars, 2),
+                "linux_minutes_by_day": dict(u.linux_minutes_by_day),
+                "linux_equivalent_by_day": {k: round(v, 1) for k, v in u.equivalent_by_day.items()},
+                "prs": u.prs,
+                "pushes": u.pushes,
+                "label_events": u.label_events,
+                "main_workflow": {
+                    "name": MAIN_WORKFLOW,
+                    "pr_runs": u.main_pr_runs,
+                    "pr_heads": len(u.main_pr_heads),
+                    "conclusions": dict(u.main_conclusions),
+                    "minutes_by_conclusion": {
+                        k: round(v, 1) for k, v in u.main_minutes_by_conclusion.items()},
+                    "minutes_by_job": {k: round(v, 1) for k, v in u.main_minutes_by_job.items()},
+                    "runs_by_job": dict(u.main_runs_by_job)},
+                "packages": u.packages,
+                "package_bytes": u.package_bytes,
+                "package_unread": u.package_unread,
+                "actions_storage": u.actions_storage,
+                "unavailable": u.unavailable}
+                for u in usages]},
+        indent=2)
 
 
 def window_of(text: str, index: int) -> Window:
@@ -531,8 +575,11 @@ def window_of(text: str, index: int) -> Window:
 
 
 def origin_repo() -> str:
-    url = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, encoding="utf-8",
-                         cwd=Path(__file__).parent).stdout.strip()
+    url = subprocess.run(
+        ["git", "remote", "get-url", "origin"],
+        capture_output=True,
+        encoding="utf-8",
+        cwd=Path(__file__).parent).stdout.strip()
     match = re.search(r"([^/:]+/[^/]+?)(?:\.git)?$", url)
     if not match:
         raise SystemExit("no --repo given and no origin remote to read one from")
@@ -549,26 +596,47 @@ def latency(args: argparse.Namespace, windows: list[Window], fetch: Fetch, today
         raise SystemExit(f"--day {args.day!r} is not YYYY-MM-DD") from None
     if not windows and not day:
         windows = [Window("A", today - timedelta(days=30), today - timedelta(days=1))]
-    print(ci_latency.report(fetch, args.repo or [origin_repo()], windows, day, tuple(args.cap) or ci_latency.CAPS,
-                            as_json=args.json))
+    print(ci_latency.report(
+        fetch,
+        args.repo or [origin_repo()],
+        windows,
+        day,
+        tuple(args.cap) or ci_latency.CAPS,
+        as_json=args.json))
     return 0
 
 
-def main(argv: list[str] | None = None, fetch: Fetch = gh, today: date | None = None,
-         manifest: Manifest | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    fetch: Fetch = gh,
+    today: date | None = None,
+    manifest: Manifest | None = None
+) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repo", action="append", default=[],
-                        help="owner/name; the origin remote's by default, and repeatable with --latency")
-    parser.add_argument("--window", action="append", default=[],
-                        help="NAME=FIRST:LAST, both days inclusive and in UTC; the last 14 full days by default, "
-                             "30 with --latency, and none if only --day is given")
+    parser.add_argument(
+        "--repo",
+        action="append",
+        default=[],
+        help="owner/name; the origin remote's by default, and repeatable with --latency")
+    parser.add_argument(
+        "--window",
+        action="append",
+        default=[],
+        help="NAME=FIRST:LAST, both days inclusive and in UTC; the last 14 full days by default, "
+             "30 with --latency, and none if only --day is given")
     parser.add_argument("--plan", choices=ALLOWANCES, default="Free")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--latency", action="store_true",
-                        help="report how long runs and jobs wait and take, per workflow, instead of what they cost")
+    parser.add_argument(
+        "--latency",
+        action="store_true",
+        help="report how long runs and jobs wait and take, per workflow, instead of what they cost")
     parser.add_argument("--day", help="with --latency, YYYY-MM-DD: every job of that UTC day, replayed under --cap")
-    parser.add_argument("--cap", type=int, action="append", default=[],
-                        help="with --day, a concurrency cap to replay the day under; 20, 40 and 60 by default")
+    parser.add_argument(
+        "--cap",
+        type=int,
+        action="append",
+        default=[],
+        help="with --day, a concurrency cap to replay the day under; 20, 40 and 60 by default")
     args = parser.parse_args(argv)
     if not args.latency and (args.day or args.cap or len(args.repo) > 1):
         parser.error("--day, --cap and a second --repo belong to --latency")

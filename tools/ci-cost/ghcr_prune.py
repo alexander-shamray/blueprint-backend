@@ -13,8 +13,18 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ci_cost import (Fetch, Manifest, SEARCH_CAP, WORKERS, gh, origin_repo, package_root, paged, parse, registry,
-                     versions_path)
+from ci_cost import (
+    Fetch,
+    Manifest,
+    SEARCH_CAP,
+    WORKERS,
+    gh,
+    origin_repo,
+    package_root,
+    paged,
+    parse,
+    registry,
+    versions_path)
 
 KEEP_DAYS = 14
 # A conformance image's own window (ADR-371): the repository that pins one records nothing a prune can read.
@@ -94,8 +104,7 @@ def keep_days(package: str) -> int:
     return CONFORMANCE_KEEP_DAYS if package.endswith(CONFORMANCE_SUFFIX) else KEEP_DAYS
 
 
-def kept_for_themselves(versions: list[dict], rolled: set[str], now: datetime,
-                        days: int = KEEP_DAYS) -> list[dict]:
+def kept_for_themselves(versions: list[dict], rolled: set[str], now: datetime, days: int = KEEP_DAYS) -> list[dict]:
     """The versions kept whatever else names them: recent, among the newest images, rolled, or with another tag.
 
     Another tag is neither a commit nor a referrers tag: `main`, one put on by hand, and the rollout's own on the
@@ -142,8 +151,14 @@ def within_cap(doomed: list[tuple[str, dict]], cap: int) -> list[tuple[str, dict
     return [(package, version) for _, package, version in sorted(placed, key=lambda entry: entry[0])[:cap]]
 
 
-def plan(manifest: Manifest, package: str, versions: list[dict], rolled: set[str], now: datetime,
-         workers: int = WORKERS) -> list[dict]:
+def plan(
+    manifest: Manifest,
+    package: str,
+    versions: list[dict],
+    rolled: set[str],
+    now: datetime,
+    workers: int = WORKERS
+) -> list[dict]:
     """What may go. Any manifest left unread raises, so a package is never judged on half its graph."""
     kept = kept_for_themselves(versions, rolled, now, keep_days(package))
     referrers = {tag: v["name"] for v in versions for tag in tags_of(v) if REFERRER_TAG.fullmatch(tag)}
@@ -163,14 +178,22 @@ def cache_plan(versions: list[dict]) -> list[dict]:
     return [v for v in versions if not tags_of(v)]
 
 
-def main(argv: list[str] | None = None, fetch: Fetch = gh, manifest: Manifest | None = None,
-         now: datetime | None = None, delete: Fetch | None = None, packages: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    fetch: Fetch = gh,
+    manifest: Manifest | None = None,
+    now: datetime | None = None,
+    delete: Fetch | None = None,
+    packages: list[str] | None = None
+) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", help="owner/name; the origin remote's by default")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--delete", action="store_true", help="delete what the report names")
-    mode.add_argument("--unmatrixed", action="store_true",
-                        help="only list the packages the image matrix dropped; needs a person's token, not a job's")
+    mode.add_argument(
+        "--unmatrixed",
+        action="store_true",
+        help="only list the packages the image matrix dropped; needs a person's token, not a job's")
     args = parser.parse_args(argv)
     repo = args.repo or origin_repo()
     root = package_root(fetch, repo)

@@ -24,10 +24,10 @@ AUDIT_FIELDS = ["ts", "operator", "broker_user", "vhost", "queue", "message_id",
 def message(identity, *, input_address="rabbitmq://rabbitmq/ordering-commands", body=None, headers=None):
     """A message as the Management API's get returns it with `encoding: base64`."""
     payload = body if body is not None else json.dumps({
-        "messageId": identity, "messageType": ["urn:message:Common.Contracts.Ordering.V1:ConfirmOrder"],
+        "messageId": identity,
+        "messageType": ["urn:message:Common.Contracts.Ordering.V1:ConfirmOrder"],
         "message": {"orderId": "o-1"}})
-    fault = {"MT-Fault-Message": "boom", "MT-Fault-ExceptionType": "System.TimeoutException",
-             "MT-Fault-RetryCount": 5}
+    fault = {"MT-Fault-Message": "boom", "MT-Fault-ExceptionType": "System.TimeoutException", "MT-Fault-RetryCount": 5}
     if input_address:
         fault["MT-Fault-InputAddress"] = input_address
     return {
@@ -77,9 +77,12 @@ class FakeApi:
             if name not in self.queues:
                 raise dead_letters.Refused(f"POST {path}: HTTP 404 not_found")
             self.queues[name].append({
-                "redelivered": False, "exchange": name, "routing_key": body["routing_key"],
+                "redelivered": False,
+                "exchange": name,
+                "routing_key": body["routing_key"],
                 "properties": copy.deepcopy(body["properties"]),
-                "payload": body["payload"], "payload_encoding": body["payload_encoding"]})
+                "payload": body["payload"],
+                "payload_encoding": body["payload_encoding"]})
             return {"routed": True}
         raise AssertionError(f"the tool made a call outside its four: {method} {path}")
 
@@ -100,15 +103,30 @@ def audit_lines(err):
 
 class ListAndInspect(unittest.TestCase):
     def test_list_names_only_dead_letter_queues_with_their_endpoint(self):
-        api = FakeApi({"ordering-commands": [message("a")], "ordering-commands_error": [message("b")],
-                       "bff-order-events_skipped": [], "ordering-commands_delay": []})
+        api = FakeApi({
+            "ordering-commands": [message("a")],
+            "ordering-commands_error": [message("b")],
+            "bff-order-events_skipped": [],
+            "ordering-commands_delay": []})
         code, out, _ = run(api, "list", "--json")
         self.assertEqual(0, code)
         self.assertEqual(
-            {"schema": 1, "command": "list", "vhost": "/", "queues": [
-                {"name": "bff-order-events_skipped", "kind": "skipped", "endpoint": "bff-order-events", "messages": 0},
-                {"name": "ordering-commands_error", "kind": "error", "endpoint": "ordering-commands", "messages": 1},
-            ]},
+            {
+                "schema": 1,
+                "command": "list",
+                "vhost": "/",
+                "queues": [
+                    {
+                        "name": "bff-order-events_skipped",
+                        "kind": "skipped",
+                        "endpoint": "bff-order-events",
+                        "messages": 0},
+                    {
+                        "name": "ordering-commands_error",
+                        "kind": "error",
+                        "endpoint": "ordering-commands",
+                        "messages": 1},
+                ]},
             json.loads(out))
 
     def test_inspect_reads_with_a_requeueing_get_and_reports_the_runbooks_fields(self):
@@ -149,8 +167,14 @@ class ADryRunIsTheDefault(unittest.TestCase):
         # A record file named without --execute is the near miss the flag exists for.
         api = FakeApi({"ordering-commands_error": [message("m-1")], "ordering-commands": []})
         with tempfile.TemporaryDirectory() as directory:
-            code, out, err = run(api, "replay", "ordering-commands_error", "--message-id", "m-1",
-                                 "--record", str(Path(directory) / "record.jsonl"))
+            code, out, err = run(
+                api,
+                "replay",
+                "ordering-commands_error",
+                "--message-id",
+                "m-1",
+                "--record",
+                str(Path(directory) / "record.jsonl"))
         self.assertEqual(0, code)
         self.assertIn("would-replay   m-1 -> ordering-commands", out)
         self.assertIn("dry run: nothing left ordering-commands_error. Pass --execute --record FILE to replay", out)
@@ -165,8 +189,9 @@ class ADryRunIsTheDefault(unittest.TestCase):
         self.assertEqual(0, code)
         document = json.loads(out)
         self.assertTrue(document["dry_run"])
-        self.assertEqual([{"message_id": "m-1", "action": "would-discard", "destination": None, "reason": None}],
-                         document["actions"])
+        self.assertEqual(
+            [{"message_id": "m-1", "action": "would-discard", "destination": None, "reason": None}],
+            document["actions"])
         self.assertEqual([], api.destructive())
 
     def test_execute_without_a_record_file_is_refused_before_any_call(self):
@@ -188,8 +213,11 @@ class TheTerminal(unittest.TestCase):
     hostile = "a\x1b]0;t\x07\r\nb\x7f\x9b2J"
 
     def queues(self):
-        return FakeApi({"ordering-commands_error": [message(self.hostile, body=self.hostile, headers={
-            "MT-Fault-Message": self.hostile})]})
+        return FakeApi({"ordering-commands_error": [message(
+            self.hostile,
+            body=self.hostile,
+            headers={
+                "MT-Fault-Message": self.hostile})]})
 
     def test_text_output_escapes_every_control_character_the_broker_supplied(self):
         for verb in (["inspect"], ["discard", "--all"]):
@@ -221,8 +249,15 @@ class AReplayIsTheSameMessage(unittest.TestCase):
     def test_the_id_headers_properties_and_bytes_reach_the_endpoint_unchanged(self):
         original = message("m-1", body='{"messageId":"m-1","message":{"lines":[1,2]}}é')
         api = FakeApi({"ordering-commands_error": [copy.deepcopy(original)], "ordering-commands": []})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1",
-                           "--execute", "--record", self.record)
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-1",
+            "--execute",
+            "--record",
+            self.record)
         self.assertEqual(0, code, out)
         self.assertEqual([], api.queues["ordering-commands_error"])
         [replayed] = api.queues["ordering-commands"]
@@ -232,8 +267,16 @@ class AReplayIsTheSameMessage(unittest.TestCase):
 
     def test_messages_not_named_go_back_to_the_queue_they_came_from(self):
         api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2")], "ordering-commands": []})
-        code, out, err = run(api, "replay", "ordering-commands_error", "--message-id", "m-2",
-                             "--execute", "--record", self.record, "--json")
+        code, out, err = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-2",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(0, code)
         self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands"]])
         [kept] = api.queues["ordering-commands_error"]
@@ -242,8 +285,9 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         self.assertEqual(["returned", "replayed"], [a["action"] for a in audit_lines(err)])
 
     def test_a_fault_raised_on_another_endpoint_is_refused_and_kept(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1", input_address="rabbitmq://h/inventory-commands")],
-                       "ordering-commands": []})
+        api = FakeApi({
+            "ordering-commands_error": [message("m-1", input_address="rabbitmq://h/inventory-commands")],
+            "ordering-commands": []})
         code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--execute", "--record", self.record)
         self.assertEqual(1, code)
         self.assertIn("MT-Fault-InputAddress names `inventory-commands`, not `ordering-commands`", out)
@@ -251,13 +295,13 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         self.assertEqual(1, len(api.queues["ordering-commands_error"]))
 
     def test_a_publish_routed_nowhere_returns_the_message_and_stops(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2")], "ordering-commands": []},
-                      unbound={"ordering-commands"})
+        api = FakeApi(
+            {"ordering-commands_error": [message("m-1"), message("m-2")], "ordering-commands": []},
+            unbound={"ordering-commands"})
         code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--execute", "--record", self.record)
         self.assertEqual(1, code)
         self.assertIn("failed         m-1 -> ordering-commands_error (the broker routed it nowhere", out)
-        self.assertEqual(["m-2", "m-1"],
-                         [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]])
+        self.assertEqual(["m-2", "m-1"], [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]])
 
     def test_a_take_the_broker_refuses_stops_the_run_and_reports_it(self):
         api = FakeApi({"ordering-commands_error": [message("m-1")], "ordering-commands": []})
@@ -268,8 +312,15 @@ class AReplayIsTheSameMessage(unittest.TestCase):
                 raise dead_letters.Refused(f"POST {path}: HTTP 401 not_authorised")
             return real_call(method, path, body)
 
-        code, out, _ = run(refuse_takes, "replay", "ordering-commands_error", "--all", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            refuse_takes,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code)
         [failed] = json.loads(out)["actions"]
         self.assertEqual("failed", failed["action"])
@@ -286,8 +337,15 @@ class AReplayIsTheSameMessage(unittest.TestCase):
                 raise dead_letters.AnswerLost(f"POST {path}: the answer was lost (TimeoutError: timed out)")
             return real_call(method, path, body)
 
-        code, out, _ = run(lose_takes, "replay", "ordering-commands_error", "--all", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            lose_takes,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code)
         [failed] = json.loads(out)["actions"]
         self.assertEqual("failed", failed["action"])
@@ -303,8 +361,15 @@ class AReplayIsTheSameMessage(unittest.TestCase):
                 raise dead_letters.AnswerLost(f"POST {path}: the answer was lost (TimeoutError: timed out)")
             return real_call(method, path, body)
 
-        code, out, _ = run(lose_replays, "replay", "ordering-commands_error", "--all", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            lose_replays,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code)
         [failed] = json.loads(out)["actions"]
         self.assertEqual("failed", failed["action"])
@@ -321,8 +386,16 @@ class AReplayIsTheSameMessage(unittest.TestCase):
                 raise dead_letters.AnswerLost(f"POST {path}: the answer was lost (TimeoutError: timed out)")
             return real_call(method, path, body)
 
-        code, out, _ = run(lose_returns, "replay", "ordering-commands_error", "--message-id", "m-2", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            lose_returns,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-2",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         returned = next(a for a in json.loads(out)["actions"] if a["message_id"] == "m-1")
         self.assertEqual(1, code, "it may be gone, so a caller that deletes the record must see a failure")
         self.assertEqual("failed", returned["action"])
@@ -330,22 +403,42 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         self.assertNotIn("not on ordering-commands_error any more", returned["reason"])
 
     def test_an_unselected_message_that_cannot_be_returned_fails_the_run_and_stops_it(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2"), message("m-3")],
-                       "ordering-commands": []}, unbound={"ordering-commands_error"})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-3", "--execute",
-                           "--record", self.record, "--json")
+        api = FakeApi(
+            {"ordering-commands_error": [message("m-1"), message("m-2"), message("m-3")], "ordering-commands": []},
+            unbound={"ordering-commands_error"})
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-3",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code, "a real dead letter left the queue and the harness would delete its record")
         [failed] = json.loads(out)["actions"]
         self.assertEqual(("m-1", "failed"), (failed["message_id"], failed["action"]))
         self.assertIn("it is not on ordering-commands_error any more", failed["reason"])
-        self.assertEqual(["m-2", "m-3"], [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]],
-                         "the run stopped at the first loss")
+        self.assertEqual(
+            ["m-2", "m-3"],
+            [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]],
+            "the run stopped at the first loss")
 
     def test_ids_left_when_a_run_stops_on_a_failure_are_not_reached_and_not_not_found(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2")], "ordering-commands": []},
-                      unbound={"ordering-commands_error"})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-2", "--execute",
-                           "--record", self.record, "--json")
+        api = FakeApi(
+            {"ordering-commands_error": [message("m-1"), message("m-2")], "ordering-commands": []},
+            unbound={"ordering-commands_error"})
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-2",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         document = json.loads(out)
         self.assertEqual(1, code)
         self.assertEqual([], document["not_found"])
@@ -354,8 +447,15 @@ class AReplayIsTheSameMessage(unittest.TestCase):
     def test_all_reads_the_whole_queue_and_not_the_first_hundred(self):
         held = [message(f"m-{n}") for n in range(150)]
         api = FakeApi({"ordering-commands_error": held, "ordering-commands": []})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--execute", "--record", self.record,
-                           "--json")
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(0, code)
         self.assertEqual(150, len(api.queues["ordering-commands"]))
         self.assertEqual([], api.queues["ordering-commands_error"])
@@ -364,21 +464,45 @@ class AReplayIsTheSameMessage(unittest.TestCase):
     def test_a_limit_that_leaves_messages_unread_is_said_and_fails_an_all_run(self):
         held = [message(f"m-{n}") for n in range(30)]
         api = FakeApi({"ordering-commands_error": held, "ordering-commands": []})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--limit", "10", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--limit",
+            "10",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code, "--all asked for every message")
         self.assertEqual(20, json.loads(out)["truncated"])
         self.assertEqual(10, len(api.queues["ordering-commands"]))
-        _, text, _ = run(FakeApi({"ordering-commands_error": [message(f"m-{n}") for n in range(30)],
-                                  "ordering-commands": []}),
-                         "replay", "ordering-commands_error", "--all", "--limit", "10")
+        _, text, _ = run(
+            FakeApi({"ordering-commands_error": [message(f"m-{n}") for n in range(30)], "ordering-commands": []}),
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--limit",
+            "10")
         self.assertIn("truncated      20 more message(s) stay on ordering-commands_error", text)
 
     def test_to_replays_to_the_named_endpoint_and_audits_it(self):
-        api = FakeApi({"ordering-commands_skipped": [message("s-1", input_address=None)],
-                       "ordering-commands": [], "ordering-commands-v2": []})
-        code, out, err = run(api, "replay", "ordering-commands_skipped", "--all", "--to", "ordering-commands-v2",
-                             "--execute", "--record", self.record, "--json")
+        api = FakeApi({
+            "ordering-commands_skipped": [message("s-1", input_address=None)],
+            "ordering-commands": [],
+            "ordering-commands-v2": []})
+        code, out, err = run(
+            api,
+            "replay",
+            "ordering-commands_skipped",
+            "--all",
+            "--to",
+            "ordering-commands-v2",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(0, code)
         self.assertEqual([], api.queues["ordering-commands"])
         self.assertEqual(1, len(api.queues["ordering-commands-v2"]))
@@ -396,8 +520,15 @@ class AReplayIsTheSameMessage(unittest.TestCase):
                 return [{"name": entry["name"], "messages": 0} for entry in listed]
             return listed
 
-        code, out, _ = run(stale_depth, "replay", "ordering-commands_error", "--all", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            stale_depth,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code)
         self.assertEqual(100, len(api.queues["ordering-commands"]))
         self.assertGreaterEqual(json.loads(out)["truncated"], 1)
@@ -422,45 +553,85 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         self.assertEqual(1, len(api.queues["bff-order-events"]))
 
     def test_every_copy_of_a_named_id_is_acted_on_as_the_dry_run_lists_it(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2"), message("m-1")],
-                       "ordering-commands": []})
+        api = FakeApi({
+            "ordering-commands_error": [message("m-1"), message("m-2"), message("m-1")],
+            "ordering-commands": []})
         _, dry, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1", "--json")
         self.assertEqual(2, len(json.loads(dry)["actions"]))
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1", "--execute",
-                           "--record", self.record, "--json")
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-1",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(0, code)
         self.assertEqual(["replayed", "returned", "replayed"], [a["action"] for a in json.loads(out)["actions"]])
         self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]])
 
     def test_two_unselected_messages_sharing_an_id_do_not_read_as_the_queue_coming_round(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-1"), message("m-2")],
-                       "ordering-commands": []})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-2", "--execute",
-                           "--record", self.record, "--json")
+        api = FakeApi({
+            "ordering-commands_error": [message("m-1"), message("m-1"), message("m-2")],
+            "ordering-commands": []})
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-2",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         document = json.loads(out)
         self.assertEqual((0, []), (code, document["not_found"]))
         self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands"]])
 
     def test_a_copy_left_when_the_run_stops_is_not_reached(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-1")], "ordering-commands": []},
-                      unbound={"ordering-commands"})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--message-id", "m-1", "--execute",
-                           "--record", self.record, "--json")
+        api = FakeApi(
+            {"ordering-commands_error": [message("m-1"), message("m-1")], "ordering-commands": []},
+            unbound={"ordering-commands"})
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--message-id",
+            "m-1",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code)
         self.assertEqual(["m-1"], json.loads(out)["not_reached"])
 
     def test_a_refused_message_that_cannot_be_returned_fails_the_run_and_stops_it(self):
         elsewhere = "rabbitmq://h/inventory-commands"
-        api = FakeApi({"ordering-commands_error": [message("m-1", input_address=elsewhere),
-                                                   message("m-2", input_address=elsewhere)],
-                       "ordering-commands": []}, unbound={"ordering-commands_error"})
-        code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--execute", "--record", self.record,
-                           "--json")
+        api = FakeApi(
+            {
+                "ordering-commands_error": [
+                    message("m-1", input_address=elsewhere),
+                    message("m-2", input_address=elsewhere)],
+                "ordering-commands": []},
+            unbound={"ordering-commands_error"})
+        code, out, _ = run(
+            api,
+            "replay",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            self.record,
+            "--json")
         self.assertEqual(1, code)
         [failed] = json.loads(out)["actions"]
         self.assertEqual(("m-1", "failed"), (failed["message_id"], failed["action"]))
-        self.assertEqual(["m-2"], [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]],
-                         "the run stopped at the first loss")
+        self.assertEqual(
+            ["m-2"],
+            [m["properties"]["message_id"] for m in api.queues["ordering-commands_error"]],
+            "the run stopped at the first loss")
 
     def test_an_id_not_on_the_queue_is_reported_and_fails_the_run(self):
         api = FakeApi({"ordering-commands_error": [message("m-1")], "ordering-commands": []})
@@ -480,17 +651,33 @@ class TheAuditTrail(unittest.TestCase):
     def test_one_line_per_action_with_who_when_which_queue_which_id_and_what(self):
         api = FakeApi({"ordering-commands_error": [message("m-1"), message("m-2")]})
         log = self.root / "audit.jsonl"
-        code, _, err = run(api, "discard", "ordering-commands_error", "--all", "--execute",
-                           "--record", str(self.root / "record.jsonl"), "--audit-log", str(log))
+        code, _, err = run(
+            api,
+            "discard",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            str(self.root / "record.jsonl"),
+            "--audit-log",
+            str(log))
         self.assertEqual(0, code)
         lines = audit_lines(err)
         self.assertEqual(2, len(lines))
         for line, identity in zip(lines, ("m-1", "m-2")):
             self.assertEqual(AUDIT_FIELDS, list(line))
-            self.assertEqual({"ts": "2026-10-07T09:30:00+00:00", "operator": "oncall",
-                              "broker_user": "dead-letter-operator", "vhost": "/",
-                              "queue": "ordering-commands_error", "message_id": identity, "action": "discarded",
-                              "destination": None, "reason": None}, line)
+            self.assertEqual(
+                {
+                    "ts": "2026-10-07T09:30:00+00:00",
+                    "operator": "oncall",
+                    "broker_user": "dead-letter-operator",
+                    "vhost": "/",
+                    "queue": "ordering-commands_error",
+                    "message_id": identity,
+                    "action": "discarded",
+                    "destination": None,
+                    "reason": None},
+                line)
         self.assertEqual(err.splitlines(), log.read_text(encoding="utf-8").splitlines())
 
     def test_a_take_that_fails_is_an_audit_line(self):
@@ -502,18 +689,32 @@ class TheAuditTrail(unittest.TestCase):
                 raise dead_letters.AnswerLost(f"POST {path}: the answer was lost (TimeoutError: timed out)")
             return real_call(method, path, body)
 
-        _, _, err = run(refuse_takes, "discard", "ordering-commands_error", "--all", "--execute",
-                        "--record", str(self.root / "record.jsonl"))
+        _, _, err = run(
+            refuse_takes,
+            "discard",
+            "ordering-commands_error",
+            "--all",
+            "--execute",
+            "--record",
+            str(self.root / "record.jsonl"))
         [line] = audit_lines(err)
         self.assertEqual("failed", line["action"])
         self.assertIn("in neither ordering-commands_error nor --record", line["reason"])
 
     def test_an_unrecorded_message_whose_return_fails_is_written_out_and_not_called_safe(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1")], "ordering-commands": []},
-                      unbound={"ordering-commands_error"})
+        api = FakeApi(
+            {"ordering-commands_error": [message("m-1")], "ordering-commands": []},
+            unbound={"ordering-commands_error"})
         with mock.patch.object(dead_letters.Run, "record", side_effect=OSError("No space left on device")):
-            _, out, err = run(api, "discard", "ordering-commands_error", "--all", "--execute",
-                              "--record", str(self.root / "record.jsonl"), "--json")
+            _, out, err = run(
+                api,
+                "discard",
+                "ordering-commands_error",
+                "--all",
+                "--execute",
+                "--record",
+                str(self.root / "record.jsonl"),
+                "--json")
         [failed] = json.loads(out)["actions"]
         self.assertIn("--record does not hold it", failed["reason"])
         self.assertNotIn("the --record file holds it", failed["reason"])
@@ -541,8 +742,9 @@ class TheCredential(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rabbit.curl"
             path.write_text('user = "dead-letter-operator:not-a-real-password"\n', encoding="utf-8")
-            self.assertEqual(("dead-letter-operator", "not-a-real-password"),
-                             dead_letters.load_credential(str(path), {}))
+            self.assertEqual(
+                ("dead-letter-operator", "not-a-real-password"),
+                dead_letters.load_credential(str(path), {}))
 
     def test_a_quoted_password_is_unescaped_as_curl_reads_it(self):
         # The runbooks escape a backslash and a double quote for curl's config syntax; the tool must read the
@@ -550,8 +752,7 @@ class TheCredential(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rabbit.curl"
             path.write_text('user = "dead-letter-operator:a\\\\b\\"c d:e@f\\""\n', encoding="utf-8")
-            self.assertEqual(("dead-letter-operator", 'a\\b"c d:e@f"'),
-                             dead_letters.load_credential(str(path), {}))
+            self.assertEqual(("dead-letter-operator", 'a\\b"c d:e@f"'), dead_letters.load_credential(str(path), {}))
 
     def test_a_bare_value_ends_at_its_first_space_as_curl_reads_it(self):
         self.assertEqual("dead-letter-operator:secret", dead_letters.curl_value("dead-letter-operator:secret tail"))

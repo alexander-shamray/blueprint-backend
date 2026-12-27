@@ -312,8 +312,7 @@ def load_scan_gate(repo_root: Path, tool_root: Path = TOOL_ROOT) -> ModuleType |
     return module
 
 
-def scan_reason(rows: list[tuple[str, str, str, str]], finding: Any,
-                line: str) -> tuple[int, str]:
+def scan_reason(rows: list[tuple[str, str, str, str]], finding: Any, line: str) -> tuple[int, str]:
     """The row explaining one finding and the sentence it carries, or a refusal.
 
     Exactly one row, never the first of several: two rows that both explain a
@@ -371,10 +370,14 @@ def allow_list_trees(repo_root: Path, gate: ModuleType) -> dict[str, str]:
     return covers
 
 
-def update_allowed_secrets(repo_root: Path, names: Names, created: dict[str, str],
-                           updated: dict[str, str],
-                           reasons: tuple[tuple[str, str, str, str], ...],
-                           tool_root: Path) -> dict[str, str] | None:
+def update_allowed_secrets(
+    repo_root: Path,
+    names: Names,
+    created: dict[str, str],
+    updated: dict[str, str],
+    reasons: tuple[tuple[str, str, str, str], ...],
+    tool_root: Path
+) -> dict[str, str] | None:
     """One allow-list entry per finding THIS RENDER ADDS, or None (#161).
 
     **The return is a map now, because the allow-list is a directory.** An
@@ -411,8 +414,7 @@ def update_allowed_secrets(repo_root: Path, names: Names, created: dict[str, str
     if gate is None:
         return None
 
-    entries, problems = gate.read_allowed(
-        repo_root / SCAN_ALLOW_LIST, {rule.id for rule in gate.RULES})
+    entries, problems = gate.read_allowed(repo_root / SCAN_ALLOW_LIST, {rule.id for rule in gate.RULES})
     if problems:
         raise ScaffoldError(
             f"{SCAN_ALLOW_LIST}: {problems[0]}. This script appends to those files "

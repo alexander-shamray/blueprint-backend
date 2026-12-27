@@ -154,8 +154,7 @@ class RoundTripTests(unittest.TestCase):
         root = self.fresh_root()
         for label, shape in SHAPES.items():
             with self.subTest(shape=label):
-                rendered = render_plan(
-                    root, PROBE, shape["port"], MIGRATION_ID, shape["host"], shape["pure_consumer"])
+                rendered = render_plan(root, PROBE, shape["port"], MIGRATION_ID, shape["host"], shape["pure_consumer"])
                 patterns = table_patterns(PROBE)
                 outside = [
                     path for path in {**rendered.created, **rendered.updated}
@@ -228,8 +227,7 @@ class RoundTripTests(unittest.TestCase):
         rendered = remove_service.plan(root, PROBE)
 
         self.assertNotIn("deploy/compose/redis/users.conf", rendered.updated)
-        self.assertEqual(
-            rendered.absent, ["deploy/compose/redis/users.conf: no Redis user zulu-svc"])
+        self.assertEqual(rendered.absent, ["deploy/compose/redis/users.conf: no Redis user zulu-svc"])
 
     def test_a_duplicated_migrator_key_is_not_a_pair(self):
         root = self.fresh_root()
@@ -238,7 +236,8 @@ class RoundTripTests(unittest.TestCase):
         text = override.read_bytes().decode("utf-8")
         override.write_bytes(re.sub(
             r'(?m)^  zulu-api:(\r?\n)    profiles: \[ "excluded" \]',
-            lambda m: f'  zulu-migrator:{m.group(1)}    profiles: [ "excluded" ]', text).encode("utf-8"))
+            lambda m: f'  zulu-migrator:{m.group(1)}    profiles: [ "excluded" ]',
+            text).encode("utf-8"))
 
         with self.assertRaisesRegex(ScaffoldError, "will not remove half of one"):
             remove_service.plan(root, PROBE)
@@ -340,7 +339,8 @@ class CompositeHostTests(unittest.TestCase):
                 with self.subTest(shape=label, file=relative):
                     root = self.rendered_root(label)
                     self.assertNotEqual(
-                        (root / relative).read_bytes(), (self.base / relative).read_bytes(),
+                        (root / relative).read_bytes(),
+                        (self.base / relative).read_bytes(),
                         "the render did not edit the file, so this proves nothing")
 
                     remove_service.apply(root, remove_service.plan(root, PROBE))
@@ -406,7 +406,8 @@ class CompositeHostTests(unittest.TestCase):
         rendered = remove_service.plan(root, PROBE)
 
         self.assertEqual(
-            rendered.updated[composite.HOST_TABLE], (self.base / composite.HOST_TABLE).read_bytes().decode("utf-8"))
+            rendered.updated[composite.HOST_TABLE],
+            (self.base / composite.HOST_TABLE).read_bytes().decode("utf-8"))
         # A render appends the subtree, so the defaults' last is the removed one as rendered.
         defaults = rendered.updated[composite.COMPOSITE_DEFAULTS].replace("\r\n", "\n")
         self.assertTrue(defaults.endswith("\n    }\n  }\n}\n"))

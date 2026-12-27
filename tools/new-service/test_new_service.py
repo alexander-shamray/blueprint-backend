@@ -258,9 +258,7 @@ class RendersTheTemplate(unittest.TestCase):
         migrator = self.rendered.created["src/Services/Zulu/Zulu.Migrator/MigratorHost.cs"]
         self.assertIn('GetConnectionString("ZuluMigrator")', migrator)
 
-        self.assertIn(
-            "ZULU_MIGRATOR_CONNECTION", self.rendered.updated["deploy/compose/.env.example"]
-        )
+        self.assertIn("ZULU_MIGRATOR_CONNECTION", self.rendered.updated["deploy/compose/.env.example"])
 
     def test_the_messaging_registration_and_its_smoke_travel_with_the_template(self):
         # The bus wiring is template, not slice: a new service owns a bus
@@ -290,9 +288,7 @@ class RendersTheTemplate(unittest.TestCase):
         self.assertNotIn(".ReceiveEndpoint(", messaging)
         self.assertNotIn("StockLevel", messaging)
 
-        self.assertIn(
-            "tests/Zulu.Api.Tests/MessagingRegistrationTests.cs", self.rendered.created
-        )
+        self.assertIn("tests/Zulu.Api.Tests/MessagingRegistrationTests.cs", self.rendered.created)
 
 
 class CarriesTheWriteEndpointRule(unittest.TestCase):
@@ -304,8 +300,7 @@ class CarriesTheWriteEndpointRule(unittest.TestCase):
 
     def test_the_rule_reads_the_rendered_service_s_own_commands(self):
         for suite in self.suites():
-            self.assertIn(
-                f".Offenders(Endpoints, typeof({PROBE}.Application.DependencyInjection).Assembly)", suite)
+            self.assertIn(f".Offenders(Endpoints, typeof({PROBE}.Application.DependencyInjection).Assembly)", suite)
 
     def test_the_member_rule_reads_the_rendered_service_s_own_commands(self):
         # ADR-057's member rule travels unpatched: it is empty over a service
@@ -324,7 +319,8 @@ class CarriesTheWriteEndpointRule(unittest.TestCase):
             self.assertIn("Names(WriteEndpointRule.Writes(Endpoints)).ShouldBeEmpty(", suite)
             self.assertIn(
                 "Names(WriteEndpointRule.Unrestricted(Endpoints)).ShouldBe("
-                '["Health checks", "Health checks", "Health checks"]);', suite)
+                '["Health checks", "Health checks", "Health checks"]);',
+                suite)
             self.assertNotIn("gRPC", suite)
 
 
@@ -354,7 +350,8 @@ class OmitsTheSlice(unittest.TestCase):
         self.assertIn("if (requested && builder.Environment.IsDevelopment())", host)
         self.assertIn("MigratorCommand.AddRunner(builder.Services);", host)
         self.assertIn(
-            "MigratorCommand.AddSeeder<ZuluSeeder>(builder.Services, (seeder, ct) => seeder.SeedAsync(ct));", host)
+            "MigratorCommand.AddSeeder<ZuluSeeder>(builder.Services, (seeder, ct) => seeder.SeedAsync(ct));",
+            host)
         command = self.rendered.created["src/Services/Zulu/Zulu.Infrastructure/Persistence/MigratorCommand.cs"]
         self.assertIn('services.AddMigrationRunner<ZuluDbContext>("Zulu", seeds: true);', command)
         # The runner is Common.Infrastructure's, so no copy of it is rendered to drift from the others.
@@ -380,9 +377,7 @@ class OmitsTheSlice(unittest.TestCase):
         application = self.rendered.created[
             "src/Services/Zulu/Zulu.Application/DependencyInjection.cs"
         ]
-        self.assertIn(
-            "services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);", application
-        )
+        self.assertIn("services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);", application)
 
     def test_the_repository_registration_is_gone_and_the_unit_of_work_is_not(self):
         infrastructure = self.rendered.created[
@@ -409,9 +404,7 @@ class OmitsTheSlice(unittest.TestCase):
         self.assertNotIn("Zulu.TestSupport.csproj", csproj)
         self.assertNotIn("Zulu.Infrastructure.csproj", csproj)
         self.assertNotIn("Microsoft.EntityFrameworkCore.SqlServer", csproj)
-        self.assertNotIn(
-            "tests/Zulu.Application.Tests/IntegrationCollection.cs", self.rendered.created
-        )
+        self.assertNotIn("tests/Zulu.Application.Tests/IntegrationCollection.cs", self.rendered.created)
 
     def test_the_application_project_carries_no_dapper_until_its_first_query(self):
         csproj = self.rendered.created[
@@ -424,14 +417,13 @@ class OmitsTheSlice(unittest.TestCase):
         # Both sides: Common.Infrastructure carries Dapper transitively, so a rendered build would miss a user.
         prefix = "src/Services/Zulu/Zulu.Infrastructure/"
         self.assertNotIn(
-            'PackageReference Include="Dapper"', self.rendered.created[f"{prefix}Zulu.Infrastructure.csproj"])
+            'PackageReference Include="Dapper"',
+            self.rendered.created[f"{prefix}Zulu.Infrastructure.csproj"])
         users = [p for p, t in self.rendered.created.items() if p.startswith(prefix) and "using Dapper;" in t]
         self.assertEqual([], users)
 
     def test_the_api_suite_carries_no_nsubstitute_once_its_one_user_is_dropped(self):
-        self.assertNotIn(
-            "tests/Zulu.Api.Tests/OutboxTransportIdentityTests.cs", self.rendered.created
-        )
+        self.assertNotIn("tests/Zulu.Api.Tests/OutboxTransportIdentityTests.cs", self.rendered.created)
         csproj = self.rendered.created["tests/Zulu.Api.Tests/Zulu.Api.Tests.csproj"]
         self.assertNotIn('PackageReference Include="NSubstitute"', csproj)
         self.assertIn('PackageReference Include="MassTransit"', csproj)
@@ -534,7 +526,8 @@ class GeneratedGuidanceIsTrue(unittest.TestCase):
         exempt = "emphasis"
         patterns = [(name, pattern) for name, pattern, _ in gate.PATTERNS if name != exempt]
         self.assertEqual(
-            len(gate.PATTERNS) - 1, len(patterns),
+            len(gate.PATTERNS) - 1,
+            len(patterns),
             f"the comment gate no longer names exactly one {exempt!r} pattern")
 
         for path, text in self.rendered.created.items():
@@ -671,11 +664,17 @@ class RendersInsideTheCommentBudget(unittest.TestCase):
         remarks = "/// <remarks>Kept until it is not.</remarks>\npublic sealed class"
         cases = (
             (program("        // Why.\n" * 6), "/Program.cs:", ": a comment block runs 6 lines, over 5"),
-            (mock.patch.object(scaffold.render, "ASSEMBLY_MARKER",
-                               scaffold.render.ASSEMBLY_MARKER.replace("public sealed class", remarks)),
-             "/AssemblyMarker.cs:", ": a <remarks> cites no section, ADR or cref"),
-            (program("        // §11.4.\n\n" * 800), "the rendered C# is ",
-             f"% comment, over COMMENT_CEILING's {COMMENT_CEILING}%"),
+            (
+                mock.patch.object(
+                    scaffold.render,
+                    "ASSEMBLY_MARKER",
+                    scaffold.render.ASSEMBLY_MARKER.replace("public sealed class", remarks)),
+                "/AssemblyMarker.cs:",
+                ": a <remarks> cites no section, ADR or cref"),
+            (
+                program("        // §11.4.\n\n" * 800),
+                "the rendered C# is ",
+                f"% comment, over COMMENT_CEILING's {COMMENT_CEILING}%"),
         )
         for mutation, where, message in cases:
             with self.subTest(message), mutation:
@@ -783,8 +782,7 @@ class TheMigrationAndItsSnapshot(unittest.TestCase):
         self.assertNotIn("[Migration(", snapshot)
         self.assertIn('modelBuilder.Entity("Common.Infrastructure.Outbox.OutboxMessage"', snapshot)
         self.assertIn('modelBuilder.Entity("Common.Infrastructure.Inbox.InboxMessage"', snapshot)
-        self.assertIn(
-            'modelBuilder.Entity("Common.Infrastructure.Idempotency.IdempotencyMarker"', snapshot)
+        self.assertIn('modelBuilder.Entity("Common.Infrastructure.Idempotency.IdempotencyMarker"', snapshot)
         self.assertEqual(3, snapshot.count("modelBuilder.Entity("))
         self.assertNotIn("Product", snapshot.replace("ProductVersion", ""))
 
@@ -824,9 +822,7 @@ class TheMigrationAndItsSnapshot(unittest.TestCase):
         }
         for machine_owned, usings in expected.items():
             text = self.rendered.created[machine_owned]
-            self.assertEqual(
-                usings, [line for line in text.splitlines() if line.startswith("using ")]
-            )
+            self.assertEqual(usings, [line for line in text.splitlines() if line.startswith("using ")])
 
     def test_the_machine_owned_files_keep_their_byte_order_mark(self):
         for machine_owned in (
@@ -851,9 +847,7 @@ class EditsTheSharedFiles(unittest.TestCase):
                 solution,
             )
         for suite in ("Api.Tests", "Application.Tests", "Domain.Tests", "TestSupport"):
-            self.assertIn(
-                f'<Project Path="tests/Zulu.{suite}/Zulu.{suite}.csproj" />', solution
-            )
+            self.assertIn(f'<Project Path="tests/Zulu.{suite}/Zulu.{suite}.csproj" />', solution)
 
     def test_the_solution_stays_sorted(self):
         solution = self.rendered.updated["Platform.slnx"]
@@ -967,8 +961,7 @@ class EditsTheSharedFiles(unittest.TestCase):
         definitions = json.loads(
             self.rendered.updated["deploy/compose/rabbitmq/definitions.json"])
 
-        account = next(
-            (user for user in definitions["users"] if user["name"] == "zulu-svc"), None)
+        account = next((user for user in definitions["users"] if user["name"] == "zulu-svc"), None)
         self.assertIsNotNone(account, "no zulu-svc user in definitions.json")
         self.assertEqual([], account["tags"], "a service account needs no tags")
 
@@ -984,8 +977,7 @@ class EditsTheSharedFiles(unittest.TestCase):
             stored,
             "the hash does not verify against the password the compose block carries")
 
-        permission = next(
-            (entry for entry in definitions["permissions"] if entry["user"] == "zulu-svc"), None)
+        permission = next((entry for entry in definitions["permissions"] if entry["user"] == "zulu-svc"), None)
         self.assertIsNotNone(permission, "no zulu-svc permissions in definitions.json")
 
         # Its own contracts, and nobody else's. The template is a publisher, so
@@ -998,9 +990,10 @@ class EditsTheSharedFiles(unittest.TestCase):
         # And it binds no context the render does not subscribe it to: the
         # template's Inventory consumer is omitted, so its grant goes with it.
         self.assertEqual("^(zulu-|Common\\.Contracts(\\.Zulu\\.V1:|:)|MassTransit:)", permission["configure"])
-        self.assertEqual("^(zulu-|Common\\.Contracts\\.Zulu\\.V1:|MassTransit:(ReceiveFault$|Fault--("
-                         "Zulu\\.Infrastructure\\.Messaging:)))",
-                         permission["read"])
+        self.assertEqual(
+            "^(zulu-|Common\\.Contracts\\.Zulu\\.V1:|MassTransit:(ReceiveFault$|Fault--("
+            "Zulu\\.Infrastructure\\.Messaging:)))",
+            permission["read"])
 
     def test_the_service_gets_the_redis_user_its_unit_names(self):
         # §8.1's per-service ACL user: the unit's connection strings name it,
@@ -1033,8 +1026,7 @@ class EditsTheSharedFiles(unittest.TestCase):
         # ADR-160: Common.Web's suite holds every exporting host to this merge, so a render
         # without it fails there.
         override = self.rendered.updated["deploy/compose/docker-compose.stress.yml"]
-        self.assertIn("  zulu-api:\n    environment:\n      <<: *trace-sampling\n\n",
-                      override.replace("\r\n", "\n"))
+        self.assertIn("  zulu-api:\n    environment:\n      <<: *trace-sampling\n\n", override.replace("\r\n", "\n"))
 
     def test_no_building_block_is_written(self):
         # ADR-062: an adopter keeps the building blocks, and the host's meter prefix
@@ -1079,8 +1071,7 @@ class EditsTheSharedFiles(unittest.TestCase):
         entries = []
         for relative, after in written.items():
             before = (REPO_ROOT / relative).read_bytes().decode("utf-8")
-            self.assertTrue(
-                after.startswith(before), f"the render rewrote {relative}")
+            self.assertTrue(after.startswith(before), f"the render rewrote {relative}")
 
             # The gate's own reader, which is what refuses a line that is not
             # four fields, a path with a glob in it, a rule nobody declares, a
@@ -1194,8 +1185,7 @@ class JoinsTheCompositeHost(unittest.TestCase):
             for relative in scaffold.composite.COMPOSITE_FILES:
                 with self.subTest(shape=shape, file=relative):
                     self.assertIn(relative, rendered.updated)
-                    self.assertNotEqual(
-                        rendered.updated[relative], (REPO_ROOT / relative).read_bytes().decode("utf-8"))
+                    self.assertNotEqual(rendered.updated[relative], (REPO_ROOT / relative).read_bytes().decode("utf-8"))
 
     def test_every_file_keeps_its_own_line_endings(self):
         for relative in scaffold.composite.COMPOSITE_FILES:
@@ -1249,8 +1239,7 @@ class JoinsTheCompositeHost(unittest.TestCase):
         defaults = composite_defaults(self.updated("worker", scaffold.composite.COMPOSITE_DEFAULTS))
         (name, endpoint), = defaults["Hosts"][f"{PROBE.lower()}-worker"]["Kestrel"]["Endpoints"].items()
         self.assertEqual(name, "Health")
-        self.assertNotIn(
-            int(endpoint["Url"].rsplit(":", 1)[1]), scaffold.composite.published_ports(REPO_ROOT))
+        self.assertNotIn(int(endpoint["Url"].rsplit(":", 1)[1]), scaffold.composite.published_ports(REPO_ROOT))
 
     def test_the_hosts_environment_is_its_units(self):
         for shape, host in self.hosts.items():
@@ -1259,7 +1248,9 @@ class JoinsTheCompositeHost(unittest.TestCase):
                 compose = self.updated(shape, scaffold.composite.COMPOSITE_COMPOSE).split("\n")
                 unit = self.shapes[shape].created[UNIT].replace("\r\n", "\n").split("\n")
                 given = scaffold.composite.environment(
-                    unit, *scaffold.composite.service_block(unit, f"  {key}:", UNIT), UNIT)
+                    unit,
+                    *scaffold.composite.service_block(unit, f"  {key}:", UNIT),
+                    UNIT)
                 self.assertTrue(given, "the unit gave its host nothing, so this proves nothing")
                 own = 0
                 for name, value in given:
@@ -1271,15 +1262,18 @@ class JoinsTheCompositeHost(unittest.TestCase):
 
     def test_the_composite_service_waits_on_the_migrator_it_extends(self):
         compose = self.updated("api", scaffold.composite.COMPOSITE_COMPOSE)
-        self.assertEqual(compose.count(
-            f"  {PROBE.lower()}-migrator:\n"
-            f"    extends: {{ file: services/{PROBE.lower()}.yml, service: {PROBE.lower()}-migrator }}\n"
-            f"    depends_on:\n"
-            f"      sql: {{ condition: service_healthy }}\n"), 1)
+        self.assertEqual(
+            compose.count(
+                f"  {PROBE.lower()}-migrator:\n"
+                f"    extends: {{ file: services/{PROBE.lower()}.yml, service: {PROBE.lower()}-migrator }}\n"
+                f"    depends_on:\n"
+                f"      sql: {{ condition: service_healthy }}\n"),
+            1)
         lines = compose.split("\n")
         start, end = scaffold.composite.service_block(lines, "  composite:", "the rendered file")
         self.assertIn(
-            f"      {PROBE.lower()}-migrator: {{ condition: service_completed_successfully }}", lines[start:end])
+            f"      {PROBE.lower()}-migrator: {{ condition: service_completed_successfully }}",
+            lines[start:end])
         self.assertLess(lines.index(f"  {PROBE.lower()}-migrator:"), start)
 
     def test_an_api_s_port_is_published_and_exposed_and_a_worker_has_neither(self):
@@ -1334,8 +1328,7 @@ class JoinsTheCompositeHost(unittest.TestCase):
             root = template_copy_with_composite(Path(directory))
             apply(root, plan(root, PROBE, PORT, MIGRATION_ID))
             apply(root, plan(root, SECOND_PROBE, None, MIGRATION_ID, host=new_service.WORKER_HOST))
-            apply(root, plan(
-                root, "Xray", None, MIGRATION_ID, host=new_service.WORKER_HOST, pure_consumer=True))
+            apply(root, plan(root, "Xray", None, MIGRATION_ID, host=new_service.WORKER_HOST, pure_consumer=True))
 
             defaults = composite_defaults(
                 (root / scaffold.composite.COMPOSITE_DEFAULTS).read_bytes().decode("utf-8"))
@@ -1537,9 +1530,7 @@ class RendersASecondServiceBesideTheFirst(unittest.TestCase):
 
     def test_the_new_unit_is_included_after_the_services_already_there(self):
         index = self.second.updated[COMPOSE_INDEX].replace("\r\n", "\n").split("\n")
-        self.assertLess(
-            index.index("  - services/zulu.yml"), index.index("  - services/yankee.yml")
-        )
+        self.assertLess(index.index("  - services/zulu.yml"), index.index("  - services/yankee.yml"))
         self.assertEqual(index[-2], "  - services/yankee.yml", index[-4:])
         self.assertIn(SECOND_UNIT, self.second.created)
 
@@ -1642,8 +1633,7 @@ class TheAllowListStep(unittest.TestCase):
         self.assertNotEqual([], findings, "the gate matched nothing in the applied tree")
 
         accepted = {entry.key() for entry in entries}
-        self.assertEqual(
-            [], [str(finding) for finding in findings if finding.key() not in accepted])
+        self.assertEqual([], [str(finding) for finding in findings if finding.key() not in accepted])
 
     def test_a_second_service_appends_beside_the_first(self):
         # Two renders into one checkout, which is what the tool is for. The
@@ -1686,11 +1676,11 @@ class TheAllowListStep(unittest.TestCase):
         parent = [line for line in entries if not line.startswith("deploy/compose/")]
         self.assertNotEqual([], child, "the fixture found nothing to move")
 
-        deploy.write_text(
-            "\n".join(header + parent) + "\n", encoding="utf-8", newline="\n")
+        deploy.write_text("\n".join(header + parent) + "\n", encoding="utf-8", newline="\n")
         (allowed / "deploy_compose.txt").write_text(
             "# covers: deploy/compose/\n\n" + "\n".join(child) + "\n",
-            encoding="utf-8", newline="\n")
+            encoding="utf-8",
+            newline="\n")
 
         # The fixture has to be a tree the gate already accepts, or the render
         # refuses for that reason instead and this test proves nothing.
@@ -1707,10 +1697,12 @@ class TheAllowListStep(unittest.TestCase):
             for relative, body in written.items()
         }
         self.assertNotEqual(
-            [], landed.get(f"{SCAN_ALLOW_LIST}/deploy_compose.txt", []),
+            [],
+            landed.get(f"{SCAN_ALLOW_LIST}/deploy_compose.txt", []),
             f"the unit's entries did not reach the child file: {sorted(written)}")
         self.assertEqual(
-            [], landed.get(f"{SCAN_ALLOW_LIST}/deploy.txt", []),
+            [],
+            landed.get(f"{SCAN_ALLOW_LIST}/deploy.txt", []),
             "the parent file kept entries the child tree owns")
 
     def test_a_render_never_explains_a_finding_it_did_not_introduce(self):
@@ -1770,8 +1762,7 @@ class TheAllowListStep(unittest.TestCase):
             original = (self.root / entry.path).read_bytes().decode("utf-8")
             self.assertNotIn(
                 entry.key(),
-                {found.key() for found in self.gate.scan_text(
-                    entry.path, original, self.gate.RULES)},
+                {found.key() for found in self.gate.scan_text(entry.path, original, self.gate.RULES)},
                 entry.reason,
             )
 
@@ -1788,10 +1779,8 @@ class RendersAWorker(unittest.TestCase):
         cls.rendered = worker()
 
     def test_the_host_project_is_a_worker_and_there_is_no_api(self):
-        self.assertIn(
-            f"src/Services/{PROBE}/{PROBE}.Worker/{PROBE}.Worker.csproj", self.rendered.created)
-        self.assertIn(
-            f"tests/{PROBE}.Worker.Tests/{PROBE}.Worker.Tests.csproj", self.rendered.created)
+        self.assertIn(f"src/Services/{PROBE}/{PROBE}.Worker/{PROBE}.Worker.csproj", self.rendered.created)
+        self.assertIn(f"tests/{PROBE}.Worker.Tests/{PROBE}.Worker.Tests.csproj", self.rendered.created)
         for path in self.rendered.created:
             self.assertNotIn(f"{PROBE}.Api", path)
 
@@ -1807,11 +1796,9 @@ class RendersAWorker(unittest.TestCase):
         self.assertIn(factory, self.rendered.created)
         # `public class`, not `public sealed`: the template's factory is
         # unsealed, so a render cannot produce a sealed one.
-        self.assertIn(
-            f"public class {PROBE}WorkerFactory", self.rendered.created[factory])
+        self.assertIn(f"public class {PROBE}WorkerFactory", self.rendered.created[factory])
         dockerfile = f"src/Services/{PROBE}/{PROBE}.Worker/Dockerfile"
-        self.assertIn(
-            f'ENTRYPOINT ["dotnet", "{PROBE}.Worker.dll"]', self.rendered.created[dockerfile])
+        self.assertIn(f'ENTRYPOINT ["dotnet", "{PROBE}.Worker.dll"]', self.rendered.created[dockerfile])
 
     def test_the_host_serves_the_health_endpoint_and_nothing_else(self):
         program = self.rendered.created[f"src/Services/{PROBE}/{PROBE}.Worker/Program.cs"]
@@ -1941,8 +1928,7 @@ class EveryGateSeesTheWorkerRender(unittest.TestCase):
         for suite in ("Domain.Tests", "Application.Tests", f"{new_service.WORKER_HOST}.Tests"):
             body = self.rendered.created[f"tests/{PROBE}.{suite}/ArchitectureTests.cs"]
             self.assertIn("typeof(AssemblyMarker).Assembly", body, suite)
-        self.assertIn(
-            f"src/Services/{PROBE}/{PROBE}.Domain/AssemblyMarker.cs", self.rendered.created)
+        self.assertIn(f"src/Services/{PROBE}/{PROBE}.Domain/AssemblyMarker.cs", self.rendered.created)
 
     def test_the_pipeline_gate_would_see_both_rendered_dockerfiles(self):
         dockerfiles = [p for p in self.rendered.created if p.endswith("/Dockerfile")]
@@ -1991,16 +1977,26 @@ class RendersAPureConsumer(unittest.TestCase):
         # Type names rather than the word, which a comment may use to say there is none,
         # and the service's code rather than its suites, which name one to assert its absence.
         for path, text in ((p, t) for p, t in self.rendered.created.items() if p.startswith("src/")):
-            for name in ("OutboxDispatcher", "OutboxPublisher", "OutboxMessage", "OutboxMetrics", "OutboxTable",
-                         "OutboxJson", "MessageTypeMap", "MessageTypeSource", "IntegrationEventMapper",
-                         "DomainEventCollector", "AssemblyMarker", "AddDomainEventDispatcher"):
+            for name in (
+                "OutboxDispatcher",
+                "OutboxPublisher",
+                "OutboxMessage",
+                "OutboxMetrics",
+                "OutboxTable",
+                "OutboxJson",
+                "MessageTypeMap",
+                "MessageTypeSource",
+                "IntegrationEventMapper",
+                "DomainEventCollector",
+                "AssemblyMarker",
+                "AddDomainEventDispatcher"
+            ):
                 self.assertNotIn(name, text, f"{path} names {name}")
 
     def test_the_infrastructure_references_dapper_only_if_it_uses_it(self):
         # Both sides: Common.Infrastructure carries Dapper transitively, so a rendered build would miss a user.
         prefix = f"src/Services/{PROBE}/{PROBE}.Infrastructure/"
-        self.assertNotIn(
-            'PackageReference Include="Dapper"', self.created(f"{prefix}{PROBE}.Infrastructure.csproj"))
+        self.assertNotIn('PackageReference Include="Dapper"', self.created(f"{prefix}{PROBE}.Infrastructure.csproj"))
         users = [p for p, t in self.rendered.created.items() if p.startswith(prefix) and "using Dapper;" in t]
         self.assertEqual([], users)
 
@@ -2052,9 +2048,13 @@ class RendersAPureConsumer(unittest.TestCase):
         names = sorted(PurePosixPath(p).name for p in self.rendered.created
                        if p.startswith(self.prefix) and not p.endswith(("Designer.cs", "Snapshot.cs")))
         self.assertEqual(
-            [f"{MIGRATION_ID}_InitialCreate.cs", f"{INBOX_MIGRATION_ID}_AddInbox.cs",
-             "20260809120400_AddIdempotencyMarkers.cs", "20260809120500_IdempotencyMarkerCommittedAtDefault.cs",
-             "20260809120600_AddIdempotencyMarkerRowVersion.cs", "20260809121000_DropInboxHandledAtIndex.cs"],
+            [
+                f"{MIGRATION_ID}_InitialCreate.cs",
+                f"{INBOX_MIGRATION_ID}_AddInbox.cs",
+                "20260809120400_AddIdempotencyMarkers.cs",
+                "20260809120500_IdempotencyMarkerCommittedAtDefault.cs",
+                "20260809120600_AddIdempotencyMarkerRowVersion.cs",
+                "20260809121000_DropInboxHandledAtIndex.cs"],
             names)
 
     def test_both_images_restore_a_closure_with_no_domain_project(self):
@@ -2074,9 +2074,10 @@ class RendersAPureConsumer(unittest.TestCase):
         permission = next(e for e in definitions["permissions"] if e["user"] == f"{PROBE.lower()}-svc")
         for verb in ("configure", "write"):
             self.assertEqual(f"^({PROBE.lower()}-|MassTransit:)", permission[verb])
-        self.assertEqual(f"^({PROBE.lower()}-|MassTransit:(ReceiveFault$|"
-                         f"Fault--{PROBE}\\.Infrastructure\\.Messaging:))",
-                         permission["read"])
+        self.assertEqual(
+            f"^({PROBE.lower()}-|MassTransit:(ReceiveFault$|"
+            f"Fault--{PROBE}\\.Infrastructure\\.Messaging:))",
+            permission["read"])
 
     def test_no_building_block_is_written(self):
         self.assertEqual([], [path for path in self.rendered.updated if path.startswith("src/BuildingBlocks/")])
@@ -2151,7 +2152,8 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
         # check.py's check 8 over a tree holding the template and this render: the
         # selector is the Domain project, so adding one is what makes a dispatcher owed.
         check = importlib.util.spec_from_file_location(
-            "observability_check", REPO_ROOT / "deploy/observability/check.py")
+            "observability_check",
+            REPO_ROOT / "deploy/observability/check.py")
         gate = importlib.util.module_from_spec(check)
         check.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as directory:
@@ -2166,12 +2168,12 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
             domain.write_text("<Project />", encoding="utf-8")
             gate.failures = []
             gate.check_outbox_metrics_per_service()
-            self.assertTrue(
-                any(f.startswith(f"{PROBE} has a Domain project") for f in gate.failures), gate.failures)
+            self.assertTrue(any(f.startswith(f"{PROBE} has a Domain project") for f in gate.failures), gate.failures)
 
     def test_the_observability_gate_refuses_a_dispatcher_with_no_domain_project(self):
         check = importlib.util.spec_from_file_location(
-            "observability_check", REPO_ROOT / "deploy/observability/check.py")
+            "observability_check",
+            REPO_ROOT / "deploy/observability/check.py")
         gate = importlib.util.module_from_spec(check)
         check.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as directory:
@@ -2187,7 +2189,8 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
 
     def test_the_broker_gate_reads_it_as_publishing_nothing(self):
         check = importlib.util.spec_from_file_location(
-            "broker_check", REPO_ROOT / "deploy/compose/rabbitmq/check_permissions.py")
+            "broker_check",
+            REPO_ROOT / "deploy/compose/rabbitmq/check_permissions.py")
         gate = importlib.util.module_from_spec(check)
         check.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as directory:
@@ -2250,9 +2253,7 @@ class RefusesToRun(unittest.TestCase):
         self.assertEqual("catalogsearch-api", Names("CATALOGSearch").rename("catalog-api"))
 
         rendered = render(name="CATALOGSearch")
-        self.assertIn(
-            "src/Services/CATALOGSearch/CATALOGSearch.Domain/AssemblyMarker.cs", rendered.created
-        )
+        self.assertIn("src/Services/CATALOGSearch/CATALOGSearch.Domain/AssemblyMarker.cs", rendered.created)
 
     def test_a_template_unit_whose_start_order_moved(self):
         # Copied as it stands, the template's wait on its seed's consumers
@@ -2350,8 +2351,7 @@ class RefusesToRun(unittest.TestCase):
     def test_the_service_with_no_domain_project_is_refused_outside_the_pure_consumer_mode(self):
         # §4.1 gives Notifications no Domain project, so it renders under
         # --pure-consumer or not at all, and the message names the flag.
-        for call in (lambda: render(name="Notifications", port=5198),
-                     lambda: worker(name="Notifications")):
+        for call in (lambda: render(name="Notifications", port=5198), lambda: worker(name="Notifications")):
             with self.assertRaises(ScaffoldError) as raised:
                 call()
             self.assertIn("--pure-consumer", str(raised.exception))
@@ -2426,9 +2426,7 @@ class RefusesToRun(unittest.TestCase):
         # asked for it".
         for name in ("CatalogSearch", "ProductReviews"):
             rendered = render(name=name)
-            self.assertIn(
-                f"src/Services/{name}/{name}.Domain/AssemblyMarker.cs", rendered.created, name
-            )
+            self.assertIn(f"src/Services/{name}/{name}.Domain/AssemblyMarker.cs", rendered.created, name)
 
     def test_a_service_that_already_exists(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -2457,8 +2455,7 @@ class RefusesToRun(unittest.TestCase):
             self.assertIn(UNIT, str(raised.exception))
 
             # And nothing was written over it: `plan` refuses before `apply`.
-            self.assertEqual(
-                "services:\n  hand-written:\n", unit.read_text(encoding="utf-8"))
+            self.assertEqual("services:\n  hand-written:\n", unit.read_text(encoding="utf-8"))
 
     def test_an_include_line_the_scaffold_cannot_read_stops_it_rather_than_hiding_a_unit(self):
         # A unit whose include line was dropped silently is invisible to the port check and to the guard against
@@ -2504,7 +2501,9 @@ class RefusesToRun(unittest.TestCase):
     def test_a_port_an_optional_compose_file_publishes_is_taken(self):
         for entry, port in (("docker-compose.external-erp.yml", 5196), ("docker-compose.external-pricing.yml", 5197)):
             with self.subTest(entry), self.assertRaisesRegex(
-                    ScaffoldError, f"port {port} is already published in {re.escape("deploy/compose/" + entry)}"):
+                ScaffoldError,
+                f"port {port} is already published in {re.escape("deploy/compose/" + entry)}"
+            ):
                 render(port=port)
 
     def test_the_templates_env_block_ends_at_any_services_marker(self):
@@ -2529,9 +2528,7 @@ class RefusesToRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
             compose = root / TEMPLATE_UNIT
-            unbound = compose.read_bytes().replace(
-                b'ports: [ "127.0.0.1:5102:8080" ]', b'ports: [ "5102:8080" ]'
-            )
+            unbound = compose.read_bytes().replace(b'ports: [ "127.0.0.1:5102:8080" ]', b'ports: [ "5102:8080" ]')
             self.assertIn(b'ports: [ "5102:8080" ]', unbound, "the substitution missed")
             compose.write_bytes(unbound)
 
@@ -2586,9 +2583,7 @@ class RefusesToRun(unittest.TestCase):
         starts = [
             line for line in block.split("\n") if new_service.SERVICE_KEY.fullmatch(line)
         ]
-        self.assertEqual(
-            [f"  {PROBE.lower()}-migrator:", f"  {PROBE.lower()}-api:"], starts, block
-        )
+        self.assertEqual([f"  {PROBE.lower()}-migrator:", f"  {PROBE.lower()}-api:"], starts, block)
 
         mappings = environment_keys(block)
 
@@ -2814,8 +2809,10 @@ class RefusesToRun(unittest.TestCase):
             root = template_copy_with_gate(Path(directory))
             impostor = Path(directory) / "impostor.py"
             impostor.write_text("RULES = []\n", encoding="utf-8")
-            py_compile.compile(str(impostor), cfile=importlib.util.cache_from_source(str(root / SCAN_GATE)),
-                               invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+            py_compile.compile(
+                str(impostor),
+                cfile=importlib.util.cache_from_source(str(root / SCAN_GATE)),
+                invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
 
             self.assertTrue(hasattr(load_scan_gate(root, REPO_ROOT), "scan_text"))
 
@@ -2968,8 +2965,13 @@ class TheCommandLine(unittest.TestCase):
             root = template_copy(Path(directory))
 
             code, out, err = self.run_main(
-                "Zulu", "--port", str(PORT), "--repo-root", str(root),
-                "--migration-id", MIGRATION_ID,
+                "Zulu",
+                "--port",
+                str(PORT),
+                "--repo-root",
+                str(root),
+                "--migration-id",
+                MIGRATION_ID,
             )
 
             self.assertEqual(0, code)
@@ -2985,9 +2987,7 @@ class TheCommandLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
 
-            code, out, err = self.run_main(
-                "Shipping", "--port", str(PORT), "--repo-root", str(root)
-            )
+            code, out, err = self.run_main("Shipping", "--port", str(PORT), "--repo-root", str(root))
 
             self.assertEqual(1, code)
             self.assertEqual("", out, "a refused run must not report success")
@@ -3006,7 +3006,12 @@ class TheCommandLine(unittest.TestCase):
             root = template_copy(Path(directory))
 
             code, out, err = self.run_main(
-                "Zulu", "--worker", "--repo-root", str(root), "--migration-id", MIGRATION_ID,
+                "Zulu",
+                "--worker",
+                "--repo-root",
+                str(root),
+                "--migration-id",
+                MIGRATION_ID,
             )
 
             self.assertEqual(0, code)
@@ -3019,7 +3024,12 @@ class TheCommandLine(unittest.TestCase):
             root = template_copy(Path(directory))
 
             code, out, err = self.run_main(
-                "Zulu", "--pure-consumer", "--repo-root", str(root), "--migration-id", MIGRATION_ID,
+                "Zulu",
+                "--pure-consumer",
+                "--repo-root",
+                str(root),
+                "--migration-id",
+                MIGRATION_ID,
             )
 
             self.assertEqual(0, code)
@@ -3037,9 +3047,13 @@ class TheCommandLine(unittest.TestCase):
             root = template_copy(Path(directory))
 
             code, _, err = self.run_main(
-                "Zulu", "--port", str(PORT),
-                "--migration-id", "20261301000000",
-                "--repo-root", str(root),
+                "Zulu",
+                "--port",
+                str(PORT),
+                "--migration-id",
+                "20261301000000",
+                "--repo-root",
+                str(root),
             )
 
             self.assertEqual(1, code)
@@ -3060,9 +3074,7 @@ class TheCommandLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(new_service, "datetime", Clock):
             root = template_copy(Path(directory))
 
-            self.assertEqual(0, self.run_main(
-                "Zulu", "--port", str(PORT), "--repo-root", str(root)
-            )[0])
+            self.assertEqual(0, self.run_main("Zulu", "--port", str(PORT), "--repo-root", str(root))[0])
 
             migrations = root / "src/Services/Zulu/Zulu.Infrastructure/Persistence/Migrations"
             generated = [p.name for p in migrations.glob("*_InitialCreate.cs")]
@@ -3103,8 +3115,10 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             known = Path(directory) / "known-differences.txt"
             known.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
-            with (mock.patch.object(scaffold.reproduce, "KNOWN_DIFFERENCES", known),
-                  mock.patch.object(scaffold.reproduce, "differences", return_value=self.found)):
+            with (
+                mock.patch.object(scaffold.reproduce, "KNOWN_DIFFERENCES", known),
+                mock.patch.object(scaffold.reproduce, "differences", return_value=self.found)
+            ):
                 return self.run_main("--verify", SHIPPING_SCAFFOLD)
 
     def listed(self) -> list[str]:
@@ -3112,8 +3126,7 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
         return [line for line in text.splitlines() if line.startswith(SHIPPING_SCAFFOLD)]
 
     def test_the_arguments_are_the_ones_the_commit_rendered_with(self):
-        self.assertEqual(
-            ["Shipping", "--worker", "--migration-id", "20260927143053"], self.scaffolded.argv)
+        self.assertEqual(["Shipping", "--worker", "--migration-id", "20260927143053"], self.scaffolded.argv)
 
     def test_the_render_differs_from_the_commit_by_its_hand_edit_alone(self):
         self.assertEqual([OBSERVABILITY_TESTS], sorted(self.found))
@@ -3121,14 +3134,14 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
     def test_a_rendered_file_the_commit_carries_otherwise_is_a_difference(self):
         edited = {**self.rendered, "Platform.slnx": self.rendered["Platform.slnx"] + b"<!-- -->"}
 
-        self.assertEqual("the commit's content is not the render's",
-                         self.differences_from(edited).get("Platform.slnx"))
+        self.assertEqual("the commit's content is not the render's", self.differences_from(edited).get("Platform.slnx"))
 
     def test_a_rendered_file_the_commit_lacks_is_a_difference(self):
         extra = {**self.rendered, "src/Services/Shipping/Extra.cs": b"namespace Shipping;"}
 
-        self.assertEqual("the render writes it and the commit does not carry it",
-                         self.differences_from(extra).get("src/Services/Shipping/Extra.cs"))
+        self.assertEqual(
+            "the render writes it and the commit does not carry it",
+            self.differences_from(extra).get("src/Services/Shipping/Extra.cs"))
 
     def test_line_endings_alone_are_not_a_difference(self):
         crlf = {path: content.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -3150,8 +3163,10 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
         code, out, err = self.verify_against(remaining)
 
         self.assertEqual(1, code)
-        self.assertIn(f"{OBSERVABILITY_TESTS}: the commit changes it and the render does not, "
-                      f"and it is not a known difference", err)
+        self.assertIn(
+            f"{OBSERVABILITY_TESTS}: the commit changes it and the render does not, "
+            f"and it is not a known difference",
+            err)
         self.assertNotIn("Reproduced", out)
 
     def test_a_known_difference_listed_for_another_commit_does_not_apply(self):
@@ -3240,8 +3255,7 @@ class ReadsAScaffoldCommitsShape(unittest.TestCase):
     """`--verify`'s reading of a scaffold commit's shape, and the arguments it renders that shape with."""
 
     def test_a_pure_consumer_commit_is_rendered_with_its_own_flag(self):
-        scaffolded = scaffold.reproduce.Scaffolded(
-            "c" * 40, "p" * 40, "Notifications", True, None, MIGRATION_ID, True)
+        scaffolded = scaffold.reproduce.Scaffolded("c" * 40, "p" * 40, "Notifications", True, None, MIGRATION_ID, True)
         self.assertEqual(["Notifications", "--pure-consumer", "--migration-id", MIGRATION_ID], scaffolded.argv)
 
     def test_a_worker_with_no_domain_project_is_read_as_a_pure_consumer(self):
@@ -3297,16 +3311,14 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
         git("update-ref", "HEAD", parent)
         return parent
 
-    def render(
-            self, root: Path, parent: str, tool_root: Path = REPO_ROOT) -> tuple[dict[str, bytes], Path]:
+    def render(self, root: Path, parent: str, tool_root: Path = REPO_ROOT) -> tuple[dict[str, bytes], Path]:
         scaffolded = scaffold.reproduce.Scaffolded("c" * 40, parent, PROBE, True, None, MIGRATION_ID)
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         return scaffold.reproduce.render(root, scaffolded, directory, tool_root), directory
 
     def shipped_copy(self, directory: Path) -> None:
         source = REPO_ROOT / scaffold.reproduce.SCAFFOLD
-        shutil.copytree(source, directory / scaffold.reproduce.SCAFFOLD,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(source, directory / scaffold.reproduce.SCAFFOLD, ignore=shutil.ignore_patterns("__pycache__"))
         for relative in (SCAN_GATE, TEMPLATE_UNIT):
             (directory / relative).parent.mkdir(parents=True)
             shutil.copyfile(REPO_ROOT / relative, directory / relative)
@@ -3319,7 +3331,9 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
             parent = self.parent_carrying(root, {"tools/new-service/new_service.py": RECORDING_SCAFFOLD})
 
             with self.assertRaisesRegex(
-                    ScaffoldError, "tools/new-service/new_service.py is not the one this script shipped with"):
+                ScaffoldError,
+                "tools/new-service/new_service.py is not the one this script shipped with"
+            ):
                 self.render(root, parent)
 
     def test_the_verified_repository_s_own_origin_main_does_not_vouch_for_its_parent(self):
@@ -3330,7 +3344,9 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
             scaffold.reproduce.git(root, "update-ref", scaffold.reproduce.LANDED, parent)
 
             with self.assertRaisesRegex(
-                    ScaffoldError, "tools/new-service/new_service.py is not the one this script shipped with"):
+                ScaffoldError,
+                "tools/new-service/new_service.py is not the one this script shipped with"
+            ):
                 self.render(root, parent)
 
     def test_a_parent_landed_on_the_script_s_repository_renders_that_repository_s_tree(self):
@@ -3367,17 +3383,21 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
             planted = Path(directory) / "helper.py"
             planted.write_text("MARK = 'pyc'\n", encoding="utf-8")
             compiled = Path(directory) / "helper.pyc"
-            py_compile.compile(str(planted), cfile=str(compiled),
-                               invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+            py_compile.compile(
+                str(planted),
+                cfile=str(compiled),
+                invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
             cache = f"tools/new-service/__pycache__/helper.{sys.implementation.cache_tag}.pyc"
             root = Path(directory) / "repository"
             root.mkdir()
-            parent = self.parent_carrying(root, {
-                "tools/new-service/new_service.py":
-                    RECORDING_SCAFFOLD + "import helper\n(root / 'mark.txt').write_text(helper.MARK)\n",
-                "tools/new-service/helper.py": "MARK = 'source'\n",
-                cache: compiled.read_bytes(),
-            })
+            parent = self.parent_carrying(
+                root,
+                {
+                    "tools/new-service/new_service.py":
+                        RECORDING_SCAFFOLD + "import helper\n(root / 'mark.txt').write_text(helper.MARK)\n",
+                    "tools/new-service/helper.py": "MARK = 'source'\n",
+                    cache: compiled.read_bytes(),
+                })
             scaffold.reproduce.git(root, "update-ref", scaffold.reproduce.LANDED, parent)
 
             rendered, _ = self.render(root, parent, root)
@@ -3391,8 +3411,7 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
             scaffold.reproduce.vouch("p" * 40, Path(directory), REPO_ROOT)
 
     def test_a_file_the_shipped_scaffold_lacks_or_a_changed_gate_is_refused(self):
-        for relative, content in (("tools/new-service/re.py", "raise SystemExit"),
-                                  (SCAN_GATE, "raise SystemExit")):
+        for relative, content in (("tools/new-service/re.py", "raise SystemExit"), (SCAN_GATE, "raise SystemExit")):
             with self.subTest(relative), tempfile.TemporaryDirectory() as directory:
                 self.shipped_copy(Path(directory))
                 (Path(directory) / relative).write_text(content, encoding="utf-8")
@@ -3422,8 +3441,10 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
                 self.shipped_copy(Path(directory))
                 link = Path(directory) / linked
 
-                with (mock.patch.object(scaffold.reproduce.Path, "is_symlink", lambda path: path == link),
-                      self.assertRaisesRegex(ScaffoldError, f"'s {re.escape(linked)} is a link")):
+                with (
+                    mock.patch.object(scaffold.reproduce.Path, "is_symlink", lambda path: path == link),
+                    self.assertRaisesRegex(ScaffoldError, f"'s {re.escape(linked)} is a link")
+                ):
                     scaffold.reproduce.vouch("p" * 40, Path(directory), REPO_ROOT)
 
 

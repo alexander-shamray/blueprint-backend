@@ -214,8 +214,9 @@ class RunnerFollowUp(unittest.TestCase):
         return first, second
 
     def test_the_second_runs_after_a_first_that_settled(self):
-        first, second = self.pair(["inactive", "firing", "firing", "inactive"],
-                                  ["inactive", "firing", "firing", "inactive"])
+        first, second = self.pair(
+            ["inactive", "firing", "firing", "inactive"],
+            ["inactive", "firing", "firing", "inactive"])
         self.assertEqual([], first.run())
         self.assertEqual(["cause", "first_step", "restore"], first.actions())
         self.assertEqual(["cause", "first_step", "restore"], second.actions())
@@ -228,8 +229,9 @@ class RunnerFollowUp(unittest.TestCase):
         self.assertEqual([], second.actions())
 
     def test_a_first_step_finding_does_not_stop_the_second(self):
-        first, second = self.pair(["inactive", "firing", "firing", "inactive"],
-                                  ["inactive", "firing", "firing", "inactive"])
+        first, second = self.pair(
+            ["inactive", "firing", "firing", "inactive"],
+            ["inactive", "firing", "firing", "inactive"])
         first.step = (False, "nothing read")
         findings = first.run()
         self.assertEqual(1, len(findings))
@@ -291,9 +293,10 @@ class ErrorRate(unittest.TestCase):
         self.assertIn("Gateway.Api", detail)
 
     def test_a_series_that_reads_zero_is_no_evidence_and_the_worst_route_is_the_one_reported(self):
-        rows = [{"metric": {"service_name": "Gateway.Api", "http_route": "/old"}, "value": [1, "0"]},
-                {"metric": {"service_name": "Gateway.Api", "http_route": "/orders"}, "value": [1, "0.1"]},
-                {"metric": {"service_name": "Catalog.Api", "http_route": "/old"}, "value": [1, "0"]}]
+        rows = [
+            {"metric": {"service_name": "Gateway.Api", "http_route": "/old"}, "value": [1, "0"]},
+            {"metric": {"service_name": "Gateway.Api", "http_route": "/orders"}, "value": [1, "0.1"]},
+            {"metric": {"service_name": "Catalog.Api", "http_route": "/old"}, "value": [1, "0"]}]
         stack = self.stack(query=lambda expression: rows)
         stack.world.alerts.state = lambda name: "inactive"
         ok, detail = self.module().first_step(stack.world)
@@ -344,8 +347,11 @@ class ErrorRate(unittest.TestCase):
 
     def test_the_service_phase_settles_only_when_the_gateway_is_quiet_too(self):
         stack = self.stack()
-        for service, gateway, expected in (("inactive", "inactive", True), ("inactive", "firing", False),
-                                           ("firing", "inactive", False)):
+        for service, gateway, expected in (
+            ("inactive", "inactive", True),
+            ("inactive", "firing", False),
+            ("firing", "inactive", False)
+        ):
             stack.world.alerts.state = {"ErrorRateService": service, "ErrorRateGateway": gateway}.get
             self.assertEqual(expected, self.module().NEXT.settled(stack.world)[0])
 
@@ -354,8 +360,10 @@ class ErrorRate(unittest.TestCase):
         self.assertEqual(300, module.DEADLINE.for_seconds)
         self.assertEqual(900, module.SETTLE.signal_seconds)
         self.assertEqual(module.DEADLINE, module.NEXT.DEADLINE)
-        self.assertGreater(module.TRAFFIC_SECONDS, module.WARM_SECONDS + module.DEADLINE.seconds
-                           + module.SETTLE.seconds)
+        self.assertGreater(
+            module.TRAFFIC_SECONDS,
+            module.WARM_SECONDS + module.DEADLINE.seconds
+            + module.SETTLE.seconds)
 
 
 class Latency(unittest.TestCase):
@@ -386,9 +394,12 @@ class Latency(unittest.TestCase):
         self.assertEqual([("traffic", self.module().TRAFFIC_SECONDS), ("pause", "sql")], stack.calls)
 
     def test_a_quantile_that_is_already_over_a_second_or_not_there_is_not_a_quiet_start(self):
-        for rows in ([{"metric": {"service_name": "Ordering.Api"}, "value": [1, "1.4"]}],
-                     [{"metric": {"service_name": "Ordering.Api"}, "value": [1, "NaN"]}],
-                     [{"metric": {"service_name": "Catalog.Api"}, "value": [1, "0.1"]}], []):
+        for rows in (
+            [{"metric": {"service_name": "Ordering.Api"}, "value": [1, "1.4"]}],
+            [{"metric": {"service_name": "Ordering.Api"}, "value": [1, "NaN"]}],
+            [{"metric": {"service_name": "Catalog.Api"}, "value": [1, "0.1"]}],
+            []
+        ):
             with self.subTest(rows):
                 stack = self.stack(query=lambda expression: rows)
                 with mock.patch.object(harness, "wait_until", instant), self.assertRaises(harness.Timeout):
@@ -426,8 +437,10 @@ class Latency(unittest.TestCase):
         self.assertEqual([("limits", "gateway")], stack.calls)
 
     def test_every_service_the_loop_reaches_names_a_compose_service(self):
-        defined = set(re.findall(r"^  ([a-z][a-z0-9-]*):$", "\n".join(
-            path.read_text(encoding="utf-8") for path in (harness.ROOT / "deploy/compose/services").glob("*.yml")),
+        defined = set(re.findall(
+            r"^  ([a-z][a-z0-9-]*):$",
+            "\n".join(
+                path.read_text(encoding="utf-8") for path in (harness.ROOT / "deploy/compose/services").glob("*.yml")),
             re.MULTILINE))
         module = self.module()
         for service_name in ("Gateway.Api", "Ordering.Api", "Catalog.Api"):
@@ -443,8 +456,11 @@ class Latency(unittest.TestCase):
 
     def test_the_translated_reads_are_the_ones_the_runbook_names(self):
         text = squash(runbook("latency.md"))
-        for read in ("kubectl -n <ns> top pods", "kubectl -n <ns> top nodes",
-                     "get pod <pod> -o jsonpath='{.spec.containers[*].resources}'"):
+        for read in (
+            "kubectl -n <ns> top pods",
+            "kubectl -n <ns> top nodes",
+            "get pod <pod> -o jsonpath='{.spec.containers[*].resources}'"
+        ):
             self.assertIn(squash(read), text)
         source = Path(self.module().__file__).read_text(encoding="utf-8")
         self.assertIn("`kubectl top pods` is `docker stats`", source)
@@ -464,8 +480,10 @@ class Latency(unittest.TestCase):
         module = self.module()
         self.assertEqual(300, module.DEADLINE.for_seconds)
         self.assertEqual(600, module.SETTLE.signal_seconds)
-        self.assertGreater(module.TRAFFIC_SECONDS, module.WARM_SECONDS + module.DEADLINE.seconds
-                           + module.SETTLE.seconds)
+        self.assertGreater(
+            module.TRAFFIC_SECONDS,
+            module.WARM_SECONDS + module.DEADLINE.seconds
+            + module.SETTLE.seconds)
 
 
 class OutboxGrowth(unittest.TestCase):
@@ -582,8 +600,11 @@ class OutboxGrowth(unittest.TestCase):
     def test_it_settles_only_when_both_alerts_have_resolved(self):
         module = self.module()
         stack = self.stack()
-        for growth, companion, expected in (("inactive", "inactive", True), ("inactive", "firing", False),
-                                            ("firing", "inactive", False)):
+        for growth, companion, expected in (
+            ("inactive", "inactive", True),
+            ("inactive", "firing", False),
+            ("firing", "inactive", False)
+        ):
             stack.world.alerts.state = {"OutboxGrowth": growth, "OutboxBrokerLaneStalled": companion}.get
             self.assertEqual(expected, module.settled(stack.world)[0])
 

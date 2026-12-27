@@ -53,8 +53,7 @@ def cause(world: harness.World) -> None:
     world.compose.exec_sql(_PLANT, DATABASE)
     world.broker.open()
     try:
-        sent = world.broker.publish(
-            ENDPOINT, MESSAGE_TYPE, {"orderId": ORDER_ID, "amount": 42.10, "currency": "EUR"})
+        sent = world.broker.publish(ENDPOINT, MESSAGE_TYPE, {"orderId": ORDER_ID, "amount": 42.10, "currency": "EUR"})
     finally:
         world.broker.close()
     world.say(f"planted Authorised payment {ORDER_ID} and asked for its capture, which its provider declines: {sent}")

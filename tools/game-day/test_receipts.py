@@ -51,12 +51,14 @@ class Plants(unittest.TestCase):
                     self.assertLessEqual(required - {"Attempts", "RowVersion"}, columns)
 
     def test_no_two_plants_share_an_id_and_each_removes_its_own_alone(self):
-        self.assertEqual(5, len({overdue.ORDER_ID, overdue.SALE_ID, overdue.REFUND_RECEIPT_ID,
-                                 failed.ORDER_ID, failed.RECEIPT_ID}))
+        self.assertEqual(
+            5,
+            len({overdue.ORDER_ID, overdue.SALE_ID, overdue.REFUND_RECEIPT_ID, failed.ORDER_ID, failed.RECEIPT_ID}))
         for module in (overdue, failed):
             deletes = re.findall(r"DELETE FROM ([\w.]+) WHERE (\w+) = '([0-9a-f-]+)';", module._REMOVE)
-            self.assertEqual([("receipts.Receipts", "OrderId", module.ORDER_ID),
-                              ("receipts.Orders", "OrderId", module.ORDER_ID)], deletes)
+            self.assertEqual(
+                [("receipts.Receipts", "OrderId", module.ORDER_ID), ("receipts.Orders", "OrderId", module.ORDER_ID)],
+                deletes)
 
     def test_the_queries_are_the_runbooks(self):
         self.assertIn(squash(overdue._OVERDUE), squash(runbook(overdue.RUNBOOK)))
@@ -76,8 +78,11 @@ class Overdue(unittest.TestCase):
         self.assertIn('"receipts.overdue"', metrics)
         self.assertIn("(receipts_overdue) > 0", rule(overdue.ALERT))
         issuer = source("Fiscal", "ReceiptIssuer.cs")
-        for line, text in (("Overdue-receipt gauge read failed", metrics), ("was not issued yet", issuer),
-                           ("Issuing receipts failed", issuer)):
+        for line, text in (
+            ("Overdue-receipt gauge read failed", metrics),
+            ("was not issued yet", issuer),
+            ("Issuing receipts failed", issuer)
+        ):
             with self.subTest(line):
                 self.assertIn(line, text)
                 self.assertIn(line, runbook(overdue.RUNBOOK))
@@ -95,8 +100,9 @@ class Failed(unittest.TestCase):
         metrics = source("Fiscal", "FiscalMetrics.cs")
         tags = dict(re.findall(r'ReceiptState\.(\w+) => "(\w+)"', metrics))
         self.assertEqual({"Issued", "Refused", "Abandoned"}, set(tags))
-        self.assertEqual({f"{tags['Refused']}|{tags['Abandoned']}"},
-                         set(re.findall(r'receipts_ended_total\{outcome=~"([\w|]+)"', rule(failed.ALERT))))
+        self.assertEqual(
+            {f"{tags['Refused']}|{tags['Abandoned']}"},
+            set(re.findall(r'receipts_ended_total\{outcome=~"([\w|]+)"', rule(failed.ALERT))))
         self.assertIn('"receipts.ended"', metrics)
 
     def test_the_product_is_one_the_simulator_refuses_for_the_reason(self):
@@ -112,8 +118,9 @@ class Failed(unittest.TestCase):
         (database, plant), _, review = stack.sent
         self.assertEqual("Receipts", database)
         self.assertRegex(plant, r"(?s)^SET XACT_ABORT ON; BEGIN TRANSACTION;.*COMMIT;$")
-        self.assertEqual(("Ordering", f"DELETE FROM ordering.OrderReviews WHERE OrderId = '{failed.ORDER_ID}';"),
-                         review)
+        self.assertEqual(
+            ("Ordering", f"DELETE FROM ordering.OrderReviews WHERE OrderId = '{failed.ORDER_ID}';"),
+            review)
 
     def test_the_first_step_needs_the_planted_receipt_refused_for_the_simulators_reason(self):
         row = f"{failed.ORDER_ID.upper()}|{failed.RECEIPT_ID.upper()}|Sale|Refused|{failed.REASON}|42.1000|EUR|2026"

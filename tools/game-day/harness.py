@@ -97,9 +97,15 @@ class Deadline:
                 f"+ {EVALUATION_INTERVAL_SECONDS}s evaluation + {REPORT_LAG_SECONDS}s reporting = {self.seconds}s")
 
 
-def wait_until(predicate: Callable[[], tuple[bool, str]], deadline_seconds: float, what: str, *,
-               clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-               poll: float = POLL_SECONDS) -> float:
+def wait_until(
+    predicate: Callable[[], tuple[bool, str]],
+    deadline_seconds: float,
+    what: str,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    poll: float = POLL_SECONDS
+) -> float:
     """Poll until the predicate holds, and return the seconds it took. Never a bare sleep.
 
     The predicate is asked once more at the deadline, so a condition that became true during the last sleep is
@@ -119,16 +125,24 @@ def wait_until(predicate: Callable[[], tuple[bool, str]], deadline_seconds: floa
 class Compose:
     """docker compose against deploy/compose/, with the runner injected so a test sees the argv."""
 
-    def __init__(self, run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-                 compose_file: Path = COMPOSE_FILE) -> None:
+    def __init__(
+        self,
+        run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+        compose_file: Path = COMPOSE_FILE
+    ) -> None:
         self._run = run
         self._base = ["docker", "compose", "-f", str(compose_file)]
 
     def _call(self, *args: str, check: bool = True, stdin: str | None = None) -> str:
         # encoding is explicit: text=True alone decodes with the Windows ANSI page and drops what it cannot read.
         result = self._run(
-            [*self._base, *args], input=stdin, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", check=False)
+            [*self._base, *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False)
         if check and result.returncode != 0:
             # sqlcmd reports a T-SQL error on stdout, so both streams are the message.
             said = (result.stderr.strip() + " " + result.stdout.strip()).strip()
@@ -163,8 +177,13 @@ class Compose:
 
     def _docker(self, *args: str) -> str:
         # The containers' own numbers are the engine's, not compose's, so this is the same runner without the file.
-        result = self._run(["docker", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           check=False)
+        result = self._run(
+            ["docker", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False)
         if result.returncode != 0:
             raise GameDayError(f"docker {' '.join(args)} exited {result.returncode}: {result.stderr.strip()[:600]}")
         return result.stdout
@@ -288,8 +307,14 @@ class Logs:
         self._base = base
         self._clock = clock
 
-    def search(self, service_name: str, pattern: str, since_seconds: int = 900, limit: int = 20,
-               exception: str | None = None) -> list[str]:
+    def search(
+        self,
+        service_name: str,
+        pattern: str,
+        since_seconds: int = 900,
+        limit: int = 20,
+        exception: str | None = None
+    ) -> list[str]:
         """The lines of `service_name` matching `pattern` (a RE2 regex) in the last `since_seconds`, newest first.
 
         `exception` also matches the entry's exception message, which the hosts log as structured metadata and
@@ -301,9 +326,15 @@ class Logs:
             selector += ' | exception_message =~ ".*' + exception.replace("\\", "\\\\") + '.*"'
         query = urllib.parse.urlencode({
             "query": selector,
-            "start": now - since_seconds * 10**9, "end": now, "limit": limit, "direction": "backward"})
+            "start": now - since_seconds * 10**9,
+            "end": now,
+            "limit": limit,
+            "direction": "backward"})
         status, text = self._send(
-            "GET", f"{self._base}/api/datasources/proxy/uid/loki/loki/api/v1/query_range?{query}", {}, None)
+            "GET",
+            f"{self._base}/api/datasources/proxy/uid/loki/loki/api/v1/query_range?{query}",
+            {},
+            None)
         if status != 200:
             raise GameDayError(f"Loki via Grafana: query answered {status}: {text[:200]}")
         return [line for stream in json.loads(text)["data"]["result"] for _, line in stream["values"]]
@@ -317,10 +348,15 @@ class Orders:
 
     def token(self) -> str:
         form = urllib.parse.urlencode({
-            "grant_type": "password", "client_id": "web-app", "username": "demo", "password": "demo"}).encode()
+            "grant_type": "password",
+            "client_id": "web-app",
+            "username": "demo",
+            "password": "demo"}).encode()
         status, text = self._send(
-            "POST", f"{KEYCLOAK}/realms/commerce/protocol/openid-connect/token",
-            {"Content-Type": "application/x-www-form-urlencoded"}, form)
+            "POST",
+            f"{KEYCLOAK}/realms/commerce/protocol/openid-connect/token",
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            form)
         if status != 200:
             raise GameDayError(f"no token from {KEYCLOAK}: {status} {text[:200]}")
         return json.loads(text)["access_token"]
@@ -332,8 +368,10 @@ class Orders:
             "shippingAddress": {"line1": "1 Test Street", "city": "Almaty", "postalCode": "050000", "country": "KZ"},
             "currency": "EUR"}).encode()
         status, text = self._send(
-            "POST", f"{GATEWAY}/api/v1/orders",
-            {"Authorization": f"Bearer {self.token()}", "Content-Type": "application/json"}, body)
+            "POST",
+            f"{GATEWAY}/api/v1/orders",
+            {"Authorization": f"Bearer {self.token()}", "Content-Type": "application/json"},
+            body)
         # The answer is a bare JSON string, the order's id; anything else is a refusal.
         if status not in (200, 201, 202) or not text.startswith('"'):
             raise GameDayError(f"the order was refused: {status} {text[:200]}")
@@ -350,7 +388,10 @@ class Ingress:
     def unsigned(self, channel: str) -> int:
         """One delivery with no signature and no timestamp, and the status it was answered: 401 for a refusal."""
         status, _ = self._send(
-            "POST", f"{self._base}/v1/payments/notifications/{channel}", {"Content-Type": "application/json"}, b"{}")
+            "POST",
+            f"{self._base}/v1/payments/notifications/{channel}",
+            {"Content-Type": "application/json"},
+            b"{}")
         return status
 
 
@@ -360,9 +401,14 @@ class Traffic:
     neither writes, and both reach a database. Each request runs on its own thread, so a database that holds
     them does not slow the loop. It ends at `stop()` or at its bound, whichever is first."""
 
-    def __init__(self, send: Http = patient_http, token: Callable[[], str] | None = None,
-                 clock: Callable[[], float] = time.monotonic, tick: float = TRAFFIC_TICK_SECONDS,
-                 base: str = GATEWAY) -> None:
+    def __init__(
+        self,
+        send: Http = patient_http,
+        token: Callable[[], str] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        tick: float = TRAFFIC_TICK_SECONDS,
+        base: str = GATEWAY
+    ) -> None:
         self._send = send
         self._token = token
         self._clock = clock
@@ -438,8 +484,7 @@ class Traffic:
             status, _ = self._send("GET", f"{self._base}/api/v1/catalog/products?limit=1", {}, None)
         else:
             body = json.dumps({"reason": "customer_request"}).encode()
-            status, _ = self._send(
-                "POST", f"{self._base}/api/v1/orders/{uuid.uuid4()}/cancel", self._headers(), body)
+            status, _ = self._send("POST", f"{self._base}/api/v1/orders/{uuid.uuid4()}/cancel", self._headers(), body)
         with self._lock:
             self._sent += 1
             self._statuses[status] = self._statuses.get(status, 0) + 1
@@ -458,11 +503,15 @@ class Realm:
 
     def _token(self) -> str:
         form = urllib.parse.urlencode({
-            "grant_type": "password", "client_id": "admin-cli", "username": KEYCLOAK_ADMIN[0],
+            "grant_type": "password",
+            "client_id": "admin-cli",
+            "username": KEYCLOAK_ADMIN[0],
             "password": KEYCLOAK_ADMIN[1]}).encode()
         status, text = self._send(
-            "POST", f"{self._base}/realms/master/protocol/openid-connect/token",
-            {"Content-Type": "application/x-www-form-urlencoded"}, form)
+            "POST",
+            f"{self._base}/realms/master/protocol/openid-connect/token",
+            {"Content-Type": "application/x-www-form-urlencoded"},
+            form)
         if status != 200:
             raise GameDayError(f"no admin token from {self._base}: {status} {text[:200]}")
         return json.loads(text)["access_token"]
@@ -550,9 +599,15 @@ class Broker:
     route; rabbitmqctl reads it from stdin and the tool from its environment, so it is on no argv.
     """
 
-    def __init__(self, compose: Compose, send: Http = http, base: str = MANAGEMENT,
-                 run: Callable[..., subprocess.CompletedProcess] = subprocess.run, python: str = sys.executable,
-                 secret: Callable[[], str] = lambda: secrets.token_urlsafe(24)) -> None:
+    def __init__(
+        self,
+        compose: Compose,
+        send: Http = http,
+        base: str = MANAGEMENT,
+        run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+        python: str = sys.executable,
+        secret: Callable[[], str] = lambda: secrets.token_urlsafe(24)
+    ) -> None:
         self._compose = compose
         self._send = send
         self._base = base.rstrip("/")
@@ -574,18 +629,30 @@ class Broker:
         """Publish one message in MassTransit's envelope to an endpoint's exchange, and return its MessageId."""
         message_id, correlation_id = str(uuid.uuid4()), str(uuid.uuid4())
         envelope = {
-            "messageId": message_id, "correlationId": correlation_id, "conversationId": str(uuid.uuid4()),
-            "sourceAddress": SOURCE_ADDRESS, "destinationAddress": f"rabbitmq://rabbitmq/{exchange}",
-            "messageType": [message_type], "message": message, "headers": {},
+            "messageId": message_id,
+            "correlationId": correlation_id,
+            "conversationId": str(uuid.uuid4()),
+            "sourceAddress": SOURCE_ADDRESS,
+            "destinationAddress": f"rabbitmq://rabbitmq/{exchange}",
+            "messageType": [message_type],
+            "message": message,
+            "headers": {},
             "sentTime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         body = json.dumps({
-            "properties": {"content_type": MASSTRANSIT_JSON, "message_id": message_id,
-                           "correlation_id": correlation_id, "delivery_mode": 2},
-            "routing_key": "", "payload": json.dumps(envelope), "payload_encoding": "string"}).encode()
+            "properties": {
+                "content_type": MASSTRANSIT_JSON,
+                "message_id": message_id,
+                "correlation_id": correlation_id,
+                "delivery_mode": 2},
+            "routing_key": "",
+            "payload": json.dumps(envelope),
+            "payload_encoding": "string"}).encode()
         credential = base64.b64encode(f"{OPERATOR}:{self._password}".encode()).decode()
         status, text = self._send(
-            "POST", f"{self._base}/api/exchanges/%2F/{urllib.parse.quote(exchange, safe='')}/publish",
-            {"Authorization": f"Basic {credential}", "Content-Type": "application/json"}, body)
+            "POST",
+            f"{self._base}/api/exchanges/%2F/{urllib.parse.quote(exchange, safe='')}/publish",
+            {"Authorization": f"Basic {credential}", "Content-Type": "application/json"},
+            body)
         if status != 200 or not json.loads(text).get("routed"):
             raise GameDayError(f"the publish to {exchange} as {OPERATOR} was not routed: {status} {text[:200]}")
         return message_id
@@ -595,8 +662,14 @@ class Broker:
         env = {key: value for key, value in os.environ.items()
                if key not in ("DEAD_LETTERS_CREDENTIALS", "DEAD_LETTERS_USER")}
         env.update(DEAD_LETTERS_PASSWORD=self._password, DEAD_LETTERS_URL=self._base)
-        result = self._run([self._python, str(DEAD_LETTERS), *args, "--json"], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", env=env, check=False)
+        result = self._run(
+            [self._python, str(DEAD_LETTERS), *args, "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            check=False)
         try:
             return result.returncode, json.loads(result.stdout)
         except ValueError:
@@ -616,8 +689,15 @@ class Broker:
         try:
             selection = [part for message_id in message_ids for part in ("--message-id", message_id)]
             try:
-                code, document = self.tool("discard", queue, *selection, "--limit", str(INSPECT_LIMIT), "--execute",
-                                           "--record", record)
+                code, document = self.tool(
+                    "discard",
+                    queue,
+                    *selection,
+                    "--limit",
+                    str(INSPECT_LIMIT),
+                    "--execute",
+                    "--record",
+                    record)
             except GameDayError as error:
                 raise GameDayError(f"{error}; {record} is kept, it may hold the only copy of a message") from None
             if "error" in document:
@@ -666,8 +746,13 @@ class Broker:
 
     def queues(self) -> dict[str, tuple[int, int]]:
         """Each queue's depth and consumer count, through the container rather than any account."""
-        text = self._compose.rabbitmqctl("list_queues", "name", "messages", "consumers", "--quiet",
-                                         "--no-table-headers")
+        text = self._compose.rabbitmqctl(
+            "list_queues",
+            "name",
+            "messages",
+            "consumers",
+            "--quiet",
+            "--no-table-headers")
         found: dict[str, tuple[int, int]] = {}
         for line in text.splitlines():
             parts = line.split()

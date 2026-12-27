@@ -95,10 +95,14 @@ def run(directory: Path, module: str, ceiling: float, kill_factor: float = KILL_
     with tempfile.TemporaryFile() as output:
         started = time.monotonic()
         # A Windows child writes a file in cp1252 otherwise, which the UTF-8 decode below would garble.
-        child = subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
-                                 env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-                                 start_new_session=not WINDOWS,
-                                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0)
+        child = subprocess.Popen(
+            argv,
+            cwd=ROOT,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            start_new_session=not WINDOWS,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0)
         try:
             returncode = child.wait(timeout=ceiling * kill_factor)
         except subprocess.TimeoutExpired:

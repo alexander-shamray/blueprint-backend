@@ -73,8 +73,7 @@ class Verdicts(unittest.TestCase):
 class Runs(unittest.TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name, body in (("test_passing.py", PASSING), ("test_failing.py", FAILING),
-                           ("test_sleeping.py", SLEEPING)):
+        for name, body in (("test_passing.py", PASSING), ("test_failing.py", FAILING), ("test_sleeping.py", SLEEPING)):
             (self.directory / name).write_text(textwrap.dedent(body), encoding="utf-8")
 
     def test_each_module_runs_alone_with_its_own_verdict(self):

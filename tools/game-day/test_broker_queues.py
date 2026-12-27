@@ -48,16 +48,24 @@ class Compose:
 
 class BrokerCalls(unittest.TestCase):
     def broker(self, compose=None, send=None, run=None):
-        return harness.Broker(compose or Compose(), send=send, base="http://broker:15672", run=run,
-                              python="py", secret=lambda: "s3cret")
+        return harness.Broker(
+            compose or Compose(),
+            send=send,
+            base="http://broker:15672",
+            run=run,
+            python="py",
+            secret=lambda: "s3cret")
 
     def test_the_password_goes_in_on_stdin_and_is_cleared_after(self):
         compose = Compose()
         broker = self.broker(compose)
         broker.open()
         broker.close()
-        self.assertEqual([("rabbitmqctl", ("change_password", harness.OPERATOR), "s3cret"),
-                          ("rabbitmqctl", ("clear_password", harness.OPERATOR), None)], compose.calls)
+        self.assertEqual(
+            [
+                ("rabbitmqctl", ("change_password", harness.OPERATOR), "s3cret"),
+                ("rabbitmqctl", ("clear_password", harness.OPERATOR), None)],
+            compose.calls)
 
     def test_a_publish_is_masstransits_envelope_to_the_endpoints_exchange_as_the_operator(self):
         sent = []
@@ -105,8 +113,9 @@ class BrokerCalls(unittest.TestCase):
         argv, kwargs = calls[0]
         self.assertEqual(["py", str(harness.DEAD_LETTERS), "list", "--json"], argv)
         self.assertNotIn("s3cret", " ".join(argv))
-        self.assertEqual(("s3cret", "http://broker:15672"),
-                         (kwargs["env"]["DEAD_LETTERS_PASSWORD"], kwargs["env"]["DEAD_LETTERS_URL"]))
+        self.assertEqual(
+            ("s3cret", "http://broker:15672"),
+            (kwargs["env"]["DEAD_LETTERS_PASSWORD"], kwargs["env"]["DEAD_LETTERS_URL"]))
         self.assertNotIn("DEAD_LETTERS_CREDENTIALS", kwargs["env"])
         self.assertEqual("utf-8", kwargs["encoding"])
 
@@ -120,8 +129,9 @@ class BrokerCalls(unittest.TestCase):
         self.assertEqual(["a"], self.broker(run=run).discard("q_error", ["a"]))
         argv = calls[0][0]
         # As deep as `ours` looks, or an id past the tool's default peek is reported not found and left on the queue.
-        self.assertEqual(["discard", "q_error", "--message-id", "a", "--limit", str(harness.INSPECT_LIMIT),
-                          "--execute", "--record"], argv[2:10])
+        self.assertEqual(
+            ["discard", "q_error", "--message-id", "a", "--limit", str(harness.INSPECT_LIMIT), "--execute", "--record"],
+            argv[2:10])
         self.assertFalse(os.path.exists(argv[10]))
 
     def test_a_discard_of_an_id_already_gone_is_not_an_error_so_a_restore_runs_twice(self):
@@ -173,8 +183,7 @@ class BrokerCalls(unittest.TestCase):
 
     def test_queues_are_read_through_the_container(self):
         compose = Compose("bff-order-events\t1120\t0\nordering-commands\t0\t1\n")
-        self.assertEqual({"bff-order-events": (1120, 0), "ordering-commands": (0, 1)},
-                         self.broker(compose).queues())
+        self.assertEqual({"bff-order-events": (1120, 0), "ordering-commands": (0, 1)}, self.broker(compose).queues())
 
 
 class Grants(unittest.TestCase):
@@ -184,7 +193,11 @@ class Grants(unittest.TestCase):
         definitions = json.loads(DEFINITIONS.read_text(encoding="utf-8"))
         write = next(p["write"] for p in definitions["permissions"] if p["user"] == harness.OPERATOR)
         for exchange in (
-                error_queue.ENDPOINT, skipped_queue.ENDPOINT, queue_backlog.QUEUE, payment_capture_failed.ENDPOINT):
+            error_queue.ENDPOINT,
+            skipped_queue.ENDPOINT,
+            queue_backlog.QUEUE,
+            payment_capture_failed.ENDPOINT
+        ):
             with self.subTest(exchange):
                 self.assertRegex(exchange, write)
 
@@ -276,20 +289,25 @@ def world(broker, alerts, compose=None):
 
 class DeadLetterScenarios(unittest.TestCase):
     def message(self, **fields):
-        base = {"message_id": "m1", "correlation_id": "c1", "message_type": [error_queue.MESSAGE_TYPE],
-                "fault_message": "Unknown cancellation reason", "fault_exception_type": "ContractMappingException",
-                "reason": "fault"}
+        base = {
+            "message_id": "m1",
+            "correlation_id": "c1",
+            "message_type": [error_queue.MESSAGE_TYPE],
+            "fault_message": "Unknown cancellation reason",
+            "fault_exception_type": "ContractMappingException",
+            "reason": "fault"}
         return {**base, **fields}
 
     def run_first_step(self, scenario, labels, message):
-        broker = Broker(listed={"queues": [{"name": scenario.QUEUE, "messages": 1}]},
-                        inspected={"messages": [message]})
+        broker = Broker(listed={"queues": [{"name": scenario.QUEUE, "messages": 1}]}, inspected={"messages": [message]})
         scenario.cause(world(broker, Alerts()))
         return scenario.first_step(world(broker, Alerts(labels))), broker
 
     def test_each_cause_opens_the_account_then_sends_one_message_to_its_endpoint(self):
-        for scenario, message_type in ((error_queue, error_queue.MESSAGE_TYPE),
-                                       (skipped_queue, skipped_queue.MESSAGE_TYPE)):
+        for scenario, message_type in (
+            (error_queue, error_queue.MESSAGE_TYPE),
+            (skipped_queue, skipped_queue.MESSAGE_TYPE)
+        ):
             with self.subTest(scenario.RUNBOOK):
                 broker = Broker()
                 scenario.cause(world(broker, Alerts()))
@@ -348,8 +366,9 @@ class BacklogLag(unittest.TestCase):
 
     def first_step(self, lag):
         row = {"metric": {"service_name": queue_backlog.LOG_SERVICE}}
-        alerts = Alerts(query={queue_backlog.CONSUME_RATE: [{**row, "value": [0, "0.5"]}],
-                               queue_backlog.LAG_P95: [{**row, "value": [0, lag]}]})
+        alerts = Alerts(query={
+            queue_backlog.CONSUME_RATE: [{**row, "value": [0, "0.5"]}],
+            queue_backlog.LAG_P95: [{**row, "value": [0, lag]}]})
         original = queue_backlog.QUERY_WAIT_SECONDS
         queue_backlog.QUERY_WAIT_SECONDS = 0
         try:
@@ -411,8 +430,13 @@ class Backlog(unittest.TestCase):
         broker.calls = calls
         compose.calls = calls
         self.backlog.restore(world(broker, Alerts(), compose))
-        self.assertEqual([("unpause", queue_backlog.CONSUMER), ("purge", queue_backlog.QUEUE),
-                         ("start", queue_backlog.CONSUMER), "close"], calls)
+        self.assertEqual(
+            [
+                ("unpause", queue_backlog.CONSUMER),
+                ("purge", queue_backlog.QUEUE),
+                ("start", queue_backlog.CONSUMER),
+                "close"],
+            calls)
 
     def test_the_depth_query_is_the_runbooks(self):
         runbook = (harness.ROOT / "docs" / "runbooks" / "queue-backlog.md").read_text(encoding="utf-8")
@@ -433,8 +457,10 @@ class LostConsumer(unittest.TestCase):
 
     def first_step(self, consumers=0, running=False, named=queue_backlog.LOST_QUEUE):
         rows = [{"metric": {"queue": queue_backlog.LOST_QUEUE}, "value": [0, str(consumers)]}]
-        return self.lost.first_step(world(Broker(), Alerts([named], {queue_backlog.CONSUMERS: rows}),
-                                          Compose(running=running)))
+        return self.lost.first_step(world(
+            Broker(),
+            Alerts([named], {queue_backlog.CONSUMERS: rows}),
+            Compose(running=running)))
 
     def test_it_is_the_last_phase_and_its_rule_is_the_lost_consumers(self):
         self.assertEqual("QueueWithoutConsumer", self.lost.ALERT)

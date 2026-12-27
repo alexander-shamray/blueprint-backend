@@ -166,8 +166,13 @@ def review_entries(comments, base_of):
         if not line or pr not in base_of or tree_paths(head) is None:
             continue
         entries.append({
-            "id": comment["id"], "pr": pr, "base": base_of[pr], "head": head,
-            "reviewer": comment["user"]["login"], "path": comment["path"], "line": line,
+            "id": comment["id"],
+            "pr": pr,
+            "base": base_of[pr],
+            "head": head,
+            "reviewer": comment["user"]["login"],
+            "path": comment["path"],
+            "line": line,
             "text": clean(comment["body"]),
         })
     return sorted(entries, key=lambda e: e["id"])
@@ -232,9 +237,13 @@ def score(entries, findings, commit, kind=None):
     found = [e for e in scoped if any(hit(e, f) for f in findings)]
     miss = [e for e in scoped if e not in found]
     ids = "issue" if key == "commit" else "id"
-    return {"commit": commit, "reported": len(findings), "entries": len(scoped), "found": len(found),
-            "recall": round(len(found) / len(scoped), 3) if scoped else None,
-            "missed": [e[ids] for e in miss]}
+    return {
+        "commit": commit,
+        "reported": len(findings),
+        "entries": len(scoped),
+        "found": len(found),
+        "recall": round(len(found) / len(scoped), 3) if scoped else None,
+        "missed": [e[ids] for e in miss]}
 
 
 def agent_json(text):
@@ -256,8 +265,11 @@ def agent_definition(name):
     _, front, prompt = text.split("---\n", 2)
     fields = dict(line.split(": ", 1) for line in front.strip().splitlines() if ": " in line)
     pinned = {"model": fields["model"].strip()} if "model" in fields else {}
-    return json.dumps({name: {"description": fields["description"], "prompt": prompt.strip(),
-                              "tools": [t.strip() for t in fields["tools"].split(",")], **pinned}})
+    return json.dumps({name: {
+        "description": fields["description"],
+        "prompt": prompt.strip(),
+        "tools": [t.strip() for t in fields["tools"].split(",")],
+        **pinned}})
 
 
 def unread(agent, value):
@@ -304,8 +316,20 @@ def ask(claude, agent, prompt, cwd, add_dirs=(), spent=None):
     read for its usage, findings and a usage-limit notice.
     """
     extra = [arg for d in add_dirs for arg in ("--add-dir", str(d))]
-    done = run(claude, "-p", prompt, "--agents", agent_definition(agent), "--agent", agent,
-               "--output-format", "json", *ISOLATION, *extra, cwd=cwd, check=False)
+    done = run(
+        claude,
+        "-p",
+        prompt,
+        "--agents",
+        agent_definition(agent),
+        "--agent",
+        agent,
+        "--output-format",
+        "json",
+        *ISOLATION,
+        *extra,
+        cwd=cwd,
+        check=False)
     text, usage = unwrap(done.stdout)
     if spent is not None:
         spent.update({key: usage[key] for key in TOKEN_KEYS if isinstance(usage.get(key), int)})
@@ -387,8 +411,11 @@ def sweep_findings(claude, kind, commit, spent=None):
                 failed.append(listing.name)
             if spent is not None:
                 spent.update(slice_spent)
-            print(f"slice {number}/{len(cut)}: {len(found)} findings so far, "
-                  f"{tokens(slice_spent)['total']} tokens in the slice", file=sys.stderr, flush=True)
+            print(
+                f"slice {number}/{len(cut)}: {len(found)} findings so far, "
+                f"{tokens(slice_spent)['total']} tokens in the slice",
+                file=sys.stderr,
+                flush=True)
         return found, failed, len(cut)
     finally:
         git("worktree", "remove", "--force", str(root), check=False)
@@ -438,8 +465,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.cmd == "build-sweeps":
-        issues = gh_json("issue", "list", "--state", "all", "--limit", "2000",
-                         "--json", "number,title,body,labels")
+        issues = gh_json("issue", "list", "--state", "all", "--limit", "2000", "--json", "number,title,body,labels")
         dump(SWEEPS, build_sweeps(issues))
     elif args.cmd == "build-reviews":
         dump(REVIEWS, build_reviews())
@@ -469,8 +495,12 @@ def main(argv=None):
             raise SystemExit(f"{args.commit} is not a commit in this clone")
         spent = collections.Counter()
         found, failed, slices = sweep_findings(args.claude, args.kind, full, spent)
-        print(json.dumps({"kind": args.kind, "slices": slices, "failed": failed,
-                          **score(load(SWEEPS), found, full, args.kind), "tokens": tokens(spent)}))
+        print(json.dumps({
+            "kind": args.kind,
+            "slices": slices,
+            "failed": failed,
+            **score(load(SWEEPS), found, full, args.kind),
+            "tokens": tokens(spent)}))
     return 0
 
 

@@ -34,21 +34,30 @@ def referrer_tag(name):
 
 
 def version(name, tags=(), when=OLD, updated=None):
-    return {"id": zlib.crc32(name.encode()), "name": digest(name), "created_at": when, "updated_at": updated or when,
-            "metadata": {"container": {"tags": list(tags)}}}
+    return {
+        "id": zlib.crc32(name.encode()),
+        "name": digest(name),
+        "created_at": when,
+        "updated_at": updated or when,
+        "metadata": {"container": {"tags": list(tags)}}}
 
 
 def image_family(name, when=OLD, tags=None):
     """One published image as the registry holds it: an index, its two children, the referrers tag and a bundle."""
-    return [version(name, tags if tags is not None else [commit(name)], when),
-            version(f"{name}-platform", when=when), version(f"{name}-attestation", when=when),
-            version(f"{name}-referrers", [referrer_tag(name)], when), version(f"{name}-bundle", when=when)]
+    return [
+        version(name, tags if tags is not None else [commit(name)], when),
+        version(f"{name}-platform", when=when),
+        version(f"{name}-attestation", when=when),
+        version(f"{name}-referrers", [referrer_tag(name)], when),
+        version(f"{name}-bundle", when=when)]
 
 
 def family_manifests(name):
-    return {digest(name): {"manifests": [{"digest": digest(f"{name}-platform")},
-                                         {"digest": digest(f"{name}-attestation")}]},
-            digest(f"{name}-referrers"): {"manifests": [{"digest": digest(f"{name}-bundle")}]}}
+    return {
+        digest(name): {"manifests": [
+            {"digest": digest(f"{name}-platform")},
+            {"digest": digest(f"{name}-attestation")}]},
+        digest(f"{name}-referrers"): {"manifests": [{"digest": digest(f"{name}-bundle")}]}}
 
 
 class Registry:
@@ -134,10 +143,12 @@ class Plan(unittest.TestCase):
         bundle = version("bundle", when="2026-09-01T00:00:00Z")
         referrers = version("referrers", [referrer_tag("newer")], "2026-09-02T00:00:00Z")
         newer, older = (version(name, [commit(name)], when) for name, when in (
-            ("newer", "2026-10-02T00:00:00Z"), ("older", "2026-10-01T00:00:00Z")))
+            ("newer", "2026-10-02T00:00:00Z"),
+            ("older", "2026-10-01T00:00:00Z")))
         order = sorted([bundle, referrers, newer, older], key=ghcr_prune.deletion_order)
-        self.assertEqual([row["name"] for row in order],
-                         [digest("older"), digest("newer"), digest("referrers"), digest("bundle")])
+        self.assertEqual(
+            [row["name"] for row in order],
+            [digest("older"), digest("newer"), digest("referrers"), digest("bundle")])
 
 
 class RolledTags(unittest.TestCase):
@@ -153,8 +164,9 @@ class RolledTags(unittest.TestCase):
         return answer
 
     def test_the_title_deploy_yml_writes_names_the_commit(self):
-        self.assertEqual(ghcr_prune.rolled_tags(self.fetch([f"Roll catalog-api to {commit('a')}"]), REPO),
-                         {commit("a")})
+        self.assertEqual(
+            ghcr_prune.rolled_tags(self.fetch([f"Roll catalog-api to {commit('a')}"]), REPO),
+            {commit("a")})
 
     def test_a_tag_the_rollout_refuses_names_nothing_and_stops_nothing(self):
         titles = ["Roll catalog-api to main", "Roll catalog-api to a b", "Roll catalog-api to "]
@@ -171,16 +183,19 @@ class RolledTags(unittest.TestCase):
     def test_deploy_yml_writes_the_title_this_reads(self):
         # A renamed run-name would have the prune refuse every run once a dispatch carried it.
         workflow = Path(__file__).parents[2] / ".github" / "workflows" / "deploy.yml"
-        written = re.search(r"format\('(Roll \{0\} to \{1\})', inputs\.workload, inputs\.tag\)",
-                            workflow.read_text(encoding="utf-8"))
+        written = re.search(
+            r"format\('(Roll \{0\} to \{1\})', inputs\.workload, inputs\.tag\)",
+            workflow.read_text(encoding="utf-8"))
         self.assertIsNotNone(written, "deploy.yml's run-name no longer names the workload and the tag")
         self.assertIsNotNone(ghcr_prune.ROLLOUT_TITLE.fullmatch(written[1].format("catalog-api", "abc")))
 
     def test_deploy_yml_records_a_tag_this_keeps(self):
         # ADR-201: a record shaped like a commit or a referrers tag would protect nothing.
         workflow = Path(__file__).parents[2] / ".github" / "workflows" / "deploy.yml"
-        written = re.search(r"RECORD: (\S*)\$\{\{ github\.run_id \}\}(\S*)\$\{\{ github\.run_attempt \}\}\s*$",
-                            workflow.read_text(encoding="utf-8"), re.MULTILINE)
+        written = re.search(
+            r"RECORD: (\S*)\$\{\{ github\.run_id \}\}(\S*)\$\{\{ github\.run_attempt \}\}\s*$",
+            workflow.read_text(encoding="utf-8"),
+            re.MULTILINE)
         self.assertIsNotNone(written, "deploy.yml no longer records a tag of the run's own on what it verified")
         recorded = version("pinned", [f"{written[1]}42737{written[2]}1"])
         self.assertEqual(ghcr_prune.kept_for_themselves([recorded], set(), NOW), [recorded])
@@ -201,8 +216,10 @@ class ImagePackages(unittest.TestCase):
 
     def test_each_conformance_suite_s_image_and_no_other_has_the_longer_window(self):
         root = Path(ghcr_prune.__file__).parents[2]
-        legs = re.findall(r"^\s+image: ([a-z0-9-]+)\s*\n\s+dockerfile: (\S+)", ghcr_prune.CI_WORKFLOW.read_text(
-            encoding="utf-8"), re.MULTILINE)
+        legs = re.findall(
+            r"^\s+image: ([a-z0-9-]+)\s*\n\s+dockerfile: (\S+)",
+            ghcr_prune.CI_WORKFLOW.read_text(encoding="utf-8"),
+            re.MULTILINE)
         suites = {path.relative_to(root).as_posix() for path in root.glob("tests/*.Conformance.Tests/Dockerfile")}
         longer = {dockerfile for image, dockerfile in legs
                   if ghcr_prune.keep_days(f"repo/{image}") == ghcr_prune.CONFORMANCE_KEEP_DAYS}
@@ -218,8 +235,10 @@ class LayerCache(unittest.TestCase):
     def test_compose_yml_writes_the_cache_to_the_package_this_judges(self):
         # A renamed cache would leave the new package unpruned and this one judged empty.
         workflow = Path(__file__).parents[2] / ".github" / "workflows" / "compose.yml"
-        written = re.search(r"^\s+LAYER_CACHE: ghcr\.io/\$\{\{ github\.repository \}\}/(\S+)\s*$",
-                            workflow.read_text(encoding="utf-8"), re.MULTILINE)
+        written = re.search(
+            r"^\s+LAYER_CACHE: ghcr\.io/\$\{\{ github\.repository \}\}/(\S+)\s*$",
+            workflow.read_text(encoding="utf-8"),
+            re.MULTILINE)
         self.assertIsNotNone(written, "compose.yml no longer names its layer cache under the repository")
         self.assertEqual(f"repo/{written[1]}", ghcr_prune.cache_package(REPO))
 
@@ -288,9 +307,13 @@ class Main(unittest.TestCase):
     def run_main(self, *argv, registry=None, delete=None, packages=None):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = ghcr_prune.main(["--repo", REPO, *argv], fetch=self.fetch, manifest=registry or Registry("gone"),
-                                   now=NOW, delete=delete or self.deleted.append,
-                                   packages=packages or ["repo/pkg"])
+            code = ghcr_prune.main(
+                ["--repo", REPO, *argv],
+                fetch=self.fetch,
+                manifest=registry or Registry("gone"),
+                now=NOW,
+                delete=delete or self.deleted.append,
+                packages=packages or ["repo/pkg"])
         return code, out.getvalue()
 
     def test_without_the_flag_it_reports_and_deletes_nothing(self):
@@ -308,8 +331,10 @@ class Main(unittest.TestCase):
         self.versions = image_family("gone") + newer_images()
         with mock.patch.object(ghcr_prune, "MAX_DELETES", 1):
             self.run_main("--delete")
-        self.assertEqual(self.deleted, [f"users/owner/packages/container/repo%2Fpkg/versions/"
-                                        f"{version('gone')['id']}"])
+        self.assertEqual(
+            self.deleted,
+            [f"users/owner/packages/container/repo%2Fpkg/versions/"
+             f"{version('gone')['id']}"])
 
     def test_only_the_packages_it_was_given_are_read_and_the_owners_listing_is_never_asked(self):
         code, _ = self.run_main("--delete")
@@ -322,10 +347,11 @@ class Main(unittest.TestCase):
         self.assertIn("repo/missing: nothing judged", out)
 
     def test_unmatrixed_lists_the_repository_s_packages_the_matrix_dropped_and_changes_nothing(self):
-        listing = [{"name": "repo/pkg", "repository": {"full_name": REPO}},
-                   {"name": "repo/old", "repository": {"full_name": REPO}},
-                   {"name": "other/img", "repository": {"full_name": "owner/other"}},
-                   {"name": "loose"}]
+        listing = [
+            {"name": "repo/pkg", "repository": {"full_name": REPO}},
+            {"name": "repo/old", "repository": {"full_name": REPO}},
+            {"name": "other/img", "repository": {"full_name": "owner/other"}},
+            {"name": "loose"}]
         fetch = self.fetch
         self.fetch = lambda path: (listing if "package_type=container" in path and "page=1" in path else []
                                    if "package_type=container" in path else fetch(path))
@@ -350,19 +376,25 @@ class Main(unittest.TestCase):
                              if "package_type=container" in path else fetch(path))
 
     def test_unmatrixed_sets_the_layer_cache_aside_since_a_run_judges_it(self):
-        self.fetch = self.listing_fetch([{"name": "repo/pkg", "repository": {"full_name": REPO}},
-                                         {"name": "repo/compose-cache", "repository": {"full_name": REPO}}])
+        self.fetch = self.listing_fetch([
+            {"name": "repo/pkg", "repository": {"full_name": REPO}},
+            {"name": "repo/compose-cache", "repository": {"full_name": REPO}}])
         code, out = self.run_main("--unmatrixed")
         self.assertEqual(code, 0)
         self.assertNotIn("compose-cache", out)
 
     def test_the_layer_cache_loses_its_untagged_versions_and_no_manifest_is_read(self):
         self.versions = [version("service", ["catalog-api"]), version("replaced", when=RECENT)]
-        code, _ = self.run_main("--delete", registry=Registry(refuse=[digest("service"), digest("replaced")]),
-                                packages=["repo/compose-cache"])
-        self.assertEqual((code, self.deleted),
-                         (0, [f"users/owner/packages/container/repo%2Fcompose-cache/versions/"
-                              f"{version('replaced')['id']}"]))
+        code, _ = self.run_main(
+            "--delete",
+            registry=Registry(refuse=[digest("service"), digest("replaced")]),
+            packages=["repo/compose-cache"])
+        self.assertEqual(
+            (code, self.deleted),
+            (
+                0,
+                [f"users/owner/packages/container/repo%2Fcompose-cache/versions/"
+                 f"{version('replaced')['id']}"]))
 
     def test_a_run_given_no_packages_judges_the_matrix_and_the_layer_cache(self):
         out = io.StringIO()
@@ -375,8 +407,9 @@ class Main(unittest.TestCase):
         self.assertRegex(out.getvalue(), r"repo/compose-cache: \d+ versions")
 
     def test_unmatrixed_matches_the_repository_whatever_its_case(self):
-        self.fetch = self.listing_fetch([{"name": "repo/pkg", "repository": {"full_name": REPO.upper()}},
-                                         {"name": "repo/old", "repository": {"full_name": REPO.upper()}}])
+        self.fetch = self.listing_fetch([
+            {"name": "repo/pkg", "repository": {"full_name": REPO.upper()}},
+            {"name": "repo/old", "repository": {"full_name": REPO.upper()}}])
         code, out = self.run_main("--unmatrixed")
         self.assertEqual(code, 1)
         self.assertIn("repo/old: in no image leg", out)
