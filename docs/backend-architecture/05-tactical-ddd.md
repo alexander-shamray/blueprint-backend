@@ -206,8 +206,8 @@ public sealed class Order : AggregateRoot<OrderId>
             : Sum(line => line.UpperAmount);
 
     // What the payments authorised, each supplement applied included, less what
-    // an amendment gave back after a capture; an amendment is judged against it
-    // (ADR-315, ADR-379, ADR-398).
+    // a capture left or an amendment gave back after one; an amendment is judged
+    // against it (ADR-315, ADR-379, ADR-410).
     private decimal? _heldAmount;
     public Money? HeldAmount =>
         _heldAmount is { } held ? Money.Of(held, _currency)
@@ -216,6 +216,7 @@ public sealed class Order : AggregateRoot<OrderId>
             : null;
 
     private bool _paymentCaptured;
+    private decimal? _paymentKept;   // Of the first payment (ADR-410).
 
     // Zero until an amendment changes the order, then one above the last; the
     // amendments applied or put to the customer, by id, so a repeat however
@@ -428,6 +429,7 @@ public sealed class Order : AggregateRoot<OrderId>
         EnsureStatus(OrderStatus.AwaitingPayment);
         _heldAmount = (heldAmount is { } held ? Money.Of(held, _currency) : AuthorisationAmount).Amount;
         Status = OrderStatus.Confirmed;
+        LowerHeld();   // A capture may have been reported already.
         // Total and Lines are required by the V2.OrderConfirmed contract (§9.1);
         // the mapper has only the event to work from.
         Raise(
@@ -576,27 +578,35 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     // A payment was taken, so what an amendment takes off is given back and is
-    // held no longer: a later raise asks for it again (ADR-398).
-    public void RecordCapture()
+    // held no longer: a later raise asks for it again (ADR-398). Sequence is zero
+    // for the first payment, whose sum alone matters: a supplement is applied by
+    // an amendment, after which the order holds its total (ADR-410).
+    public void RecordCapture(int sequence, decimal kept)
     {
         if (Status is not (OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment or OrderStatus.Confirmed))
             return;
 
         _paymentCaptured = true;
+        if (sequence == 0)
+            _paymentKept = kept;
+
         LowerHeld();
     }
 
-    // Not before the first amendment, until which nothing is given back, nor
-    // while a supplement computed from the sum held is waited for; a proposal's
-    // close runs it again.
+    // To the total once the order is amended, and until then, when nothing is
+    // given back, to what was kept of the payment, but never below the total.
+    // Not while a supplement computed from the sum held is waited for; a
+    // proposal's close runs it again.
     private void LowerHeld()
     {
-        if (_paymentCaptured
-            && Status is OrderStatus.Confirmed
-            && Revision > 0
-            && PendingProposal is not { State: ProposalState.AwaitingPayment }
-            && Total.Amount < HeldAmount!.Value.Amount)
-            _heldAmount = Total.Amount;
+        if (!_paymentCaptured
+            || Status is not OrderStatus.Confirmed
+            || PendingProposal is { State: ProposalState.AwaitingPayment })
+            return;
+
+        decimal held = HeldAmount!.Value.Amount;
+        decimal kept = Revision > 0 ? 0m : _paymentKept ?? held;
+        _heldAmount = Math.Min(held, Math.Max(kept, Total.Amount));
     }
 
     // CloseUnpaid ends one whose payment was declined or late, and leaves any
