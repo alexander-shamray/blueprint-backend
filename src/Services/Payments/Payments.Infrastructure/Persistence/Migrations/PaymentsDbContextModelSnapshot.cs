@@ -378,6 +378,10 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<bool>("AwaitsAnswer")
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)

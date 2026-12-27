@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Intents.TakeCapture;
 using Payments.Application.Orders.RecordOrderDispatched;
+using Payments.Application.Refunds.AskSavedRefund;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Shouldly;
@@ -91,6 +92,7 @@ public sealed class CapturePaymentHandlerTests : IDisposable
         (await CaptureAsync(dispatcher)).Error.ShouldBe(CaptureErrors.NoAuthorisation);
 
         _counted.ShouldBeEmpty("the consumer counts a command's refusal (§9.8)");
+        dispatcher.Sent[^1].ShouldBeOfType<AskSavedRefundCommand>("a supplement's refund may still be saved");
     }
 
     [Fact]
@@ -123,7 +125,8 @@ public sealed class CapturePaymentHandlerTests : IDisposable
         public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct)
         {
             Sent.Add(command);
-            return Task.FromResult((TResult)(object)answer);
+            object result = command is AskSavedRefundCommand ? Result.Success<AskedRefund?>(null) : answer;
+            return Task.FromResult((TResult)result);
         }
 
         public Task<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken ct) =>

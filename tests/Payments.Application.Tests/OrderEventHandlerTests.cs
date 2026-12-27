@@ -6,6 +6,7 @@ using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Orders.RecordOrderPlaced;
 using Payments.Application.Privacy;
+using Payments.Application.Refunds.AskSavedRefund;
 using Shouldly;
 using Xunit;
 
@@ -26,6 +27,7 @@ public class OrderEventHandlerTests
             {
                 RecordOrderCancelledCommand => Result.Success<IReadOnlyList<int>>([]),
                 RecordOrderAmendedCommand => Result.Success<AmendedReturn?>(null),
+                AskSavedRefundCommand => Result.Success<AskedRefund?>(null),
                 _ => Result.Success()
             };
             return Task.FromResult((TResult)answer);
@@ -214,7 +216,9 @@ public class OrderEventHandlerTests
             },
             TestContext.Current.CancellationToken);
 
-        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new RecordOrderCancelledCommand(order, Occurred));
+        dispatcher.Sent.Count.ShouldBe(2);
+        dispatcher.Sent[0].ShouldBe(new RecordOrderCancelledCommand(order, Occurred));
+        dispatcher.Sent[1].ShouldBeOfType<AskSavedRefundCommand>().OrderId.ShouldBe(order);
     }
 
     [Fact]
@@ -237,6 +241,8 @@ public class OrderEventHandlerTests
             },
             TestContext.Current.CancellationToken);
 
-        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new RecordOrderAmendedCommand(order, 2, 39.50m, "EUR"));
+        dispatcher.Sent.Count.ShouldBe(2);
+        dispatcher.Sent[0].ShouldBe(new RecordOrderAmendedCommand(order, 2, 39.50m, "EUR"));
+        dispatcher.Sent[1].ShouldBeOfType<AskSavedRefundCommand>().OrderId.ShouldBe(order);
     }
 }
