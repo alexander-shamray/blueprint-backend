@@ -1,5 +1,6 @@
 {
   "clean": [
+    "deploy/**",
     "src/BFF/Web.Bff.Migrator/**",
     "src/BFF/Web.Bff.Persistence/**",
     "src/BuildingBlocks/Common.Application/**",
