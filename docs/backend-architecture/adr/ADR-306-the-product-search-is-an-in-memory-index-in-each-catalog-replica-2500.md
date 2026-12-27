@@ -99,6 +99,12 @@ the index holds a bounded number of each product's words rather than every one,
 a seller lists a bounded number of products, and a product an operator suspended
 is in no index.
 
+**Amended by
+[ADR-405](ADR-405-a-seller-keeps-a-bounded-number-of-drafts-and-the-search-first-reads-only-what-it-finds-3098.md)**:
+the first read, `ProductSearchWarmUp`'s, takes only the products the search
+finds rather than the whole catalogue, and a later one returns a product the
+search does not find without its names.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
