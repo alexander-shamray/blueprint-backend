@@ -359,8 +359,9 @@ class TheCallOfCi(unittest.TestCase):
         for old, new, problem in (
             ("          ref: ${{ inputs.ref }}\n", "          fetch-depth: 1\n", "checks out main"),
             (gate, gate.rstrip("\n") + " && !inputs.ref\n", "the call skips it too"),
-            ("    timeout-minutes: 30\n    steps:\n",
-             "    timeout-minutes: 30\n    permissions:\n      issues: write\n    steps:\n", "beside a write grant"),
+            # The comment is a called job's, where the first 30-minute bound in the file is not.
+            ("ends any other hang itself.\n    timeout-minutes: 30\n    steps:\n",
+             "ends any other hang itself.\n    timeout-minutes: 30\n    permissions:\n      issues: write\n    steps:\n", "beside a write grant"),
         ):
             with self.subTest(problem):
                 self.assertIn(old, CI)
