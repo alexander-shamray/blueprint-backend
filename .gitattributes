@@ -123,16 +123,18 @@ deploy/keycloak/** text eol=lf
 # out.
 .github/locality-gate/** text eol=lf
 
-# deploy/compose/otel/, keycloak/, psp-simulator/, pricing-simulator/ and
-# receipt-simulator/ join on redis/'s argument: the collector, Keycloak and
-# WireMock read these from bind mounts on a Linux daemon, so their bytes are
-# fixed here rather than by each checkout's autocrlf, whether or not a given
-# parser would tolerate a CR.
+# deploy/compose/otel/, keycloak/, object-store/ and the simulators' mappings
+# join on redis/'s argument: a container on a Linux daemon reads these from
+# bind mounts, so their bytes are fixed here rather than by each checkout's
+# autocrlf, whether or not a given parser would tolerate a CR.
 deploy/compose/otel/** text eol=lf
 deploy/compose/keycloak/** text eol=lf
 deploy/compose/psp-simulator/** text eol=lf
 deploy/compose/pricing-simulator/** text eol=lf
 deploy/compose/receipt-simulator/** text eol=lf
+deploy/compose/sms-simulator/** text eol=lf
+deploy/compose/push-simulator/** text eol=lf
+deploy/compose/object-store/** text eol=lf
 
 # deploy/compose/erp-simulator/ holds a Dockerfile read on a Linux daemon from a
 # Windows checkout, so its bytes are fixed here as rabbitmq/'s are.
