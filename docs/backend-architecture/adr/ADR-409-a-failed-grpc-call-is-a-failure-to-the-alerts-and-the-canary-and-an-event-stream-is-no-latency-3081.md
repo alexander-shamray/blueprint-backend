@@ -1,4 +1,4 @@
-# ADR-408 — A failed gRPC call is a failure to the alerts and the canary, and an event stream is no latency (#3081, #3082, #3087), amending ADR-047
+# ADR-409 — A failed gRPC call is a failure to the alerts and the canary, and an event stream is no latency (#3081, #3082, #3087), amending ADR-047
 
 **Decision.** The error-rate alerts and the canary's `http` signal count a gRPC
 answer as failed where its status is one of those
