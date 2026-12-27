@@ -1560,7 +1560,8 @@ idle service look busy, and a pod that is not ready look like users failing.
 **One request never pages by itself.** At low traffic one failure is more than
 1% of the requests and one slow request is the p99, so both rows ask for a
 second. The error rate's window is longer than its wait, so that failures
-minutes apart add up instead of each leaving before the next arrives.
+minutes apart add up instead of each leaving before the next arrives
+([ADR-412](adr/ADR-412-an-alert-asks-for-a-second-failure-and-counts-a-new-series-at-its-value-and-its-cases-run-in-ci-3083.md)).
 
 `http.server.request.duration` says neither by itself. `RequestMetricTags`,
 which `AddCommonWebDefaults` registers for every host, reads both from the

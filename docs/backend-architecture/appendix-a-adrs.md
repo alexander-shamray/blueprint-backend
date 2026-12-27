@@ -418,6 +418,7 @@ decision looks wrong.
 | **ADR-409** | [A failed gRPC call is a failure to the alerts and the canary, and an event stream is no latency (#3081, #3082, #3087), amending ADR-047](adr/ADR-409-a-failed-grpc-call-is-a-failure-to-the-alerts-and-the-canary-and-an-event-stream-is-no-latency-3081.md) |
 | **ADR-410** | [Ordering bounds the amount held by what a capture kept (#3112), amending ADR-398](adr/ADR-410-ordering-bounds-the-amount-held-by-what-a-capture-kept-3112-amending-adr-398.md) |
 | **ADR-411** | [A packing names the supplements paid for its order, and a sale receipt waits for the capture of each (#3114), amending ADR-354 and ADR-399](adr/ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md) |
+| **ADR-412** | [An alert asks for a second failure and counts a new series at its value, and its cases run in CI (#3083, #3084, #3089), amending ADR-409](adr/ADR-412-an-alert-asks-for-a-second-failure-and-counts-a-new-series-at-its-value-and-its-cases-run-in-ci-3083.md) |
 
 ---
 

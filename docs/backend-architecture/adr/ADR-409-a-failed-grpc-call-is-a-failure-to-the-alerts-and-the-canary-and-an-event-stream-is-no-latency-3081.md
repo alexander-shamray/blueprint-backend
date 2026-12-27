@@ -55,6 +55,11 @@ as its failure, so a refusal takes one of the others.
 **Amends**
 [ADR-047](ADR-047-the-canary-judges-each-workload-on-the-signals-it-receives.md).
 
+**Amended by
+[ADR-412](ADR-412-an-alert-asks-for-a-second-failure-and-counts-a-new-series-at-its-value-and-its-cases-run-in-ci-3083.md)**:
+the error-rate alerts count a series born inside their window at its value too,
+and the latency alert keeps `rate`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
