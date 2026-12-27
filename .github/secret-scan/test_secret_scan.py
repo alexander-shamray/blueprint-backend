@@ -294,6 +294,7 @@ class NearMisses(unittest.TestCase):
         # a prefixed string literal.
         for value in ("command.split()", "re.compile(", "tokens[index]", "token[:-1]", "match.group(0).value",
                       "table.Column<byte[]>(", 'base64.b64encode(raw).decode("ascii")', "r'[a-z]{8}'",
+                      'configuration["Payments:ApiKey"]!', "Find(id)?.Value", "Find(id)!.Value!", "store?.Find(id)",
                       '$"local-dev-{service}"'):
             with self.subTest(value):
                 self.assertEqual(found("env-assignment", f"        token = {value}"), [])
