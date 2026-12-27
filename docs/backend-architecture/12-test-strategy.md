@@ -1491,7 +1491,8 @@ running bus into whatever runs next.
 > The trap is about the transport call underneath it. So `StockReserved` behind
 > `OrderPlaced` can
 > reach the endpoint before anything has created the instance — discarded in
-> silence, since a non-initial event with no instance is consumed cleanly — or
+> silence, since `StockReserved` is left on the default for an event with no
+> instance, which others are not ([§9.6](09-messaging.md)) — or
 > before the instance has reached the state that handles it, which faults. The
 > failure surfaces nowhere near the publish: the test runs on, and the next
 > waiting assertion bills the inactivity bound and reports a command the saga

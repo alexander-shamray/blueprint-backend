@@ -1987,9 +1987,10 @@ no host here evaluates one. So the vocabulary case above takes the split
 release, not a flag that stays off until every consumer is upgraded. What the
 platform has is the kill switch that does not require a rollback, for the three
 services [ADR-104](adr/ADR-104-an-operator-may-switch-off-notifications-shipping-and-privacy-for-a-bound-and-no-other-service.md)
-lets an operator stop: each receive endpoint and each worker loop of such a
-service is switched off by name from a mounted file that reloads, with no
-restart
+lets an operator stop and for the one worker another decision adds
+([ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)):
+each receive endpoint and each worker loop of such a host is switched off by
+name from a mounted file that reloads, with no restart
 ([ADR-113](adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md)),
 and an endpoint off when its pod's bus is configured is not configured until it
 is switched on, so the pod consumes nothing from it

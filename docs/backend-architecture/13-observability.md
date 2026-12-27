@@ -1366,8 +1366,10 @@ file that does not parse at the host's first load still stops the host from
 starting. The check is never Unhealthy, so `/health/ready` still answers 200
 and neither a deliberate stop nor a broken file takes the pod out of service.
 The endpoint sets no `ResultStatusCodes`, so ASP.NET's default maps Degraded to
-200 and only Unhealthy to 503. A host carries it only if ADR-113 gave it the
-switch.
+200 and only Unhealthy to 503. A host carries it only if it has the switch,
+which ADR-113 and
+[ADR-252](adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)
+give.
 
 **The endpoints** are mapped once in `Common.Web`, since the tag predicates are
 identical for every service and need no configuration. `Program.cs` calls this
