@@ -8,8 +8,8 @@ address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- $channels := dict -}}
 {{- $default := "" -}}
 {{- if $pp.channels }}
-{{- if or $pp.baseUrl $pp.notificationSecretRef $pp.notificationSecretPreviousRef }}
-{{- fail "paymentProvider.channels is stated beside paymentProvider.baseUrl or a flat notification secret reference. The flat keys render the one channel `default` and the map renders every channel, so a chart given both would have to guess; state the channels in the map alone (§3.2)." }}
+{{- if or $pp.baseUrl $pp.notificationSecretRef $pp.notificationSecretPreviousRef $pp.returnUrl $pp.description $pp.locale }}
+{{- fail "paymentProvider.channels is stated beside paymentProvider.baseUrl, a flat notification secret reference, or a flat returnUrl, description or locale. The flat keys render the one channel `default` and the map renders every channel, so a chart given both would have to guess; state the channels in the map alone (§3.2)." }}
 {{- end }}
 {{- $seen := dict }}
 {{- range $name, $c := $pp.channels }}
@@ -23,6 +23,7 @@ address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- $at := printf "paymentProvider.channels.%s" $name }}
 {{- $key := $c.apiKeySecretRef | default dict }}
 {{- $entry := dict }}
+{{- $texts := include "commerce.channelTexts" (list $c $at) | fromJson }}
 {{- if $c.kind }}
 {{- if ne (toString $c.kind) "on-delivery" }}
 {{- fail (printf "%s.kind is not \"on-delivery\", the one kind a channel states: the host refuses to start on any other, and a channel with a provider states none (ADR-271)." $at) }}
@@ -38,9 +39,7 @@ address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- $_ := set $entry "kind" "on-delivery" }}
 {{- else }}
 {{- $entry = dict "baseUrl" (include "commerce.requireUrl" (list $c.baseUrl (printf "%s.baseUrl is required: AddPaymentChannels reads it eagerly and throws naming the key, so the host does not start (§15.4)." $at))) "apiKeyName" (include "commerce.require" (list $key.name (printf "%s.apiKeySecretRef.name is required. The key is a reference, never a value (§15.3)." $at))) "apiKeyKey" (include "commerce.require" (list $key.key (printf "%s.apiKeySecretRef.key is required." $at))) }}
-{{- range $opt := list "returnUrl" "description" "locale" }}
-{{- with (index $c $opt | default "" | toString | trim) }}{{- $_ := set $entry $opt . }}{{- end }}
-{{- end }}
+{{- $entry = merge $entry $texts }}
 {{- end }}
 {{- range $ref := list "notificationSecretRef" "notificationSecretPreviousRef" }}
 {{- with (index $c $ref) }}
@@ -65,9 +64,27 @@ address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- $_ := set $entry $ref (dict "name" (include "commerce.require" (list .name (printf "paymentProvider.%s.name is required when the reference is stated. The secret is a reference, never a value (§15.3)." $ref))) "key" (include "commerce.require" (list .key (printf "paymentProvider.%s.key is required when the reference is stated." $ref)))) }}
 {{- end }}
 {{- end }}
+{{- $entry = merge $entry (include "commerce.channelTexts" (list $pp "paymentProvider") | fromJson) }}
 {{- $_ := set $channels "default" $entry }}
 {{- end }}
 {{- dict "default" $default "channels" $channels | toJson -}}
+{{- end -}}
+
+{{- /* A payment channel's three optional texts, trimmed and returned as JSON. A stated one must be a string: YAML reads
+an unquoted `locale: no` as false, which a test for a value would drop unsaid. Arguments: the map holding them and
+its values path. */}}
+{{- define "commerce.channelTexts" -}}
+{{- $from := index . 0 -}}
+{{- $at := index . 1 -}}
+{{- $texts := dict -}}
+{{- range $opt := list "returnUrl" "description" "locale" }}
+{{- $value := get $from $opt }}
+{{- if and (hasKey $from $opt) (not (kindIs "invalid" $value)) }}
+{{- include "commerce.requireString" (list $value (printf "%s.%s" $at $opt)) }}
+{{- with (trim $value) }}{{- $_ := set $texts $opt . }}{{- end }}
+{{- end }}
+{{- end }}
+{{- $texts | toJson -}}
 {{- end -}}
 
 {{- /* ADR-363's fiscal channels but the default, validated and returned as JSON by name. The names are held to
@@ -98,6 +115,32 @@ errors on a non-string, and `tag: 1.2` is a YAML float. */}}
 {{- $value := index . 0 -}}
 {{- $message := index . 1 -}}
 {{- required $message ($value | default "" | toString | trim) -}}
+{{- end -}}
+
+{{- /* Refuses a value YAML read as something other than text, which prints as another text than the one written: `1.10`
+is 1.1, a long run of digits an exponent, `no` false. Renders nothing; an unstated value is `required`'s to refuse.
+Arguments: the value and its values path. */}}
+{{- define "commerce.requireString" -}}
+{{- $value := index . 0 -}}
+{{- if not (or (kindIs "string" $value) (kindIs "invalid" $value)) -}}
+{{- fail (printf "%s is %v, which YAML reads as a %s and not as text: quote it, or pass it with --set-string (§15.3)." (index . 1) $value (kindOf $value)) -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* Every switch the templates test must be a boolean: a quoted "false" is a string, which a template reads as true,
+so `suspended: "false"` would stop the service. Called by `commerce.suspended`, which every chart's Deployment asks. */}}
+{{- define "commerce.requireSwitches" -}}
+{{- $switches := dict "suspended" .Values.suspended "suspendable" .Values.suspendable "identity.clientCredentials" (.Values.identity).clientCredentials -}}
+{{- range $block, $value := .Values -}}
+{{- if and (kindIs "map" $value) (hasKey $value "enabled") -}}
+{{- $_ := set $switches (printf "%s.enabled" $block) $value.enabled -}}
+{{- end -}}
+{{- end -}}
+{{- range $path, $value := $switches -}}
+{{- if not (or (kindIs "bool" $value) (kindIs "invalid" $value)) -}}
+{{- fail (printf "%s is %v, which is not a boolean but a %s. A template reads any text but the empty one as true, \"false\" included: state it unquoted, or pass it with --set (§15.3)." $path $value (kindOf $value)) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/* Non-blank is not an address either: each caller is a base address its host
@@ -168,6 +211,7 @@ would leave an umbrella install dialling a name nothing answers to. */}}
 on purpose, so a deploy that cannot name its image fails rather than rolls
 one nobody chose (§15.3). */}}
 {{- define "commerce.tag" -}}
+{{- include "commerce.requireString" (list .Values.image.tag "image.tag") -}}
 {{- $tag := include "commerce.require" (list .Values.image.tag "image.tag is required and values.yaml leaves it empty on purpose: a deploy that cannot name its image must fail rather than roll something nobody chose (§15.3). CI supplies it; a config-only deploy resolves the running tag first (§15.1).") -}}
 {{- /* Where there is a migrator the tag also names its Job, so each dot-separated
 segment must be a DNS-1123 label, and every chart holds the same shape. It
@@ -222,6 +266,7 @@ other chart refuses it, and so does one with no `suspendable` at all, so a chart
 added later is not suspendable until its owner says it is. smoke.sh holds each
 chart's value to the ADR's table. */}}
 {{- define "commerce.suspended" -}}
+{{- include "commerce.requireSwitches" . -}}
 {{- if .Values.suspended -}}
 {{- if not .Values.suspendable }}
 {{- fail (printf "suspended is true on the %s chart, which ADR-104 does not class as suspendable: stopping it cancels orders or ends checkout, and the ADR names what each service costs while off." .Chart.Name) }}
@@ -420,7 +465,12 @@ Fiscal__GiveUpAge: {{ include "commerce.timeSpan" (list $fiscal.giveUpAge "fisca
 Fiscal__Channels__{{ $name }}__BaseUrl: {{ $c.baseUrl | quote }}
 {{- end }}
 {{- range $map, $key := dict "byPaymentChannel" "Fiscal__ByPaymentChannel" "paymentMeans" "Fiscal__PaymentMeans" }}
+{{- $seen := dict }}
 {{- range $name, $value := (get $fiscal $map | default dict) }}
+{{- if hasKey $seen (lower $name) }}
+{{- fail (printf "fiscal.%s holds %q and a name that differs from it only in case. Configuration keys are case-insensitive, so the host would read one of the two (ADR-363)." $map $name) }}
+{{- end }}
+{{- $_ := set $seen (lower $name) true }}
 {{- if or (not (regexMatch "^[A-Za-z0-9_-]{1,64}$" $name)) (contains "__" $name) (hasPrefix "_" $name) (hasSuffix "_" $name) }}
 {{- fail (printf "fiscal.%s holds %q, which no payment channel this chart renders is called (ADR-251)." $map $name) }}
 {{- end }}
@@ -649,6 +699,7 @@ or anonymous submission: StartTls and a user name are therefore required. */}}
 {{- if ne $security "StartTls" }}
 {{- fail (printf "mail.security is %q, and this chart accepts StartTls alone: the host refuses None outside Development, and a chart sets no environment, so Production is what runs (§15.4)." $security) }}
 {{- end }}
+{{- include "commerce.requireString" (list $mail.userName "mail.userName") }}
 {{- $userName := include "commerce.require" (list $mail.userName "mail.userName is required when mail.enabled: the host refuses anonymous submission outside Development, and the password beside it is mail.passwordSecretRef (§15.4).") }}
 Mail__Host: {{ $host | quote }}
 Mail__Port: {{ $port | quote }}
@@ -1070,6 +1121,7 @@ it carries a provider block, comma-joined, empty on a chart with none (ADR-118).
 {{- /* A provider value that lands in a URL, a claim or a header, so one printable
 word: list (value, key). */}}
 {{- define "commerce.pushWord" -}}
+{{- include "commerce.requireString" . -}}
 {{- $value := include "commerce.require" (list (index . 0) (printf "%s is required while push.apps names its platform: the worker validates it at start (§15.4)." (index . 1))) -}}
 {{- if not (regexMatch "^[!-~]+$" $value) }}
 {{- fail (printf "%s is %q, which is not one printable ASCII word: it lands in a URL, a claim or a header (§15.4)." (index . 1) $value) }}

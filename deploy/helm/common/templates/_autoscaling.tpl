@@ -31,9 +31,25 @@ spec:
 {{- /* Stable-only, because a canary's budget would take the same name. Its
 selector matches both tracks, so it protects the canary's pods too but bounds
 only the total, not the canary's weight during §15.5's ladder: ADR-022 records
-that residual. */}}
+that residual. A budget that keeps every replica admits no eviction, so a node
+drain waits on it for ever, and the render refuses one. A percentage rounds up,
+as the controller rounds it. */}}
 {{- define "commerce.pdb" -}}
 {{- if and .Values.podDisruptionBudget.enabled (not .Values.canary.enabled) (not (include "commerce.suspended" .)) -}}
+{{- /* First, so a Recreate release hears why it holds no budget at all. */}}
+{{- $_ := include "commerce.strategy" . -}}
+{{- $replicas := ternary .Values.autoscaling.minReplicas .Values.replicaCount (.Values.autoscaling.enabled | default false) | int -}}
+{{- $kept := .Values.podDisruptionBudget.minAvailable | toString -}}
+{{- if not (regexMatch "^([0-9]+|[0-9]{1,2}%|100%)$" $kept) -}}
+{{- fail (printf "podDisruptionBudget.minAvailable is %q, which is neither a number of pods nor a percentage up to 100%%." $kept) -}}
+{{- end -}}
+{{- $pods := int $kept -}}
+{{- if hasSuffix "%" $kept -}}
+{{- $pods = div (add (mul (trimSuffix "%" $kept | int) $replicas) 99) 100 -}}
+{{- end -}}
+{{- if ge (int $pods) $replicas -}}
+{{- fail (printf "podDisruptionBudget.minAvailable is %s and this release runs %d replica(s) at its fewest, so no pod could ever be evicted and a node drain would wait for ever. Lower minAvailable, or set podDisruptionBudget.enabled=false." $kept $replicas) -}}
+{{- end -}}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

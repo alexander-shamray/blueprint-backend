@@ -394,9 +394,10 @@ A deployment with more than one channel states `paymentProvider.channels`
 instead, a map by channel name, and `paymentProvider.defaultChannel` for the
 one a new intent opens on; each entry takes `baseUrl`, `apiKeySecretRef`, and
 the optional `notificationSecretRef`, `notificationSecretPreviousRef`,
-`returnUrl`, `description` and `locale`. The flat keys render the one channel
-`default`; the flat address or a flat notification reference stated beside
-the map is refused, and a flat key reference is ignored.
+`returnUrl`, `description` and `locale`. The flat keys, those three texts
+among them, render the one channel `default`; the flat address, a flat
+notification reference or a flat text stated beside the map is refused, and
+a flat key reference is ignored.
 `networkPolicy.paymentProvider` opens the port each address dials. A
 channel's name is the host's, but for `__` and a
 `_` at either end, which the chart refuses (ADR-251).

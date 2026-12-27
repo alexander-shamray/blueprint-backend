@@ -1912,6 +1912,12 @@ check 'notifications: an apns app renders APNs'"'"' keys' \
     in_configmap "$PUSH_N" '^ *Apns__KeyId: "KEY1234567"$'
 check 'notifications: each provider'"'"'s signing key is a Secret reference' \
     sh -c 'grep -q "name: Fcm__PrivateKey" "$0" && grep -q "name: Apns__PrivateKey" "$0"' "$PUSH_N"
+# Unquoted into the policy, a port of 0443 is octal to YAML.
+"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+    $(overlay_for notifications) $PUSH_APPS --set-string apns.baseUrl=https://api.push.apple.com:02197/ \
+    >"$OUT/notifications-push-zero.yaml"
+check 'notifications: a port with a leading zero opens the port it names' \
+    test "$(egress_ports "$OUT/notifications-push-zero.yaml" "$(peer_pattern push)")" = '443 2197'
 check 'notifications: the providers are an egress rule to the stated peer' grep -q '10.90.0.0/16' "$PUSH_N"
 # A third party's port is read from its address (ADR-065), so a provider on another port moves its rule.
 "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
@@ -3065,6 +3071,73 @@ refuses 'the tag-shape message holds on a chart with no migrator' \
 for good in 1.2.3 0000000000000000000000000000000000000000 v1-2-3; do
     check "image.tag=$good still renders" \
         "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$good"
+done
+
+# YAML reads an unquoted 1.10 as the number 1.1, which names another image.
+printf '%s\n' 'image:' '  tag: 1.10' >"$OUT/unquoted-tag.yaml"
+if "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY -f "$OUT/unquoted-tag.yaml" >"$OUT/numtag.txt" 2>&1; then
+    fail 'an unquoted numeric image.tag renders — 1.10 would deploy 1.1'
+else
+    check 'an unquoted numeric image.tag fails the render' grep -q 'image.tag is 1.1, which YAML reads' "$OUT/numtag.txt"
+fi
+
+# A template reads any text but the empty one as true, so a quoted switch must fail rather than take effect.
+for switch in suspended suspendable canary.enabled autoscaling.enabled podDisruptionBudget.enabled service.enabled \
+    database.enabled identity.clientCredentials; do
+    refuses_chart shipping "a quoted $switch fails the render" "$switch is false, which is not a boolean but a string" \
+        --set-string "$switch=false"
+done
+refuses_chart shipping 'a number for a switch fails the render' 'suspended is 1, which is not a boolean' --set suspended=1
+
+# A budget that keeps every replica admits no eviction, and a node drain then waits on it for ever.
+refuses_chart privacy 'a budget over the one replica left fails the render' 'no pod could ever be evicted' \
+    --set replicaCount=1
+refuses_chart catalog "a budget that reaches the autoscaler's floor fails the render" 'no pod could ever be evicted' \
+    --set podDisruptionBudget.minAvailable=3
+refuses_chart catalog 'a percentage that rounds up to every replica fails the render' 'no pod could ever be evicted' \
+    --set-string podDisruptionBudget.minAvailable=67%
+refuses_chart catalog 'a budget that is no count fails the render' 'neither a number of pods nor a percentage' \
+    --set-string podDisruptionBudget.minAvailable=most
+check 'a percentage that leaves one replica to evict renders' \
+    "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    --set-string podDisruptionBudget.minAvailable=66%
+check 'one replica with the budget off renders' \
+    "$HELM" template privacy "$CHARTS_DIR/privacy" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $(overlay_for privacy) --set replicaCount=1 --set podDisruptionBudget.enabled=false
+
+# A digits-only identifier left unquoted prints as an exponent, and an unquoted `no` as false.
+# The user name goes without the overlay's own, whose --set-string would win over it.
+if "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $(field notifications overlay | awk 'index($0, "mail.userName=") != 1' | sed 's/^/--set-string /' | tr '\n' ' ') \
+    --set-json mail.userName=1234567890 >"$OUT/unquoted-user.txt" 2>&1; then
+    fail 'an unquoted mail.userName of digits fails the render — it rendered instead'
+else
+    check 'an unquoted mail.userName of digits fails the render' \
+        grep -q 'mail.userName is .* reads as a' "$OUT/unquoted-user.txt"
+fi
+printf '%s\n' 'push:' '  apps:' '    - { appId: com.example.shop.ios, platform: apns }' 'apns:' \
+    '  teamId: 1234567890' '  keyId: "KEY1234567"' >"$OUT/unquoted-team.yaml"
+refuses_chart notifications 'an unquoted apns.teamId of digits fails the render' 'apns.teamId is .* reads as a' \
+    -f "$OUT/unquoted-team.yaml"
+refuses_chart payments 'an unquoted locale on the flat channel fails the render' \
+    'paymentProvider.locale is false, which YAML reads as a bool' --set paymentProvider.locale=false
+refuses_chart payments 'an unquoted locale in the map fails the render' \
+    'paymentProvider.channels.card.locale is false, which YAML reads as a bool' \
+    --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card --set-json \
+    'paymentProvider.channels={"card":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"a","key":"b"},"locale":false}}'
+refuses_chart payments 'a flat locale beside the map fails the render' 'a flat returnUrl, description or locale' \
+    --set-string paymentProvider.baseUrl= --set-string paymentProvider.locale=en --set-json 'paymentProvider.channels={"card":{}}'
+"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string "image.tag=$TAG" $(overlay_for payments) \
+    --set-string paymentProvider.returnUrl=https://shop.example.invalid/return --set-string paymentProvider.locale=en \
+    --set-string paymentProvider.description=Order >"$OUT/payments-flat-texts.yaml"
+for row in 'ReturnUrl: "https://shop.example.invalid/return"' 'Description: "Order"' 'Locale: "en"'; do
+    check "the flat channel renders ${row%%:*}" \
+        in_configmap "$OUT/payments-flat-texts.yaml" "^ *Payments__Channels__default__$row\$"
+done
+for map in byPaymentChannel paymentMeans; do
+    refuses_chart receipts "fiscal.$map with two names apart only in case fails the render" \
+        "fiscal.$map holds .* differs from it only in case" \
+        --set-string "fiscal.$map.cash=default" --set-string "fiscal.$map.Cash=default"
 done
 
 # The name budget, which the per-segment check cannot see: a plain `trunc 63`
