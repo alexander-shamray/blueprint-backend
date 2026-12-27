@@ -209,12 +209,16 @@ jobs:
         run: |
           cosign verify "$REGISTRY/$1:$TAG" \\
             --certificate-identity "$CERTIFICATE_IDENTITY" \\
+            --certificate-github-workflow-sha "$COMMIT" \\
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           python deploy/canary/canary.py verified-digest --file "$RUNNER_TEMP/v.json"
           gh attestation verify "oci://x" --repo "$GITHUB_REPOSITORY" \\
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" --source-ref refs/heads/main
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" --source-ref refs/heads/main \\
+            --source-digest "$COMMIT" --format json > "$RUNNER_TEMP/a.json"
+          python deploy/canary/canary.py attested-image --file "$RUNNER_TEMP/a.json" --image x --digest "$VERIFIED"
           docker buildx imagetools create --tag "$REGISTRY/$1:$RECORD" "$REGISTRY/$1@$VERIFIED"
         env:
+          COMMIT: ${{ inputs.tag }}
           CERTIFICATE_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/ci.yml@refs/heads/main
 
       - name: The stable track's facts
@@ -1925,6 +1929,42 @@ class SupplyChainTests(Fixture):
         self.assertEqual(len(problems), 1)
         self.assertIn("pinning the provenance to main", problems[0])
 
+    def test_a_verify_that_does_not_read_the_commit_is_caught(self) -> None:
+        """ADR-404: without it an older image signed on main passes under a newer commit's tag."""
+        flag = '--certificate-github-workflow-sha "$COMMIT"'
+        for new in ("--annotations a=b", '--certificate-github-workflow-sha "$GITHUB_SHA"',
+                    '--certificate-github-workflow-sha ""', '--certificate-github-workflow-ref "$COMMIT"'):
+            with self.subTest(new=new):
+                problems = self.broken(flag, new, deploy=True)
+
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("bound to the commit the tag names", problems[0])
+
+    def test_a_provenance_check_that_does_not_read_the_commit_is_caught(self) -> None:
+        for new in ("--limit 1", '--source-digest "$GITHUB_SHA"', '--source-digest ""', '--signer-digest "$COMMIT"'):
+            with self.subTest(new=new):
+                problems = self.broken('--source-digest "$COMMIT"', new, deploy=True)
+
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("pinning the provenance to the commit the tag names", problems[0])
+
+    def test_a_commit_that_is_not_the_tag_input_is_caught(self) -> None:
+        """Both checks read the one variable, so each reports it."""
+        for old, new in (("COMMIT: ${{ inputs.tag }}", "COMMIT: ${{ github.sha }}"),
+                         ("COMMIT: ${{ inputs.tag }}", "OTHER: ${{ inputs.tag }}"),
+                         ('cosign verify "$REGISTRY', 'COMMIT=""\n          cosign verify "$REGISTRY')):
+            with self.subTest(new=new):
+                problems = self.broken(old, new, deploy=True)
+
+                self.assertEqual(len(problems), 2, problems)
+                self.assertTrue(all("the commit the tag names" in problem for problem in problems), problems)
+
+    def test_a_provenance_check_that_compares_no_image_name_is_caught(self) -> None:
+        problems = self.broken("attested-image", "images", deploy=True)
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the image the provenance names", problems[0])
+
     def test_a_verify_that_takes_an_identity_pattern_is_caught(self) -> None:
         """The flag is a prefix of its `-regexp` form, so a substring admits any identity."""
         for old, new in (
@@ -1976,6 +2016,7 @@ class SupplyChainTests(Fixture):
         problems = self.broken(
             "          python deploy/canary/canary.py verified-digest",
             "          cosign verify \"$REGISTRY/$1:$RECORD\" --certificate-identity-regexp '.*' \\\n"
+            "            --certificate-github-workflow-sha \"$COMMIT\" \\\n"
             "            --certificate-oidc-issuer https://token.actions.githubusercontent.com\n"
             "          python deploy/canary/canary.py verified-digest", deploy=True)
 
@@ -2152,6 +2193,7 @@ class SupplyChainTests(Fixture):
         verifies = pipeline_gate.read_command_arguments(deploy, ("cosign", "verify"))
         self.assertGreaterEqual(len(verifies), 2)
         self.assertTrue(all("--certificate-identity" in arguments for arguments in verifies))
+        self.assertTrue(all("--certificate-github-workflow-sha" in arguments for arguments in verifies))
         self.assertTrue(pipeline_gate.read_command_arguments(deploy, ("gh", "attestation", "verify")))
 
 

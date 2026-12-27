@@ -17,7 +17,8 @@ from descriptor_model import (
     migrated_by, migrates, off_ladder, shared_values, values_agree, values_named, workload_images,
 )
 from release_inputs import (
-    image_revision, installed_tag, migration_prefix, validate_digest, validate_tag, verified_digest,
+    attested_image, image_revision, installed_tag, migration_prefix, validate_digest, validate_tag,
+    verified_digest,
 )
 from repo_gate import check
 from workflow_reads import smoke_cases
@@ -79,6 +80,12 @@ def main(argv: list[str]) -> int:
     verified = sub.add_parser(
         "verified-digest", help="the digest a `cosign verify -o json` document verified")
     verified.add_argument("--file", required=True, type=Path)
+
+    attested = sub.add_parser(
+        "attested-image", help="refuse a `gh attestation verify --format json` document for another image")
+    attested.add_argument("--file", required=True, type=Path)
+    attested.add_argument("--image", required=True, help="registry and name, with no tag")
+    attested.add_argument("--digest", required=True)
 
     images = sub.add_parser("images", help="the image names a workload's chart pulls")
     images.add_argument("--workload", required=True)
@@ -213,6 +220,18 @@ def main(argv: list[str]) -> int:
         except PlanError as error:
             print(f"canary: {error}", file=sys.stderr)
             return 1
+        return 0
+
+    if args.command == "attested-image":
+        try:
+            attested_image(json.loads(args.file.read_text(encoding="utf-8")), args.image, args.digest)
+        except (OSError, json.JSONDecodeError) as error:
+            print(f"canary: {args.file} is not readable JSON: {error}", file=sys.stderr)
+            return 1
+        except PlanError as error:
+            print(f"canary: {error}", file=sys.stderr)
+            return 1
+        print(args.image)
         return 0
 
     if args.command == "images":

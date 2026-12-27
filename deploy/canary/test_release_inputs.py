@@ -195,6 +195,47 @@ class DigestTests(unittest.TestCase):
             release_inputs.verified_digest(verification("sha256:short"))
 
 
+class AttestedImageTests(unittest.TestCase):
+    """ADR-404: the provenance names the image the rollout asked for, not only its bytes."""
+
+    IMAGE = "ghcr.io/alexander-shamray/blueprint-backend/catalog-api"
+    DIGEST = "sha256:1ff08137321c491621591dbea1c3ba84b125aaac90818bb2592c2b95e967bbf1"
+
+    def setUp(self) -> None:
+        path = descriptor_model.CANARY / "fixtures" / "gh-attestation-verify-catalog-api.json"
+        self.document = json.loads(path.read_text(encoding="utf-8"))
+
+    def test_real_gh_output_is_read(self) -> None:
+        release_inputs.attested_image(self.document, self.IMAGE, self.DIGEST)
+
+    def test_another_image_s_provenance_is_refused(self) -> None:
+        for image in (self.IMAGE.replace("catalog-api", "catalog-migrator"), self.IMAGE + "x", "catalog-api", ""):
+            with self.subTest(image=image):
+                with self.assertRaises(descriptor_model.PlanError) as raised:
+                    release_inputs.attested_image(self.document, image, self.DIGEST)
+
+                self.assertIn(repr(image), str(raised.exception))
+
+    def test_a_subject_over_another_digest_names_nothing(self) -> None:
+        """One statement may cover several subjects, and only the one with these bytes counts."""
+        self.document[0]["verificationResult"]["statement"]["subject"].append(
+            {"name": "ghcr.io/other", "digest": {"sha256": "a" * 64}})
+
+        release_inputs.attested_image(self.document, self.IMAGE, self.DIGEST)
+        for image, digest in (("ghcr.io/other", self.DIGEST), (self.IMAGE, SHA)):
+            with self.subTest(image=image):
+                with self.assertRaises(descriptor_model.PlanError):
+                    release_inputs.attested_image(self.document, image, digest)
+
+    def test_what_names_no_subject_is_refused(self) -> None:
+        subjects = (None, [{"name": self.IMAGE}], [{"name": self.IMAGE, "digest": "x"}])
+        for document in ([], {}, None, 1, "x", [{}],
+                         *([{"verificationResult": {"statement": {"subject": subject}}}] for subject in subjects)):
+            with self.subTest(document=document):
+                with self.assertRaises(descriptor_model.PlanError):
+                    release_inputs.attested_image(document, self.IMAGE, self.DIGEST)
+
+
 class InstalledTagTests(unittest.TestCase):
     """The stable track's tag is read from the release, not assumed."""
 
