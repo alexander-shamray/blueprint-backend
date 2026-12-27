@@ -201,8 +201,8 @@ public sealed class TakeCaptureHandler(
 
     /// <summary>Returns what a captured payment keeps above its share of an amended total.</summary>
     /// <remarks>
-    /// The provider's report may record a whole-hold capture whose own unit faulted, and asks for no refund. At an
-    /// unmoved revision the amount and the id are that unit's own, so a refund it did make is replayed (ADR-402).
+    /// The provider's report may record a whole-hold capture whose own unit faulted, and asks for no refund. Unless
+    /// an amendment or a refund came between, it asks as that unit did, and a refund made is replayed (ADR-402).
     /// </remarks>
     private async Task ReturnExcessAsync(
         PaymentIntent captured,
@@ -242,8 +242,16 @@ public sealed class TakeCaptureHandler(
         bool returnable = channel.PartialRefund || excess == captured.CapturedAmount;
         DateTimeOffset now = clock.GetUtcNow();
 
-        if (await ReturnAmendedAsync(captured, revision, excess, returnable, now, ct) is { } asked)
-            RecordReturned(captured, asked.Refund, asked.Answer, now);
+        try
+        {
+            if (await ReturnAmendedAsync(captured, revision, excess, returnable, now, ct) is { } asked)
+                RecordReturned(captured, asked.Refund, asked.Answer, now);
+        }
+        catch (PaymentMismatchException ex)
+        {
+            // The faulted unit asked for another amount: no retry mends it, and supplements wait (ADR-402).
+            NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.IdInUse.Code, ex);
+        }
     }
 
     /// <summary>Whether this revision's refund was asked of the payment, or of a newer one: the amendment returns
