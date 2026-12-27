@@ -10,11 +10,11 @@ using Payments.Domain.Refunds;
 
 namespace Payments.Application.Orders.RecordOrderAmended;
 
-/// <summary>Takes an amendment's total and refunds what captures keep above it, a payment a unit (ADR-372).</summary>
-/// <remarks>
-/// Under the order's lock, as a capture and a cancellation are, so each sees the total the other left. The refund is
-/// called inside the unit, and <see cref="RefundRequest.AmendmentRefundId"/> makes a retried unit a replay.
-/// </remarks>
+/// <summary>Takes an amendment's total and saves the refunds of what captures keep above it, a payment a unit
+/// (ADR-372).</summary>
+/// <remarks>Under the order's lock, as a capture and a cancellation are, so each sees the total the other left. The
+/// provider is asked once a refund is saved (<see cref="SavedRefunds"/>), so an amendment after a lost answer counts
+/// it.</remarks>
 public sealed class RecordOrderAmendedHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
@@ -37,8 +37,8 @@ public sealed class RecordOrderAmendedHandler(
         LoggerMessage.Define<Guid, int, string>(
             LogLevel.Error,
             new EventId(2, nameof(NotReturned)),
-            "Order {OrderId} was amended at revision {Revision} after its capture, and the refund was refused: " +
-            "{Reason}.");
+            "Order {OrderId} was amended at revision {Revision} after its capture, and no refund could be " +
+            "asked for: {Reason}.");
 
     public async Task<Result<AmendedReturn?>> HandleAsync(RecordOrderAmendedCommand command, CancellationToken ct)
     {
@@ -119,7 +119,7 @@ public sealed class RecordOrderAmendedHandler(
             owed -= part;
 
             // A unit changes one payment, so the next one's part is the next unit's.
-            if (await ReturnAsync(payment, id, part, command.Revision, ct) && owed > 0m && payment.Sequence > 0)
+            if (await SaveReturnAsync(payment, id, part, command.Revision, ct) && owed > 0m && payment.Sequence > 0)
                 return Result.Success<AmendedReturn?>(new AmendedReturn(payment.Sequence - 1, owed));
         }
 
@@ -160,8 +160,8 @@ public sealed class RecordOrderAmendedHandler(
         return kept - total;
     }
 
-    /// <summary>Asks for one payment's part back, and answers whether its provider was asked.</summary>
-    private async Task<bool> ReturnAsync(
+    /// <summary>Saves one payment's part as a refund to ask for, and answers whether it was saved.</summary>
+    private async Task<bool> SaveReturnAsync(
         PaymentIntent captured,
         RefundId id,
         decimal owed,
@@ -185,26 +185,16 @@ public sealed class RecordOrderAmendedHandler(
             return false;
         }
 
-        DateTimeOffset now = clock.GetUtcNow();
-        Refund refund = Refund.Requested(
-            id,
-            captured.Id,
-            captured.Reference!,
-            owed,
-            captured.Currency,
-            DeclineReasons.OrderAmended,
-            now);
-
-        RefundResult answer = await provider.RefundAsync(
-            new RefundRequest(id.Value, refund.Reference, owed, captured.Currency, DeclineReasons.OrderAmended),
-            ct);
-
-        // Accepted is a row a notification or a check settles; declined is a failed one, and a review.
-        refunds.Add(refund);
-        RefundAnswers.Record(refund, answer, captured, now);
-
-        if (refund.Status == RefundStatus.Failed)
-            NotReturned(log, order, revision, refund.FailureReason!, null);
+        refunds.Add(
+            Refund.Requested(
+                id,
+                captured.Id,
+                captured.Reference!,
+                owed,
+                captured.Currency,
+                DeclineReasons.OrderAmended,
+                clock.GetUtcNow(),
+                awaitsAnswer: true));
 
         return true;
     }

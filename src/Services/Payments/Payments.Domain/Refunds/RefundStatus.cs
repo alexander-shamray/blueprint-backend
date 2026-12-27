@@ -3,7 +3,8 @@ namespace Payments.Domain.Refunds;
 /// <summary>Where a <see cref="Refund"/> stands; only an accepted one moves, and once (ADR-258).</summary>
 public enum RefundStatus
 {
-    /// <summary>The provider took it and has not said what came of it: money on its way.</summary>
+    /// <summary>Decided, and its provider has not said what came of it: money on its way, whether the provider took it
+    /// or is still to be asked (<see cref="Refund.AwaitsAnswer"/>).</summary>
     Accepted,
     Succeeded,
 

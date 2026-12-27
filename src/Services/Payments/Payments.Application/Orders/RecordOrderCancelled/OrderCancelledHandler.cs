@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Payments.Application.Refunds;
 
 namespace Payments.Application.Orders.RecordOrderCancelled;
 
@@ -14,5 +15,8 @@ public sealed class OrderCancelledHandler(IDispatcher dispatcher) : IIntegration
 
         foreach (int sequence in recorded.Value)
             await dispatcher.SendAsync(first with { Sequence = sequence }, ct);
+
+        // The cancellation returned the rest, so a refund saved before it still has to be asked for (ADR-406).
+        await SavedRefunds.AskAsync(dispatcher, integrationEvent.OrderId, ct);
     }
 }

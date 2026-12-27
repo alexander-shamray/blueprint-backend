@@ -7,7 +7,6 @@ using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
-using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -127,44 +126,16 @@ public class TakeCaptureHandlerTests
         _provider.Captures.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
         intent.CapturedAmount.ShouldBe(42.10m);
         Stated(intent).ShouldBe(2.50m);
-        Guid id = RefundRequest.AmendmentRefundId(intent.RefundIdKey, 2);
-        _provider.Refunds.ShouldHaveSingleItem()
-            .ShouldBe(new RefundRequest(id, "psp_1", 2.50m, "EUR", DeclineReasons.OrderAmended));
+        _provider.Refunds.ShouldBeEmpty("the refund is asked for once this unit has committed (ADR-406)");
         Refund refund = _refunds.Added.ShouldHaveSingleItem();
-        refund.Status.ShouldBe(RefundStatus.Succeeded);
-        refund.DomainEvents.ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(_order, refund.Id, "default", "psp_1", 2.50m, "EUR", Now));
+        refund.Id.ShouldBe(new RefundId(RefundRequest.AmendmentRefundId(intent.RefundIdKey, 2)));
+        refund.Reference.ShouldBe("psp_1");
+        refund.Amount.ShouldBe(2.50m);
+        refund.Reason.ShouldBe(DeclineReasons.OrderAmended);
+        refund.Status.ShouldBe(RefundStatus.Accepted);
+        refund.AwaitsAnswer.ShouldBeTrue();
+        refund.DomainEvents.ShouldBeEmpty();
         Refund.Refundable(intent, _refunds.Added).ShouldBe(39.60m, "what the capture keeps is the amended total");
-    }
-
-    [Fact]
-    public async Task A_return_the_provider_only_accepts_is_stated_with_the_capture()
-    {
-        PaymentIntent intent = Authorised();
-        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
-        _provider.PartialCapture = false;
-        _provider.RefundAnswer = new RefundResult.Accepted();
-
-        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
-
-        Stated(intent).ShouldBe(2.50m);
-        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Accepted);
-        intent.NextCheckAt.ShouldNotBeNull("nobody else asks what became of it");
-    }
-
-    [Fact]
-    public async Task A_return_the_provider_declines_is_not_stated_with_the_capture()
-    {
-        PaymentIntent intent = Authorised();
-        _orders.Record = _orders.Record! with { TotalAmount = 39.60m, Revision = 1 };
-        _provider.PartialCapture = false;
-        _provider.RefundAnswer = new RefundResult.Declined("refund_window_closed");
-
-        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
-
-        intent.CapturedAmount.ShouldBe(42.10m);
-        Stated(intent).ShouldBe(0m, "a receipt would wait for money that is not coming back");
-        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Failed);
     }
 
     [Fact]

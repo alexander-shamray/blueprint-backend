@@ -240,6 +240,9 @@ internal sealed class RecordingProvider : IPaymentProvider
 
     public Exception? RefundFault { get; set; }
 
+    /// <summary>The payment whose refunds are refused as other requests under their ids.</summary>
+    public string? MismatchedReference { get; set; }
+
     public int CapabilityReads { get; private set; }
 
     public bool HoldBeforeCapture { get; set; } = true;
@@ -269,6 +272,9 @@ internal sealed class RecordingProvider : IPaymentProvider
     {
         if (RefundFault is not null)
             return Task.FromException<RefundResult>(RefundFault);
+
+        if (request.Reference == MismatchedReference)
+            return Task.FromException<RefundResult>(new PaymentMismatchException("Another refund holds the id."));
 
         Refunds.Add(request);
         return Task.FromResult(RefundAnswer);

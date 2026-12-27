@@ -10,6 +10,7 @@ using Payments.Application.Intents.CapturePayment;
 using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
+using Payments.Application.Refunds.AskSavedRefund;
 using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
@@ -20,7 +21,7 @@ using Response = WireMock.ResponseBuilders.Response;
 
 namespace Payments.Api.Tests;
 
-/// <summary>A whole-hold capture whose unit faulted, completed by the channel's report (ADR-322).</summary>
+/// <summary>A whole-hold capture whose unit faulted (ADR-322), or whose return was not answered (ADR-406).</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
 {
@@ -48,6 +49,7 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
     {
         Guid order = await SeedAsync("psp_fault_a", total: 39.60m, revision: 2);
         await FaultAtTheRefundAsync(order);
+        (await RefundsAsync(order)).ShouldBe("0:2.50:Accepted", "the capture's own unit saved it (ADR-406)");
         await ReportCapturedAsync("psp_fault_a", 4210);
 
         await DespatchAsync(order);
@@ -55,7 +57,7 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
 
         (await RefundsAsync(order)).ShouldBe("0:2.50:Succeeded");
         RefundCalls().Distinct().ShouldHaveSingleItem("the fault's own refund is replayed, key and amount alike");
-        RefundCalls().Count.ShouldBe(2, "the faulted call and one after the report");
+        RefundCalls().Count.ShouldBe(2, "the faulted call and one by the next delivery");
         Calls("/capture").ShouldBe(1);
     }
 
@@ -98,7 +100,7 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_refund_the_provider_refuses_as_another_does_not_stop_a_supplement_still_held()
+    public async Task A_refund_the_provider_refuses_as_another_faults_once_a_supplement_still_held_is_taken()
     {
         Guid order = await SeedAsync("psp_fault_l", total: 39.60m, revision: 2);
         await SeedSupplementAsync(order, "psp_fault_m");
@@ -110,13 +112,51 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
             .AtPriority(0)
             .RespondWith(Response.Create().WithStatusCode(409));
 
-        await DespatchAsync(order);
+        await Should.ThrowAsync<PaymentMismatchException>(() => DespatchAsync(order));
 
-        // The supplement returns its own part of what the order still keeps, and the first payment nothing.
-        (await RefundsAsync(order)).ShouldBe("1:5.20:Succeeded");
+        // The refused refund keeps its row, so nothing else gives its amount back a second time.
+        (await RefundsAsync(order)).ShouldBe("0:7.70:Accepted");
         (await fixture.ScalarAsync<string>(
             "SELECT Value = Status FROM payments.PaymentIntents WHERE Reference = {0}",
             "psp_fault_m")).ShouldBe("Captured");
+    }
+
+    [Fact]
+    public async Task A_return_the_provider_made_and_nobody_recorded_is_replayed_after_another_refund()
+    {
+        Guid order = await SeedAsync("psp_fault_n", total: 39.60m, revision: 2);
+        await DespatchAsync(order);
+
+        // As a commit that failed on every retry leaves it: the provider made the refund and its row still waits.
+        await fixture.ExecuteAsync(
+            """
+            UPDATE payments.Refunds SET Status = 'Accepted', SettledAt = NULL, AwaitsAnswer = 1 WHERE OrderId = {0};
+            """,
+            order);
+        await SeedSupplementAsync(order, "psp_fault_o");
+        await RecordRefundAsync(order, "psp_fault_n", 1.00m);
+
+        await DespatchAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:1.00:Succeeded,0:2.50:Succeeded,1:4.20:Succeeded");
+        (await KeptAsync(order)).ShouldBe(39.60m);
+        RefundCalls().Distinct().Count().ShouldBe(2, "the first payment's is replayed, key and amount alike");
+        RefundCalls().Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task An_amendments_refund_whose_answer_was_lost_goes_back_once_when_the_order_changes_again()
+    {
+        Guid order = await SeedAsync("psp_fault_p", total: 42.10m, revision: 1);
+        await DespatchAsync(order);
+        await AmendAsync(order, 2, 40.00m, units: 1);
+        (await RefundsAsync(order)).ShouldBe("0:2.10:Accepted");
+
+        await AmendAsync(order, 3, 38.00m);
+        await AmendAsync(order, 2, 40.00m);
+
+        (await RefundsAsync(order)).ShouldBe("0:2.00:Succeeded,0:2.10:Succeeded");
+        RefundCalls().Count.ShouldBe(2);
     }
 
     [Fact]
@@ -182,7 +222,7 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
         (await RefundsAsync(order)).ShouldBe("0:42.10:Succeeded");
     }
 
-    /// <summary>A despatch the provider captured for and refused the refund of, so its unit rolled back.</summary>
+    /// <summary>A despatch whose capture was saved and whose refund the provider refused once.</summary>
     private async Task FaultAtTheRefundAsync(Guid order)
     {
         // Once: the scenario's next state matches no mapping here, so the simulator's own answers after it.
@@ -196,7 +236,7 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
         await Should.ThrowAsync<PaymentMismatchException>(() => DespatchAsync(order));
         (await fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM payments.PaymentIntents WHERE OrderId = {0} AND Status = 'Captured'",
-            order)).ShouldBe(0);
+            order)).ShouldBeGreaterThan(0);
     }
 
     private async Task ReportCapturedAsync(string reference, long amountMinor)
@@ -233,7 +273,7 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
                 Ct);
     }
 
-    /// <summary>The amendment as its consumer dispatches it, stopped after a number of units.</summary>
+    /// <summary>The amendment as its consumer dispatches it, or a number of its deciding units alone.</summary>
     private async Task AmendAsync(Guid order, int revision, decimal total, int units = int.MaxValue)
     {
         RecordOrderAmendedCommand amended = new(order, revision, total, "EUR", null);
@@ -241,6 +281,18 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
 
         for (int unit = 1; next is not null && unit < units; unit++)
             next = await SendAmendedAsync(amended with { Next = next });
+
+        while (units == int.MaxValue && await AskSavedAsync(order))
+        {
+        }
+    }
+
+    private async Task<bool> AskSavedAsync(Guid order)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        AskSavedRefundCommand ask = new(order, []);
+
+        return (await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(ask, Ct)).Value is not null;
     }
 
     private async Task<AmendedReturn?> SendAmendedAsync(RecordOrderAmendedCommand command)
@@ -281,10 +333,24 @@ public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
         fixture.ScalarAsync<string?>(
             """
             SELECT Value = STRING_AGG(CONCAT(Sequence, ':', CONVERT(decimal(19, 2), Amount), ':', Status), ',')
-                WITHIN GROUP (ORDER BY Sequence)
+                WITHIN GROUP (ORDER BY Sequence, Amount)
             FROM payments.Refunds WHERE OrderId = {0}
             """,
             order);
+
+    /// <summary>A refund an operator made of the first payment and the provider settled.</summary>
+    private Task RecordRefundAsync(Guid order, string reference, decimal amount) =>
+        fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt)
+            VALUES
+                (NEWID(), {0}, 'Refund', 'Succeeded', N'goodwill', {1}, {2}, 'EUR',
+                    SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+            """,
+            order,
+            reference,
+            amount);
 
     private Task<decimal> KeptAsync(Guid order) =>
         fixture.ScalarAsync<decimal>(

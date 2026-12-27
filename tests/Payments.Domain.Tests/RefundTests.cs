@@ -71,7 +71,29 @@ public class RefundTests
         refund.RequestedAt.ShouldBe(Now);
         refund.SettledAt.ShouldBeNull();
         refund.FailureReason.ShouldBeNull();
+        refund.AwaitsAnswer.ShouldBeFalse("only one saved before its provider is asked waits for it");
         refund.DomainEvents.ShouldBeEmpty("ADR-258: PaymentRefunded is for money that went back");
+    }
+
+    [Theory]
+    [InlineData("answered")]
+    [InlineData("succeeded")]
+    [InlineData("failed")]
+    public void A_refund_saved_before_its_provider_is_asked_waits_until_any_answer(string answer)
+    {
+        Refund refund = Refund.Requested(
+            RefundId.New(), PaymentIntentId.First(OrderId.New()), "psp_1", 1m, "EUR", "goodwill", Now,
+            awaitsAnswer: true);
+        refund.AwaitsAnswer.ShouldBeTrue();
+
+        if (answer == "succeeded")
+            refund.Succeed("default", Now).ShouldBeTrue();
+        else if (answer == "failed")
+            refund.Fail("refused", Now).ShouldBeTrue();
+        else
+            refund.Answered();
+
+        refund.AwaitsAnswer.ShouldBeFalse();
     }
 
     [Fact]

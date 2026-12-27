@@ -11,10 +11,9 @@ using Payments.Domain.Refunds;
 namespace Payments.Application.Intents.TakeCapture;
 
 /// <summary>Captures an authorised payment under the order's lock, by the status it finds (ADR-257).</summary>
-/// <remarks>
-/// Called inside the unit, as a cancellation's void is (ADR-070, ADR-218): <see cref="CaptureRequest"/>'s key
-/// makes a retried unit a replay. A fault is no decline: it leaves the handler and the bus redelivers.
-/// </remarks>
+/// <remarks>Called inside the unit, as a cancellation's void is (ADR-070, ADR-218): <see cref="CaptureRequest"/>'s
+/// key makes a retried unit a replay. A fault is no decline: it leaves the handler and the bus redelivers. A refund
+/// is only saved here, and asked for once the unit commits (<see cref="SavedRefunds"/>).</remarks>
 public sealed class TakeCaptureHandler(
     IPaymentOrderStore orders,
     IPaymentIntentRepository intents,
@@ -140,17 +139,12 @@ public sealed class TakeCaptureHandler(
             return Ended(CaptureOutcome.Declined);
         }
 
-        // Asked for before the capture is recorded, whose event says how much of it is going back (ADR-399).
-        (Refund Refund, RefundResult Answer)? returned = taking > amount
-            ? await ReturnAmendedAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct)
-            : null;
-        decimal returning = returned is { Answer: not RefundResult.Declined } back ? back.Refund.Amount : 0m;
+        // Saved with the capture, whose event says how much of it is going back (ADR-399).
+        bool saved = taking > amount &&
+            await SaveReturnAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct);
 
-        if (intent.Capture(taking, now, returning))
+        if (intent.Capture(taking, now, saved ? taking - amount : 0m))
             Captured(log, order.Value, intent.Reference!, null);
-
-        if (returned is { } asked)
-            RecordReturned(intent, asked.Refund, asked.Answer, now);
 
         return Ended(CaptureOutcome.Captured);
 
@@ -199,11 +193,9 @@ public sealed class TakeCaptureHandler(
         return kept;
     }
 
-    /// <summary>Returns what a captured payment keeps above its share of an amended total.</summary>
-    /// <remarks>
-    /// The provider's report may record a whole-hold capture whose own unit faulted, and asks for no refund. Unless
-    /// an amendment or a refund came between, it asks as that unit did, and a refund made is replayed (ADR-403).
-    /// </remarks>
+    /// <summary>Saves the refund of what a captured payment keeps above its share of an amended total.</summary>
+    /// <remarks>The provider's report may record a whole-hold capture whose own unit faulted, and saves no refund
+    /// (ADR-403).</remarks>
     private async Task ReturnExcessAsync(
         PaymentIntent captured,
         IReadOnlyList<PaymentIntent> payments,
@@ -240,21 +232,10 @@ public sealed class TakeCaptureHandler(
             return;
 
         bool returnable = channel.PartialRefund || excess == captured.CapturedAmount;
-        DateTimeOffset now = clock.GetUtcNow();
-
-        try
-        {
-            if (await ReturnAmendedAsync(captured, revision, excess, returnable, now, ct) is { } asked)
-                RecordReturned(captured, asked.Refund, asked.Answer, now);
-        }
-        catch (PaymentMismatchException ex)
-        {
-            // The faulted unit asked for another amount: no retry mends it, and supplements wait (ADR-403).
-            NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.IdInUse.Code, ex);
-        }
+        await SaveReturnAsync(captured, revision, excess, returnable, clock.GetUtcNow(), ct);
     }
 
-    /// <summary>Whether this revision's refund was asked of the payment, or of a newer one: the amendment returns
+    /// <summary>Whether this revision's refund was saved for the payment, or a newer one: the amendment returns
     /// the newest first, a unit each, and is still on its way to this one (ADR-372).</summary>
     private async Task<bool> IsReturningAsync(
         PaymentIntent captured,
@@ -273,17 +254,8 @@ public sealed class TakeCaptureHandler(
         return false;
     }
 
-    private void RecordReturned(PaymentIntent captured, Refund refund, RefundResult answer, DateTimeOffset now)
-    {
-        refunds.Add(refund);
-        RefundAnswers.Record(refund, answer, captured, now);
-
-        if (refund.Status == RefundStatus.Failed)
-            NotReturned(log, captured.Order.Value, captured.Reference!, refund.FailureReason!, null);
-    }
-
-    /// <summary>Asks for the difference back; null where it cannot be asked for.</summary>
-    private async Task<(Refund Refund, RefundResult Answer)?> ReturnAmendedAsync(
+    /// <summary>Saves the difference as a refund to ask for; false where it cannot be asked for.</summary>
+    private async Task<bool> SaveReturnAsync(
         PaymentIntent captured,
         int revision,
         decimal owed,
@@ -294,7 +266,7 @@ public sealed class TakeCaptureHandler(
         if (!partialRefund)
         {
             NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.PartialUnsupported.Code, null);
-            return null;
+            return false;
         }
 
         RefundId id = new(RefundRequest.AmendmentRefundId(captured.RefundIdKey, revision));
@@ -303,22 +275,20 @@ public sealed class TakeCaptureHandler(
         if (await refunds.GetAsync(id, ct) is not null)
         {
             NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.IdInUse.Code, null);
-            return null;
+            return false;
         }
 
-        Refund refund = Refund.Requested(
-            id,
-            captured.Id,
-            captured.Reference!,
-            owed,
-            captured.Currency,
-            DeclineReasons.OrderAmended,
-            now);
+        refunds.Add(
+            Refund.Requested(
+                id,
+                captured.Id,
+                captured.Reference!,
+                owed,
+                captured.Currency,
+                DeclineReasons.OrderAmended,
+                now,
+                awaitsAnswer: true));
 
-        RefundResult answer = await channels.For(captured.Channel).RefundAsync(
-            new RefundRequest(id.Value, captured.Reference!, owed, captured.Currency, DeclineReasons.OrderAmended),
-            ct);
-
-        return (refund, answer);
+        return true;
     }
 }

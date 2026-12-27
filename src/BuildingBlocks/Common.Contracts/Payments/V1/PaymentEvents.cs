@@ -148,7 +148,8 @@ public sealed record PaymentCaptured : IIntegrationEvent
     public int? Sequence { get; init; }
 
     /// <summary>How much of <see cref="Amount"/> goes back at once, by a refund whose own
-    /// <see cref="PaymentRefunded"/> follows; absent where none does (ADR-399).</summary>
+    /// <see cref="PaymentRefunded"/>, or <see cref="PaymentRefundFailed"/>, follows; absent where none is asked
+    /// for (ADR-399, ADR-406).</summary>
     public decimal? Returning { get; init; }
 }
 
