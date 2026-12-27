@@ -225,9 +225,11 @@ def names_itself(match: re.Match[str]) -> bool:
 
 # A bare right-hand side that is code: a call, an index or a generic call on a dotted name, closed or left open at the
 # end of the line, any read of its result and C#'s `!` and `?.`; or a prefixed string literal, as `r"..."` or `$"..."`.
-PREFIXED_STRING = r"(?:[A-Za-z]{1,2}|\$@?|@\$?)([\"']).*\1"
+# The string has to hold a hole or a pattern's own punctuation; one that is plain text is a literal like any other.
+PREFIXED_STRING = r"(?:[A-Za-z]{1,2}|\$@?|@\$?)([\"']).*[{\[(\\].*\1"
+OPEN_CALL = r"[A-Za-z_][\w.]*(?:[(\[<].*)?\("
 EXPRESSION = re.compile(
-    r"^(?:[A-Za-z_][\w.?!]*[(\[<](?:.*(?:[(\[]|[)\]]!?(?:\??\.[A-Za-z_]\w*!?)*))?"
+    r"^(?:[A-Za-z_]\w*(?:[!?]?\.\w+)*[(\[<](?:.*(?:[(\[]|\]!|[)\]](?:!?\??\.[A-Za-z_]\w*!?)*))?"
     rf"|{PREFIXED_STRING})$")
 
 
@@ -243,7 +245,8 @@ ACTIONS_PERMISSION_LEVELS = frozenset({"read", "write", "none"})
 
 def names_exactly_or_is_no_secret(match: re.Match[str]) -> bool:
     """`password: password`, `id-token: write` or `token: $"{x}"` — a placeholder, a permission level or C#."""
-    return names_exactly(match) or bool(re.fullmatch(PREFIXED_STRING, match.group("value"))) or (
+    return names_exactly(match) or bool(
+        re.fullmatch(rf"{PREFIXED_STRING}|{OPEN_CALL}", match.group("value"))) or (
         match.group("name").lower() == "id-token" and match.group("value").lower() in ACTIONS_PERMISSION_LEVELS)
 
 
@@ -358,14 +361,14 @@ RULES: list[Rule] = [
     # The same, for a YAML mapping value: how the Helm values and Compose's map form are written. A YAML indicator
     # may not start the value but may sit inside it, so `P@ss!` and `${X:-default}` are read. Booleans, an unsigned
     # number of up to five digits before an optional fraction, and a type name are a switch, a count or an annotation,
-    # and are skipped, as is a C# named argument: a value ending in `(`, `)`, `;` or `,`, or a prefixed string.
+    # and are skipped, as is a C# named argument: a value ending in `)`, `;` or `,`, a prefixed string or an open call.
     Rule(
         "yaml-credential-value",
         "a credential-shaped YAML key is given an unquoted literal",
         rf"^[ \t]*(?:-[ \t]+)?(?P<name>{CREDENTIAL_NAME})[ \t]*:[ \t]+"
         r"(?!(?:true|false|null|yes|no|on|off|~|[0-9]{1,5}(?:\.[0-9]+)?"
         r"|str|string|int|integer|bool|boolean|float|number|any|object)(?:[ \t]+#.*)?[ \t]*$)"
-        r"(?P<value>[^\s\"'()\[\]{}|>&*!%@`#,;]\S*(?<![();,]))(?:[ \t]+#.*)?[ \t]*$",
+        r"(?P<value>[^\s\"'()\[\]{}|>&*!%@`#,;]\S*(?<![);,]))(?:[ \t]+#.*)?[ \t]*$",
         group="value",
         flags=re.IGNORECASE,
         reject=names_exactly_or_is_no_secret),
