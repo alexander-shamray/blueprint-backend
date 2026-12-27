@@ -87,13 +87,14 @@
     <PackageReference Include="coverlet.MTP" />
   </ItemGroup>
 
-  <!-- The exporter's timeout for the hosts a test builds, and the guard that fails a run listening beyond loopback.
-       Not in ADR-262's image, whose build copies neither file, whose one host exports nothing and whose listener
-       another container calls. -->
+  <!-- The exporter's timeout for the hosts a test builds, and the guards that fail a run listening beyond loopback or
+       asking for a machine by a bare name. Not in ADR-262's image, whose build copies none of them, whose one host
+       exports nothing and whose listener another container calls. -->
   <ItemGroup Label="Test hosts"
              Condition="$(MSBuildProjectName.EndsWith('Tests')) And '$(ConformanceImage)' != 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)tests/ExporterTimeout.cs" Link="ExporterTimeout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)tests/LoopbackGuard.cs" Link="LoopbackGuard.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)tests/ResolverGuard.cs" Link="ResolverGuard.cs" />
   </ItemGroup>
 
   <!-- A referenced host's appsettings.json stays out of the root of a test's output, where a server the test starts
