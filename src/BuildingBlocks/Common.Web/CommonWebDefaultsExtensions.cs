@@ -1,5 +1,6 @@
 using Common.Application;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -32,6 +33,7 @@ public static class CommonWebDefaultsExtensions
         builder.Services.AddCommonProblemDetails();            // §10.5
         builder.Services.AddCommonRequestTimeouts(requestTimeout);   // §9.7
         builder.Services.AddGrpcPort();                        // §9.7
+        builder.Services.AddSingleton<IStartupFilter, RequestMetricTags>();   // §13.6
 
         // Liveness only; readiness checks need connection strings a service owns (§13.5).
         builder.Services.AddHealthChecks();

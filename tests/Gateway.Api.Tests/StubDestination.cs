@@ -25,6 +25,9 @@ public sealed class StubDestination : IAsyncLifetime
     /// <summary>Asks for a <c>Vary</c> header of this value beside the body.</summary>
     public const string VaryQuery = "vary";
 
+    /// <summary>Asks for a short event stream, as the BFF's order and assistant routes answer.</summary>
+    public const string EventStreamQuery = "events";
+
     /// <summary>Asks for no answer at all, until the caller gives up.</summary>
     public const string StallQuery = "stall";
 
@@ -67,6 +70,9 @@ public sealed class StubDestination : IAsyncLifetime
         {
             if (context.Request.Query.ContainsKey(StallQuery))
                 await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+
+            if (context.Request.Query.ContainsKey(EventStreamQuery))
+                return Results.Text(": open\n\n", "text/event-stream");
 
             if (!int.TryParse(context.Request.Query[BodySizeQuery], out int size))
                 return Results.NoContent();

@@ -27,6 +27,7 @@
   <ItemGroup>
     <!-- Linked rather than referenced: that project's fixtures start containers this suite never needs. -->
     <Compile Include="..\Common.TestSupport\HeldStart.cs" Link="HeldStart.cs" />
+    <Compile Include="..\Common.TestSupport\RecordedRequests.cs" Link="RecordedRequests.cs" />
   </ItemGroup>
 
 </Project>
