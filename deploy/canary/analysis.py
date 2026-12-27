@@ -263,12 +263,34 @@ SIGNALS = {
 # for through the alerts that read it.
 HTTP_HISTOGRAM = "http_server_request_duration_seconds"
 
+# What fails a request, a selector each: ASP.NET Core's server errors, and the
+# gRPC statuses §13.6 calls the server's, which arrive under an HTTP 200.
+# Check 3 holds both, and the next, to the alerts and to Common.Web's tags.
+HTTP_FAILURES = (
+    'http_response_status_code=~"5.."',
+    'rpc_grpc_status_code=~"2|4|12|13|14|15"',
+)
+
+# A response held open on purpose, whose duration is no latency (§13.6).
+NOT_STREAMED = 'http_response_streamed!="true"'
+
 # What turns a histogram's unit into the seconds analyse compares.
 TO_SECONDS = {"s": "", "ms": " / 1000"}
 
 # Every selector's workload and track matchers, as equality: the one form in
 # which a query reads exactly one workload's one track.
 WORKLOAD_AND_TRACK = 'service_name="$SERVICE", deployment_track="$TRACK"'
+
+
+def _counted(series: str, selector: str) -> str:
+    """What `series` counted in the window, one sample per matching series.
+
+    A series born inside the window gives its value: increase() measures from
+    the first sample, so it misses all that was counted before the first export.
+    """
+    chosen = f"{series}{{{selector}}}"
+    return (f"((last_over_time({chosen}[$WINDOW]) unless {chosen} offset $WINDOW) "
+            f"or increase({chosen}[$WINDOW]))")
 
 
 def queries(signal: str, source: Path = ROOT) -> dict[str, str]:
@@ -278,22 +300,21 @@ def queries(signal: str, source: Path = ROOT) -> dict[str, str]:
     series; its denominator is not, since no traffic is judged elsewhere.
     """
     series = _series_of(signal)
-    selector = WORKLOAD_AND_TRACK
-    failed = selector
+    selector = timed = WORKLOAD_AND_TRACK
+    failed = [selector]
     if signal == "http":
         selector += f', http_route!~"{probe_exclusion(source)}"'
-        failed = selector + ', http_response_status_code=~"5.."'
+        failed = [f"{selector}, {failure}" for failure in HTTP_FAILURES]
+        timed = f"{selector}, {NOT_STREAMED}"
+    faults = " or ".join(_counted(series["faults"], each) for each in failed)
+    attempts = f"sum({_counted(series['attempts'], selector)})"
     return {
-        "errorRate": (
-            f"(sum(rate({series['faults']}{{{failed}}}[$WINDOW])) or vector(0)) "
-            f"/ sum(rate({series['attempts']}{{{selector}}}[$WINDOW]))"
-        ),
+        "errorRate": f"(sum({faults}) or vector(0)) / {attempts}",
         "latencyP99Seconds": (
-            f"histogram_quantile(0.99, sum by (le) "
-            f"(rate({series['bucket']}{{{selector}}}[$WINDOW])))"
+            f"histogram_quantile(0.99, sum by (le) ({_counted(series['bucket'], timed)}))"
             f"{TO_SECONDS[series['unit']]}"
         ),
-        "requests": f"sum(increase({series['attempts']}{{{selector}}}[$WINDOW]))",
+        "requests": attempts,
     }
 
 

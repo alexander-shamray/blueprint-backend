@@ -30,7 +30,8 @@ BLOCKING_SECONDS = WARM_SECONDS
 
 # The runbook's query, verbatim apart from its layout.
 FIRST_QUERY = ('sum by (service_name, http_route) ('
-               'rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))')
+               'rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]) '
+               'or rate(http_server_request_duration_seconds_count{rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m]))')
 
 
 def _served(service: str, negate: bool = False) -> str:

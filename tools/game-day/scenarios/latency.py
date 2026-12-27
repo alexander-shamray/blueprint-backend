@@ -30,9 +30,9 @@ BLOCKING_SECONDS = WARM_SECONDS
 
 # The runbook's query, verbatim apart from its layout.
 FIRST_QUERY = ('histogram_quantile(0.99, sum by (service_name, http_route, le) ('
-               'rate(http_server_request_duration_seconds_bucket[10m])))')
+               'rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m])))')
 SERVICE_QUERY = ('histogram_quantile(0.99, sum by (service_name, le) ('
-                 'rate(http_server_request_duration_seconds_bucket[10m])))')
+                 'rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m])))')
 
 
 def cause(world: harness.World) -> None:

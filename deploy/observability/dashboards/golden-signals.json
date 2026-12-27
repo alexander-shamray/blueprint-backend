@@ -53,7 +53,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Error ratio (5xx)",
+      "title": "Error ratio",
       "description": "The ErrorRate alert fires above the 1% line. 4xx is deliberately excluded — §10.5 maps Error.Rule to 422 and ValidationException to 400, both of which are the system correctly refusing a request.",
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 1 },
@@ -72,7 +72,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_response_status_code=~\"5..\"}[5m])) / sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\"}[5m]))",
+          "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\", http_response_status_code=~\"5..\"}[5m]) or rate(http_server_request_duration_seconds_count{service_name=~\"$service\", rpc_grpc_status_code=~\"2|4|12|13|14|15\"}[5m])) / sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name=~\"$service\"}[5m]))",
           "legendFormat": "{{service_name}}"
         }
       ]
@@ -99,7 +99,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.99, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{service_name=~\"$service\"}[10m])))",
+          "expr": "histogram_quantile(0.99, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{service_name=~\"$service\", http_response_streamed!=\"true\"}[10m])))",
           "legendFormat": "{{service_name}}"
         }
       ]

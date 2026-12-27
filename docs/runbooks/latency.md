@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `Latency`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | p99 > 1 s over 10 minutes, per service |
+| Condition | p99 > 1 s over 10 minutes, per service, event streams left out ([§13.6](../backend-architecture/13-observability.md)) |
 | Signal | `http.server.request.duration`, ASP.NET Core instrumentation ([§13.2](../backend-architecture/13-observability.md)) |
 | Owner | The service team ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -14,6 +14,11 @@ waiting. The [§13.7](../backend-architecture/13-observability.md) targets this
 sits above are p95 < 100 ms for commands and < 80 ms for queries, so a p99 at
 one second is an order of magnitude out, not a near miss.
 
+**An event stream is not in this number.** It is held open on purpose, so its
+duration says how long somebody watched. A query of your own that leaves out
+`http_response_streamed!="true"` shows the stream's route as the slowest there
+is, on the gateway and on `Web.Bff` alike, and it is not the cause.
+
 ## Separate the endpoint from the service
 
 A service-wide p99 is almost always one route.
@@ -21,7 +26,9 @@ A service-wide p99 is almost always one route.
 ```promql
 histogram_quantile(
   0.99,
-  sum by (service_name, http_route, le) (rate(http_server_request_duration_seconds_bucket[10m]))
+  sum by (service_name, http_route, le) (
+    rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m])
+  )
 )
 ```
 

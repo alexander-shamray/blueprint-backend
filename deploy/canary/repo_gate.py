@@ -19,7 +19,10 @@ _SPEC = importlib.util.spec_from_file_location(
 OBSERVABILITY_GATE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(OBSERVABILITY_GATE)
 
-from analysis import EXPORTED_SERIES, METER_INSTRUMENTS, SIGNALS, _workload_series, series_read
+from analysis import (
+    EXPORTED_SERIES, HTTP_FAILURES, HTTP_HISTOGRAM, METER_INSTRUMENTS, NOT_STREAMED, SIGNALS, _workload_series,
+    series_read,
+)
 from csharp_sources import (
     CONSUMER_REGISTRATION, SAGA_REGISTRATION, _host_assemblies, _literal_arguments,
     _probe_routes_are_readable, _registers,
@@ -175,6 +178,7 @@ def check(plan_document: dict, root: Path = ROOT, source: Path | None = None,
     #    nothing, and the two numbers drifting apart is invisible from either
     #    side.
     failures += _thresholds_match_alerts(thresholds, root)
+    failures += _matchers_match_alerts(root)
 
     # 4. Each workload's service_name is a real host assembly: §13.2 takes
     #    service.name from the entry assembly (`Gateway.Api`, not the chart's
@@ -488,6 +492,45 @@ def _thresholds_match_alerts(thresholds: dict, root: Path) -> list[str]:
                 f"{expected}. A canary that tolerates what pages promotes a "
                 "release and then wakes somebody about it"
             )
+    return failures
+
+
+def _matchers_match_alerts(root: Path) -> list[str]:
+    """What the canary calls a failure and leaves out of latency, against the
+    alerts of the same condition and the tags Common.Web puts on the metric.
+    """
+    rules = root / "deploy" / "observability" / "alerts" / "platform-alerts.yaml"
+    tags = root / "src" / "BuildingBlocks" / "Common.Web" / "RequestMetricTags.cs"
+    try:
+        expressions = {rule["alert"]: str(rule["expr"]) for rule in OBSERVABILITY_GATE.parse_rules(rules)}
+        declared = {
+            name.replace(".", "_")
+            for name in re.findall(r'const string \w+ = "([^"]+)"', tags.read_text(encoding="utf-8"))
+        }
+    except OSError as error:
+        return [f"a file check 3 reads is not readable, so no matcher can be checked: {error}"]
+
+    failures = []
+    # One selector per failure class and one for the denominator, or the quantile's one.
+    for alert, expected in (
+        ("ErrorRateService", sorted([*HTTP_FAILURES, ""])),
+        ("ErrorRateGateway", sorted([*HTTP_FAILURES, ""])),
+        ("Latency", [NOT_STREAMED]),
+    ):
+        found = sorted(
+            re.sub(r'service_name!?="[^"]*"(?:,\s*)?', "", braces)
+            for braces in re.findall(rf"{HTTP_HISTOGRAM}_\w+(?:{{([^}}]*)}})?", expressions.get(alert, ""))
+        )
+        if found != expected:
+            failures.append(
+                f"{alert} selects {found} and the canary {expected}, so the two "
+                "disagree on which requests fail or are timed"
+            )
+    for matcher in (*HTTP_FAILURES, NOT_STREAMED):
+        label = re.match(r"\w+", matcher).group()
+        # The framework's own tag; the others are Common.Web's.
+        if label != "http_response_status_code" and label not in declared:
+            failures.append(f"the canary selects on {label}, and {tags.name} declares no tag of that name")
     return failures
 
 
