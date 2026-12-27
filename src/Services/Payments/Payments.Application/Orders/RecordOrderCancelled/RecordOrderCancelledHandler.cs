@@ -1,5 +1,4 @@
 using Common.Application;
-using Microsoft.Extensions.Logging;
 using Payments.Application.Intents;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
@@ -18,8 +17,7 @@ public sealed class RecordOrderCancelledHandler(
     IPaymentIntentRepository intents,
     IRefundRepository refunds,
     IPaymentChannels channels,
-    TimeProvider clock,
-    ILogger<RecordOrderCancelledHandler> log)
+    TimeProvider clock)
     : ICommandHandler<RecordOrderCancelledCommand, Result<IReadOnlyList<int>>>
 {
     public async Task<Result<IReadOnlyList<int>>> HandleAsync(
@@ -35,7 +33,7 @@ public sealed class RecordOrderCancelledHandler(
         if (payments.FirstOrDefault(i => i.Sequence == command.Sequence) is { } payment)
         {
             await PaymentEnding.EndAsync(
-                payment, DeclineReasons.OrderCancelled, refunds, channels, clock.GetUtcNow(), log, ct);
+                payment, DeclineReasons.OrderCancelled, refunds, channels, clock.GetUtcNow(), ct);
         }
 
         return Result.Success<IReadOnlyList<int>>(

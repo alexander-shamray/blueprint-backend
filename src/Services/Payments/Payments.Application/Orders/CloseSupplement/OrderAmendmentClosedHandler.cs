@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V2;
+using Payments.Application.Refunds;
 
 namespace Payments.Application.Orders.CloseSupplement;
 
@@ -15,5 +16,8 @@ public sealed class OrderAmendmentClosedHandler(IDispatcher dispatcher) : IInteg
         await dispatcher.SendAsync(
             new CloseSupplementCommand(integrationEvent.OrderId, sequence, integrationEvent.OccurredAt),
             ct);
+
+        // A supplement already captured is saved as a refund, which is asked for here (ADR-406).
+        await SavedRefunds.AskAsync(dispatcher, integrationEvent.OrderId, ct);
     }
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Shipping.V1;
 using Microsoft.Extensions.DependencyInjection;
@@ -196,11 +197,17 @@ public sealed class CaptureRaceTests(ServiceFixture fixture) : IAsyncLifetime
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
 
-        Result result = await scope.ServiceProvider
-            .GetRequiredService<IDispatcher>()
-            .SendAsync(new RecordOrderCancelledCommand(order, DateTimeOffset.UtcNow), Ct);
-
-        result.IsSuccess.ShouldBeTrue();
+        await new OrderCancelledHandler(scope.ServiceProvider.GetRequiredService<IDispatcher>()).HandleAsync(
+            new OrderCancelled
+            {
+                MessageId = Guid.CreateVersion7(),
+                CorrelationId = order,
+                OccurredAt = DateTimeOffset.UtcNow,
+                OrderId = order,
+                CustomerId = Guid.CreateVersion7(),
+                Reason = CancelReasons.CustomerRequest
+            },
+            Ct);
     }
 
     private async Task<int> StagedAsync(string type) =>

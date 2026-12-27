@@ -86,17 +86,25 @@ public sealed class SupplementaryPaymentTests : IDisposable
             new RecordSupplementCommand(_order.Value, sequence, amount, "EUR"),
             Ct);
 
-    private Task<Result> CloseAsync(int sequence) => Closer().HandleAsync(
-        new CloseSupplementCommand(_order.Value, sequence, Now), Ct);
+    private Task CloseAsync(int sequence) =>
+        new OrderAmendmentClosedHandler(
+                new LoopingDispatcher(command => command is AskSavedRefundCommand ask
+                    ? Asker().HandleAsync(ask, Ct)
+                    : Closer().HandleAsync((CloseSupplementCommand)command, Ct)))
+            .HandleAsync(
+                new OrderAmendmentClosed
+                {
+                    MessageId = Guid.CreateVersion7(),
+                    CorrelationId = _order.Value,
+                    OccurredAt = Now,
+                    OrderId = _order.Value,
+                    ProposalId = Guid.CreateVersion7(),
+                    Outcome = "declined",
+                    SupplementSequence = sequence
+                },
+                Ct);
 
-    private CloseSupplementHandler Closer() =>
-        new(
-            _orders,
-            _intents,
-            _refunds,
-            Channels,
-            new FixedClock(Now),
-            NullLogger<CloseSupplementHandler>.Instance);
+    private CloseSupplementHandler Closer() => new(_orders, _intents, _refunds, Channels, new FixedClock(Now));
 
     [Fact]
     public async Task An_accepted_supplement_is_opened_beside_the_first_payment_under_a_key_of_its_own()
@@ -513,7 +521,7 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
         await CancelAsync();
 
-        _provider.Refunds.Select(r => r.Amount).ShouldBe([38m, 2m]);
+        _provider.Refunds.Select(r => r.Amount).ShouldBe([2m, 38m], ignoreOrder: true);
     }
 
     [Fact]
@@ -527,6 +535,41 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
         _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(2m);
     }
+
+    [Fact]
+    public async Task A_cancellations_refund_whose_answer_was_lost_is_asked_for_unchanged_after_another_refund()
+    {
+        Captured(0, 40m);
+        await LoseTheAnswerAsync(CancelAsync);
+        SeedOperatorRefund(0, 15m);
+
+        await CancelAsync();
+
+        RefundRequest asked = _provider.Refunds.ShouldHaveSingleItem();
+        asked.RefundId.ShouldBe(RefundRequest.CancellationRefundId(_order.Value));
+        asked.Amount.ShouldBe(40m, "the provider refuses another amount under the same id");
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task A_closed_supplements_refund_whose_answer_was_lost_is_asked_for_unchanged_after_another_refund()
+    {
+        Captured(0, 40m);
+        Captured(1, 5m);
+        await LoseTheAnswerAsync(() => CloseAsync(1));
+        SeedOperatorRefund(1, 2m);
+
+        await CloseAsync(1);
+
+        RefundRequest asked = _provider.Refunds.ShouldHaveSingleItem();
+        asked.Reference.ShouldBe("psp_1");
+        asked.Amount.ShouldBe(5m, "the provider refuses another amount under the same id");
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
+    }
+
+    private void SeedOperatorRefund(int sequence, decimal amount) =>
+        _refunds.Seed(Refund.Requested(
+            RefundId.New(), Payment(sequence), $"psp_{sequence}", amount, "EUR", "goodwill", Now));
 
     private async Task LoseTheAnswerAsync(Func<Task> trigger)
     {
@@ -715,14 +758,7 @@ public sealed class SupplementaryPaymentTests : IDisposable
             new FixedClock(Now),
             NullLogger<AskSavedRefundHandler>.Instance);
 
-    private RecordOrderCancelledHandler Canceller() =>
-        new(
-            _orders,
-            _intents,
-            _refunds,
-            Channels,
-            new FixedClock(Now),
-            NullLogger<RecordOrderCancelledHandler>.Instance);
+    private RecordOrderCancelledHandler Canceller() => new(_orders, _intents, _refunds, Channels, new FixedClock(Now));
 
     /// <summary>Runs each unit a bus handler sends, in the order it sends them.</summary>
     private sealed class LoopingDispatcher(Func<object, Task> run) : IDispatcher

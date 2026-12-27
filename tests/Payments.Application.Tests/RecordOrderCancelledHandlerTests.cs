@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Orders;
 using Payments.Application.Orders.RecordOrderCancelled;
 using Payments.Application.Provider;
@@ -29,13 +28,7 @@ public class RecordOrderCancelledHandlerTests
     }
 
     private RecordOrderCancelledHandler Handler() =>
-        new(
-            _orders,
-            _intents,
-            _refunds,
-            _channels,
-            new FixedClock(Now),
-            NullLogger<RecordOrderCancelledHandler>.Instance);
+        new(_orders, _intents, _refunds, _channels, new FixedClock(Now));
 
     private PaymentIntent Captured(OrderId order, decimal taken = 42.10m)
     {
@@ -48,7 +41,7 @@ public class RecordOrderCancelledHandlerTests
     }
 
     [Fact]
-    public async Task A_captured_intent_is_refunded_for_what_was_taken_under_its_own_refund_id()
+    public async Task A_captured_intents_refund_is_saved_for_what_was_taken_and_not_asked_for_yet()
     {
         OrderId order = OrderId.New();
         Captured(order, taken: 40m);
@@ -58,30 +51,25 @@ public class RecordOrderCancelledHandlerTests
             TestContext.Current.CancellationToken);
 
         _provider.Voids.ShouldBeEmpty("a void does not return money that was taken");
-        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
-            new RefundRequest(
-                RefundRequest.CancellationRefundId(order.Value),
-                "psp_1",
-                40m,
-                "EUR",
-                DeclineReasons.OrderCancelled));
+        _provider.Refunds.ShouldBeEmpty("a later unit asks, once this row is committed");
 
         Refund refund = _refunds.Added.ShouldHaveSingleItem();
         refund.Id.ShouldBe(new RefundId(RefundRequest.CancellationRefundId(order.Value)));
         refund.Kind.ShouldBe(RefundKind.Refund);
-        refund.Status.ShouldBe(RefundStatus.Succeeded);
+        refund.Status.ShouldBe(RefundStatus.Accepted);
+        refund.AwaitsAnswer.ShouldBeTrue();
+        refund.Reference.ShouldBe("psp_1");
         refund.Amount.ShouldBe(40m);
-        refund.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundedDomainEvent(order, refund.Id, "default", "psp_1", 40m, "EUR", Now));
+        refund.Currency.ShouldBe("EUR");
+        refund.Reason.ShouldBe(DeclineReasons.OrderCancelled);
+        refund.DomainEvents.ShouldBeEmpty("ADR-258: PaymentRefunded waits for the money");
     }
 
     [Fact]
-    public async Task A_cancellation_delivered_again_finds_its_refund_and_asks_nobody()
+    public async Task A_cancellation_delivered_again_finds_its_refund_and_saves_no_other()
     {
         OrderId order = OrderId.New();
         Captured(order);
-        _provider.RefundAnswer = new RefundResult.Accepted();
         await Handler().HandleAsync(
             new RecordOrderCancelledCommand(order.Value, Now),
             TestContext.Current.CancellationToken);
@@ -90,8 +78,7 @@ public class RecordOrderCancelledHandlerTests
             new RecordOrderCancelledCommand(order.Value, Now),
             TestContext.Current.CancellationToken);
 
-        _provider.Refunds.Count.ShouldBe(1);
-        _refunds.Added.Count.ShouldBe(1);
+        _refunds.Added.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
     }
 
     [Fact]
@@ -111,7 +98,6 @@ public class RecordOrderCancelledHandlerTests
             new RecordOrderCancelledCommand(order.Value, Now),
             TestContext.Current.CancellationToken);
 
-        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(25m);
         _refunds.Added.ShouldHaveSingleItem().Amount.ShouldBe(25m);
     }
 
@@ -129,59 +115,6 @@ public class RecordOrderCancelledHandlerTests
 
         _provider.Refunds.ShouldBeEmpty("money returned or on its way is not returned twice");
         _refunds.Added.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_refund_the_provider_only_accepts_is_a_row_that_waits_and_owes_a_check()
-    {
-        OrderId order = OrderId.New();
-        PaymentIntent intent = Captured(order);
-        _provider.RefundAnswer = new RefundResult.Accepted();
-
-        await Handler().HandleAsync(
-            new RecordOrderCancelledCommand(order.Value, Now),
-            TestContext.Current.CancellationToken);
-
-        _orders.Cancelled.ShouldHaveSingleItem();
-        Refund refund = _refunds.Added.ShouldHaveSingleItem();
-        refund.Status.ShouldBe(RefundStatus.Accepted);
-        refund.DomainEvents.ShouldBeEmpty("ADR-258: PaymentRefunded waits for the money");
-        intent.Status.ShouldBe(PaymentIntentStatus.Captured);
-        intent.NextCheckAt.ShouldBe(Now, "the loop settles it where no notification does");
-        intent.DomainEvents.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_refund_the_provider_declines_is_a_failed_row_and_a_report_for_a_person()
-    {
-        OrderId order = OrderId.New();
-        PaymentIntent intent = Captured(order);
-        _provider.RefundAnswer = new RefundResult.Declined("refund_window_closed");
-
-        await Handler().HandleAsync(
-            new RecordOrderCancelledCommand(order.Value, Now),
-            TestContext.Current.CancellationToken);
-
-        Refund refund = _refunds.Added.ShouldHaveSingleItem();
-        refund.Status.ShouldBe(RefundStatus.Failed);
-        refund.DomainEvents
-            .ShouldHaveSingleItem()
-            .ShouldBe(new PaymentRefundFailedDomainEvent(order, refund.Id, "refund_window_closed", Now));
-        intent.NextCheckAt.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task A_provider_that_cannot_refund_throws_and_records_no_refund()
-    {
-        OrderId order = OrderId.New();
-        Captured(order);
-        _provider.RefundFault = new PaymentProviderUnavailableException("down");
-
-        await Should.ThrowAsync<PaymentProviderUnavailableException>(() =>
-            Handler().HandleAsync(
-                new RecordOrderCancelledCommand(order.Value, Now),
-                TestContext.Current.CancellationToken));
-        _refunds.Added.ShouldBeEmpty("the unit rolls back and §9.8 retries it whole");
     }
 
     [Fact]
@@ -516,10 +449,6 @@ public class RecordOrderCancelledHandlerTests
 
         public List<RefundRequest> Refunds { get; } = [];
 
-        public RefundResult RefundAnswer { get; set; } = new RefundResult.Succeeded();
-
-        public Exception? RefundFault { get; set; }
-
         public Task<StartResult> StartAsync(StartRequest request, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the cancellation path.");
 
@@ -538,11 +467,8 @@ public class RecordOrderCancelledHandlerTests
 
         public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct)
         {
-            if (RefundFault is not null)
-                return Task.FromException<RefundResult>(RefundFault);
-
             Refunds.Add(request);
-            return Task.FromResult(RefundAnswer);
+            return Task.FromResult<RefundResult>(new RefundResult.Succeeded());
         }
 
         public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => throw Unused();

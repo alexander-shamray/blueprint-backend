@@ -22,12 +22,12 @@ public sealed class AskSavedRefundHandler(
     ILogger<AskSavedRefundHandler> log)
     : ICommandHandler<AskSavedRefundCommand, Result<AskedRefund?>>
 {
-    // An error: money taken off the order is not going back, which is for a person (ADR-258).
+    // An error: money the customer is owed is not going back, which is for a person (ADR-258).
     private static readonly Action<ILogger, Guid, Guid, string, Exception?> NotReturned =
         LoggerMessage.Define<Guid, Guid, string>(
             LogLevel.Error,
             new EventId(1, nameof(NotReturned)),
-            "Refund {RefundId} of what order {OrderId} no longer comes to was refused: {Reason}.");
+            "Refund {RefundId} of order {OrderId} was refused: {Reason}.");
 
     public async Task<Result<AskedRefund?>> HandleAsync(AskSavedRefundCommand command, CancellationToken ct)
     {

@@ -15,9 +15,10 @@ said neither that the money went back nor that it did not. The refund is
 `Accepted`, no `PaymentRefunded` has been published, and the order does not
 show as refunded.
 
-**An amendment's refund may not have been asked for yet.** Payments saves it
-before it asks the provider, so a message that ran out of retries leaves the
-row `Accepted` with its `AwaitsAnswer` set
+**A refund may not have been asked for yet.** Payments saves the refund an
+amendment, a despatch, a cancellation or a closed supplement owes before it asks
+the provider, so a message that ran out of retries leaves the row `Accepted`
+with its `AwaitsAnswer` set
 ([ADR-406](../backend-architecture/adr/ADR-406-a-refund-an-order-is-owed-is-saved-before-its-provider-is-asked-3072.md)).
 
 Payments' worker goes on asking the provider about the payment, with no bound
@@ -137,9 +138,10 @@ the provider report this refund failed, as a new event for the row's amount,
 and then return whatever is still owed as a refund under an id of its own.
 
 Where neither queue holds the message, an instance of the release before took
-it during a rolling deployment and did not ask. The next despatch, amendment or
-cancellation of the order asks for the refund. Where none is due, have the
-provider report the refund failed and return what is owed, as above.
+it during a rolling deployment and did not ask. The next despatch, amendment,
+closed supplement or cancellation of the order asks for the refund. Where none
+is due, have the provider report the refund failed and return what is owed, as
+above.
 
 For a refund the provider has made or failed, read what it has reported:
 

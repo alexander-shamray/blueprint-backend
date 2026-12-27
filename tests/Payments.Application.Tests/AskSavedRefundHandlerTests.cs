@@ -4,6 +4,7 @@ using Payments.Application.Refunds.AskSavedRefund;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
+using Payments.Domain.Refunds.Events;
 using Shouldly;
 using Xunit;
 
@@ -75,6 +76,8 @@ public class AskSavedRefundHandlerTests
             .ShouldBe(new RefundRequest(newest.Id.Value, "psp_1", 3m, "EUR", DeclineReasons.OrderAmended));
         newest.Status.ShouldBe(RefundStatus.Succeeded);
         newest.SettledAt.ShouldBe(Now);
+        newest.DomainEvents.ShouldHaveSingleItem().ShouldBe(
+            new PaymentRefundedDomainEvent(_order, newest.Id, "default", "psp_1", 3m, "EUR", Now, Sequence: 1));
         _intents.GetCallsBeforeLock.ShouldBe(0);
         _refunds.ReadsBeforeLock.ShouldBe(0);
     }
@@ -100,6 +103,7 @@ public class AskSavedRefundHandlerTests
         (await AskAsync()).ShouldBeNull();
 
         refund.Status.ShouldBe(RefundStatus.Accepted);
+        refund.DomainEvents.ShouldBeEmpty("ADR-258: PaymentRefunded waits for the money");
         intent.NextCheckAt.ShouldNotBeNull("nobody else asks what became of it");
         _provider.Refunds.Count.ShouldBe(1);
     }
@@ -114,6 +118,8 @@ public class AskSavedRefundHandlerTests
 
         refund.Status.ShouldBe(RefundStatus.Failed);
         refund.FailureReason.ShouldBe("refund_window_closed");
+        refund.DomainEvents.ShouldHaveSingleItem().ShouldBe(
+            new PaymentRefundFailedDomainEvent(_order, refund.Id, "refund_window_closed", Now));
     }
 
     [Fact]
