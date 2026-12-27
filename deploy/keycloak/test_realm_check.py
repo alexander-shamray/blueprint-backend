@@ -185,12 +185,13 @@ def scope_documents() -> dict:
 
 
 def profile(**overrides) -> dict:
-    """A user profile in which only an administrator edits the two SMS attributes (ADR-270)."""
+    """A user profile in which only an administrator edits the SMS attributes (ADR-270)."""
     found = {
         "attributes": [
             {"name": "email", "permissions": {"edit": ["admin", "user"]}},
             {"name": "phoneNumber", "permissions": {"edit": ["admin"]}},
             {"name": "phoneNumberVerified", "permissions": {"edit": ["admin"]}},
+            {"name": "phoneNumberVerifiedUntil", "permissions": {"edit": ["admin"]}},
         ],
     }
     found.update(overrides)
@@ -974,7 +975,7 @@ class TheUserProfile(Fixture):
         found["attributes"] = [a for a in found["attributes"] if a["name"] != "phoneNumberVerified"]
         self.assertIn("phoneNumberVerified", self.one(realm(browser(), **{realm_check.PROFILE_KEY: found})))
 
-    def test_enabled_does_no_harm_while_both_attributes_are_declared(self):
+    def test_enabled_does_no_harm_while_every_attribute_is_declared(self):
         self.assertEqual(self.problems(realm(browser(), **{
             realm_check.PROFILE_KEY: profile(unmanagedAttributePolicy="ENABLED")})), [])
 

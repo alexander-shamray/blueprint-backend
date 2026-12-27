@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Shouldly;
@@ -21,6 +22,9 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
     /// <summary>Compose sets none, so the authenticator's own default holds, plus a second's margin.</summary>
     private static readonly TimeSpan PastResendInterval = TimeSpan.FromSeconds(61);
 
+    /// <summary>The authenticator's own default too (ADR-408).</summary>
+    private static readonly TimeSpan ProofLifespan = TimeSpan.FromDays(90);
+
     /// <summary>Keycloak's own password form, which a request without the parameter reaches as before.</summary>
     private const string LoginForm = "kc-form-login";
 
@@ -43,6 +47,7 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         JsonElement attributes = user.GetProperty("attributes");
         attributes.GetProperty("phoneNumber")[0].GetString().ShouldBe(number);
         attributes.GetProperty("phoneNumberVerified")[0].GetString().ShouldBe("true");
+        ProvedUntil(user).ShouldBe(DateTimeOffset.UtcNow + ProofLifespan, TimeSpan.FromMinutes(5));
     }
 
     [Fact]
@@ -160,6 +165,37 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
     }
 
     [Fact]
+    public async Task A_holder_whose_proof_has_lapsed_is_not_signed_in_and_the_code_does_not_renew_it()
+    {
+        const string number = "+99970000110";
+        DateTimeOffset lapsed = DateTimeOffset.UtcNow.AddMinutes(-1);
+        await keycloak.CreateUserAsync(number, verified: true, provedUntil: lapsed);
+        using Browser browser = keycloak.NewBrowser();
+
+        Browser.Page page = await AskForCodeAsync(browser, number);
+        string code = (await keycloak.CodesSentToAsync(number))[0];
+        page = await browser.PostAsync(page.Action(CodeForm), Form("code", code));
+
+        page.Location.ShouldBeNull("the number may be somebody else's by now");
+        page.Has(NumberForm).ShouldBeTrue();
+        page.Html.ShouldContain("a long time since this number was used");
+        JsonElement user = (await keycloak.UsersHoldingAsync(number)).ShouldHaveSingleItem();
+        ProvedUntil(user).ShouldBe(lapsed, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task A_sign_in_before_the_proof_lapses_renews_it()
+    {
+        const string number = "+99970000111";
+        await keycloak.CreateUserAsync(number, verified: true, provedUntil: DateTimeOffset.UtcNow.AddDays(1));
+
+        await SignInAsync(number);
+
+        JsonElement user = (await keycloak.UsersHoldingAsync(number)).ShouldHaveSingleItem();
+        ProvedUntil(user).ShouldBe(DateTimeOffset.UtcNow + ProofLifespan, TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
     public async Task A_holder_with_a_second_factor_is_sent_to_the_password_form_rather_than_signed_in()
     {
         const string number = "+99970000107";
@@ -265,6 +301,11 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         return await browser.PostAsync(
             page.Action(NumberForm), Form("phoneNumber", $"{number[..4]} {number[4..8]}-{number[8..]}"));
     }
+
+    private static DateTimeOffset ProvedUntil(JsonElement user) =>
+        DateTimeOffset.FromUnixTimeSeconds(long.Parse(
+            user.GetProperty("attributes").GetProperty("phoneNumberVerifiedUntil")[0].GetString()!,
+            CultureInfo.InvariantCulture));
 
     private static Dictionary<string, string> Form(string name, string value) =>
         new(StringComparer.Ordinal) { [name] = value };

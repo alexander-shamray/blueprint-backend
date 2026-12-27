@@ -249,12 +249,12 @@ COMPOSITE_SIDES = ("realm", "client")
 
 # The user profile (ADR-270). An export holds it as a JSON string under the
 # component below and the admin API answers it as an object, so `judged` files
-# both under PROFILE_KEY, a key no export carries. The two attributes are the
+# both under PROFILE_KEY, a key no export carries. The attributes are the
 # ones the contact read takes, which only an administrator may write.
 PROFILE_COMPONENT = "org.keycloak.userprofile.UserProfileProvider"
 PROFILE_CONFIG = "kc.user.profile.config"
 PROFILE_KEY = "userProfile"
-SMS_ATTRIBUTES = ("phoneNumber", "phoneNumberVerified")
+SMS_ATTRIBUTES = ("phoneNumber", "phoneNumberVerified", "phoneNumberVerifiedUntil")
 ADMIN_ROLE = "admin"
 
 # What `unmanagedAttributePolicy` may be so that no user writes an undeclared
@@ -1440,11 +1440,11 @@ def check_scope_documents(realm: dict) -> list[str]:
 
 
 def check_user_profile(realm: dict, kind: str) -> list[str]:
-    """Only an administrator writes `phoneNumber` or `phoneNumberVerified`: Keycloak never clears the flag (ADR-270).
+    """Only an administrator writes the SMS attributes: Keycloak never clears the flag (ADR-270) or its date (ADR-408).
 
     Declared, `permissions.edit` is exactly `["admin"]`, as an empty list leaves the contact read no number;
     undeclared, the unmanaged policy lets no user write it. An export without a profile has Keycloak's default,
-    which declares neither; a deployed realm always carries one, as `read_admin.py` writes it."""
+    which declares none; a deployed realm always carries one, as `read_admin.py` writes it."""
     if PROFILE_KEY not in realm:
         if kind == LOCAL:
             return []
@@ -1474,7 +1474,7 @@ def check_user_profile(realm: dict, kind: str) -> list[str]:
                 problems.append(
                     f"the user profile's {name} does not have permissions.edit of exactly "
                     f"[{ADMIN_ROLE!r}]. Keycloak never clears phoneNumberVerified when the number changes, "
-                    "so anyone else who may write either keeps a verified flag on a number nobody verified "
+                    "so anyone else who may write any of them keeps a verified flag on a number nobody verified "
                     "(ADR-270)")
         elif policy is not None and policy not in UNMANAGED_SAFE:
             problems.append(

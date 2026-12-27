@@ -3,8 +3,9 @@
 A Keycloak authenticator of the platform's own: a customer types a number,
 receives a code by SMS and is signed in, with an account made the first time.
 [ADR-303](../../../docs/backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)
-is the decision and owns every figure, option and refusal; this file is what
-a person building or running it needs.
+is the decision and owns every figure, option and refusal but those of a lapsed
+proof, [below](#when-a-proof-lapses); this file is what a person building or
+running it needs.
 
 ## Building it
 
@@ -46,11 +47,33 @@ journal at `http://localhost:5193/__admin/requests`
 ([`sms-simulator/README.md`](../../compose/sms-simulator/README.md)).
 `tests/Keycloak.PhoneSignIn.Tests` drives the same pages against a container.
 
+## When a proof lapses
+
+A carrier gives a number a customer dropped to somebody else, so a code
+proves who holds it now and not whose account it opens. Each sign-in writes
+`phoneNumberVerifiedUntil`, the time in epoch seconds at which its proof
+lapses, `proof-lifespan` days ahead. After it the code opens nothing: the
+page sends the customer to their password or to the shop, and Notifications
+sends that number no text
+([ADR-408](../../../docs/backend-architecture/adr/ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)).
+An account with no date, made before the attribute was, counts from the day it
+was created.
+
+An operator settles the rest in the user's attributes, in Keycloak's admin
+console:
+
+- **The customer still holds the number**, checked by something other than a
+  code sent to it: write a new `phoneNumberVerifiedUntil`, ten digits.
+- **The customer gave the number up, or somebody else holds it**: remove
+  `phoneNumber`, `phoneNumberVerified` and `phoneNumberVerifiedUntil`. The
+  next sign-in from that number makes an account of its own.
+- **The customer has a new number**: write all three, the date included.
+
 ## What it does not do
 
 - Sign in from the direct-grant flow, or from any flow but a browser's.
-- Let a customer change their number: the user profile keeps that an
-  administrator's (ADR-270).
+- Let a customer change their number or give it up themselves: the user
+  profile keeps that an administrator's (ADR-270), as above.
 - Hand a code to a second SMS provider, or read a text's status.
 - Install itself: no chart deploys Keycloak, so a deployment adds the JAR to
   its own image and names the provider options there.

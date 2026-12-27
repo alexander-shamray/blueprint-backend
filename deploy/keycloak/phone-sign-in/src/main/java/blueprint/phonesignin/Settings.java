@@ -23,7 +23,8 @@ record Settings(
     int numberSends,
     int addressSends,
     int realmSends,
-    Duration smsTimeout) {
+    Duration smsTimeout,
+    Duration proofLifespan) {
 
     /** The window every send limit counts over. */
     static final Duration WINDOW = Duration.ofHours(1);
@@ -62,7 +63,8 @@ record Settings(
             positive(option, "numberSends", 5),
             positive(option, "addressSends", 20),
             positive(option, "realmSends", 500),
-            Duration.ofSeconds(positive(option, "smsTimeout", 5)));
+            Duration.ofSeconds(positive(option, "smsTimeout", 5)),
+            Duration.ofDays(positive(option, "proofLifespan", 90)));
     }
 
     private static URI address(String base, boolean devMode) {
