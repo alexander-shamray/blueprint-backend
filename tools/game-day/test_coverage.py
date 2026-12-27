@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import game_day
 import harness
 import runbook_coverage as coverage
 
@@ -52,6 +53,23 @@ class RealTree(unittest.TestCase):
     def test_a_reason_is_never_empty(self):
         for name, reason in coverage.NOT_ON_COMPOSE.items():
             self.assertGreater(len(reason.split()), 4, name)
+
+
+class JobLimit(unittest.TestCase):
+    """game-day.yml's `run` job must outlast what its longest scenario may wait, or it is ended mid-run."""
+
+    # Checkout, image build from the layer cache and the stack's start; the build alone has taken over eight minutes.
+    START_SECONDS = 15 * 60
+
+    def test_the_run_job_outlasts_every_scenarios_waits_and_the_stacks_start(self):
+        workflow = (coverage.ROOT / ".github" / "workflows" / "game-day.yml").read_text(encoding="utf-8")
+        limit = re.search(r"\n  run:\n(?:    .*\n|\n)*?    timeout-minutes: (\d+)\n", workflow)
+        self.assertIsNotNone(limit, "no timeout-minutes read from the run job")
+        for name in sorted(coverage.scripts()):
+            with self.subTest(name):
+                waits = sum(phase.DEADLINE.seconds + game_day.restore_bound(phase) + harness.REPORT_LAG_SECONDS
+                            for phase in game_day.phases(importlib.import_module(f"scenarios.{name}")))
+                self.assertLessEqual(waits + self.START_SECONDS, int(limit.group(1)) * 60)
 
 
 class Problems(unittest.TestCase):
