@@ -23,8 +23,10 @@ A read of any id (`GET`, ADR-294) is answered `200`, `delivered`, whatever the
 key and whether or not the id was ever sent.
 
 The worker reads a number from the user's `phoneNumber` attribute in
-Keycloak, and only while `phoneNumberVerified` is `true`. The realm export
-gives its demo customer one.
+Keycloak, and only while `phoneNumberVerified` is `true` and
+`phoneNumberVerifiedUntil`, in epoch seconds, is ahead
+([ADR-408](../../../docs/backend-architecture/adr/ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)).
+The realm export gives its demo customer all three.
 
 Keycloak sends the telephone sign-in's codes here too
 ([ADR-303](../../../docs/backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)),

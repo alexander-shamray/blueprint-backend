@@ -4,6 +4,7 @@ import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.text.MessageFormat;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +37,9 @@ final class PhoneSignInAuthenticator implements Authenticator {
 
     static final String NUMBER_ATTRIBUTE = "phoneNumber";
     static final String VERIFIED_ATTRIBUTE = "phoneNumberVerified";
+
+    /** The epoch second the last proof lapses at, which the contact read compares with its own clock (ADR-408). */
+    static final String VERIFIED_UNTIL_ATTRIBUTE = "phoneNumberVerifiedUntil";
 
     /** The request parameter, which Keycloak keeps as a client note of the authentication session. */
     static final String REQUEST_NOTE = AuthorizationEndpoint.LOGIN_SESSION_NOTE_ADDITIONAL_REQ_PARAMS_PREFIX + "sign_in";
@@ -220,6 +224,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
     private void signIn(AuthenticationFlowContext context, String number) {
         KeycloakSession session = context.getSession();
         RealmModel realm = context.getRealm();
+        Instant now = Instant.now();
 
         List<UserModel> holders = session.users()
             .searchForUserByUserAttributeStream(realm, NUMBER_ATTRIBUTE, number)
@@ -238,6 +243,14 @@ final class PhoneSignInAuthenticator implements Authenticator {
             if (!"true".equals(user.getFirstAttribute(VERIFIED_ATTRIBUTE))) {
                 context.getEvent().user(user).error("phone_number_unverified");
                 context.challenge(numberPage(context, number, "phoneSignInUnverified"));
+                return;
+            }
+
+            // The code proves who holds the number now, not that they are who proved it before (ADR-408).
+            if (!proofHolds(user.getFirstAttribute(VERIFIED_UNTIL_ATTRIBUTE), user.getCreatedTimestamp(),
+                    settings.proofLifespan(), now)) {
+                context.getEvent().user(user).error("phone_number_proof_lapsed");
+                context.challenge(numberPage(context, number, "phoneSignInLapsed"));
                 return;
             }
 
@@ -266,7 +279,25 @@ final class PhoneSignInAuthenticator implements Authenticator {
         context.getEvent().detail("auth_method", "phone-sign-in");
         // A disabled holder is refused by Keycloak itself once the user is set, as any sign-in is.
         context.setUser(user);
+        // After that refusal, so only a sign-in that happened moves the date.
+        user.setSingleAttribute(VERIFIED_UNTIL_ATTRIBUTE, lapsesAt(now, settings.proofLifespan()));
         context.success();
+    }
+
+    /** An account with no date counts from the day it was made (ADR-408); a date that is no number has lapsed. */
+    static boolean proofHolds(String until, Long createdMillis, Duration lifespan, Instant now) {
+        if (until == null)
+            return createdMillis != null && now.isBefore(Instant.ofEpochMilli(createdMillis).plus(lifespan));
+
+        try {
+            return now.getEpochSecond() < Long.parseLong(until);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    static String lapsesAt(Instant proved, Duration lifespan) {
+        return Long.toString(proved.plus(lifespan).getEpochSecond());
     }
 
     private Limits limits(AuthenticationFlowContext context) {

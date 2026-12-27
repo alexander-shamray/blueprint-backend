@@ -31,6 +31,7 @@ class SettingsTest {
         assertEquals(5, settings.numberSends());
         assertEquals(20, settings.addressSends());
         assertEquals(500, settings.realmSends());
+        assertEquals(Duration.ofDays(90), settings.proofLifespan());
     }
 
     @Test
@@ -85,6 +86,11 @@ class SettingsTest {
         assertThrows(IllegalStateException.class, () -> read(Map.of("countryCodes", "7,abc"), false));
         assertThrows(IllegalStateException.class, () -> read(Map.of("countryCodes", "0"), false));
         assertThrows(IllegalStateException.class, () -> read(Map.of("countryCodes", "1234"), false));
+    }
+
+    @Test
+    void the_proof_lifespan_is_read_in_days() {
+        assertEquals(Duration.ofDays(30), read(Map.of("proofLifespan", "30"), false).proofLifespan());
     }
 
     @Test

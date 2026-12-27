@@ -33,13 +33,14 @@ from pathlib import Path
 import read_admin
 
 
-# What the admin API answers for a profile where only an administrator edits the two SMS attributes (ADR-270),
+# What the admin API answers for a profile where only an administrator edits the SMS attributes (ADR-270),
 # with an attribute a customer edits beside them and a field the gate never reads.
 PROFILE = {
     "attributes": [
         {"name": "email", "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}},
         {"name": "phoneNumber", "validations": {"length": {"max": 20}}, "permissions": {"edit": ["admin"]}},
         {"name": "phoneNumberVerified", "permissions": {"edit": ["admin"]}},
+        {"name": "phoneNumberVerifiedUntil", "permissions": {"edit": ["admin"]}},
     ],
     "unmanagedAttributePolicy": "ADMIN_EDIT",
 }
@@ -720,7 +721,7 @@ class WhatItWrites(Stubbed):
 
     def test_an_unmanaged_policy_a_customer_writes_through_reaches_the_judgement(self):
         found = self.judged_after({"unmanagedAttributePolicy": "ENABLED"})
-        self.assertEqual(len(found), 2, found)
+        self.assertEqual(len(found), 3, found)
 
     def test_attributes_that_are_not_a_list_survive_both_projections_and_are_refused(self):
         """`fetch` projects and `load_realm` projects again, so a malformed list must stay malformed."""
