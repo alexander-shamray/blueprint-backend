@@ -2118,10 +2118,20 @@ jobs:
               exit 1
             fi
             if [ -n "$named" ]; then
+              # The label is whatever the image holding the tag says, so it is held to a commit's shape before git reads it.
+              if ! [[ "$named" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "::error::The main tag of ${{ matrix.image }} names an image whose revision label is no commit id, so no build of main made it."
+                exit 1
+              fi
               ancestor=0
               # A newer build can have moved the tag since the checkout, so its commit may not be here.
               git fetch --quiet origin "$named" 2>/dev/null || true
               git merge-base --is-ancestor "$named" "$GITHUB_SHA" || ancestor=$?
+              # Not older is newer only where that commit contains this one; main's history has no third case.
+              if [ "$ancestor" = 1 ] && ! git merge-base --is-ancestor "$GITHUB_SHA" "$named"; then
+                echo "::error::The main tag of ${{ matrix.image }} names $named, which neither contains $GITHUB_SHA nor is contained in it, so no build of main made it."
+                exit 1
+              fi
               case "$ancestor" in
                 0) ;;
                 1) echo "::notice::The main tag of ${{ matrix.image }} names $named, which is not an ancestor of $GITHUB_SHA; a newer build finished first and the tag stays."; exit 0 ;;
