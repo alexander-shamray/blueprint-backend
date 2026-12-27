@@ -411,6 +411,7 @@ decision looks wrong.
 | **ADR-402** | [A switch file that does not parse keeps the switches last read (#3077), amending ADR-113, ADR-115 and ADR-119](adr/ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md) |
 | **ADR-403** | [A despatch returns what an amended order's capture kept above its total (#3005), amending ADR-257, ADR-322 and ADR-399](adr/ADR-403-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md) |
 | **ADR-404** | [The rollout holds an image to the commit its tag names (#3099), amending ADR-109 and ADR-201](adr/ADR-404-the-rollout-holds-an-image-to-the-commit-its-tag-names-3099-amending-adr-109-and-adr-201.md) |
+| **ADR-405** | [A seller keeps a bounded number of drafts, and the search index's first read takes only what the search finds (#3098), amending ADR-293, ADR-306, ADR-362 and ADR-392](adr/ADR-405-a-seller-keeps-a-bounded-number-of-drafts-and-the-search-first-reads-only-what-it-finds-3098.md) |
 
 ---
 
