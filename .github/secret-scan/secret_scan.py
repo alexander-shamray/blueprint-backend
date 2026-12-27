@@ -227,9 +227,10 @@ def names_itself(match: re.Match[str]) -> bool:
 # end of the line, any read of its result and C#'s `!` and `?.`; or a prefixed string literal, as `r"..."` or `$"..."`.
 # The string has to hold a hole or a pattern's own punctuation; one that is plain text is a literal like any other.
 PREFIXED_STRING = r"(?:[A-Za-z]{1,2}|\$@?|@\$?)([\"']).*[{\[(\\].*\1"
-OPEN_CALL = r"[A-Za-z_][\w.]*(?:[(\[<].*)?\("
+DOTTED_NAME = r"[A-Za-z_]\w*(?:[!?]?\.\w+)*"
+OPEN_CALL = rf"{DOTTED_NAME}(?:[(\[<].*)?\("
 EXPRESSION = re.compile(
-    r"^(?:[A-Za-z_]\w*(?:[!?]?\.\w+)*[(\[<](?:.*(?:[(\[]|\]!|[)\]](?:!?\??\.[A-Za-z_]\w*!?)*))?"
+    rf"^(?:{DOTTED_NAME}[(\[<](?:.*(?:[(\[]|\]!|[)\]](?:!?\??\.[A-Za-z_]\w*!?)*))?"
     rf"|{PREFIXED_STRING})$")
 
 

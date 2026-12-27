@@ -336,6 +336,7 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct);"), [])
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct))"), [])
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: CreateToken("), [])
+        self.assertEqual(found("yaml-credential-value", "        token: store?.Find("), [])
         self.assertEqual(found("yaml-credential-value", '        token: $"{prefix}-x"'), [])
         self.assertEqual(found("yaml-credential-value", "        token: TestContext.Current.Token,"), [])
 
