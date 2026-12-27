@@ -81,7 +81,7 @@ public sealed class ExternalPricingTests(ServiceFixture fixture) : IAsyncLifetim
     }
 
     private WebApplicationFactory<Program> Host(Asked asked, Action<IServiceCollection>? more = null) =>
-        fixture.Factory.WithWebHostBuilder(builder =>
+        fixture.DeriveHost(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IPricingStep>();
