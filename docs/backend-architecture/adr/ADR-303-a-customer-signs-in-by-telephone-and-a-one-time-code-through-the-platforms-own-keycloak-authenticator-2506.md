@@ -122,6 +122,12 @@ IPv4-mapped address is counted as the IPv4 address it maps, as
 client holding a wider prefix still has the figure once for each /64 in it,
 and customers behind one /64 share it, as those behind one IPv4 address do.
 
+**Amended by
+[ADR-408](ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)**:
+a proof of the number lapses, 90 days after the last telephone sign-in as
+shipped. A code for an account whose proof has lapsed signs nobody in, and the
+authenticator writes `phoneNumberVerifiedUntil` beside the two attributes.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

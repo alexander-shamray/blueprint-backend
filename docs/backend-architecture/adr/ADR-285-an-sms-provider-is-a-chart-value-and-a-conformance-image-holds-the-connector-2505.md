@@ -57,6 +57,11 @@ passes while its unmanaged policy is absent, `DISABLED`, `ADMIN_VIEW` or
 second provider are still owed** as ADR-270 states them, and the suite
 holds what the first version of the protocol says and nothing more.
 
+**Amended by
+[ADR-408](ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)**:
+the realm gate judges a third attribute, `phoneNumberVerifiedUntil`, on the
+terms of the other two.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
