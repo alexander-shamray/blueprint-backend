@@ -47,7 +47,7 @@ one index row apiece, and the row is the only place they meet.
    [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
    ```
 
-   No blank lines between the three bold-led sentences. Prose wrapped at 80
+   No blank lines between the three bold-led sentences. Prose wrapped at 120
    columns. The footer is that line and nothing else: an ADR names no
    previous or next ADR, because appending one must not edit the one before
    it. A link to a chapter goes up one directory —

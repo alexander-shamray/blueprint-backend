@@ -23,7 +23,7 @@ is the number and the rest is the title, so an unquoted title stays whole.
 
    ## <N>.1 <First section>
 
-   <Prose wrapped at 80 columns. British spelling. State the decision, then
+   <Prose wrapped at 120 columns. British spelling. State the decision, then
    why, then what it costs.>
 
    ---
