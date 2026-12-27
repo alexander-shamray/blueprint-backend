@@ -128,6 +128,11 @@ class BrokerCalls(unittest.TestCase):
         run, _ = self.tool_run({"actions": [], "not_found": ["a"]}, returncode=1)
         self.assertEqual([], self.broker(run=run).discard("q_error", ["a"]))
 
+    def test_a_discard_from_a_queue_never_declared_has_nothing_to_do_and_leaves_no_record(self):
+        run, calls = self.tool_run({"error": "GET /api/queues/%2F/q_error: HTTP 404 Object Not Found"}, returncode=2)
+        self.assertEqual([], self.broker(run=run).discard("q_error", ["a"]))
+        self.assertFalse(os.path.exists(calls[0][0][10]))
+
     def test_a_discard_that_misses_an_id_or_is_refused_is_an_error_and_leaves_no_record(self):
         for document in ({"actions": [], "not_found": []}, {"error": "no credential"}):
             with self.subTest(document):

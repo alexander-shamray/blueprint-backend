@@ -149,7 +149,11 @@ class Compose:
 
     def unpause(self, service: str) -> None:
         # Unpausing a container that is not paused is an error to compose; restore must be safe to run twice.
-        self._call("unpause", service, check=False)
+        try:
+            self._call("unpause", service)
+        except GameDayError as error:
+            if "is not paused" not in str(error):
+                raise
 
     def running(self, service: str) -> bool:
         return bool(self._call("ps", "--status", "running", "-q", service).strip())
@@ -534,6 +538,11 @@ SOURCE_ADDRESS = "rabbitmq://rabbitmq/game-day"
 INSPECT_LIMIT = 1000
 
 
+def undeclared(document: dict) -> bool:
+    """Whether dead_letters.py was refused because the queue does not exist, as one nothing has faulted to does not."""
+    return "HTTP 404" in document.get("error", "")
+
+
 class Broker:
     """The broker as the queue runbooks reach it: as dead-letter-operator, through the Management API and the tool.
 
@@ -613,6 +622,8 @@ class Broker:
                 raise GameDayError(f"{error}; {record} is kept, it may hold the only copy of a message") from None
             if "error" in document:
                 keep = False
+                if undeclared(document):
+                    return []
                 raise GameDayError(f"dead_letters.py discard {queue} was refused: {document['error']}")
             discarded = [action["message_id"] for action in document["actions"] if action["action"] == "discarded"]
             failed = [action for action in document["actions"] if action["action"] in ("failed", "refused")]
@@ -628,6 +639,8 @@ class Broker:
     def ours(self, queue: str) -> list[str]:
         """The ids of the game day's own messages on `queue`: the envelopes `publish` sent, by their source."""
         code, document = self.tool("inspect", queue, "--limit", str(INSPECT_LIMIT))
+        if undeclared(document):
+            return []
         if "error" in document:
             raise GameDayError(f"dead_letters.py inspect {queue} was refused: {document['error']}")
         messages = document.get("messages", [])

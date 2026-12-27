@@ -239,11 +239,14 @@ class ComposeArgv(unittest.TestCase):
         self.assertNotIn("Local_Dev_Pa55w0rd!", " ".join(argv))
         self.assertIn("$MSSQL_SA_PASSWORD", " ".join(argv))
 
-    def test_a_failing_command_raises_and_unpause_alone_tolerates_it(self):
-        compose, _ = self.compose(returncode=1)
-        with self.assertRaises(harness.GameDayError):
-            compose.stop("rabbitmq")
-        compose.unpause("sql")
+    def test_a_failing_command_raises_and_unpause_tolerates_only_a_container_that_is_not_paused(self):
+        def failing(said):
+            return harness.Compose(lambda argv, **_: subprocess.CompletedProcess(argv, 1, "", said))
+
+        for act in ("stop", "unpause"):
+            with self.subTest(act), self.assertRaises(harness.GameDayError):
+                getattr(failing("Cannot connect to the Docker daemon"), act)("sql")
+        failing("Error response from daemon: Container 3f2a is not paused").unpause("sql")
 
     def test_redis_goes_through_redis_cli_in_the_named_service(self):
         compose, calls = self.compose(stdout="PONG\n")
