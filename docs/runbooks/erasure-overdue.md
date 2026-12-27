@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `ErasureRequestsOverdue`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | Any open `ErasureRequest` past its due time: `OverdueSweepService` has marked it `Overdue` |
+| Condition | Any unclosed `ErasureRequest` past its due time, whether or not `OverdueSweepService` has marked it `Overdue` |
 | Signal | `privacy.erasure.overdue` and `privacy.erasure.overdue.missing` by `responder`, `ErasureMetrics` in `src/Services/Privacy/Privacy.Infrastructure/Observability` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | The team that owns Privacy ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -53,12 +53,19 @@ The same from the database:
 SELECT r.RequestId, r.Status, r.RaisedAt, r.DueAt, r.Reissues, r.RespondersCsv
 FROM privacy.ErasureRequests r
 WHERE r.Status = 'Overdue'
+    OR (r.Status = 'Open' AND r.DueAt <= SYSDATETIMEOFFSET())
 ORDER BY r.DueAt;
 
 SELECT RequestId, Responder, Counted, Count, ReceivedAt, RetainedUntil
 FROM privacy.ErasureCompletions
 WHERE RequestId = @RequestId;
 ```
+
+A request the first query lists as `Open` is as late as an `Overdue` one and is
+fixed the same way; the sweep has only not marked it. If it stays `Open` for
+more than a few minutes, `overdue-sweep` is switched off
+([ADR-113](../backend-architecture/adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md))
+or failing, which Privacy's log shows; the reissue does not wait for either.
 
 A row with `Counted = 0` whose name is in the set is a holder that did answer,
 and keeps a record past what the request admits: see

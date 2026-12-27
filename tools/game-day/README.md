@@ -221,9 +221,10 @@ deadline, `OutboxLocalLaneStalled` after 128 of 150, and
 `OutboxBrokerLaneStalled` after 209 and 226 of 240. The last is close to its
 ceiling, which is what a sum of ceilings looks like when the cause lands on a
 bad phase of both intervals.
-`ErasureRequestsOverdue`, run on 2026-10-11, fired after 173 and 213 seconds of
-its deadline. `ErrorQueueDepth` and `SkippedQueueDepth`, run on 2026-10-11, each
-fired after 177 seconds of 240, and `QueueBacklogGrowing` after 712 of 780.
+`ErasureRequestsOverdue`, run on 2026-10-11, fired after 173 and 213 seconds, a
+wait for Privacy's sweep among them. `ErrorQueueDepth` and `SkippedQueueDepth`,
+run on 2026-10-11, each fired after 177 seconds of 240, and
+`QueueBacklogGrowing` after 712 of 780.
 
 **Reporting is a second evaluation.** Prometheus shows an alert one evaluation
 after the one whose expression first read true: the rule's entry in
@@ -301,7 +302,7 @@ three, and the erasure-overdue run, fired.
 | `contact-refused` | `ContactReadRefused` | `view-users` taken from `notifications-worker`'s, the stored contacts dropped | 32m40s |
 | `unscanned-shipment` | `UnscannedShipments` | a four-day-old Booked shipment planted through SQL | 4m08s |
 | `unattributed-order` | `UnattributedOrders` | an unowned payment fact planted through SQL, held 900 seconds | 18m40s |
-| `erasure-overdue` | `ErasureRequestsOverdue` | an Open request due a day ago planted through SQL, which Privacy's sweep marks | not timed |
+| `erasure-overdue` | `ErasureRequestsOverdue` | an Open request due a day ago planted through SQL | not timed |
 | `payment-pending` | `PaymentPendingOverdue` | a two-hour-old Pending intent planted through SQL, under a reference the simulator reads as pending | 34m57s |
 | `payment-review` | `PaymentNeedsAPerson` | a Pending intent of 1.00 EUR planted through SQL, which the simulator reads as 42.10 authorised | 32m46s |
 | `payment-reconciliation-faults` | `PaymentReconciliationFaulting` | a Pending intent planted through SQL on a channel no host configures, held past the 25-minute `for:` | 37m23s |
