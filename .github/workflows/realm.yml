@@ -221,25 +221,40 @@ jobs:
           # release the plan never did. `mapfile` keeps the line protocol the
           # subcommand emits, and the loop quotes the array.
           mapfile -t WORKLOAD_LIST <<< "$WORKLOADS"
+          # Every release is judged, a red one or not, so the log says which
+          # of them drifted. The subshell stands outside any `if` or `||`,
+          # which would switch its `set -e` off.
+          RED=()
           for WORKLOAD in "${WORKLOAD_LIST[@]}"; do
             echo "::group::$WORKLOAD"
-            # `--all`, for the reason the rollout gives: `identity.authority`
-            # has a default in every chart, and without it a release that
-            # never overrode the value answers a document with no `identity`
-            # key at all.
-            helm get values "$WORKLOAD" -n "$NAMESPACE" --all -o json \
-              > "$RUNNER_TEMP/$WORKLOAD.values.json"
-            DERIVED=$(python deploy/keycloak/realm_check.py authority \
-              --values "$RUNNER_TEMP/$WORKLOAD.values.json" \
-              --trusted-origin "$KEYCLOAK_TRUSTED_ORIGIN")
-            while IFS='=' read -r NAME VALUE; do
-              export "$NAME=$VALUE"
-            done <<< "$DERIVED"
-            python deploy/keycloak/read_admin.py --out "$RUNNER_TEMP/$WORKLOAD.realm.json"
-            python deploy/keycloak/realm_check.py check \
-              --realm "$RUNNER_TEMP/$WORKLOAD.realm.json" --kind deployed
+            set +e
+            (
+              set -e
+              # `--all`, for the reason the rollout gives: `identity.authority`
+              # has a default in every chart, and without it a release that
+              # never overrode the value answers a document with no `identity`
+              # key at all.
+              helm get values "$WORKLOAD" -n "$NAMESPACE" --all -o json \
+                > "$RUNNER_TEMP/$WORKLOAD.values.json"
+              DERIVED=$(python deploy/keycloak/realm_check.py authority \
+                --values "$RUNNER_TEMP/$WORKLOAD.values.json" \
+                --trusted-origin "$KEYCLOAK_TRUSTED_ORIGIN")
+              while IFS='=' read -r NAME VALUE; do
+                export "$NAME=$VALUE"
+              done <<< "$DERIVED"
+              python deploy/keycloak/read_admin.py --out "$RUNNER_TEMP/$WORKLOAD.realm.json"
+              python deploy/keycloak/realm_check.py check \
+                --realm "$RUNNER_TEMP/$WORKLOAD.realm.json" --kind deployed
+            )
+            JUDGED=$?
+            set -e
             echo "::endgroup::"
+            [ "$JUDGED" -eq 0 ] || RED+=("$WORKLOAD")
           done
+          if [ "${#RED[@]}" -gt 0 ]; then
+            echo "::error::Red or unread: ${RED[*]}"
+            exit 1
+          fi
         env:
           KEYCLOAK_TRUSTED_ORIGIN: ${{ vars.KEYCLOAK_TRUSTED_ORIGIN }}
           # KEYCLOAK_BASE_URL and KEYCLOAK_REALM are deliberately absent.
