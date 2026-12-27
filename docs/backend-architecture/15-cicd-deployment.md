@@ -318,8 +318,9 @@ self-clearing — and asserts that every service hosting §9.4's dispatcher eith
 publishes the outbox gauges or carries a stated exemption, which is the one
 gap the metric-name checks structurally cannot see. Stdlib Python over text, so
 it needs no restore and runs on the licence gate's terms. It reaches no
-Prometheus and no Grafana, and it does not validate rule syntax: `promtool`
-would be the tool for that, and adding it is a decision no chapter has taken.
+Prometheus and no Grafana, and it does not evaluate a rule: a second job of the
+same workflow does, with the `promtool` inside the image §14.1's Compose stack
+pins, over `platform-alerts.test.yaml`'s cases.
 
 The fourth is the canary tree. `.github/workflows/deploy.yml`'s `check` job,
 path-filtered to `deploy/canary/**` and to the inputs its plan reads, named

@@ -72,6 +72,8 @@ SOURCE_INPUTS = [
     "docs/runbooks",
     "docs/backend-architecture/13-observability.md",
     workflow_paths.HOME,
+    # Not read here: the workflow's promtool job takes its image from it.
+    "deploy/compose/infrastructure.yml",
 ]
 
 # The one file under docs/runbooks that is not a runbook. Declared rather than
