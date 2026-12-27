@@ -12,11 +12,19 @@ public sealed class OperatorSwitchHealthCheck(OperatorSwitches switches) : IHeal
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
-        IReadOnlyCollection<string> off = switches.Off;
-        string? named = off.Count == 0 ? null : $"Switched off by an operator: {string.Join(", ", off)}.";
+        IReadOnlyCollection<string> named = switches.Off;
+        IReadOnlyCollection<string> declared = named.Count == 0 ? [] : switches.Declared;
+
+        // A name nothing declares is never said to be off: the part the operator meant is still working.
+        string[] off = [.. named.Where(declared.Contains)];
+        string[] unknown = [.. named.Where(name => !declared.Contains(name)).Select(name => $"'{name}'")];
+        string? switched = off.Length == 0 ? null : $"Switched off by an operator: {string.Join(", ", off)}.";
+        string? mistaken = unknown.Length == 0
+            ? null
+            : $"No receive endpoint or worker declares {string.Join(", ", unknown)}, which switches nothing off.";
 
         // Whether or not a name is off: a scalar reloaded in binds as nothing off, which would read as healthy.
-        string?[] reasons = [switches.Unreadable, named];
+        string?[] reasons = [switches.Unreadable, switched, mistaken];
         string description = string.Join(" ", reasons.OfType<string>());
 
         return Task.FromResult(
