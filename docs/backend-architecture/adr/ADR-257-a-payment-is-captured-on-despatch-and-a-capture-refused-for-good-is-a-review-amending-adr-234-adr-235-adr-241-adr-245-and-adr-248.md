@@ -201,7 +201,7 @@ in one step. "It does not become `Captured`" and "A `captured` report for a
 `Pending` intent is still `unapplied`" above no longer hold.
 
 **Amended by
-[ADR-402](ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)**:
+[ADR-403](ADR-403-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)**:
 a `Captured` intent is no longer always left as it is. A despatch that finds one
 takes nothing, and returns what it keeps above an amended order's total.
 `CapturePayment` still changes nothing there.

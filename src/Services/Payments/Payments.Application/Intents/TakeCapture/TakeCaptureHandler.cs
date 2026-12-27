@@ -61,7 +61,7 @@ public sealed class TakeCaptureHandler(
             return Result.Success(new CaptureOutcome(intent?.Channel ?? "", CaptureOutcome.Unchanged));
 
         // The second trigger, a dispatch after an adopter's amount or the reverse, takes nothing. A despatch returns
-        // what an amended order's capture kept above its total; an amendment returns its own (ADR-402).
+        // what an amended order's capture kept above its total; an amendment returns its own (ADR-403).
         if (intent is { Status: PaymentIntentStatus.Captured })
         {
             if (command is { Amount: null, AfterDespatch: false } && record is not null)
@@ -202,7 +202,7 @@ public sealed class TakeCaptureHandler(
     /// <summary>Returns what a captured payment keeps above its share of an amended total.</summary>
     /// <remarks>
     /// The provider's report may record a whole-hold capture whose own unit faulted, and asks for no refund. Unless
-    /// an amendment or a refund came between, it asks as that unit did, and a refund made is replayed (ADR-402).
+    /// an amendment or a refund came between, it asks as that unit did, and a refund made is replayed (ADR-403).
     /// </remarks>
     private async Task ReturnExcessAsync(
         PaymentIntent captured,
@@ -249,7 +249,7 @@ public sealed class TakeCaptureHandler(
         }
         catch (PaymentMismatchException ex)
         {
-            // The faulted unit asked for another amount: no retry mends it, and supplements wait (ADR-402).
+            // The faulted unit asked for another amount: no retry mends it, and supplements wait (ADR-403).
             NotReturned(log, captured.Order.Value, captured.Reference!, RefundErrors.IdInUse.Code, ex);
         }
     }
