@@ -6,8 +6,7 @@ name: Observability
 # It reaches no Prometheus, no Grafana and no cluster. It asserts that §13.6's
 # alerts and §13.9's runbooks agree in both directions, and that every metric a
 # loaded rule or a dashboard panel reads is one this platform publishes —
-# §13.6's third leg. Whether a rules file is valid to Prometheus is a different
-# question, and adopting `promtool` is a decision no chapter has taken.
+# §13.6's third leg. The second job evaluates the loaded rules (§15.1).
 
 # The paths below are not maintained here: check.py declares them as
 # SOURCE_INPUTS beside the reads that need them, and asserts that both of this
@@ -21,6 +20,7 @@ on:
       - 'docs/runbooks/**'
       - 'src/**'
       - 'docs/backend-architecture/13-observability.md'
+      - 'deploy/compose/infrastructure.yml'
   push:
     branches: [main]
     paths:
@@ -30,6 +30,7 @@ on:
       - 'docs/runbooks/**'
       - 'src/**'
       - 'docs/backend-architecture/13-observability.md'
+      - 'deploy/compose/infrastructure.yml'
 
 permissions:
   contents: read
@@ -76,3 +77,18 @@ jobs:
       # The stress run's staircase arithmetic and its knee rules, as deploy/observability/README.md states them.
       - name: The stress run's knee holds
         run: node --test "deploy/observability/stress/*.test.js"
+
+  rules:
+    runs-on: ubuntu-latest
+    # Most of it is the pull of the stack's image.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The image's own promtool, so the cases are judged by the Prometheus that loads the rules (§15.1).
+      - name: The loaded rules fire when they should
+        run: |
+          image="$(sed -nE 's/^ +image: (grafana\/otel-lgtm:[^ ]+)$/\1/p' deploy/compose/infrastructure.yml)"
+          test -n "$image"
+          docker run --rm --network none -v "$PWD/deploy/observability/alerts:/rules:ro" -w /rules \
+            --entrypoint /otel-lgtm/prometheus/promtool "$image" test rules platform-alerts.test.yaml

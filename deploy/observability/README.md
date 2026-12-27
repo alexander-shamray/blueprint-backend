@@ -11,7 +11,7 @@ argument.
 ```
 alerts/
   platform-alerts.yaml    LOADED
-  platform-alerts.test.yaml  its `promtool test rules` cases, run by hand
+  platform-alerts.test.yaml  its `promtool test rules` cases, run in CI
   awaiting-signal.yaml    NOT loaded — their instrument does not exist yet
 dashboards/
   golden-signals.json     RED per service, plus §13.7's two request rows
@@ -36,6 +36,16 @@ py -3.12 deploy/observability/check.py
 Stdlib Python, no dependencies, no restore — the licence gate's terms, and for
 the same reason: it reads text, so it can run before anything is built. CI runs
 it in `.github/workflows/observability.yml`, path-filtered.
+
+It does not evaluate a rule. The same workflow's `rules` job does, over
+`alerts/platform-alerts.test.yaml`, with the `promtool` of the image
+`deploy/compose/infrastructure.yml` pins; by hand, from the root:
+
+```bash
+docker run --rm -v "$PWD/deploy/observability/alerts:/rules:ro" -w /rules \
+    --entrypoint /otel-lgtm/prometheus/promtool grafana/otel-lgtm:<tag> \
+    test rules platform-alerts.test.yaml
+```
 
 It asserts the following. The first two are §13.9's pairing in both directions;
 the middle ones are §13.6's third leg — *"an alert has three parts: a condition,
