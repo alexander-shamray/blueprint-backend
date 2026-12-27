@@ -1,0 +1,316 @@
+using System.Net;
+using System.Text.Json;
+using Common.Application;
+using Common.Contracts.Shipping.V1;
+using Common.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Payments.Application;
+using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Orders.RecordOrderAmended;
+using Payments.Application.Orders.RecordOrderCancelled;
+using Payments.Application.Provider;
+using Payments.TestSupport;
+using PspSimulator;
+using Shouldly;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using Xunit;
+using Response = WireMock.ResponseBuilders.Response;
+
+namespace Payments.Api.Tests;
+
+/// <summary>A whole-hold capture whose unit faulted, completed by the channel's report (ADR-322).</summary>
+[Collection(nameof(IntegrationCollection))]
+public sealed class FaultedCaptureTests(ServiceFixture fixture) : IAsyncLifetime
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await fixture.ResetAsync();
+
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/capabilities").UsingGet())
+            .AtPriority(0)
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(
+                    "{\"holdBeforeCapture\":true,\"partialCapture\":false,\"partialRefund\":true,\"void\":true," +
+                    "\"readByKey\":true}"));
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task A_despatch_delivered_again_returns_what_a_faulted_whole_capture_kept_above_the_total_once()
+    {
+        Guid order = await SeedAsync("psp_fault_a", total: 39.60m, revision: 2);
+        await FaultAtTheRefundAsync(order);
+        await ReportCapturedAsync("psp_fault_a", 4210);
+
+        await DespatchAsync(order);
+        await DespatchAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:2.50:Succeeded");
+        RefundCalls().Distinct().ShouldHaveSingleItem("the fault's own refund is replayed, key and amount alike");
+        RefundCalls().Count.ShouldBe(2, "the faulted call and one after the report");
+        Calls("/capture").ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_refund_made_by_a_unit_that_never_committed_is_replayed_and_recorded()
+    {
+        Guid order = await SeedAsync("psp_fault_b", total: 39.60m, revision: 2);
+        await DespatchAsync(order);
+
+        // As a commit that failed on every retry leaves them: the provider has both and the service neither.
+        await fixture.ExecuteAsync(
+            """
+            DELETE FROM payments.Refunds WHERE OrderId = {0};
+            UPDATE payments.PaymentIntents
+            SET Status = 'Authorised', CapturedAmount = NULL, CapturedAt = NULL
+            WHERE OrderId = {0};
+            """,
+            order);
+
+        await ReportCapturedAsync("psp_fault_b", 4210);
+        await DespatchAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:2.50:Succeeded");
+        RefundCalls().Distinct().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task The_first_payment_returns_its_own_excess_before_a_supplement_still_held_is_taken()
+    {
+        Guid order = await SeedAsync("psp_fault_c", total: 39.60m, revision: 2);
+        await SeedSupplementAsync(order, "psp_fault_d");
+        await FaultAtTheRefundAsync(order);
+        await ReportCapturedAsync("psp_fault_c", 4210);
+
+        await DespatchAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:7.70:Succeeded");
+        (await KeptAsync(order)).ShouldBe(39.60m);
+        RefundCalls().Distinct().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_supplement_captured_whole_returns_its_excess_when_the_despatch_comes_again()
+    {
+        // The total is below the supplement alone, so the first payment owes all of itself and the supplement 1.20.
+        Guid order = await SeedAsync("psp_fault_e", total: 4.00m, revision: 2);
+        await SeedSupplementAsync(order, "psp_fault_f");
+        await fixture.ExecuteAsync(
+            """
+            UPDATE payments.PaymentIntents
+            SET Status = 'Captured', CapturedAmount = Amount, CapturedAt = SYSDATETIMEOFFSET()
+            WHERE OrderId = {0};
+            """,
+            order);
+
+        await DespatchAsync(order);
+        await DespatchAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:42.10:Succeeded,1:1.20:Succeeded");
+        (await KeptAsync(order)).ShouldBe(4.00m);
+    }
+
+    [Fact]
+    public async Task An_amendment_part_way_through_its_payments_is_left_to_finish_them()
+    {
+        // The amendment's first unit returned the supplement, and the first payment's part is its next unit's.
+        Guid order = await SeedAsync("psp_fault_g", total: 47.30m, revision: 1);
+        await SeedSupplementAsync(order, "psp_fault_h");
+        await DespatchAsync(order);
+        await AmendAsync(order, 2, 30.00m, units: 1);
+
+        await DespatchAsync(order);
+        (await RefundsAsync(order)).ShouldBe("1:5.20:Succeeded");
+
+        await AmendAsync(order, 2, 30.00m);
+        (await RefundsAsync(order)).ShouldBe("0:12.10:Succeeded,1:5.20:Succeeded");
+    }
+
+    [Fact]
+    public async Task A_capture_within_the_total_and_one_of_an_order_never_amended_return_nothing()
+    {
+        Guid within = await SeedAsync("psp_fault_i", total: 42.10m, revision: 2);
+        Guid unamended = await SeedAsync("psp_fault_j", total: 39.60m, revision: null);
+        await ReportCapturedAsync("psp_fault_i", 4210);
+        await ReportCapturedAsync("psp_fault_j", 4210);
+
+        await DespatchAsync(within);
+        await DespatchAsync(unamended);
+
+        Calls("/refunds").ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_cancelled_orders_capture_is_left_to_its_cancellation()
+    {
+        Guid order = await SeedAsync("psp_fault_k", total: 39.60m, revision: 2);
+        await ReportCapturedAsync("psp_fault_k", 4210);
+        await CancelAsync(order);
+
+        await DespatchAsync(order);
+
+        (await RefundsAsync(order)).ShouldBe("0:42.10:Succeeded");
+    }
+
+    /// <summary>A despatch the provider captured for and refused the refund of, so its unit rolled back.</summary>
+    private async Task FaultAtTheRefundAsync(Guid order)
+    {
+        // Once: the scenario's next state matches no mapping here, so the simulator's own answers after it.
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/*/refunds").UsingPost())
+            .AtPriority(0)
+            .InScenario($"fault-{order}")
+            .WillSetStateTo("faulted")
+            .RespondWith(Response.Create().WithStatusCode(409));
+
+        await Should.ThrowAsync<PaymentMismatchException>(() => DespatchAsync(order));
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM payments.PaymentIntents WHERE OrderId = {0} AND Status = 'Captured'",
+            order)).ShouldBe(0);
+    }
+
+    private async Task ReportCapturedAsync(string reference, long amountMinor)
+    {
+        using HttpClient client = fixture.Factory.CreateClient();
+        using HttpRequestMessage request = NotificationSigner.Request(
+            PaymentsApiFactory.Channel,
+            PaymentsApiFactory.LocalNotificationSecret,
+            NotificationSigner.Body($"evt_{reference}", reference, ProviderNotification.Captured, amountMinor));
+        using HttpResponseMessage response = await client.SendAsync(request, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = Status FROM payments.PaymentIntents WHERE Reference = {0}",
+            reference)).ShouldBe("Captured");
+    }
+
+    private async Task DespatchAsync(Guid order)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        await new ShipmentDispatchedHandler(
+                scope.ServiceProvider.GetRequiredService<IDispatcher>(),
+                NullLogger<ShipmentDispatchedHandler>.Instance)
+            .HandleAsync(
+                new ShipmentDispatched
+                {
+                    MessageId = Guid.CreateVersion7(),
+                    CorrelationId = order,
+                    OccurredAt = DateTimeOffset.UtcNow,
+                    OrderId = order,
+                    TrackingNumber = "TRK-1"
+                },
+                Ct);
+    }
+
+    /// <summary>The amendment as its consumer dispatches it, stopped after a number of units.</summary>
+    private async Task AmendAsync(Guid order, int revision, decimal total, int units = int.MaxValue)
+    {
+        RecordOrderAmendedCommand amended = new(order, revision, total, "EUR", null);
+        AmendedReturn? next = await SendAmendedAsync(amended);
+
+        for (int unit = 1; next is not null && unit < units; unit++)
+            next = await SendAmendedAsync(amended with { Next = next });
+    }
+
+    private async Task<AmendedReturn?> SendAmendedAsync(RecordOrderAmendedCommand command)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        return (await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(command, Ct)).Value;
+    }
+
+    private async Task CancelAsync(Guid order)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        RecordOrderCancelledCommand cancelled = new(order, DateTimeOffset.UtcNow);
+
+        (await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(cancelled, Ct))
+            .IsSuccess.ShouldBeTrue();
+    }
+
+    private int Calls(string suffix) =>
+        fixture.Provider.LogEntries.Count(e => e.RequestMessage!.Path!.EndsWith(suffix, StringComparison.Ordinal));
+
+    /// <summary>Each refund call's idempotency key and amount, which a replay repeats.</summary>
+    private List<string> RefundCalls() =>
+    [
+        .. fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage!.Path!.EndsWith("/refunds", StringComparison.Ordinal))
+            .Select(e =>
+            {
+                using JsonDocument body = JsonDocument.Parse(e.RequestMessage!.Body!);
+
+                return $"{e.RequestMessage.Headers!["Idempotency-Key"].Single()} " +
+                    body.RootElement.GetProperty("amountMinor").GetInt64();
+            })
+    ];
+
+    /// <summary>The order's refunds, each as its payment's sequence, its amount and its status.</summary>
+    private Task<string?> RefundsAsync(Guid order) =>
+        fixture.ScalarAsync<string?>(
+            """
+            SELECT Value = STRING_AGG(CONCAT(Sequence, ':', CONVERT(decimal(19, 2), Amount), ':', Status), ',')
+                WITHIN GROUP (ORDER BY Sequence)
+            FROM payments.Refunds WHERE OrderId = {0}
+            """,
+            order);
+
+    private Task<decimal> KeptAsync(Guid order) =>
+        fixture.ScalarAsync<decimal>(
+            """
+            SELECT Value =
+                (SELECT SUM(CapturedAmount) FROM payments.PaymentIntents WHERE OrderId = {0}) -
+                (SELECT SUM(Amount) FROM payments.Refunds WHERE OrderId = {0})
+            """,
+            order);
+
+    /// <summary>An order holding 42.10 whose total and revision are as its amendment left them.</summary>
+    private async Task<Guid> SeedAsync(string reference, decimal total, int? revision)
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders (OrderId, CustomerId, TotalAmount, Currency, PlacedAt)
+            VALUES ({0}, {1}, {3}, 'EUR', SYSDATETIMEOFFSET());
+            INSERT INTO payments.PaymentIntents (OrderId, Status, Amount, Currency, Channel, Reference, CreatedAt)
+            VALUES ({0}, 'Authorised', 42.10, 'EUR', 'default', {2}, SYSDATETIMEOFFSET());
+            """,
+            order,
+            Guid.CreateVersion7(),
+            reference,
+            total);
+
+        if (revision is { } amended)
+        {
+            await fixture.ExecuteAsync(
+                "UPDATE payments.PaymentOrders SET Revision = {1} WHERE OrderId = {0}",
+                order,
+                amended);
+        }
+
+        return order;
+    }
+
+    /// <summary>A supplement of 5.20 held beside the first payment, applied by the order's first amendment.</summary>
+    private Task SeedSupplementAsync(Guid order, string reference) =>
+        fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentSupplements (OrderId, Sequence, Amount, Currency, AppliedRevision)
+            VALUES ({0}, 1, 5.20, 'EUR', 1);
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, CreatedAt)
+            VALUES ({0}, 1, 'Authorised', 5.20, 'EUR', 'default', {1}, SYSDATETIMEOFFSET());
+            """,
+            order,
+            reference);
+}
