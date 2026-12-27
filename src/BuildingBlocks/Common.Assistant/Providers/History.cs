@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Common.Assistant.Providers;
 
@@ -21,12 +22,18 @@ public sealed record UserMessage(string Content) : HistoryMessage;
 public sealed record PhotoMessage(ReadOnlyMemory<byte> Jpeg, string Content) : HistoryMessage;
 
 /// <summary>
-/// One provider round's reply: its text, the tools it asked for, and the blocks only its adapter reads.
+/// One provider round's reply as the blocks it came in, whose order an adapter keeps, each run of text as one
+/// <see cref="TextDelta"/>. <see cref="Text"/>, <see cref="Calls"/> and <see cref="Opaque"/> are views of it.
 /// </summary>
-public sealed record AssistantMessage(
-    string Text,
-    IReadOnlyList<ToolCall> Calls,
-    IReadOnlyList<JsonNode> Opaque) : HistoryMessage;
+// The views are what is serialised: a block's declared type is abstract, and would be written, and counted, empty.
+public sealed record AssistantMessage([property: JsonIgnore] IReadOnlyList<ProviderEvent> Blocks) : HistoryMessage
+{
+    public string Text => string.Concat(Blocks.OfType<TextDelta>().Select(t => t.Text));
+
+    public IReadOnlyList<ToolCall> Calls => [.. Blocks.OfType<ToolCall>()];
+
+    public IReadOnlyList<JsonNode> Opaque => [.. Blocks.OfType<Opaque>().Select(o => o.Payload)];
+}
 
 /// <summary>Every result of one tool round, in one message, in the order the calls were asked for.</summary>
 public sealed record ToolResultsMessage(IReadOnlyList<ToolResult> Results) : HistoryMessage;

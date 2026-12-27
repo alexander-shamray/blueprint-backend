@@ -452,6 +452,7 @@ public sealed class AssistantSession : IDisposable
                     lock (gate)
                     {
                         round.Text.Append(delta.Text);
+                        round.Add(delta);
                         Interlocked.Add(ref held, delta.Text.Length);
 
                         if (round.ReplyAt is int at)
@@ -470,10 +471,11 @@ public sealed class AssistantSession : IDisposable
                     break;
                 case ToolCall call:
                     round.Calls.Add(call);
+                    round.Blocks.Add(call);
 
                     break;
                 case Opaque block:
-                    round.Opaque.Add(block.Payload);
+                    round.Blocks.Add(block);
 
                     break;
                 case UsageReport report:
@@ -501,14 +503,14 @@ public sealed class AssistantSession : IDisposable
     {
         lock (gate)
         {
-            if (complete && (round.Text.Length > 0 || round.Calls.Count > 0 || round.Opaque.Count > 0))
+            if (complete && round.Blocks.Count > 0)
             {
-                Append(new AssistantMessage(round.Text.ToString(), [.. round.Calls], [.. round.Opaque]));
+                Append(new AssistantMessage([.. round.Blocks]));
             }
             else if (round.Text.Length > 0)
             {
                 round.Calls.Clear();
-                Append(new AssistantMessage(round.Text.ToString(), [], []));
+                Append(new AssistantMessage([new TextDelta(round.Text.ToString())]));
             }
         }
     }
@@ -761,7 +763,8 @@ public sealed class AssistantSession : IDisposable
 
         public List<ToolCall> Calls { get; } = [];
 
-        public List<JsonNode> Opaque { get; } = [];
+        // Text, calls and opaque blocks in the order they came, each run of text as one block.
+        public List<ProviderEvent> Blocks { get; } = [];
 
         public Usage Usage { get; set; } = Usage.None;
 
@@ -776,6 +779,18 @@ public sealed class AssistantSession : IDisposable
         public string? Category { get; set; }
 
         public int? ReplyAt { get; set; }
+
+        public void Add(TextDelta delta)
+        {
+            if (Blocks.LastOrDefault() is TextDelta run)
+            {
+                Blocks[^1] = new TextDelta(run.Text + delta.Text);
+            }
+            else
+            {
+                Blocks.Add(delta);
+            }
+        }
     }
 }
 
