@@ -81,8 +81,9 @@ public sealed class Order : AggregateRoot<OrderId>
 
     private decimal? _heldAmount;
 
-    /// <summary>What Payments authorised for the order, each supplement applied included, less what an amendment gave
-    /// back after a capture; an amendment is judged against it (ADR-315, ADR-379, ADR-398).</summary>
+    /// <summary>What Payments authorised for the order, each supplement applied included, less what a capture
+    /// left or an amendment gave back after one; an amendment is judged against it (ADR-315, ADR-379, ADR-410).
+    /// </summary>
     /// <remarks>Null until confirmed; a confirmation older than the column was for the authorisation amount (ADR-311).
     /// </remarks>
     public Money? HeldAmount =>
@@ -93,6 +94,9 @@ public sealed class Order : AggregateRoot<OrderId>
 
     // Payments has taken money for the order, so it gives back what an amendment takes off (ADR-398).
     private bool _paymentCaptured;
+
+    // What was kept of the first payment, once its capture is heard of (ADR-410).
+    private decimal? _paymentKept;
 
     /// <summary>Zero until an amendment changes the order, then one above the last (ADR-319, ADR-334).</summary>
     public int Revision { get; private set; }
@@ -354,6 +358,8 @@ public sealed class Order : AggregateRoot<OrderId>
         EnsureStatus(OrderStatus.AwaitingPayment);
         _heldAmount = (heldAmount is { } held ? Money.Of(held, _currency) : AuthorisationAmount).Amount;
         Status = OrderStatus.Confirmed;
+        // A channel that charges in one step may have reported its capture already.
+        LowerHeld();
         // Total and Lines are required by the V2.OrderConfirmed contract (§9.1, ADR-282);
         // the mapper has only the event to work from.
         Raise(
@@ -548,27 +554,36 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>Payments took one of the order's payments, a supplement's included, so from here on what an amendment
     /// takes off is given back and is no longer held.</summary>
+    /// <param name="sequence">Which supplement it was, or zero for the order's first payment (ADR-372).</param>
+    /// <param name="kept">What was taken, less what goes back at once.</param>
     /// <remarks>Convergent, and nothing once the order is packed, since no amendment follows (ADR-398).</remarks>
-    public void RecordCapture()
+    public void RecordCapture(int sequence, decimal kept)
     {
         if (Status is not (OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment or OrderStatus.Confirmed))
             return;
 
         _paymentCaptured = true;
+        // A supplement's sum decides nothing: applying it amends the order, which then holds its total (ADR-410).
+        if (sequence == 0)
+            _paymentKept = kept;
+
         LowerHeld();
     }
 
-    /// <summary>Brings the amount held down to the total where Payments has refunded the rest.</summary>
-    /// <remarks>Not before the first amendment, until which nothing is refunded, nor while a supplement is waited for,
-    /// whose amount was computed from the sum held then (ADR-398).</remarks>
+    /// <summary>Brings the amount held down to the total once the order is amended, since Payments gives the rest
+    /// back, and before the first amendment to what was kept of the payment.</summary>
+    /// <remarks>Not while a supplement is waited for, whose amount was computed from the sum held then (ADR-398), and
+    /// never below the total, or an amendment that raises nothing would need a payment (ADR-410).</remarks>
     private void LowerHeld()
     {
-        if (_paymentCaptured
-            && Status is OrderStatus.Confirmed
-            && Revision > 0
-            && PendingProposal is not { State: ProposalState.AwaitingPayment }
-            && Total.Amount < HeldAmount!.Value.Amount)
-            _heldAmount = Total.Amount;
+        if (!_paymentCaptured
+            || Status is not OrderStatus.Confirmed
+            || PendingProposal is { State: ProposalState.AwaitingPayment })
+            return;
+
+        decimal held = HeldAmount!.Value.Amount;
+        decimal kept = Revision > 0 ? 0m : _paymentKept ?? held;
+        _heldAmount = Math.Min(held, Math.Max(kept, Total.Amount));
     }
 
     private AmendmentProposal? AwaitingSupplement(int sequence) =>
