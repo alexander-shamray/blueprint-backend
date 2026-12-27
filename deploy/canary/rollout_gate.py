@@ -86,8 +86,7 @@ def _archived(live: list[str]) -> dict[str, tuple[str, bool]]:
     for index, line in enumerate(live):
         match = ARCHIVED.search(line)
         if match:
-            found[match.group("into")] = (
-                match.group("revision"), _resolved_above(live, index))
+            found[match.group("into")] = (match.group("revision"), _resolved_above(live, index))
     return found
 
 

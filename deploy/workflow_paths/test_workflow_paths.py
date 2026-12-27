@@ -157,7 +157,10 @@ class TheWorkflowCheck(unittest.TestCase):
 
     def test_an_unreadable_workflow_is_a_failure(self):
         found = workflow_paths.check_workflow_covers_inputs(
-            self.file.with_name("absent.yml"), ["src"], reader="gate.py", label=".github/workflows/absent.yml")
+            self.file.with_name("absent.yml"),
+            ["src"],
+            reader="gate.py",
+            label=".github/workflows/absent.yml")
         self.assertEqual(len(found), 1, found)
         self.assertIn(".github/workflows/absent.yml is not readable", found[0])
 
@@ -188,8 +191,11 @@ class TheCommandLine(unittest.TestCase):
 
     def run_main(self, *argv: str, stdin: str = "") -> tuple[int, str]:
         out = io.StringIO()
-        with (contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()),
-              mock.patch("sys.stdin", io.StringIO(stdin))):
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(io.StringIO()),
+            mock.patch("sys.stdin", io.StringIO(stdin))
+        ):
             code = workflow_paths.main(list(argv))
         return code, out.getvalue()
 
@@ -230,8 +236,9 @@ class TheBothTriggersRule(unittest.TestCase):
 
     def test_a_local_workflow_that_loses_a_trigger_is_still_named(self):
         managed = self.managed(".github/workflows/setup.yml", "docs/gate.yml")
-        self.assertEqual(missing_filters({"gate.yml": workflow(push=["a/**"])}, managed),
-                         [("gate.yml", "pull_request")])
+        self.assertEqual(
+            missing_filters({"gate.yml": workflow(push=["a/**"])}, managed),
+            [("gate.yml", "pull_request")])
 
 
 class TheWorkflowFilesThemselves(unittest.TestCase):

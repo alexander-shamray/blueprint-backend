@@ -69,8 +69,14 @@ DEPLOY_WORKFLOW = ".github/workflows/deploy.yml"
 # and a subtree the triggers do not name reaches `main` with the gate skipped.
 CANARY_PLAN = "deploy/canary"
 
-SOURCE_INPUTS = [LIFETIME_SOURCE, GRANT_SOURCE, COMPOSE_REALM, CHART_VALUES, DEPLOY_WORKFLOW, CANARY_PLAN,
-                 workflow_paths.HOME]
+SOURCE_INPUTS = [
+    LIFETIME_SOURCE,
+    GRANT_SOURCE,
+    COMPOSE_REALM,
+    CHART_VALUES,
+    DEPLOY_WORKFLOW,
+    CANARY_PLAN,
+    workflow_paths.HOME]
 
 WORKFLOW_PATH = ".github/workflows/realm.yml"
 
@@ -159,18 +165,32 @@ ADMIN_API_MAPPER = "oidc-admin-api-audience-mapper"
 # Grants a client turns on by attribute rather than by flag. No obligation
 # names one for any client, so each is refused wherever it is on; Keycloak
 # reads only "true" as on, and this refuses anything but "false".
-GRANT_ATTRIBUTES = ("oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled",
-                    "standard.token.exchange.enabled", "oauth2.jwt.authorization.grant.enabled")
+GRANT_ATTRIBUTES = (
+    "oauth2.device.authorization.grant.enabled",
+    "oidc.ciba.grant.enabled",
+    "standard.token.exchange.enabled",
+    "oauth2.jwt.authorization.grant.enabled")
 
 # The mapper types the shipped realm uses, and any other is refused. Keycloak has
 # others that add a role, rename one, or write a claim or an audience under a config
 # key this gate does not read, so a list of the bad ones would trail its releases.
 MAPPER_TYPES = (
-    "oidc-acr-mapper", "oidc-address-mapper", ADMIN_API_MAPPER, "oidc-allowed-origins-mapper",
-    AUDIENCE_MAPPER, "oidc-audience-resolve-mapper", "oidc-full-name-mapper",
-    "oidc-organization-membership-mapper", "oidc-sub-mapper", "oidc-usermodel-attribute-mapper",
-    ROLE_MAPPER, "oidc-usermodel-property-mapper", "oidc-usermodel-realm-role-mapper",
-    "oidc-usersessionmodel-note-mapper", "saml-organization-membership-mapper", "saml-role-list-mapper",
+    "oidc-acr-mapper",
+    "oidc-address-mapper",
+    ADMIN_API_MAPPER,
+    "oidc-allowed-origins-mapper",
+    AUDIENCE_MAPPER,
+    "oidc-audience-resolve-mapper",
+    "oidc-full-name-mapper",
+    "oidc-organization-membership-mapper",
+    "oidc-sub-mapper",
+    "oidc-usermodel-attribute-mapper",
+    ROLE_MAPPER,
+    "oidc-usermodel-property-mapper",
+    "oidc-usermodel-realm-role-mapper",
+    "oidc-usersessionmodel-note-mapper",
+    "saml-organization-membership-mapper",
+    "saml-role-list-mapper",
 )
 
 # The two entries Keycloak accepts in `webOrigins` that are not origins, named
@@ -218,8 +238,15 @@ DEFAULT_PORTS = {"http": 80, "https": 443}
 # rather than avoided by every message downstream. Redacting at load makes the
 # property structural rather than a rule every future author must remember.
 CREDENTIAL_KEYS = frozenset({
-    "secret", "password", "value", "privateKey", "publicKey", "certificate",
-    "bindCredential", "clientSecret", "adminPassword",
+    "secret",
+    "password",
+    "value",
+    "privateKey",
+    "publicKey",
+    "certificate",
+    "bindCredential",
+    "clientSecret",
+    "adminPassword",
 })
 REDACTED = "<redacted by realm_check>"
 
@@ -238,12 +265,21 @@ REALM_FIELDS = (
     "refreshTokenMaxReuse",
     "sslRequired",
     "bruteForceProtected")
-CLIENT_FIELDS = ("clientId", "enabled", "standardFlowEnabled", "implicitFlowEnabled",
-                 "directAccessGrantsEnabled", "serviceAccountsEnabled", "publicClient",
-                 "redirectUris", "defaultClientScopes", "optionalClientScopes", "webOrigins",
-                 "rootUrl", "fullScopeAllowed")
-CLIENT_ATTRIBUTES = ("use.refresh.tokens", "access.token.lifespan",
-                     "pkce.code.challenge.method", *GRANT_ATTRIBUTES)
+CLIENT_FIELDS = (
+    "clientId",
+    "enabled",
+    "standardFlowEnabled",
+    "implicitFlowEnabled",
+    "directAccessGrantsEnabled",
+    "serviceAccountsEnabled",
+    "publicClient",
+    "redirectUris",
+    "defaultClientScopes",
+    "optionalClientScopes",
+    "webOrigins",
+    "rootUrl",
+    "fullScopeAllowed")
+CLIENT_ATTRIBUTES = ("use.refresh.tokens", "access.token.lifespan", "pkce.code.challenge.method", *GRANT_ATTRIBUTES)
 
 # What decides a service-account token's roles and claims: mappers by type,
 # claim and the client they name, scope mappings by subject, role names and
@@ -351,7 +387,9 @@ def read_access_token_lifetime(root: Path = ROOT) -> int:
         line for line in text.splitlines() if not line.lstrip().startswith("//"))
     matches = re.findall(
         DECLARATION_START + r"readonly\s+TimeSpan\s+AccessTokenLifetime\s*=\s*"
-        r"TimeSpan\.FromSeconds\(\s*(\d+)\s*\)", code, re.MULTILINE)
+        r"TimeSpan\.FromSeconds\(\s*(\d+)\s*\)",
+        code,
+        re.MULTILINE)
     if len(matches) != 1:
         raise SystemExit(
             f"realm-gate: {LIFETIME_SOURCE} declares AccessTokenLifetime "
@@ -804,8 +842,14 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
     problems += check_user_profile(realm, kind)
     problems += check_phone_step(realm, kind)
     problems += check_audience_scope(realm, audience)
-    for found, name in ((named, BROWSER_CLIENT), (mobile, MOBILE_CLIENT), (worker, WORKER_CLIENT),
-                        (contact, CONTACT_CLIENT), (bff, BFF_CLIENT), (importer, IMPORT_CLIENT)):
+    for found, name in (
+        (named, BROWSER_CLIENT),
+        (mobile, MOBILE_CLIENT),
+        (worker, WORKER_CLIENT),
+        (contact, CONTACT_CLIENT),
+        (bff, BFF_CLIENT),
+        (importer, IMPORT_CLIENT)
+    ):
         if found:
             problems += check_token_writers(realm, found[0], name)
     caps = expanded_caps(contact_grant)
@@ -1257,8 +1301,12 @@ def check_mobile_client(client: dict) -> list[str]:
 
 
 def check_service_account_client(
-        client: dict, name: str, read: str, leak: str,
-        owner: str = "ADR-052") -> tuple[list[str], list, list]:
+    client: dict,
+    name: str,
+    read: str,
+    leak: str,
+    owner: str = "ADR-052"
+) -> tuple[list[str], list, list]:
     """What every service-account client here shares: confidential, enabled,
     minting for itself alone."""
     problems: list[str] = []
@@ -1284,9 +1332,11 @@ def check_service_account_client(
             "which reaches the host as a refused credential; §11.5's table "
             "turns service accounts on for every such client")
 
-    for flag, what in (("standardFlowEnabled", "an authorization-code flow"),
-                       ("directAccessGrantsEnabled", "a password grant"),
-                       ("implicitFlowEnabled", "an implicit flow")):
+    for flag, what in (
+        ("standardFlowEnabled", "an authorization-code flow"),
+        ("directAccessGrantsEnabled", "a password grant"),
+        ("implicitFlowEnabled", "an implicit flow")
+    ):
         if client.get(flag) is not False:
             problems.append(
                 f"client {name!r} has {flag}={client.get(flag)!r}, "
@@ -1294,9 +1344,7 @@ def check_service_account_client(
 
     defaults = client.get("defaultClientScopes")
     optional = client.get("optionalClientScopes")
-    return (problems,
-            defaults if isinstance(defaults, list) else [],
-            optional if isinstance(optional, list) else [])
+    return (problems, defaults if isinstance(defaults, list) else [], optional if isinstance(optional, list) else [])
 
 
 def address_readers(realm: dict) -> list[dict]:
@@ -1321,7 +1369,9 @@ def check_worker_client(client: dict, name: str = WORKER_CLIENT) -> list[str]:
     its service account's user, which this gate does not read; the cap on what
     reaches its token is `check_scope_cap`'s (ADR-077)."""
     problems, defaults, optional = check_service_account_client(
-        client, name, "address",
+        client,
+        name,
+        "address",
         "Its secret is a deployment value, so the blast radius of that secret "
         "leaking has to stay one order's address and never a token for a "
         "person in this realm")
@@ -1350,7 +1400,9 @@ def check_contact_client(client: dict) -> list[str]:
     `check_worker_client` gives; what is left is a client that mints for itself
     alone, and a token no service of this platform accepts."""
     problems, defaults, optional = check_service_account_client(
-        client, CONTACT_CLIENT, "contact",
+        client,
+        CONTACT_CLIENT,
+        "contact",
         "Its secret already reads every user's profile, so a leak of it must "
         "never also be a token for a person in this realm")
 
@@ -1399,9 +1451,12 @@ def check_admin_api_scope(realm: dict) -> list[str]:
 def check_bff_client(client: dict) -> list[str]:
     """Section 11.5's row for the BFF, on `check_worker_client`'s terms."""
     problems, defaults, optional = check_service_account_client(
-        client, BFF_CLIENT, "service",
+        client,
+        BFF_CLIENT,
+        "service",
         "Its secret is a deployment value, so a leak of it must stay the BFF's "
-        "own calls and never a token for a person in this realm", "§11.5")
+        "own calls and never a token for a person in this realm",
+        "§11.5")
 
     if "commerce-api" not in defaults:
         problems.append(
@@ -1422,9 +1477,12 @@ def check_bff_client(client: dict) -> list[str]:
 def check_import_client(client: dict) -> list[str]:
     """ADR-368's row for Exchange, on `check_worker_client`'s terms."""
     problems, defaults, optional = check_service_account_client(
-        client, IMPORT_CLIENT, "import",
+        client,
+        IMPORT_CLIENT,
+        "import",
         "Its secret already writes any seller's products, prices and figures, so "
-        "a leak of it must never also be a token for a person in this realm", "ADR-368")
+        "a leak of it must never also be a token for a person in this realm",
+        "ADR-368")
 
     if "commerce-api" not in defaults:
         problems.append(
@@ -1446,8 +1504,10 @@ def check_scope_documents(realm: dict) -> list[str]:
 
     Absent is refused rather than read as empty: `read_admin.py` always writes
     them, so a realm without one is a realm whose cap nobody read."""
-    shapes = {"clientScopes": (list, "array"), "scopeMappings": (list, "array"),
-              "clientScopeMappings": (dict, "object")}
+    shapes = {
+        "clientScopes": (list, "array"),
+        "scopeMappings": (list, "array"),
+        "clientScopeMappings": (dict, "object")}
     problems = [
         f"the realm document carries no {key} {shape}, so what a service-account "
         "token carries would be judged against nothing (ADR-077)"
@@ -1712,8 +1772,11 @@ def described(realm_roles: set[str], client_roles: dict[str, set[str]]) -> str:
     return "; ".join(parts) or "nothing"
 
 
-def composed(realm: dict, realm_roles: set[str], client_roles: dict[str, set[str]]) -> tuple[
-        set[str], dict[str, set[str]]]:
+def composed(
+    realm: dict,
+    realm_roles: set[str],
+    client_roles: dict[str, set[str]]
+) -> tuple[set[str], dict[str, set[str]]]:
     """The roles given and every role they compose, transitively, out of the realm's own role list."""
     roles = realm.get("roles") if isinstance(realm.get("roles"), dict) else {}
     lookup: dict[tuple[str | None, str], object] = {}
@@ -1803,7 +1866,8 @@ def check_scope_cap(realm: dict, client: dict, name: str, kind: str, expanded: d
 
     roles = realm.get("roles")
     owned = roles.get("client", {}).get(name) if isinstance(roles, dict) and isinstance(
-        roles.get("client"), dict) else None
+        roles.get("client"),
+        dict) else None
     if owned:
         problems.append(
             f"client {name!r} defines roles of its own. Keycloak keeps a client's own "
@@ -2140,7 +2204,10 @@ def check_source_inputs_covers_reads() -> list[str]:
     reads = {r for r in quoted | used
              if r != WORKFLOW_PATH and r != OWN_TREE and not r.startswith(f"{OWN_TREE}/")}
     return problems + workflow_paths.check_reads_declared(
-        reads, SOURCE_INPUTS, reader="deploy/keycloak", label=WORKFLOW_PATH)
+        reads,
+        SOURCE_INPUTS,
+        reader="deploy/keycloak",
+        label=WORKFLOW_PATH)
 
 
 def check_workflow_covers_inputs(root: Path = ROOT) -> list[str]:
@@ -2150,8 +2217,10 @@ def check_workflow_covers_inputs(root: Path = ROOT) -> list[str]:
     one branch later; the reader is `workflow_paths`'s.
     """
     return workflow_paths.check_workflow_covers_inputs(
-        root / WORKFLOW_PATH, SOURCE_INPUTS + [OWN_TREE, WORKFLOW_PATH],
-        reader="deploy/keycloak", label=WORKFLOW_PATH)
+        root / WORKFLOW_PATH,
+        SOURCE_INPUTS + [OWN_TREE, WORKFLOW_PATH],
+        reader="deploy/keycloak",
+        label=WORKFLOW_PATH)
 
 
 def load_realm(path: Path) -> dict:
@@ -2183,21 +2252,31 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     check = commands.add_parser("check", help="one realm document against the obligations")
-    check.add_argument("--realm", type=Path, default=ROOT / COMPOSE_REALM,
-                       help="a Keycloak realm export, or the file read_admin.py wrote; "
-                            f"defaults to {COMPOSE_REALM}, the one realm this repository owns")
-    check.add_argument("--kind", required=True, choices=KINDS,
-                       help="which realm this is; it has no default because one obligation inverts on it")
+    check.add_argument(
+        "--realm",
+        type=Path,
+        default=ROOT / COMPOSE_REALM,
+        help="a Keycloak realm export, or the file read_admin.py wrote; "
+             f"defaults to {COMPOSE_REALM}, the one realm this repository owns")
+    check.add_argument(
+        "--kind",
+        required=True,
+        choices=KINDS,
+        help="which realm this is; it has no default because one obligation inverts on it")
 
     commands.add_parser("inputs", help="this gate's reads against its workflow's triggers")
 
-    authority = commands.add_parser(
-        "authority", help="the realm to read, derived from the release's own values")
-    authority.add_argument("--values", required=True, type=Path,
-                           help="`helm get values <release> -o json` for the release being rolled")
-    authority.add_argument("--trusted-origin", required=True,
-                           help="the identity provider this deployment is willing to authenticate "
-                                "to; the release's authority must name it")
+    authority = commands.add_parser("authority", help="the realm to read, derived from the release's own values")
+    authority.add_argument(
+        "--values",
+        required=True,
+        type=Path,
+        help="`helm get values <release> -o json` for the release being rolled")
+    authority.add_argument(
+        "--trusted-origin",
+        required=True,
+        help="the identity provider this deployment is willing to authenticate "
+             "to; the release's authority must name it")
 
     args = parser.parse_args(argv[1:])
 

@@ -99,7 +99,12 @@ def _may_overlap(pattern: str, entry: str) -> bool:
 
 
 def check_workflow_covers_inputs(
-        workflow: Path, required: list[str], *, reader: str, label: str | None = None) -> list[str]:
+    workflow: Path,
+    required: list[str],
+    *,
+    reader: str,
+    label: str | None = None
+) -> list[str]:
     """Both triggers of `workflow` carry a filter covering every `required` entry.
 
     A missing trigger or empty filter fails: a parser that read nothing would
@@ -128,8 +133,7 @@ def check_workflow_covers_inputs(
     return problems
 
 
-def check_reads_declared(
-        reads: set[str], declared: list[str], *, reader: str, label: str) -> list[str]:
+def check_reads_declared(reads: set[str], declared: list[str], *, reader: str, label: str) -> list[str]:
     """Every read is declared, whole or as a directory prefix, never a substring.
 
     The workflow check cannot see a read the list omits; an empty `reads` fails.

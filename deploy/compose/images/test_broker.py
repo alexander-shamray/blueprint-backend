@@ -81,8 +81,9 @@ class BrokerHostnameTests(unittest.TestCase):
     def test_the_rabbitmq_service_has_a_fixed_hostname(self):
         lines = INFRASTRUCTURE.read_text(encoding="utf-8").splitlines()
 
-        self.assertIsNotNone(fixed_hostname(service(lines, "rabbitmq")),
-                             "the rabbitmq service needs a literal hostname, or its data is lost on recreate (§14.1)")
+        self.assertIsNotNone(
+            fixed_hostname(service(lines, "rabbitmq")),
+            "the rabbitmq service needs a literal hostname, or its data is lost on recreate (§14.1)")
 
     def test_only_the_services_own_literal_key_counts(self):
         def found(*body: str) -> str | None:
@@ -91,28 +92,43 @@ class BrokerHostnameTests(unittest.TestCase):
 
         self.assertEqual(found("    hostname: rabbitmq"), "rabbitmq")
         self.assertEqual(found("    ports: []", "  # a note", "    hostname: 'broker'  # why"), "broker")
-        for body in ([], ["    # hostname: rabbitmq"], ["    hostname:"], ["    hostname: ''"],
-                     ["    hostname: ${BROKER_HOST:-rabbitmq}"], ["    build:", "      hostname: rabbitmq"]):
+        for body in (
+            [],
+            ["    # hostname: rabbitmq"],
+            ["    hostname:"],
+            ["    hostname: ''"],
+            ["    hostname: ${BROKER_HOST:-rabbitmq}"],
+            ["    build:", "      hostname: rabbitmq"]
+        ):
             with self.subTest(body=body):
                 self.assertIsNone(found(*body))
 
     def test_the_rabbitmq_service_keeps_its_data_on_the_volume(self):
         lines = INFRASTRUCTURE.read_text(encoding="utf-8").splitlines()
 
-        self.assertIn(DATA_MOUNT, mounts(service(lines, "rabbitmq")),
-                      f"the rabbitmq service needs {DATA_MOUNT}, or its data is lost on recreate (§14.1)")
+        self.assertIn(
+            DATA_MOUNT,
+            mounts(service(lines, "rabbitmq")),
+            f"the rabbitmq service needs {DATA_MOUNT}, or its data is lost on recreate (§14.1)")
 
     def test_only_the_services_own_volume_entries_count(self):
         def found(*body: str) -> list[str]:
             return mounts(service(["  rabbitmq:", *body, "  other:", f"    volumes: [ {DATA_MOUNT} ]"], "rabbitmq"))
 
-        for body in ([f"    volumes: [ {DATA_MOUNT} ]"], [f'    volumes: [ "{DATA_MOUNT}" ]  # why'],
-                     ["    volumes:", "    # a note", f"      - {DATA_MOUNT}"],
-                     ["    volumes:", f"    - '{DATA_MOUNT}'"]):
+        for body in (
+            [f"    volumes: [ {DATA_MOUNT} ]"],
+            [f'    volumes: [ "{DATA_MOUNT}" ]  # why'],
+            ["    volumes:", "    # a note", f"      - {DATA_MOUNT}"],
+            ["    volumes:", f"    - '{DATA_MOUNT}'"]
+        ):
             with self.subTest(body=body):
                 self.assertEqual(found(*body), [DATA_MOUNT])
-        for body in ([], [f"    # volumes: [ {DATA_MOUNT} ]"], ["    tmpfs:", f"      - {DATA_MOUNT}"],
-                     ["    volumes:", f"      # - {DATA_MOUNT}"]):
+        for body in (
+            [],
+            [f"    # volumes: [ {DATA_MOUNT} ]"],
+            ["    tmpfs:", f"      - {DATA_MOUNT}"],
+            ["    volumes:", f"      # - {DATA_MOUNT}"]
+        ):
             with self.subTest(body=body):
                 self.assertEqual(found(*body), [])
 
@@ -130,19 +146,26 @@ class BrokerHostnameTests(unittest.TestCase):
         def found(*body: str) -> list[str]:
             return departures(["services:", *body], "rabbitmq")
 
-        for body in (["  rabbitmq:", "    hostname: broker"], ["  rabbitmq:", "    hostname: ${BROKER_HOST}"],
-                     ["  rabbitmq:  # why", "    'hostname': ''"], ["  rabbitmq: { hostname: rabbitmq }"],
-                     ["  rabbitmq:", "    volumes: [ other:/var/lib/rabbitmq ]"],
-                     ["  rabbitmq:", "    volumes:", "      - ${DATA:-x}:/var/lib/rabbitmq:ro"],
-                     ["  rabbitmq:", "    volumes:", "      - type: tmpfs", "        target: /var/lib/rabbitmq"],
-                     ["  rabbitmq:", "    volumes: !reset []"], ["  rabbitmq: !reset {}"],
-                     ["  rabbitmq:", "    volumes: !override", "      - ./a.conf:/etc/rabbitmq/a.conf:ro"]):
+        for body in (
+            ["  rabbitmq:", "    hostname: broker"],
+            ["  rabbitmq:", "    hostname: ${BROKER_HOST}"],
+            ["  rabbitmq:  # why", "    'hostname': ''"],
+            ["  rabbitmq: { hostname: rabbitmq }"],
+            ["  rabbitmq:", "    volumes: [ other:/var/lib/rabbitmq ]"],
+            ["  rabbitmq:", "    volumes:", "      - ${DATA:-x}:/var/lib/rabbitmq:ro"],
+            ["  rabbitmq:", "    volumes:", "      - type: tmpfs", "        target: /var/lib/rabbitmq"],
+            ["  rabbitmq:", "    volumes: !reset []"],
+            ["  rabbitmq: !reset {}"],
+            ["  rabbitmq:", "    volumes: !override", "      - ./a.conf:/etc/rabbitmq/a.conf:ro"]
+        ):
             with self.subTest(body=body):
                 self.assertEqual(len(found(*body)), 1)
-        for body in (["  rabbitmq:", "    ports: []"], ["  rabbitmq:", "    hostname: rabbitmq"],
-                     ["  rabbitmq:", f"    volumes: [ {DATA_MOUNT}, ./a.conf:/etc/rabbitmq/a.conf:ro ]"],
-                     ["  api:", "    hostname: api", "    depends_on:",
-                      "      rabbitmq: { condition: service_healthy }"]):
+        for body in (
+            ["  rabbitmq:", "    ports: []"],
+            ["  rabbitmq:", "    hostname: rabbitmq"],
+            ["  rabbitmq:", f"    volumes: [ {DATA_MOUNT}, ./a.conf:/etc/rabbitmq/a.conf:ro ]"],
+            ["  api:", "    hostname: api", "    depends_on:", "      rabbitmq: { condition: service_healthy }"]
+        ):
             with self.subTest(body=body):
                 self.assertEqual(found(*body), [])
 

@@ -237,8 +237,10 @@ def _dispatch_options(text: str) -> set[str] | None:
     # Each key bare or quoted, as a quoted one is the same key to Actions and unread would read as no menu.
     for flow in re.finditer(r"""(?m)^[ \t]*(["']?)workload\1[ \t]*:[ \t]*(\{.*)$""", text):
         # A quoted scalar with a colon may fake a key, so it is blanked; one without may be a key or 'choice'.
-        mapping = re.sub(r"""'[^']*'|"(?:[^"\\]|\\.)*\"""", lambda q: "''" if ":" in q.group(0) else q.group(0),
-                         flow.group(2))
+        mapping = re.sub(
+            r"""'[^']*'|"(?:[^"\\]|\\.)*\"""",
+            lambda q: "''" if ":" in q.group(0) else q.group(0),
+            flow.group(2))
         if re.search(r"""\boptions["']?[ \t]*:|\btype["']?[ \t]*:[ \t]*["']?choice\b""", mapping):
             listed = re.search(r"""\boptions["']?[ \t]*:[ \t]*\[([^\]]*)\]""", mapping)
             parts = listed.group(1).split(",") if listed else []

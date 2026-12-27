@@ -15,23 +15,39 @@ import workflow_paths  # noqa: E402  (ADR-132 holds the workflow-filter checks t
 # check.py owns the rule parser and PromQL tokeniser check 5 reads alerts with;
 # loaded by path, since `check` is too common a name to put on sys.path.
 _SPEC = importlib.util.spec_from_file_location(
-    "observability_check", Path(__file__).resolve().parents[1] / "observability" / "check.py")
+    "observability_check",
+    Path(__file__).resolve().parents[1] / "observability" / "check.py")
 OBSERVABILITY_GATE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(OBSERVABILITY_GATE)
 
 from analysis import (
-    EXPORTED_SERIES, HTTP_FAILURES, HTTP_HISTOGRAM, METER_INSTRUMENTS, NOT_STREAMED, SIGNALS, _workload_series,
+    EXPORTED_SERIES,
+    HTTP_FAILURES,
+    HTTP_HISTOGRAM,
+    METER_INSTRUMENTS,
+    NOT_STREAMED,
+    SIGNALS,
+    _workload_series,
     series_read,
 )
 from csharp_sources import (
-    CONSUMER_REGISTRATION, SAGA_REGISTRATION, _host_assemblies, _literal_arguments,
-    _probe_routes_are_readable, _registers, probe_exclusion,
+    CONSUMER_REGISTRATION,
+    SAGA_REGISTRATION,
+    _host_assemblies,
+    _literal_arguments,
+    _probe_routes_are_readable,
+    _registers,
+    probe_exclusion,
 )
 from descriptor_model import ROOT, SHARED_KEY, PlanError, entries, telemetry_name
 from release_inputs import IMAGE_REVISION, RELEASE_NAME
 from rollout_gate import (
-    _rollout_follows_the_migrator, _rollout_holds_shared_values, _rollout_keeps_values_empty,
-    _rollout_outlasts_the_dwells, _rollout_reads_the_image_source, _rollout_rolls_off_ladder_in_place,
+    _rollout_follows_the_migrator,
+    _rollout_holds_shared_values,
+    _rollout_keeps_values_empty,
+    _rollout_outlasts_the_dwells,
+    _rollout_reads_the_image_source,
+    _rollout_rolls_off_ladder_in_place,
 )
 from workflow_reads import HOST_NAME, WORKFLOW, WORKFLOW_PATH, _descriptors_agree, _smoke_reads
 
@@ -63,8 +79,13 @@ TRIGGER_PATHS = SOURCE_INPUTS + ["deploy/canary", WORKFLOW_PATH]
 # The gate over the plan
 # --------------------------------------------------------------------------
 
-def check(plan_document: dict, root: Path = ROOT, source: Path | None = None,
-          workload: str | None = None, installed: Path | None = None) -> list[str]:
+def check(
+    plan_document: dict,
+    root: Path = ROOT,
+    source: Path | None = None,
+    workload: str | None = None,
+    installed: Path | None = None
+) -> list[str]:
     """Every way the plan and its descriptors can be wrong, found without a cluster.
 
     Failures are collected, so one run reports them all. `source` is the tree
@@ -256,8 +277,7 @@ def check(plan_document: dict, root: Path = ROOT, source: Path | None = None,
     #    defines, so a gateway image that receives no messages would be
     #    refused for lacking a MassTransit meter it has no reason to carry.
     if workload in trees and trees[workload] is not root:
-        failures += _metrics_are_vouched_for(
-            sorted(_workload_series(workloads[workload])), root, trees[workload])
+        failures += _metrics_are_vouched_for(sorted(_workload_series(workloads[workload])), root, trees[workload])
 
     # 6. The gate's own subject. Checks 3, 4 and 5 all compare against
     #    something parsed out of another file, and a parser that quietly
@@ -342,8 +362,7 @@ def _descriptor_types(workloads: dict) -> list[str]:
     return failures
 
 
-def _workloads_declare_what_they_receive(workloads: dict, signals: dict,
-                                         trees: dict[str, Path]) -> list[str]:
+def _workloads_declare_what_they_receive(workloads: dict, signals: dict, trees: dict[str, Path]) -> list[str]:
     """Every workload declares a known signal, and each registration its signal.
 
     A consumer owes consume and a saga owes saga, unless an exemption argues
@@ -665,8 +684,10 @@ def _verified_versions() -> str:
 def _workflow_covers_inputs() -> list[str]:
     """Both of the deploy workflow's triggers cover every SOURCE_INPUTS entry."""
     return workflow_paths.check_workflow_covers_inputs(
-        WORKFLOW, TRIGGER_PATHS,
-        reader="deploy/canary/canary.py", label=WORKFLOW_PATH)
+        WORKFLOW,
+        TRIGGER_PATHS,
+        reader="deploy/canary/canary.py",
+        label=WORKFLOW_PATH)
 
 
 def _migrated_by_reads(name: str, workloads: dict) -> list[str]:

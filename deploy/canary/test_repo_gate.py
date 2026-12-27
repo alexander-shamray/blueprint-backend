@@ -93,8 +93,7 @@ class SignalTests(unittest.TestCase):
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(
-            any("workloads.shipping" in f and "under broker:" in f for f in failures), failures)
+        self.assertTrue(any("workloads.shipping" in f and "under broker:" in f for f in failures), failures)
 
     def test_a_workload_with_no_signal_still_argues_its_http_exemption(self) -> None:
         failures = repo_gate.check(self._unjudged_gateway(offLadder="nothing to judge it on"))
@@ -123,8 +122,7 @@ class HttpExemptionTests(unittest.TestCase):
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(
-            any("inventory-api" in f and "httpExemption" in f for f in failures), failures)
+        self.assertTrue(any("inventory-api" in f and "httpExemption" in f for f in failures), failures)
 
     def test_an_empty_http_exemption_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
@@ -157,7 +155,8 @@ class VouchingTests(unittest.TestCase):
         alerts = tmp / "deploy" / "observability" / "alerts"
         alerts.mkdir(parents=True)
         (alerts / "platform-alerts.yaml").write_text(
-            self.ALERTS if alerts_text is None else alerts_text, encoding="utf-8")
+            self.ALERTS if alerts_text is None else alerts_text,
+            encoding="utf-8")
         web = tmp / "src" / "BuildingBlocks" / "Common.Web"
         web.mkdir(parents=True)
         (web / "ObservabilityExtensions.cs").write_text(registration, encoding="utf-8")
@@ -166,8 +165,7 @@ class VouchingTests(unittest.TestCase):
     def test_a_meter_registration_vouches_for_a_declared_series(self) -> None:
         root = self.root_with('.AddMeter("MassTransit")\n')
 
-        failures = repo_gate._metrics_are_vouched_for(
-            ["messaging_masstransit_consume_ea_total"], root, root)
+        failures = repo_gate._metrics_are_vouched_for(["messaging_masstransit_consume_ea_total"], root, root)
 
         self.assertEqual(failures, [])
 
@@ -176,8 +174,7 @@ class VouchingTests(unittest.TestCase):
         the meter this platform collects, so deleting that line goes red."""
         root = self.root_with('.AddMeter("Commerce.Messaging")\n')
 
-        failures = repo_gate._metrics_are_vouched_for(
-            ["messaging_masstransit_consume_ea_total"], root, root)
+        failures = repo_gate._metrics_are_vouched_for(["messaging_masstransit_consume_ea_total"], root, root)
 
         self.assertTrue(any("MassTransit" in f for f in failures), failures)
 
@@ -192,8 +189,7 @@ class VouchingTests(unittest.TestCase):
             with self.subTest(registration=registration):
                 root = self.root_with(registration)
 
-                failures = repo_gate._metrics_are_vouched_for(
-                    ["messaging_masstransit_consume_ea_total"], root, root)
+                failures = repo_gate._metrics_are_vouched_for(["messaging_masstransit_consume_ea_total"], root, root)
 
                 self.assertTrue(any("MassTransit" in f for f in failures), failures)
 
@@ -224,8 +220,7 @@ class VouchingTests(unittest.TestCase):
     def test_an_undeclared_series_no_alert_reads_still_fails(self) -> None:
         root = self.root_with('.AddMeter("MassTransit")\n')
 
-        failures = repo_gate._metrics_are_vouched_for(
-            ["messaging_masstransit_invented_total"], root, root)
+        failures = repo_gate._metrics_are_vouched_for(["messaging_masstransit_invented_total"], root, root)
 
         self.assertTrue(failures)
 
@@ -271,8 +266,7 @@ class VouchingTests(unittest.TestCase):
         )
         root = self.root_with('.AddMeter("MassTransit")\n', alerts)
 
-        failures = repo_gate._metrics_are_vouched_for(
-            ["http_server_request_duration_seconds_count"], root, root)
+        failures = repo_gate._metrics_are_vouched_for(["http_server_request_duration_seconds_count"], root, root)
 
         self.assertTrue(failures)
 
@@ -326,8 +320,7 @@ class LadderTests(unittest.TestCase):
     """Check 1 reports a malformed step as a failure, never as a traceback."""
 
     def test_a_step_without_an_integer_weight_is_a_failure_not_a_type_error(self) -> None:
-        for bad in ({"dwellMinutes": 10}, {"weight": "5", "dwellMinutes": 10},
-                    {"weight": True, "dwellMinutes": 10}, 5):
+        for bad in ({"dwellMinutes": 10}, {"weight": "5", "dwellMinutes": 10}, {"weight": True, "dwellMinutes": 10}, 5):
             with self.subTest(step=bad):
                 plan = descriptor_model.load_plan()
                 plan["steps"] = [bad, *plan["steps"][1:]]
@@ -369,8 +362,10 @@ class LadderTests(unittest.TestCase):
 
     def test_dwells_the_rollout_job_cannot_outlast_are_a_failure(self) -> None:
         plan = descriptor_model.load_plan()
-        plan["steps"] = [{"weight": 5, "dwellMinutes": 100}, {"weight": 50, "dwellMinutes": 50},
-                         {"weight": 100, "dwellMinutes": 0}]
+        plan["steps"] = [
+            {"weight": 5, "dwellMinutes": 100},
+            {"weight": 50, "dwellMinutes": 50},
+            {"weight": 100, "dwellMinutes": 0}]
 
         failures = repo_gate.check(plan)
 
@@ -379,8 +374,11 @@ class LadderTests(unittest.TestCase):
     def test_dwells_that_fit_alone_but_not_beside_the_upgrades_are_a_failure(self) -> None:
         """Three 40-minute dwells fit the 150-minute cap alone, not beside four 20-minute upgrades."""
         plan = descriptor_model.load_plan()
-        plan["steps"] = [{"weight": 5, "dwellMinutes": 40}, {"weight": 25, "dwellMinutes": 40},
-                         {"weight": 50, "dwellMinutes": 40}, {"weight": 100, "dwellMinutes": 0}]
+        plan["steps"] = [
+            {"weight": 5, "dwellMinutes": 40},
+            {"weight": 25, "dwellMinutes": 40},
+            {"weight": 50, "dwellMinutes": 40},
+            {"weight": 100, "dwellMinutes": 0}]
 
         failures = repo_gate.check(plan)
 
@@ -481,8 +479,7 @@ class DescriptorTypeTests(unittest.TestCase):
     """A descriptor field of the wrong JSON type is a failure, never a traceback."""
 
     def test_a_field_of_the_wrong_type_is_a_failure_not_a_type_error(self) -> None:
-        for key, bad in (("serviceName", ["Ordering.Api"]), ("chart", 7),
-                         ("signals", [["http"]]), ("signals", "http")):
+        for key, bad in (("serviceName", ["Ordering.Api"]), ("chart", 7), ("signals", [["http"]]), ("signals", "http")):
             with self.subTest(key=key, value=bad):
                 plan = descriptor_model.load_plan()
                 name = sorted(descriptor_model.entries(plan["workloads"]))[0]
@@ -525,7 +522,8 @@ class MinimumRequestsTests(unittest.TestCase):
 
         self.assertTrue(repo_gate._minimum_requests_express_the_error_rate(short))
         self.assertEqual(
-            repo_gate._minimum_requests_express_the_error_rate(self.shipped() | {"minimumRequests": 100}), [])
+            repo_gate._minimum_requests_express_the_error_rate(self.shipped() | {"minimumRequests": 100}),
+            [])
 
     def test_a_value_that_is_not_a_number_fails_rather_than_passes(self) -> None:
         # errorRate 1 makes True arithmetically enough, so only the bool guard refuses it.
@@ -601,30 +599,27 @@ class AlertThresholdTests(unittest.TestCase):
         alerts.mkdir(parents=True)
         (alerts / "platform-alerts.yaml").write_text(
             rule("ErrorRateGateway", gateway) + rule("ErrorRateService", service)
-            + rule("Latency", latency), encoding="utf-8")
+            + rule("Latency", latency),
+            encoding="utf-8")
         return tmp
 
     def test_agreeing_rules_pass(self) -> None:
-        self.assertEqual(
-            repo_gate._thresholds_match_alerts(self.THRESHOLDS, self.root_with()), [])
+        self.assertEqual(repo_gate._thresholds_match_alerts(self.THRESHOLDS, self.root_with()), [])
 
     def test_a_retuned_gateway_rule_alone_fails(self) -> None:
-        failures = repo_gate._thresholds_match_alerts(
-            self.THRESHOLDS, self.root_with(gateway="0.005"))
+        failures = repo_gate._thresholds_match_alerts(self.THRESHOLDS, self.root_with(gateway="0.005"))
 
         self.assertTrue(any("errorRate" in f and "0.005" in f for f in failures), failures)
 
     def test_a_retuned_service_rule_alone_fails(self) -> None:
-        failures = repo_gate._thresholds_match_alerts(
-            self.THRESHOLDS, self.root_with(service="0.02"))
+        failures = repo_gate._thresholds_match_alerts(self.THRESHOLDS, self.root_with(service="0.02"))
 
         self.assertTrue(any("errorRate" in f and "0.02" in f for f in failures), failures)
 
     def test_a_missing_gateway_rule_fails_rather_than_passes(self) -> None:
         root = self.root_with()
         rules = root / "deploy" / "observability" / "alerts" / "platform-alerts.yaml"
-        rules.write_text(rules.read_text(encoding="utf-8").replace("ErrorRateGateway", "Renamed"),
-                         encoding="utf-8")
+        rules.write_text(rules.read_text(encoding="utf-8").replace("ErrorRateGateway", "Renamed"), encoding="utf-8")
 
         failures = repo_gate._thresholds_match_alerts(self.THRESHOLDS, root)
 
@@ -676,9 +671,11 @@ class AlertMatcherTests(unittest.TestCase):
 
     def test_an_alert_that_counts_the_probes_fails(self) -> None:
         exclusion = f'http_route!~"{csharp_sources.probe_exclusion(descriptor_model.ROOT)}"'
-        for spelled, alert in ((f'service_name="Gateway.Api", {exclusion}', "ErrorRateGateway"),
-                               (f'service_name!="Gateway.Api", {exclusion}', "ErrorRateService"),
-                               (f'http_response_streamed!="true", {exclusion}', "Latency")):
+        for spelled, alert in (
+            (f'service_name="Gateway.Api", {exclusion}', "ErrorRateGateway"),
+            (f'service_name!="Gateway.Api", {exclusion}', "ErrorRateService"),
+            (f'http_response_streamed!="true", {exclusion}', "Latency")
+        ):
             with self.subTest(alert=alert):
                 failures = self.failures_with(self.RULES, spelled, spelled.split(",")[0], count=1)
 
@@ -703,8 +700,10 @@ class AlertMatcherTests(unittest.TestCase):
         self.assertTrue(any("ErrorRateService" in failure for failure in failures), failures)
 
     def test_a_renamed_tag_fails(self) -> None:
-        for tag, label in (("rpc.grpc.status_code", "rpc_grpc_status_code"),
-                           ("http.response.streamed", "http_response_streamed")):
+        for tag, label in (
+            ("rpc.grpc.status_code", "rpc_grpc_status_code"),
+            ("http.response.streamed", "http_response_streamed")
+        ):
             with self.subTest(tag=tag):
                 failures = self.failures_with(self.TAGS, tag, "renamed")
 
@@ -793,8 +792,7 @@ class SourceInputTests(unittest.TestCase):
         """The subject, before the reads: the files the scan opens. A glob that
         found only `canary.py` would see none of the reads the split moved."""
         names = {path.name for path in self.script_modules()}
-        self.assertLessEqual(
-            {"canary.py", "repo_gate.py", "analysis.py", "csharp_sources.py"}, names)
+        self.assertLessEqual({"canary.py", "repo_gate.py", "analysis.py", "csharp_sources.py"}, names)
 
     def test_the_scan_finds_the_reads_it_is_checking(self) -> None:
         """The subject, before the assertion. A scan that matched nothing would
@@ -802,11 +800,16 @@ class SourceInputTests(unittest.TestCase):
         modules use is named: a plain segment, a capitalised file with a dot,
         a constant, and a subscript."""
         paths, dynamic, _ = self.scan()
-        for expected in ("src", "deploy/helm", "deploy/observability", "Directory.Packages.props",
-                         repo_gate.WORKFLOW_PATH, "deploy/helm/smoke.sh"):
+        for expected in (
+            "src",
+            "deploy/helm",
+            "deploy/observability",
+            "Directory.Packages.props",
+            repo_gate.WORKFLOW_PATH,
+            "deploy/helm/smoke.sh"
+        ):
             with self.subTest(expected=expected):
-                self.assertTrue(
-                    any(p == expected or p.startswith(f"{expected}/") for p in paths), paths)
+                self.assertTrue(any(p == expected or p.startswith(f"{expected}/") for p in paths), paths)
         self.assertIn('entry["source"]', dynamic)
 
     def test_the_scan_sees_every_spelling_of_a_read(self) -> None:
@@ -827,8 +830,7 @@ class SourceInputTests(unittest.TestCase):
 
         paths, dynamic, unknown = self.reads_in(text)
 
-        self.assertEqual(
-            paths, {"Directory.Build.props", "docs", "deploy/Helm", "deploy/workflow_paths"})
+        self.assertEqual(paths, {"Directory.Build.props", "docs", "deploy/Helm", "deploy/workflow_paths"})
         self.assertEqual(dynamic, {'entry["x"]'})
         self.assertEqual(
             unknown,
@@ -890,7 +892,8 @@ class ImageSourceTests(unittest.TestCase):
         in the checkout selects no series, and an absent series promotes
         nothing and rolls every rung back."""
         failures = repo_gate.check(
-            descriptor_model.load_plan(), source=self._tree("/healthz/live"),
+            descriptor_model.load_plan(),
+            source=self._tree("/healthz/live"),
             workload="catalog-api")
 
         self.assertEqual(
@@ -904,20 +907,18 @@ class ImageSourceTests(unittest.TestCase):
         Catalog-only change — and judging Catalog's plan entry against it
         would refuse a rollout that is fine."""
         failures = repo_gate.check(
-            descriptor_model.load_plan(), source=self._tree("/healthz/live"),
+            descriptor_model.load_plan(),
+            source=self._tree("/healthz/live"),
             workload="ordering-api")
 
-        self.assertEqual(
-            [], [f for f in failures if "catalog-api" in f], failures)
+        self.assertEqual([], [f for f in failures if "catalog-api" in f], failures)
 
     def test_a_source_without_a_workload_is_refused(self) -> None:
         """Because the alternative is one image's revision answering for every
         workload, which is the defect rather than a stricter reading of it."""
-        failures = repo_gate.check(
-            descriptor_model.load_plan(), source=self._tree("/healthz/live"))
+        failures = repo_gate.check(descriptor_model.load_plan(), source=self._tree("/healthz/live"))
 
-        self.assertTrue(
-            any("not a workload in this plan" in f for f in failures), failures)
+        self.assertTrue(any("not a workload in this plan" in f for f in failures), failures)
 
     def test_a_source_for_an_unknown_workload_is_refused(self) -> None:
         """A name no key matches scopes nothing: every tree would come from
@@ -926,7 +927,8 @@ class ImageSourceTests(unittest.TestCase):
         for name in ("", "catalog", "catalog-api "):
             with self.subTest(workload=name):
                 failures = repo_gate.check(
-                    descriptor_model.load_plan(), source=self._tree("/healthz/live"),
+                    descriptor_model.load_plan(),
+                    source=self._tree("/healthz/live"),
                     workload=name)
 
                 self.assertTrue(
@@ -942,8 +944,7 @@ class ImageSourceTests(unittest.TestCase):
         tree = self._tree("/healthz/live")
         web = tree / "src" / "BuildingBlocks" / "Common.Web"
         web.mkdir(parents=True)
-        (web / "ObservabilityExtensions.cs").write_text(
-            '.AddMeter("Commerce.Messaging")\n', encoding="utf-8")
+        (web / "ObservabilityExtensions.cs").write_text('.AddMeter("Commerce.Messaging")\n', encoding="utf-8")
 
         failures = repo_gate.check(descriptor_model.load_plan(), source=tree, workload="gateway")
 
@@ -971,8 +972,7 @@ class ImageSourceTests(unittest.TestCase):
                 (self._building(plan), self._tree("/healthz/live"), True),
                 (self._tree("/healthz/live"), self._building(plan), False)):
             with self.subTest(installed_builds_it=not refused):
-                failures = repo_gate.check(
-                    plan, source=candidate, workload="catalog-api", installed=installed)
+                failures = repo_gate.check(plan, source=candidate, workload="catalog-api", installed=installed)
 
                 self.assertEqual(
                     refused,
@@ -1000,7 +1000,8 @@ class ImageSourceTests(unittest.TestCase):
         checkout, so it is judged there — a source tree with no deploy/ at
         all raises nothing about charts."""
         failures = repo_gate.check(
-            descriptor_model.load_plan(), source=self._tree("/healthz/live"),
+            descriptor_model.load_plan(),
+            source=self._tree("/healthz/live"),
             workload="catalog-api")
 
         self.assertEqual([], [f for f in failures if "not a chart under" in f])
@@ -1025,8 +1026,11 @@ class TrackSourceTests(unittest.TestCase):
         read_prometheus.query = lambda _base, expression: seen.append(expression) or 1.0
         try:
             read_prometheus.read(
-                "http://prometheus.invalid", "catalog-api", "10m",
-                descriptor_model.load_plan(), **trees)
+                "http://prometheus.invalid",
+                "catalog-api",
+                "10m",
+                descriptor_model.load_plan(),
+                **trees)
         finally:
             read_prometheus.query = original
         return seen
@@ -1035,8 +1039,7 @@ class TrackSourceTests(unittest.TestCase):
         """One exclusion for both tracks filters the stable track's probes
         by the candidate's routes, so a probe the stable image serves and
         the candidate does not is counted as its business traffic."""
-        seen = self._expressions(
-            candidate=self._tree("/healthz/live"), installed=self._tree("/health/ready"))
+        seen = self._expressions(candidate=self._tree("/healthz/live"), installed=self._tree("/health/ready"))
 
         canary_side = [e for e in seen if 'deployment_track="canary"' in e and "http_route" in e]
         stable_side = [e for e in seen if 'deployment_track="stable"' in e and "http_route" in e]
@@ -1066,11 +1069,19 @@ class TrackSourceTests(unittest.TestCase):
         read_prometheus.read = spy
         os.environ["PROMETHEUS_URL"] = "http://prometheus.invalid"
         try:
-            with tempfile.TemporaryDirectory() as out,                     contextlib.redirect_stdout(io.StringIO()):
+            with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()):
                 read_prometheus.main([
-                    "read_prometheus.py", "--workload", "catalog-api", "--window", "10m",
-                    "--source", "candidate-tree", "--installed-source", "stable-tree",
-                    "--out", str(Path(out) / "readings.json"),
+                    "read_prometheus.py",
+                    "--workload",
+                    "catalog-api",
+                    "--window",
+                    "10m",
+                    "--source",
+                    "candidate-tree",
+                    "--installed-source",
+                    "stable-tree",
+                    "--out",
+                    str(Path(out) / "readings.json"),
                 ])
         finally:
             read_prometheus.read = original_read
@@ -1135,8 +1146,11 @@ class SecondReleaseTests(unittest.TestCase):
 
     def test_a_chart_whose_service_name_is_not_its_hosts_is_refused(self) -> None:
         entry = {"chart": "catalog", "serviceName": "Catalog.Api"}
-        for values in ("observability:\n  serviceName: Ordering.Api\n", "observability:\n  otlp: x\n",
-                       "other:\n  serviceName: Catalog.Api\n"):
+        for values in (
+            "observability:\n  serviceName: Ordering.Api\n",
+            "observability:\n  otlp: x\n",
+            "other:\n  serviceName: Catalog.Api\n"
+        ):
             with self.subTest(values=values):
                 with mock.patch.object(repo_gate, "_chart_values", return_value=values):
                     failures = repo_gate._telemetry_reads("catalog", entry, descriptor_model.ROOT)

@@ -26,10 +26,16 @@ class RunSuiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for name, holds in classes.items():
                 (Path(directory) / f"test_{name.lower()}.py").write_text(
-                    SUITE.format(name=name, holds=holds), encoding="utf-8")
+                    SUITE.format(name=name, holds=holds),
+                    encoding="utf-8")
             code = "import sys, pathlib, run_suite; sys.exit(run_suite.main(pathlib.Path(sys.argv[1])))"
-            return subprocess.run([sys.executable, "-c", code, directory], cwd=HERE, capture_output=True,
-                                  text=True, encoding="utf-8", check=False)
+            return subprocess.run(
+                [sys.executable, "-c", code, directory],
+                cwd=HERE,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False)
 
     def test_every_class_of_every_file_runs(self) -> None:
         result = self.suite(First=True, Second=True)

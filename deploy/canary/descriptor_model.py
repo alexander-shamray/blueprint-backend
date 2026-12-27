@@ -84,7 +84,8 @@ def workload_images(workload: str, plan_document: dict, root: Path = ROOT) -> di
     for role in ("api", "migrator"):
         # Bare, single- or double-quoted, with or without a trailing comment: each is the same value to Helm.
         found = re.search(
-            rf"""(?m)^[ \t]+{role}:[ \t]*(?:"({name})"|'({name})'|({name}))[ \t]*(?:#.*)?\r?$""", block.group(1))
+            rf"""(?m)^[ \t]+{role}:[ \t]*(?:"({name})"|'({name})'|({name}))[ \t]*(?:#.*)?\r?$""",
+            block.group(1))
         if found:
             images[role] = next(group for group in found.groups() if group)
     if "api" not in images:

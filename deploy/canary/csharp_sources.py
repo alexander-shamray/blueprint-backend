@@ -15,15 +15,23 @@ from descriptor_model import PlanError, ROOT
 # by registering one, so the call is the subject. Sagas and futures are apart:
 # MassTransit measures them on the saga instruments.
 CONSUMER_METHODS = (
-    "AddConsumer", "AddConsumers", "AddConsumersFromNamespaceContaining",
+    "AddConsumer",
+    "AddConsumers",
+    "AddConsumersFromNamespaceContaining",
     "AddFutureRequestConsumer",
 )
 
 SAGA_METHODS = (
-    "AddSaga", "AddSagas", "AddSagasFromNamespaceContaining",
-    "AddSagaStateMachine", "AddSagaStateMachines",
-    "AddSagaStateMachinesFromNamespaceContaining", "AddJobSagaStateMachines",
-    "AddFuture", "AddFutures", "AddFuturesFromNamespaceContaining",
+    "AddSaga",
+    "AddSagas",
+    "AddSagasFromNamespaceContaining",
+    "AddSagaStateMachine",
+    "AddSagaStateMachines",
+    "AddSagaStateMachinesFromNamespaceContaining",
+    "AddJobSagaStateMachines",
+    "AddFuture",
+    "AddFutures",
+    "AddFuturesFromNamespaceContaining",
 )
 
 

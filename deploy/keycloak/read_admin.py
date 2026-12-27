@@ -103,9 +103,12 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(
-            req.full_url, code,
+            req.full_url,
+            code,
             f"refusing to follow a {code} redirect to {newurl} — the admin "
-            "credential would travel with it", headers, fp)
+            "credential would travel with it",
+            headers,
+            fp)
 
 
 # One opener for every request this file makes, so no call site can forget.
@@ -293,10 +296,14 @@ def scope_documents(base: str, realm: str, access_token: str, every_client: list
 
         if side == "client":
             own_roles[name] = [{"name": role} for role in role_names(
-                get(f"{path}/roles", access_token), f"client {name!r}'s own roles")]
+                get(f"{path}/roles", access_token),
+                f"client {name!r}'s own roles")]
 
-    documents = {"clientScopes": scopes, "scopeMappings": realm_side,
-                 "clientScopeMappings": client_side, "roles": {"client": own_roles}}
+    documents = {
+        "clientScopes": scopes,
+        "scopeMappings": realm_side,
+        "clientScopeMappings": client_side,
+        "roles": {"client": own_roles}}
     readers = realm_check.address_readers({"clients": every_client, **documents})
     capped = [*realm_check.SCOPE_CAPS, *(reader["clientId"] for reader in readers)]
     return {**documents, "effectiveScope": effective_scopes(admin, access_token, every_client, capped)}
@@ -314,8 +321,9 @@ def effective_scopes(admin: str, access_token: str, every_client: list, capped: 
         if name not in named:
             continue
         path = f"{admin}/clients/{urllib.parse.quote(named[name], safe='')}/scope-mappings"
-        roles = role_names(get(f"{path}/realm/composite", access_token),
-                           f"the realm roles in client {name!r}'s effective scope")
+        roles = role_names(
+            get(f"{path}/realm/composite", access_token),
+            f"the realm roles in client {name!r}'s effective scope")
         by_owner: dict[str, list] = {}
         for owner, ident in named.items():
             if owner == name:
@@ -350,8 +358,10 @@ def fetch(values: dict[str, str]) -> dict:
         raise SystemExit("read_admin: the admin API did not answer a realm representation.")
 
     every_client = clients(base, realm, access)
-    joined = {"clients": every_client, **scope_documents(base, realm, access, every_client),
-              realm_check.PROFILE_KEY: user_profile(base, realm, access)}
+    joined = {
+        "clients": every_client,
+        **scope_documents(base, realm, access, every_client),
+        realm_check.PROFILE_KEY: user_profile(base, realm, access)}
 
     # The realm representation carries none of these keys of its own, so this
     # adds rather than overwrites; which of two lists is judged is not this file's call.
@@ -382,8 +392,11 @@ def fetch(values: dict[str, str]) -> dict:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", required=True, type=Path,
-                        help="where to write the realm document realm_check.py will read")
+    parser.add_argument(
+        "--out",
+        required=True,
+        type=Path,
+        help="where to write the realm document realm_check.py will read")
     args = parser.parse_args(argv[1:])
 
     values = environment()

@@ -21,24 +21,34 @@ class DescriptorReadTests(unittest.TestCase):
     def setUp(self) -> None:
         self.workloads = descriptor_model.load_plan()["workloads"]
 
-    def _read(self, workflow: str | None = None, smoke: str | None = None,
-              workloads: dict | None = None) -> tuple[dict, list[str]]:
+    def _read(
+        self,
+        workflow: str | None = None,
+        smoke: str | None = None,
+        workloads: dict | None = None
+    ) -> tuple[dict, list[str]]:
         """What each reader takes in, and check 8's verdict, over these."""
         workloads = self.workloads if workloads is None else workloads
         with tempfile.TemporaryDirectory() as tmp:
             paths = []
-            for name, text, real in (("deploy.yml", workflow, workflow_reads.WORKFLOW), ("smoke.sh", smoke, workflow_reads.SMOKE)):
+            for name, text, real in (
+                ("deploy.yml", workflow, workflow_reads.WORKFLOW),
+                ("smoke.sh", smoke, workflow_reads.SMOKE)
+            ):
                 path = Path(tmp) / name
                 path.write_text(real.read_text(encoding="utf-8") if text is None else text, encoding="utf-8")
                 paths.append(path)
-            return workflow_reads.descriptors_read(workloads, *paths), workflow_reads._descriptors_agree(workloads, *paths)
+            return workflow_reads.descriptors_read(workloads, *paths), workflow_reads._descriptors_agree(
+                workloads,
+                *paths)
 
     def test_every_descriptor_the_workflow_reads_the_canary_and_the_smoke_run_read(self) -> None:
         read = workflow_reads.descriptors_read(self.workloads)
 
         self.assertTrue(read["workflow"], "deploy.yml reads no descriptor, so the comparison below is vacuous")
         self.assertLessEqual(
-            read["workflow"], read["smoke"],
+            read["workflow"],
+            read["smoke"],
             f"deploy.yml reads {sorted(read['workflow'] - read['smoke'])}, which smoke.sh does not render")
         self.assertEqual(workflow_reads._descriptors_agree(self.workloads), [])
 
@@ -55,7 +65,8 @@ class DescriptorReadTests(unittest.TestCase):
     def test_a_workflow_only_name_is_refused(self) -> None:
         text = workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
             "        type: string\n",
-            "        type: choice\n        options: [catalog-api, no-such-release]\n", 1)
+            "        type: choice\n        options: [catalog-api, no-such-release]\n",
+            1)
 
         read, failures = self._read(workflow=text)
 
@@ -66,7 +77,8 @@ class DescriptorReadTests(unittest.TestCase):
     def test_a_menu_written_one_option_per_line_is_refused(self) -> None:
         text = workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
             "        type: string\n",
-            "        type: choice\n        options:\n          - catalog-api\n          - no-such-release\n", 1)
+            "        type: choice\n        options:\n          - catalog-api\n          - no-such-release\n",
+            1)
 
         read, failures = self._read(workflow=text)
 
@@ -76,7 +88,9 @@ class DescriptorReadTests(unittest.TestCase):
 
     def test_a_choice_input_with_no_options_is_refused(self) -> None:
         text = workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
-            "        type: string\n", "        type: choice\n", 1)
+            "        type: string\n",
+            "        type: choice\n",
+            1)
 
         _, failures = self._read(workflow=text)
 
@@ -93,7 +107,9 @@ class DescriptorReadTests(unittest.TestCase):
 
     def test_a_menu_past_a_blank_line_in_its_input_is_refused(self) -> None:
         self._assert_menu(workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
-            "        type: string\n", "\n" + self.MENU, 1))
+            "        type: string\n",
+            "\n" + self.MENU,
+            1))
 
     def test_a_menu_past_a_blank_line_after_the_key_is_refused(self) -> None:
         text = self._replaced(workflow_reads.WORKFLOW, "      workload:\n", "      workload:\n\n")
@@ -103,14 +119,16 @@ class DescriptorReadTests(unittest.TestCase):
         self._assert_menu(re.sub(
             r"(?m)^      workload:\n(?:        .*\n)*",
             "      workload: {type: choice, options: [catalog-api, 'no-such-release']}\n",
-            workflow_reads.WORKFLOW.read_text(encoding="utf-8"), count=1))
+            workflow_reads.WORKFLOW.read_text(encoding="utf-8"),
+            count=1))
 
     def test_a_menu_under_quoted_keys_is_refused(self) -> None:
         """A quoted key is the same key to Actions, so read as no menu the rolled set would pass as the described."""
         for quote in ("'", '"'):
             with self.subTest(quote=quote):
                 menu = self.MENU.replace("type:", f"{quote}type{quote}:").replace(
-                    "options:", f"{quote}options{quote} :")
+                    "options:",
+                    f"{quote}options{quote} :")
                 text = self._replaced(workflow_reads.WORKFLOW, "      workload:\n", f"      {quote}workload{quote}:\n")
                 self._assert_menu(text.replace("        type: string\n", menu, 1))
                 self.assertEqual(
@@ -164,37 +182,46 @@ on:
 
     def test_a_guard_weakened_to_a_substring_match_is_refused(self) -> None:
         self._assert_no_guard(self._replaced(
-            workflow_reads.WORKFLOW, self.GUARD,
+            workflow_reads.WORKFLOW,
+            self.GUARD,
             'WORKLOADS=$(python deploy/canary/canary.py workloads)\n'
             '          if ! grep -qF -- "$WORKLOAD" <<< "$WORKLOADS"; then'))
 
     def test_a_guard_that_cannot_fail_is_refused(self) -> None:
         self._assert_no_guard(self._replaced(
-            workflow_reads.WORKFLOW, self.GUARD,
+            workflow_reads.WORKFLOW,
+            self.GUARD,
             'if ! (python deploy/canary/canary.py chart --workload="$WORKLOAD" >/dev/null 2>&1 || true); then'))
 
     def test_a_guard_that_lets_argparse_read_the_name_as_an_option_is_refused(self) -> None:
         self._assert_no_guard(self._replaced(
-            workflow_reads.WORKFLOW, self.GUARD,
+            workflow_reads.WORKFLOW,
+            self.GUARD,
             'if ! python deploy/canary/canary.py chart --workload "$WORKLOAD" >/dev/null 2>&1; then'))
 
     def test_a_guard_whose_errors_reach_the_log_is_refused(self) -> None:
         self._assert_no_guard(self._replaced(
-            workflow_reads.WORKFLOW, self.GUARD,
+            workflow_reads.WORKFLOW,
+            self.GUARD,
             'if ! python deploy/canary/canary.py chart --workload="$WORKLOAD" >/dev/null; then'))
 
     def test_a_guard_whose_annotation_echoes_the_input_is_refused(self) -> None:
         self._assert_no_guard(self._replaced(
-            workflow_reads.WORKFLOW, 'echo "::error::The dispatched workload',
+            workflow_reads.WORKFLOW,
+            'echo "::error::The dispatched workload',
             'echo "::error::$WORKLOAD, the dispatched workload'))
 
     def test_a_guard_that_does_not_stop_is_refused(self) -> None:
         self._assert_no_guard(self._replaced(
-            workflow_reads.WORKFLOW, 'under deploy/canary/deployables."\n            exit 1\n',
+            workflow_reads.WORKFLOW,
+            'under deploy/canary/deployables."\n            exit 1\n',
             'under deploy/canary/deployables."\n            true\n'))
 
     def test_a_trailing_comment_on_the_guard_leaves_it_read(self) -> None:
-        read, failures = self._read(workflow=self._replaced(workflow_reads.WORKFLOW, self.GUARD, f"{self.GUARD}  # a key"))
+        read, failures = self._read(workflow=self._replaced(
+            workflow_reads.WORKFLOW,
+            self.GUARD,
+            f"{self.GUARD}  # a key"))
 
         self.assertEqual(read["workflow"], set(self.workloads))
         self.assertEqual(failures, [])
@@ -214,7 +241,10 @@ on:
         self.assertTrue(any("does not render" in f for f in failures), failures)
 
     def test_a_case_read_named_only_in_a_trailing_comment_is_refused(self) -> None:
-        read, failures = self._read(smoke=self._replaced(workflow_reads.SMOKE, self.CASES, f': >"$CASES"  # {self.CASES}'))
+        read, failures = self._read(smoke=self._replaced(
+            workflow_reads.SMOKE,
+            self.CASES,
+            f': >"$CASES"  # {self.CASES}'))
 
         self.assertEqual(read["smoke"], set())
         self.assertTrue(any("takes no live cases" in f for f in failures), failures)
@@ -291,8 +321,7 @@ on:
         cases = workflow_reads.smoke_cases(self.workloads)
         ladder = {case.split()[0]: case.split()[2] for case in cases if case.split()[1] == "ladder"}
 
-        self.assertEqual(
-            {entry["chart"] for entry in descriptor_model.entries(self.workloads).values()}, set(ladder))
+        self.assertEqual({entry["chart"] for entry in descriptor_model.entries(self.workloads).values()}, set(ladder))
         self.assertEqual({"web-bff-assistant"}, {chart for chart, value in ladder.items() if value == "no"})
         self.assertEqual({"payments-worker"}, {chart for chart, value in ladder.items() if value == "unjudged"})
 

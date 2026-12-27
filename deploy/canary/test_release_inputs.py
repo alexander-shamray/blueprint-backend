@@ -27,8 +27,7 @@ class TagTests(unittest.TestCase):
     """
 
     def test_ordinary_tags_are_accepted(self) -> None:
-        for tag in ("deadbeef", "1.2.3", "v1-2-3", "a" * 63,
-                    "0123456789abcdef0123456789abcdef01234567"):
+        for tag in ("deadbeef", "1.2.3", "v1-2-3", "a" * 63, "0123456789abcdef0123456789abcdef01234567"):
             with self.subTest(tag=tag):
                 release_inputs.validate_tag(tag)
 
@@ -136,8 +135,15 @@ class DigestTests(unittest.TestCase):
         release_inputs.validate_digest(SHA)
 
     def test_what_strvals_would_split_is_refused(self) -> None:
-        for digest in (SHA + ",image.registry=attacker.example", SHA + "\n", "sha256:" + "A" * 64,
-                       "sha256:" + "a" * 63, "sha512:" + "a" * 64, "", "latest"):
+        for digest in (
+            SHA + ",image.registry=attacker.example",
+            SHA + "\n",
+            "sha256:" + "A" * 64,
+            "sha256:" + "a" * 63,
+            "sha512:" + "a" * 64,
+            "",
+            "latest"
+        ):
             with self.subTest(digest=digest):
                 with self.assertRaises(descriptor_model.PlanError):
                     release_inputs.validate_digest(digest)
@@ -229,8 +235,15 @@ class AttestedImageTests(unittest.TestCase):
 
     def test_what_names_no_subject_is_refused(self) -> None:
         subjects = (None, [{"name": self.IMAGE}], [{"name": self.IMAGE, "digest": "x"}])
-        for document in ([], {}, None, 1, "x", [{}],
-                         *([{"verificationResult": {"statement": {"subject": subject}}}] for subject in subjects)):
+        for document in (
+            [],
+            {},
+            None,
+            1,
+            "x",
+            [{}],
+            *([{"verificationResult": {"statement": {"subject": subject}}}] for subject in subjects)
+        ):
             with self.subTest(document=document):
                 with self.assertRaises(descriptor_model.PlanError):
                     release_inputs.attested_image(document, self.IMAGE, self.DIGEST)

@@ -234,8 +234,7 @@ class AForbiddenGrantAdded(unittest.TestCase):
         # and check 2 still finds its own receive endpoint covered.
         definitions = real()
         entry = permission(definitions, "catalog-svc")
-        entry["write"] = entry["write"].replace(
-            r"Common\.Contracts(\.Catalog\.V1:|:)", r"Common\.Contracts")
+        entry["write"] = entry["write"].replace(r"Common\.Contracts(\.Catalog\.V1:|:)", r"Common\.Contracts")
 
         failures = run_against(definitions)
         self.assertTrue(
@@ -270,14 +269,14 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
 
     def test_one_peer_event_exchange(self):
         failures = self.catalog_write_with(r"Common\.Contracts\.Ordering\.V2:OrderPlaced")
-        self.assertTrue(
-            any("write COVERS `Common.Contracts.Ordering.V2:OrderPlaced`" in f for f in failures), failures)
+        self.assertTrue(any("write COVERS `Common.Contracts.Ordering.V2:OrderPlaced`" in f for f in failures), failures)
 
     def test_one_peer_saga_timeout(self):
         failures = self.catalog_write_with(r"Ordering\.Infrastructure\.Messaging:PaymentAuthorisationExpired")
         self.assertTrue(
             any("write COVERS `Ordering.Infrastructure.Messaging:PaymentAuthorisationExpired`" in f
-                for f in failures), failures)
+                for f in failures),
+            failures)
 
     def test_one_peer_delay_exchange(self):
         # The delay exchange republishes into the peer's queue after the delay.
@@ -301,7 +300,8 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
         failures = run_against(definitions)
         for verb in ("configure", "write", "read"):
             self.assertTrue(
-                any(f"ordering-svc: {verb} COVERS `inventory-commands_" in f for f in failures), (verb, failures))
+                any(f"ordering-svc: {verb} COVERS `inventory-commands_" in f for f in failures),
+                (verb, failures))
 
     def test_a_peer_command_endpoint_read_or_configured(self):
         for verb in ("configure", "read"):
@@ -311,8 +311,7 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
                 entry[verb] = entry[verb].replace("|MassTransit:", "|ordering-|MassTransit:", 1)
                 self.assertIn("|ordering-", entry[verb], "the case, not the gate")
                 failures = run_against(definitions)
-                self.assertTrue(
-                    any(f"catalog-svc: {verb} COVERS `ordering-commands`" in f for f in failures), failures)
+                self.assertTrue(any(f"catalog-svc: {verb} COVERS `ordering-commands`" in f for f in failures), failures)
 
     def test_a_service_grant_reaching_a_built_in_exchange(self):
         # The default exchange delivers to any queue by name, and no other probe names it, so a literal escapes.
@@ -341,13 +340,15 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
         failures = run_against(definitions)
         self.assertTrue(
             any(f"{gate.OPERATOR}: write COVERS `Common.Contracts.Ordering.V2:OrderPlaced`" in f
-                for f in failures), failures)
+                for f in failures),
+            failures)
 
     def test_the_probes_are_the_names_the_source_declares(self):
         # The subject: names read from the tree, not a list beside it.
         directories = gate.messaging_dirs()
-        names = gate.declared_names([*gate.CONTRACTS.rglob("*.cs"), *(
-            path for directory in directories.values() for path in directory.glob("*.cs"))])
+        names = gate.declared_names([
+            *gate.CONTRACTS.rglob("*.cs"),
+            *(path for directory in directories.values() for path in directory.glob("*.cs"))])
         self.assertIn("OrderPlaced", names["Common.Contracts.Ordering.V2:"])
         self.assertIn("PaymentAuthorisationExpired", names["Ordering.Infrastructure.Messaging:"])
 
@@ -363,9 +364,18 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
                 "[Serializable] public sealed record Tagged;\n"
                 "[JsonDerivedType(typeof(Tagged[]))] public sealed record Bracketed;\n"
                 "public sealed record After(string Value)\n{\n    public int Size { get; init; }\n}\n")
-        self.assertEqual({"Outer", "Outer-Inner", "Outer-Middle", "Outer-Middle-Deepest", "Outer-Hidden",
-                          "Outer-Shadowed", "Tagged", "Bracketed", "After"},
-                         gate.type_names(text))
+        self.assertEqual(
+            {
+                "Outer",
+                "Outer-Inner",
+                "Outer-Middle",
+                "Outer-Middle-Deepest",
+                "Outer-Hidden",
+                "Outer-Shadowed",
+                "Tagged",
+                "Bracketed",
+                "After"},
+            gate.type_names(text))
 
     def test_a_pattern_that_reads_no_type_is_refused(self):
         original = gate.TYPE_DECLARATION
@@ -376,7 +386,8 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
             gate.TYPE_DECLARATION = original
         self.assertTrue(
             any("`Common.Contracts.Ordering.V1:` declares no type the pattern can read" in f
-                for f in failures), failures)
+                for f in failures),
+            failures)
 
 
 def run_with_sources(definitions: dict, old: str, new: str, under: str = "") -> list[str]:
@@ -397,8 +408,9 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
 
     def test_the_holders_send_by_exchange(self):
         found = {name: gate.exchange_sends(path) for name, path in gate.messaging_dirs().items()}
-        self.assertEqual({"BFF", "Notifications", "Ordering", "Payments", "Receipts", "Shipping"},
-                         {name for name, held in found.items() if "privacy-completions" in held})
+        self.assertEqual(
+            {"BFF", "Notifications", "Ordering", "Payments", "Receipts", "Shipping"},
+            {name for name, held in found.items() if "privacy-completions" in held})
 
     def test_the_read_before_the_change_is_refused(self):
         definitions = real()
@@ -417,7 +429,8 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
         entry["write"] = entry["write"].replace("|privacy-completions$|", "|")
         self.assertIn(
             "shipping-svc: write does not cover `privacy-completions`, the exchange its own Endpoints addresses. "
-            "The send is refused and the message goes nowhere", run_against(definitions))
+            "The send is refused and the message goes nowhere",
+            run_against(definitions))
 
     def test_a_queue_two_services_send_to_by_queue_address_is_refused(self):
         # Every holder sending by `queue:` binds Privacy's queue, so each holds the read that consumes it.
@@ -425,15 +438,20 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
         self.assertIn(
             f"`privacy-completions`: 6 services send to it ({self.HOLDERS}), and {self.HOLDERS} by "
             "`queue:privacy-completions`, which binds it, so the read that bind takes consumes what the others "
-            "send. Send to `exchange:privacy-completions` instead", failures)
+            "send. Send to `exchange:privacy-completions` instead",
+            failures)
 
     def test_one_holder_sending_by_queue_address_beside_five_by_exchange_is_refused(self):
-        failures = run_with_sources(real(), 'new("exchange:privacy-completions")', 'new("queue:privacy-completions")',
-                                    under="/Payments.Infrastructure/")
+        failures = run_with_sources(
+            real(),
+            'new("exchange:privacy-completions")',
+            'new("queue:privacy-completions")',
+            under="/Payments.Infrastructure/")
         self.assertIn(
             f"`privacy-completions`: 6 services send to it ({self.HOLDERS}), and payments-svc by "
             "`queue:privacy-completions`, which binds it, so the read that bind takes consumes what the others "
-            "send. Send to `exchange:privacy-completions` instead", failures)
+            "send. Send to `exchange:privacy-completions` instead",
+            failures)
 
     def test_one_service_sending_by_queue_address_is_not_refused(self):
         self.assertFalse(any("services send to it" in f for f in run_against(real())))
@@ -444,8 +462,11 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
         for verb in ("configure", "write"):
             self.assertIn("|privacy-completions$|", entry[verb], "the case, not the gate")
             entry[verb] = entry[verb].replace("privacy-completions", "ordering-commands")
-        return run_with_sources(definitions, 'new("exchange:privacy-completions")',
-                                f'new("{scheme}:ordering-commands")', under="/Shipping.Infrastructure/")
+        return run_with_sources(
+            definitions,
+            'new("exchange:privacy-completions")',
+            f'new("{scheme}:ordering-commands")',
+            under="/Shipping.Infrastructure/")
 
     def test_a_peer_sending_by_exchange_beside_the_queues_owner_is_not_refused(self):
         # Ordering sends to its own queue by `queue:`, and the read that takes is the one its endpoint runs on.
@@ -457,7 +478,8 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
         self.assertIn(
             "`ordering-commands`: 2 services send to it (ordering-svc, shipping-svc), and shipping-svc by "
             "`queue:ordering-commands`, which binds it, so the read that bind takes consumes what the others "
-            "send. Send to `exchange:ordering-commands` instead", self.shipping_sends_to_orderings_queue("queue"))
+            "send. Send to `exchange:ordering-commands` instead",
+            self.shipping_sends_to_orderings_queue("queue"))
 
     def test_every_address_in_the_source_is_read(self):
         # The subject, counted by a pattern wider than the gate's: an address it cannot read is a sender nobody counts.
@@ -476,8 +498,14 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
 class ConfigureAndReadAreBoundedToo(unittest.TestCase):
     """Each account declares and binds its own context and the ones its Messaging code names, and no others."""
 
-    SERVICES = ("catalog-svc", "ordering-svc", "inventory-svc", "payments-svc", "shipping-svc",
-                "notifications-svc", "bff-svc")
+    SERVICES = (
+        "catalog-svc",
+        "ordering-svc",
+        "inventory-svc",
+        "payments-svc",
+        "shipping-svc",
+        "notifications-svc",
+        "bff-svc")
 
     def failures_with(self, user: str, verb: str, change) -> list[str]:
         definitions = real()
@@ -497,10 +525,13 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
     def test_a_context_the_service_does_not_consume(self):
         for verb in ("configure", "read"):
             with self.subTest(verb=verb):
-                failures = self.failures_with("shipping-svc", verb, lambda grant: grant.replace(
-                    "|MassTransit:", r"|Common\.Contracts\.Payments\.V1:|MassTransit:"))
+                failures = self.failures_with(
+                    "shipping-svc",
+                    verb,
+                    lambda grant: grant.replace("|MassTransit:", r"|Common\.Contracts\.Payments\.V1:|MassTransit:"))
                 self.assertTrue(
-                    any(f"shipping-svc: {verb} COVERS `Common.Contracts.Payments.V1:" in f for f in failures), failures)
+                    any(f"shipping-svc: {verb} COVERS `Common.Contracts.Payments.V1:" in f for f in failures),
+                    failures)
 
     def test_a_context_the_service_consumes_left_out(self):
         for verb in ("configure", "read"):
@@ -512,23 +543,32 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
 
     def test_its_own_contracts_left_out_of_read(self):
         failures = self.failures_with(
-            "catalog-svc", "read", lambda grant: grant.replace(r"Common\.Contracts\.Catalog\.V1:|", ""))
+            "catalog-svc",
+            "read",
+            lambda grant: grant.replace(r"Common\.Contracts\.Catalog\.V1:|", ""))
         self.assertTrue(any("catalog-svc: read does not cover its own contracts" in f for f in failures), failures)
 
     def test_a_later_version_of_its_own_contracts_left_out(self):
         # ADR-282: the version is in the namespace, so each one is an exchange prefix of its own.
-        for verb, cut in (("configure", r"\.(Inventory|Ordering)\.V2:|"), ("write", r"\.Ordering\.V2:|"),
-                          ("read", r"Common\.Contracts\.(Inventory|Ordering)\.V2:|")):
+        for verb, cut in (
+            ("configure", r"\.(Inventory|Ordering)\.V2:|"),
+            ("write", r"\.Ordering\.V2:|"),
+            ("read", r"Common\.Contracts\.(Inventory|Ordering)\.V2:|")
+        ):
             with self.subTest(verb=verb):
                 failures = self.failures_with("ordering-svc", verb, lambda grant: grant.replace(cut, ""))
-                self.assertIn(f"ordering-svc: {verb} does not cover its own contracts `Common.Contracts.Ordering.V2:`",
-                              failures)
+                self.assertIn(
+                    f"ordering-svc: {verb} does not cover its own contracts `Common.Contracts.Ordering.V2:`",
+                    failures)
 
     def test_a_later_version_of_a_peer_s_contracts_written(self):
-        failures = self.failures_with("payments-svc", "write", lambda grant: grant.replace(
-            "|MassTransit:", r"|Common\.Contracts\.Ordering\.V2:|MassTransit:"))
+        failures = self.failures_with(
+            "payments-svc",
+            "write",
+            lambda grant: grant.replace("|MassTransit:", r"|Common\.Contracts\.Ordering\.V2:|MassTransit:"))
         self.assertTrue(
-            any("payments-svc: write COVERS `Common.Contracts.Ordering.V2:" in f for f in failures), failures)
+            any("payments-svc: write COVERS `Common.Contracts.Ordering.V2:" in f for f in failures),
+            failures)
 
     def test_a_service_with_no_contracts_still_owns_its_first_version(self):
         self.assertEqual({"Common.Contracts.Notifications.V1:"}, gate.owned_contracts("notifications-svc", set()))
@@ -538,28 +578,36 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
 
     def test_the_interface_exchange_read(self):
         failures = self.failures_with(
-            "catalog-svc", "read", lambda grant: grant.replace("|MassTransit:", r"|Common\.Contracts:|MassTransit:"))
+            "catalog-svc",
+            "read",
+            lambda grant: grant.replace("|MassTransit:", r"|Common\.Contracts:|MassTransit:"))
         self.assertTrue(
-            any("catalog-svc: read COVERS `Common.Contracts:IIntegrationEvent`" in f for f in failures), failures)
+            any("catalog-svc: read COVERS `Common.Contracts:IIntegrationEvent`" in f for f in failures),
+            failures)
 
     def test_a_peer_s_private_vocabulary_configured(self):
         failures = self.failures_with(
-            "catalog-svc", "configure",
+            "catalog-svc",
+            "configure",
             lambda grant: grant.replace("|MassTransit:", r"|Ordering\.Infrastructure\.Messaging:|MassTransit:"))
         self.assertTrue(
-            any("catalog-svc: configure COVERS `Ordering.Infrastructure.Messaging:" in f for f in failures), failures)
+            any("catalog-svc: configure COVERS `Ordering.Infrastructure.Messaging:" in f for f in failures),
+            failures)
 
     def test_the_contexts_are_the_ones_the_code_names(self):
         # The subject: code, not a comment, and from the tree's own directories.
         with tempfile.TemporaryDirectory() as directory:
             planted = Path(directory) / "Consumers.cs"
-            planted.write_text("using Common.Contracts.Ordering.V1;\n"
-                               "// Common.Contracts.Payments.V1 is not consumed here.\n"
-                               "const string S = \"Common.Contracts.Shipping.V1\";\n", encoding="utf-8")
+            planted.write_text(
+                "using Common.Contracts.Ordering.V1;\n"
+                "// Common.Contracts.Payments.V1 is not consumed here.\n"
+                "const string S = \"Common.Contracts.Shipping.V1\";\n",
+                encoding="utf-8")
             self.assertEqual({"Common.Contracts.Ordering.V1:"}, gate.referenced_contexts(Path(directory), self.names()))
         found = gate.referenced_contexts(gate.messaging_dirs()["Shipping"], self.names())
-        self.assertEqual({"Common.Contracts.Ordering.V1:", "Common.Contracts.Ordering.V2:",
-                          "Common.Contracts.Privacy.V1:"}, found)
+        self.assertEqual(
+            {"Common.Contracts.Ordering.V1:", "Common.Contracts.Ordering.V2:", "Common.Contracts.Privacy.V1:"},
+            found)
 
     @staticmethod
     def names() -> dict[str, set[str]]:
@@ -569,12 +617,14 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
         # A namespace imported by a global using leaves the type alone in the file.
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
-                "x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();\n", encoding="utf-8")
+                "x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();\n",
+                encoding="utf-8")
             self.assertEqual({"Common.Contracts.Payments.V1:"}, gate.referenced_contexts(Path(directory), self.names()))
 
     def test_a_type_argument_beside_a_nested_generic_is_read(self):
-        self.assertEqual({"PaymentDeclined", "List", "int", "TState"},
-                         gate.type_arguments("Consume<PaymentDeclined, List<int>>(); Saga<TState> s; if (a < b) { }"))
+        self.assertEqual(
+            {"PaymentDeclined", "List", "int", "TState"},
+            gate.type_arguments("Consume<PaymentDeclined, List<int>>(); Saga<TState> s; if (a < b) { }"))
 
     def test_a_comparison_does_not_pair_with_a_later_generic_s_close(self):
         # Once `Event<Started>` is removed, nothing may join the `<` before it to the `>` after it.
@@ -587,63 +637,80 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "State.cs").write_text(
                 "public bool PaymentDeclined { get; set; }\n"
-                "CompositeEvent(() => Ready, x => x.Flags, PaymentDeclined, PaymentRefunded);\n", encoding="utf-8")
+                "CompositeEvent(() => Ready, x => x.Flags, PaymentDeclined, PaymentRefunded);\n",
+                encoding="utf-8")
             self.assertEqual(set(), gate.referenced_contexts(Path(directory), self.names()))
 
     def test_a_type_two_contexts_declare_reaches_neither(self):
         names = {"Common.Contracts.Ordering.V1:": {"Line"}, "Common.Contracts.Payments.V1:": {"Line"}}
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
-                "x.AddConsumer<IntegrationEventConsumer<Line>>();\n", encoding="utf-8")
+                "x.AddConsumer<IntegrationEventConsumer<Line>>();\n",
+                encoding="utf-8")
             self.assertEqual(set(), gate.referenced_contexts(Path(directory), names))
 
     def test_the_types_consumed_are_the_type_arguments_one_context_declares(self):
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
                 "x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();\n"
-                "// IntegrationEventConsumer<PaymentRefunded> is not consumed here.\n", encoding="utf-8")
-            self.assertEqual({("Common.Contracts.Payments.V1:", "PaymentDeclined")},
-                             gate.consumed_types(Path(directory), self.names(), set()))
+                "// IntegrationEventConsumer<PaymentRefunded> is not consumed here.\n",
+                encoding="utf-8")
+            self.assertEqual(
+                {("Common.Contracts.Payments.V1:", "PaymentDeclined")},
+                gate.consumed_types(Path(directory), self.names(), set()))
 
     def test_a_type_named_through_an_alias_is_consumed(self):
         names = {"Common.Contracts.Ordering.V2:": {"OrderPlaced"}}
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
-                "x.AddConsumer<IntegrationEventConsumer<V2.OrderPlaced>>();\n", encoding="utf-8")
-            self.assertEqual({("Common.Contracts.Ordering.V2:", "OrderPlaced")},
-                             gate.consumed_types(Path(directory), names, set()))
+                "x.AddConsumer<IntegrationEventConsumer<V2.OrderPlaced>>();\n",
+                encoding="utf-8")
+            self.assertEqual(
+                {("Common.Contracts.Ordering.V2:", "OrderPlaced")},
+                gate.consumed_types(Path(directory), names, set()))
 
     def test_a_type_two_contexts_declare_is_consumed_in_each_the_service_names(self):
         # Owed rather than dropped: a fault exchange missing from the grant is a fault the broker refuses.
-        names = {"Common.Contracts.Ordering.V1:": {"Line"}, "Common.Contracts.Payments.V1:": {"Line"},
-                 "Common.Contracts.Shipping.V1:": {"Line"}}
+        names = {
+            "Common.Contracts.Ordering.V1:": {"Line"},
+            "Common.Contracts.Payments.V1:": {"Line"},
+            "Common.Contracts.Shipping.V1:": {"Line"}}
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
-                "x.AddConsumer<IntegrationEventConsumer<Line>>();\n", encoding="utf-8")
+                "x.AddConsumer<IntegrationEventConsumer<Line>>();\n",
+                encoding="utf-8")
             found = gate.consumed_types(
-                Path(directory), names, {"Common.Contracts.Ordering.V1:", "Common.Contracts.Payments.V1:"})
+                Path(directory),
+                names,
+                {"Common.Contracts.Ordering.V1:", "Common.Contracts.Payments.V1:"})
         self.assertEqual({("Common.Contracts.Ordering.V1:", "Line"), ("Common.Contracts.Payments.V1:", "Line")}, found)
 
     def test_a_subdirectory_of_messaging_is_read(self):
         with tempfile.TemporaryDirectory() as directory:
             nested = Path(directory) / "Sagas"
             nested.mkdir()
-            (nested / "Saga.cs").write_text("using Common.Contracts.Shipping.V1;\n"
-                                            "Uri a = new(\"queue:shipping-commands\");\n"
-                                            "const string ReplyQueue = \"probe-replies\";\n", encoding="utf-8")
+            (nested / "Saga.cs").write_text(
+                "using Common.Contracts.Shipping.V1;\n"
+                "Uri a = new(\"queue:shipping-commands\");\n"
+                "const string ReplyQueue = \"probe-replies\";\n",
+                encoding="utf-8")
             self.assertEqual({"Common.Contracts.Shipping.V1:"}, gate.referenced_contexts(Path(directory), self.names()))
             self.assertEqual(({"shipping-commands"}, {"probe-replies"}), gate.sends_and_consumes(Path(directory)))
 
     def test_a_namespace_in_a_messaging_subdirectory_is_private_too(self):
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "DependencyInjection.cs").write_text(
-                "namespace Probe.Infrastructure.Messaging;\n", encoding="utf-8")
+                "namespace Probe.Infrastructure.Messaging;\n",
+                encoding="utf-8")
             nested = Path(directory) / "Sagas"
             nested.mkdir()
-            (nested / "Timeouts.cs").write_text("namespace Probe.Infrastructure.Messaging.Sagas;\n"
-                                                "public sealed record Expired;\n", encoding="utf-8")
-            self.assertEqual({"Probe.Infrastructure.Messaging:", "Probe.Infrastructure.Messaging.Sagas:"},
-                             gate.private_namespaces(Path(directory)))
+            (nested / "Timeouts.cs").write_text(
+                "namespace Probe.Infrastructure.Messaging.Sagas;\n"
+                "public sealed record Expired;\n",
+                encoding="utf-8")
+            self.assertEqual(
+                {"Probe.Infrastructure.Messaging:", "Probe.Infrastructure.Messaging.Sagas:"},
+                gate.private_namespaces(Path(directory)))
 
     def test_a_pattern_that_finds_no_context_is_refused(self):
         original = gate.referenced_contexts
@@ -681,14 +748,16 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
         self.assertIn(
             "catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Payments.V1:Anything--`, a fault "
             "exchange in `Common.Contracts.Payments.V1:` of a type it does not consume. A queue of its own bound "
-            "there receives each faulted message whole", failures)
+            "there receives each faulted message whole",
+            failures)
 
     def test_a_consumed_namespace_read_whole_is_refused(self):
         # ADR-192's narrowing: Catalog consumes one Inventory type, and the namespace holds others' messages.
         failures = self.with_catalog_faults(r"Common\.Contracts\.Inventory\.V2:")
         self.assertTrue(
             any("catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Inventory.V2:Anything--`" in f
-                for f in failures), failures)
+                for f in failures),
+            failures)
 
     def test_a_holder_reading_privacys_completions_fault_is_refused(self):
         # Shipping consumes Privacy's requests, and the completions consumer's fault carries other holders' answers.
@@ -701,7 +770,8 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
         self.assertIn(
             "shipping-svc: read COVERS `MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteCompleted--`, "
             "a fault exchange in `Common.Contracts.Privacy.V1:` of a type it does not consume. A queue of its own "
-            "bound there receives each faulted message whole", failures)
+            "bound there receives each faulted message whole",
+            failures)
 
     def test_a_consumed_type_s_fault_left_out(self):
         definitions = real()
@@ -709,26 +779,33 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
         cut = r"Common\.Contracts\.Inventory\.V2:StockLevelChanged--$|"
         self.assertEqual(1, entry["read"].count(cut), "the case, not the gate")
         entry["read"] = entry["read"].replace(cut, "")
-        self.assertIn("catalog-svc: read does not cover `MassTransit:Fault--Common.Contracts.Inventory.V2:"
-                      "StockLevelChanged--`, the source of the binding a fault's publish declares, so the fault is "
-                      "refused (§13.6)", run_against(definitions))
+        self.assertIn(
+            "catalog-svc: read does not cover `MassTransit:Fault--Common.Contracts.Inventory.V2:"
+            "StockLevelChanged--`, the source of the binding a fault's publish declares, so the fault is "
+            "refused (§13.6)",
+            run_against(definitions))
 
     def test_the_root_contract_namespace_s_fault_exchange_is_refused(self):
         # No context's dotted prefix, so only the root's own probe reaches it.
         failures = self.with_catalog_faults(r"Common\.Contracts:")
-        self.assertIn("catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts:Anything--`, a fault exchange "
-                      "in `Common.Contracts:` of a type it does not consume. A queue of its own bound there receives "
-                      "each faulted message whole", failures)
+        self.assertIn(
+            "catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts:Anything--`, a fault exchange "
+            "in `Common.Contracts:` of a type it does not consume. A queue of its own bound there receives "
+            "each faulted message whole",
+            failures)
 
     def test_a_peer_context_s_fault_exchange_is_refused(self):
         failures = self.with_catalog_faults(r"Common\.Contracts\.Privacy\.V1:")
-        self.assertTrue(any("catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Privacy.V1:" in f
-                            for f in failures), failures)
+        self.assertTrue(
+            any("catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Privacy.V1:" in f
+                for f in failures),
+            failures)
 
     def test_a_peer_s_private_fault_exchange_is_refused(self):
         failures = self.with_catalog_faults(r"Ordering\.Infrastructure\.Messaging:")
-        self.assertTrue(any("a fault exchange in `Ordering.Infrastructure.Messaging:`" in f for f in failures),
-                        failures)
+        self.assertTrue(
+            any("a fault exchange in `Ordering.Infrastructure.Messaging:`" in f for f in failures),
+            failures)
 
     def test_one_real_fault_exchange_named_exactly_is_refused(self):
         # An invented type name cannot match a grant naming one real message, so the declared ones are probed.
@@ -737,17 +814,21 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
         failures = self.with_catalog_faults(rf"Common\.Contracts\.Payments\.V1:{declared[0]}--")
         self.assertTrue(
             any(f"catalog-svc: read COVERS `MassTransit:Fault--Common.Contracts.Payments.V1:{declared[0]}--`" in f
-                for f in failures), failures)
+                for f in failures),
+            failures)
 
     def test_a_fault_exchange_in_no_known_namespace_is_refused(self):
         failures = self.with_catalog_faults("Elsewhere:")
-        self.assertIn("catalog-svc: read COVERS `MassTransit:Fault--Elsewhere:Anything--`, a fault exchange in "
-                      "no namespace it consumes", failures)
+        self.assertIn(
+            "catalog-svc: read COVERS `MassTransit:Fault--Elsewhere:Anything--`, a fault exchange in "
+            "no namespace it consumes",
+            failures)
 
     def test_the_whole_prefix_is_refused(self):
         failures = self.failures_with("MassTransit:)")
-        self.assertTrue(any("catalog-svc: read COVERS `MassTransit:Fault`, which no fault" in f for f in failures),
-                        failures)
+        self.assertTrue(
+            any("catalog-svc: read COVERS `MassTransit:Fault`, which no fault" in f for f in failures),
+            failures)
         self.assertTrue(any("catalog-svc: read COVERS `MassTransit:Anything`" in f for f in failures), failures)
 
     def test_the_root_alone_is_refused(self):
@@ -757,7 +838,8 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
     def test_the_receive_fault_left_out(self):
         failures = self.failures_with("MassTransit:Fault--)")
         self.assertTrue(
-            any("catalog-svc: read does not cover `MassTransit:ReceiveFault`" in f for f in failures), failures)
+            any("catalog-svc: read does not cover `MassTransit:ReceiveFault`" in f for f in failures),
+            failures)
 
     def test_a_typed_fault_left_out(self):
         failures = self.failures_with("MassTransit:ReceiveFault$)")
@@ -768,27 +850,44 @@ class TheFaultExchangesAreReadOnlyAsSources(unittest.TestCase):
         failures = self.failures_with(r"MassTransit:(ReceiveFault$|Fault--Common\.))", "ordering-svc")
         self.assertTrue(
             any("ordering-svc: read does not cover `MassTransit:Fault--Ordering.Infrastructure.Messaging:" in f
-                for f in failures), failures)
+                for f in failures),
+            failures)
 
 
 class TheFileHoldsOnlyWhatIsJudged(unittest.TestCase):
     """What the broker imports at boot and the gate keys or reads."""
 
     TOPOLOGY = {
-        "bindings": {"source": "catalog-relay", "vhost": "/", "destination": "ordering-commands",
-                     "destination_type": "queue", "routing_key": "", "arguments": {}},
-        "exchanges": {"name": "catalog-relay", "vhost": "/", "type": "fanout", "durable": True,
-                      "auto_delete": False, "internal": False, "arguments": {}},
-        "queues": {"name": "catalog-extra", "vhost": "/", "durable": True, "auto_delete": False,
-                   "arguments": {}},
-        "policies": {"vhost": "/", "name": "relay", "pattern": "^catalog-", "apply-to": "queues",
-                     "definition": {"dead-letter-exchange": "",
-                                    "dead-letter-routing-key": "ordering-commands"}, "priority": 0},
-        "parameters": {"vhost": "/", "component": "shovel", "name": "relay",
-                       "value": {"src-queue": "catalog-commands", "dest-queue": "ordering-commands"}},
+        "bindings": {
+            "source": "catalog-relay",
+            "vhost": "/",
+            "destination": "ordering-commands",
+            "destination_type": "queue",
+            "routing_key": "",
+            "arguments": {}},
+        "exchanges": {
+            "name": "catalog-relay",
+            "vhost": "/",
+            "type": "fanout",
+            "durable": True,
+            "auto_delete": False,
+            "internal": False,
+            "arguments": {}},
+        "queues": {"name": "catalog-extra", "vhost": "/", "durable": True, "auto_delete": False, "arguments": {}},
+        "policies": {
+            "vhost": "/",
+            "name": "relay",
+            "pattern": "^catalog-",
+            "apply-to": "queues",
+            "definition": {"dead-letter-exchange": "", "dead-letter-routing-key": "ordering-commands"},
+            "priority": 0},
+        "parameters": {
+            "vhost": "/",
+            "component": "shovel",
+            "name": "relay",
+            "value": {"src-queue": "catalog-commands", "dest-queue": "ordering-commands"}},
         "global_parameters": {"name": "cluster_name", "value": "elsewhere"},
-        "topic_permissions": {"user": "catalog-svc", "vhost": "/", "exchange": "", "write": ".*",
-                              "read": ".*"},
+        "topic_permissions": {"user": "catalog-svc", "vhost": "/", "exchange": "", "write": ".*", "read": ".*"},
     }
 
     def test_each_topology_key_is_refused_when_not_empty(self):
@@ -1032,12 +1131,12 @@ class CheckThreeFollowsTheSelector(unittest.TestCase):
 
     def test_a_service_that_publishes_nothing_is_refused_a_contract_write(self):
         failures = self.run_with_catalog(publishes=False)
-        self.assertTrue(
-            any("write COVERS" in f and self.INTERFACE in f for f in failures), failures)
+        self.assertTrue(any("write COVERS" in f and self.INTERFACE in f for f in failures), failures)
 
     def test_a_service_that_publishes_nothing_is_not_owed_the_interface_exchange(self):
-        self.assertEqual([], self.run_with_catalog(
-            publishes=False, write=self.UNPUBLISHED_WRITE, configure=self.UNPUBLISHED_CONFIGURE))
+        self.assertEqual(
+            [],
+            self.run_with_catalog(publishes=False, write=self.UNPUBLISHED_WRITE, configure=self.UNPUBLISHED_CONFIGURE))
 
     def test_a_service_that_publishes_nothing_is_refused_the_interface_exchange_s_configure(self):
         failures = self.run_with_catalog(publishes=False, write=self.UNPUBLISHED_WRITE)
@@ -1047,14 +1146,13 @@ class CheckThreeFollowsTheSelector(unittest.TestCase):
 
     def test_a_service_that_publishes_nothing_is_refused_one_named_contract(self):
         failures = self.run_with_catalog(
-            publishes=False, write=r"^(catalog-|Common\.Contracts\.Catalog\.V1:PriceChanged|MassTransit:)")
-        self.assertTrue(
-            any("write COVERS `Common.Contracts.Catalog.V1:PriceChanged`" in f for f in failures), failures)
+            publishes=False,
+            write=r"^(catalog-|Common\.Contracts\.Catalog\.V1:PriceChanged|MassTransit:)")
+        self.assertTrue(any("write COVERS `Common.Contracts.Catalog.V1:PriceChanged`" in f for f in failures), failures)
 
     def test_a_publisher_still_owes_the_interface_exchange(self):
         failures = self.run_with_catalog(publishes=True, write=self.UNPUBLISHED_WRITE)
-        self.assertTrue(
-            any("write does not cover" in f and self.INTERFACE in f for f in failures), failures)
+        self.assertTrue(any("write does not cover" in f and self.INTERFACE in f for f in failures), failures)
 
 
 class AScaffoldedServiceIsNotRefused(unittest.TestCase):
@@ -1123,8 +1221,7 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
     def test_a_drift_outside_the_first_fixture_is_refused(self):
         # A mapping moved in a fixture other than the first: the case a
         # check reading one named fixture cannot report.
-        drifted = mapping_text().replace(
-            '"/etc/rabbitmq/conf.d/"', '"/etc/rabbitmq/"')
+        drifted = mapping_text().replace('"/etc/rabbitmq/conf.d/"', '"/etc/rabbitmq/"')
         failures = run_over_fixtures({
             PLANTED: mapping_text(),
             "Platform.IntegrationTests": drifted,
@@ -1152,14 +1249,14 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
     def test_a_fixture_that_neither_maps_nor_builds_is_refused(self):
         # Its broker starts with none of the definitions, which is the silent
         # green this check exists for.
-        self.refuses(self.unmapped(), "builds no image from its context",
-                     "a fixture configuring nothing was accepted")
+        self.refuses(self.unmapped(), "builds no image from its context", "a fixture configuring nothing was accepted")
 
     def test_a_fixture_naming_the_builder_in_prose_only_is_refused(self):
         # A comment is not a call, whatever the prose says.
-        self.refuses(self.unmapped("// " + CHAIN + "\n"),
-                     "builds no image from its context",
-                     "a commented-out builder excused a fixture that maps nothing")
+        self.refuses(
+            self.unmapped("// " + CHAIN + "\n"),
+            "builds no image from its context",
+            "a commented-out builder excused a fixture that maps nothing")
 
     def test_a_fixture_naming_the_builder_in_a_literal_only_is_refused(self):
         # A string is not a call either. The mapping regex reads the paths out
@@ -1209,24 +1306,19 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
         # The other half of the same scan: a mapping behind `//` is not one,
         # and reading it as one is a broker configured by nothing.
         commented = stock_half().replace(".WithResourceMapping", "// .WithResourceMapping")
-        self.refuses(commented, "builds no image from its context",
-                     "a commented-out mapping was counted as a real one")
+        self.refuses(commented, "builds no image from its context", "a commented-out mapping was counted as a real one")
 
     def test_a_fixture_that_stops_mapping_one_file_is_refused(self):
         # The drift the wrong-directory case cannot show: a file the image
         # carries and the test broker does not.
-        dropped = mapping_text().replace(
-            '"20-commerce.conf"', '"nothing.conf"')
-        self.refuses(dropped, "does not map it",
-                     "a file the fixture stopped mapping went unreported")
+        dropped = mapping_text().replace('"20-commerce.conf"', '"nothing.conf"')
+        self.refuses(dropped, "does not map it", "a file the fixture stopped mapping went unreported")
 
     def test_a_fixture_mapping_a_file_the_image_lacks_is_refused(self):
         # The mirror, from the same mutation: a file the test broker carries
         # and the image does not.
-        dropped = mapping_text().replace(
-            '"20-commerce.conf"', '"nothing.conf"')
-        self.refuses(dropped, "the Dockerfile does not COPY it",
-                     "a mapping of a file the image lacks went unreported")
+        dropped = mapping_text().replace('"20-commerce.conf"', '"nothing.conf"')
+        self.refuses(dropped, "the Dockerfile does not COPY it", "a mapping of a file the image lacks went unreported")
 
     def test_a_copy_that_renames_the_file_is_refused(self):
         # The image would hold `renamed.conf` and the test broker
@@ -1236,8 +1328,7 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
         renaming = gate.read(gate.DOCKERFILE).replace(
             "COPY 20-commerce.conf /etc/rabbitmq/conf.d/20-commerce.conf",
             "COPY 20-commerce.conf /etc/rabbitmq/conf.d/renamed.conf")
-        failures = run_over_fixtures(
-            {PLANTED: mapping_text()}, renaming)
+        failures = run_over_fixtures({PLANTED: mapping_text()}, renaming)
 
         self.assertTrue(
             any("renamed.conf" in f for f in failures),
@@ -1250,8 +1341,7 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
             "COPY definitions.json /etc/rabbitmq/definitions.json",
             "COPY definitions.json /etc/rabbitmq/definitions.json\n"
             "COPY --chmod=644 30-extra.conf /etc/rabbitmq/conf.d/30-extra.conf")
-        failures = run_over_fixtures(
-            {PLANTED: mapping_text()}, unparsed)
+        failures = run_over_fixtures({PLANTED: mapping_text()}, unparsed)
 
         self.assertTrue(
             any("the pattern, not the file" in f for f in failures),
@@ -1270,8 +1360,7 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
     def test_a_stock_route_spelt_as_a_literal_tag_is_still_the_stock_route(self):
         # The tree reads the tag through ComposeImage.BaseOf; a fixture that
         # writes it out is the same route and owes the same mapping.
-        literal = self.unmapped().replace(
-            'ComposeImage.BaseOf("rabbitmq")', '"rabbitmq:4.1-management-alpine"')
+        literal = self.unmapped().replace('ComposeImage.BaseOf("rabbitmq")', '"rabbitmq:4.1-management-alpine"')
         self.assertNotIn("ComposeImage.BaseOf", literal, "the case, not the gate")
         both = "IFutureDockerImage image = " + CHAIN + ".Build();\n" + literal
         failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})
@@ -1297,7 +1386,8 @@ def spelt_4_17(text: str) -> str:
     text = text.replace("new RabbitMqBuilder()", f"new RabbitMqBuilder({STOCK_CALL})")
     return re.sub(
         r'new FileInfo\((Path\.Combine\(BrokerContextPath\(\), "[^"]+"\))\),(\s*)("[^"]+")',
-        r"FilePath.Of(\1),\2DirectoryPath.Of(\3)", text)
+        r"FilePath.Of(\1),\2DirectoryPath.Of(\3)",
+        text)
 
 
 def spelt_4_6(text: str) -> str:
@@ -1305,7 +1395,8 @@ def spelt_4_6(text: str) -> str:
     text = text.replace(f"new RabbitMqBuilder({STOCK_CALL})", f"new RabbitMqBuilder().WithImage({STOCK_CALL})")
     return re.sub(
         r'FilePath\.Of\((Path\.Combine\(BrokerContextPath\(\), "[^"]+"\))\),(\s*)DirectoryPath\.Of\(("[^"]+")\)',
-        r"new FileInfo(\1),\2\3", text)
+        r"new FileInfo(\1),\2\3",
+        text)
 
 
 class BothTestcontainersSpellingsAreRead(unittest.TestCase):
@@ -1345,21 +1436,18 @@ class BothTestcontainersSpellingsAreRead(unittest.TestCase):
                 both = ("IFutureDockerImage image = " + CHAIN + ".Build();\n"
                         + fixture.replace("WithResourceMapping", "WithNothing"))
                 failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})
-                self.assertTrue(
-                    any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
+                self.assertTrue(any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
 
     def test_a_stock_image_passed_through_a_helper_is_still_the_stock_route(self):
         # 4.17 takes the image in the constructor, so a fixture sharing one
         # account across both routes hands it on through a helper.
-        helped = spelt_4_17(mapping_text()).replace(
-            f"new RabbitMqBuilder({STOCK_CALL})", f"Broker({STOCK_CALL})")
+        helped = spelt_4_17(mapping_text()).replace(f"new RabbitMqBuilder({STOCK_CALL})", f"Broker({STOCK_CALL})")
         self.assertNotIn(f"new RabbitMqBuilder({STOCK_CALL})", helped, "the case, not the gate")
         both = ("RabbitMqBuilder Broker(string image) => new RabbitMqBuilder(image);\n"
                 "IFutureDockerImage image = " + CHAIN + ".Build();\n"
                 + helped.replace("WithResourceMapping", "WithNothing"))
         failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})
-        self.assertTrue(
-            any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
+        self.assertTrue(any(PLANTED in f and "starts the stock broker image" in f for f in failures), failures)
 
 
 class TheDeadLetterOperator(unittest.TestCase):
@@ -1394,7 +1482,8 @@ class TheDeadLetterOperator(unittest.TestCase):
     def test_a_tag_beyond_management_is_refused(self):
         def change(definitions):
             next(u for u in definitions["users"] if u["name"] == gate.OPERATOR)["tags"] = [
-                "management", "administrator"]
+                "management",
+                "administrator"]
         failures = self.operator_failures(change)
         self.assertTrue(any("carries tags" in f for f in failures), failures)
 
@@ -1410,8 +1499,7 @@ class TheDeadLetterOperator(unittest.TestCase):
 
     def test_a_write_on_a_context_s_contracts_is_refused(self):
         failures = self.operator_failures(self.widen("write", "^Common\\.Contracts\\.Ordering"))
-        self.assertTrue(
-            any("write COVERS `Common.Contracts.Ordering.V1:Anything`" in f for f in failures), failures)
+        self.assertTrue(any("write COVERS `Common.Contracts.Ordering.V1:Anything`" in f for f in failures), failures)
 
     def test_a_write_on_the_default_exchange_is_refused(self):
         failures = self.operator_failures(self.widen("write", "^amq\\."))
@@ -1430,7 +1518,8 @@ class TheDeadLetterOperator(unittest.TestCase):
             permission(definitions, gate.OPERATOR)["write"] = "_(error|skipped)$"
         failures = self.operator_failures(change)
         self.assertTrue(
-            any("write does not cover `ordering-commands`, where a replay" in f for f in failures), failures)
+            any("write does not cover `ordering-commands`, where a replay" in f for f in failures),
+            failures)
 
     def test_a_read_short_of_a_skipped_queue_is_refused(self):
         def change(definitions):
@@ -1516,8 +1605,10 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
             ("write", "|MassTransit:", "MassTransit:Fault"),
             ("read", "|PersonalDataDeleteRequested)$", "Common.Contracts.Privacy.V1:PersonalDataDeleteRequested"),
             ("read", "ReceiveFault$|", "MassTransit:ReceiveFault"),
-            ("read", "|PersonalDataDeleteRequested)--",
-             "MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteRequested--"),
+            (
+                "read",
+                "|PersonalDataDeleteRequested)--",
+                "MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteRequested--"),
         ]
         for verb, cut, resource in cases:
             with self.subTest(verb=verb, resource=resource):
@@ -1528,7 +1619,8 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
                 entry[verb] = entry[verb].replace(cut, kept, 1)
                 failures = self.judge(definitions)
                 self.assertTrue(
-                    any(f.startswith(f"{self.USER}: {verb} does not cover `{resource}`, ") for f in failures), failures)
+                    any(f.startswith(f"{self.USER}: {verb} does not cover `{resource}`, ") for f in failures),
+                    failures)
 
     def test_the_close_is_owed_as_the_request_is(self):
         definitions = json.loads(json.dumps(self.example()).replace("PersonalDataDeleteClosed|", ""))
@@ -1536,8 +1628,7 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
         close = "Common.Contracts.Privacy.V1:PersonalDataDeleteClosed"
         self.assertEqual(
             [f"{self.USER}: {verb} does not cover `{resource}`, which answering an erasure request takes"
-             for verb, resource in (("configure", close), ("read", close),
-                                    ("read", f"MassTransit:Fault--{close}--"))],
+             for verb, resource in (("configure", close), ("read", close), ("read", f"MassTransit:Fault--{close}--"))],
             self.judge(definitions))
 
     def test_a_workers_holder_hears_the_workers_request(self):
@@ -1550,13 +1641,17 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
         event = f"{gate.PRIVACY_CONTRACTS}{gate.ERASURE_REQUESTS[1]}"
         definitions = self.example()
         permission(definitions, self.USER).update(
-            configure=f"^(loyalty-|MassTransit:|{event}$)", write="^(loyalty-|MassTransit:)",
+            configure=f"^(loyalty-|MassTransit:|{event}$)",
+            write="^(loyalty-|MassTransit:)",
             read=f"^(loyalty-|MassTransit:ReceiveFault$|{event}$|MassTransit:Fault--{event}--$)")
         failures = self.judge(definitions)
-        for verb, resource in (("write", "privacy-completions"),
-                               ("read", f"{gate.PRIVACY_CONTRACTS}{gate.ERASURE_CLOSE}")):
-            self.assertIn(f"{self.USER}: {verb} does not cover `{resource}`, which answering an erasure request takes",
-                          failures)
+        for verb, resource in (
+            ("write", "privacy-completions"),
+            ("read", f"{gate.PRIVACY_CONTRACTS}{gate.ERASURE_CLOSE}")
+        ):
+            self.assertIn(
+                f"{self.USER}: {verb} does not cover `{resource}`, which answering an erasure request takes",
+                failures)
         self.assertFalse(any(f"`{gate.PRIVACY_CONTRACTS}{gate.ERASURE_REQUESTS[0]}`" in f for f in failures), failures)
 
     def test_a_grant_past_it_is_refused(self):
@@ -1565,11 +1660,15 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
             ("write", "^privacy-completions", "privacy-completions_delay"),
             ("write", "^ordering-commands$", "ordering-commands"),
             ("configure", "^ordering-commands$", "ordering-commands"),
-            ("write", r"^Common\.Contracts\.Privacy\.V1:PersonalDataDeleteRequested$",
-             "Common.Contracts.Privacy.V1:PersonalDataDeleteRequested"),
+            (
+                "write",
+                r"^Common\.Contracts\.Privacy\.V1:PersonalDataDeleteRequested$",
+                "Common.Contracts.Privacy.V1:PersonalDataDeleteRequested"),
             ("write", r"^Common\.Contracts\.Ordering\.V2:OrderPlaced$", "Common.Contracts.Ordering.V2:OrderPlaced"),
-            ("read", r"V1:PersonalDataDeleteCompleted--$",
-             "MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteCompleted--"),
+            (
+                "read",
+                r"V1:PersonalDataDeleteCompleted--$",
+                "MassTransit:Fault--Common.Contracts.Privacy.V1:PersonalDataDeleteCompleted--"),
             ("read", "^MassTransit:Fault$", "MassTransit:Fault"),
             ("write", "^amq.default$", "amq.default"),
             ("read", "-privacy$", "bff-privacy"),
@@ -1614,8 +1713,9 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
     def test_a_tag(self):
         definitions = self.example()
         definitions["users"][0]["tags"] = ["administrator"]
-        self.assertEqual([f"{self.USER}: carries tags ['administrator'], and a service needs none"],
-                         self.judge(definitions))
+        self.assertEqual(
+            [f"{self.USER}: carries tags ['administrator'], and a service needs none"],
+            self.judge(definitions))
 
     def test_an_account_and_its_grant_go_together(self):
         for key in ("users", "permissions"):
@@ -1623,8 +1723,9 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
                 definitions = self.example()
                 definitions[key] = []
                 failures = self.judge(definitions)
-                self.assertTrue(any(f"{self.USER} has an account or a grant and not both" in f for f in failures),
-                                failures)
+                self.assertTrue(
+                    any(f"{self.USER} has an account or a grant and not both" in f for f in failures),
+                    failures)
 
     def test_a_file_that_declares_nobody_or_is_no_json(self):
         self.assertIn("outside-0.json: declares no account", self.judge({"vhosts": [{"name": "/"}]}))
@@ -1642,14 +1743,17 @@ class AResponderOutsideThePlatform(OutsideThePlatform):
         removed = mock.patch.object(gate, "COMPLETIONS", "no-such-completions")
         with absent:
             failures = self.judge()
-        self.assertEqual([f"{path.name}: cannot be read as a definitions file" for path in gone],
-                         [f[: f.index(" file") + len(" file")] for f in failures])
+        self.assertEqual(
+            [f"{path.name}: cannot be read as a definitions file" for path in gone],
+            [f[: f.index(" file") + len(" file")] for f in failures])
         with removed:
             failures = self.judge()
         self.assertEqual(2, len(failures), failures)
         for example, failure in zip(gate.OUTSIDE_EXAMPLES, failures):
-            self.assertIn(f"{example.name}: {self.USER} answers erasure requests, and no source declares "
-                          "['no-such-completions']", failure)
+            self.assertIn(
+                f"{example.name}: {self.USER} answers erasure requests, and no source declares "
+                "['no-such-completions']",
+                failure)
         with absent, removed:
             self.assertEqual([], self.judge())
 
@@ -1706,16 +1810,20 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
     def test_a_part_granted_by_halves(self):
         own, publishing = "Loyalty.Anything:Anything", "publishing events of its own"
         event, name = self.CONFIRMED, f"|{self.EVENTS}OrderConfirmed"
-        consumed = [("configure", f"{name}$", event, f"consuming `{event}`"),
-                    ("read", f"{name}$", event, f"consuming `{event}`"),
-                    ("read", f"{name}--$", f"MassTransit:Fault--{event}--", f"consuming `{event}`")]
+        consumed = [
+            ("configure", f"{name}$", event, f"consuming `{event}`"),
+            ("read", f"{name}$", event, f"consuming `{event}`"),
+            ("read", f"{name}--$", f"MassTransit:Fault--{event}--", f"consuming `{event}`")]
         cases = [
             *consumed,
             ("configure", r"|Loyalty\.", own, publishing),
             ("write", r"|Loyalty\.", own, publishing),
             ("read", r"|Loyalty\.", own, publishing),
-            ("read", r"Loyalty\.|Common\.Contracts\.Ordering\.V2:OrderConfirmed--",
-             f"MassTransit:Fault--{own}--", publishing),
+            (
+                "read",
+                r"Loyalty\.|Common\.Contracts\.Ordering\.V2:OrderConfirmed--",
+                f"MassTransit:Fault--{own}--",
+                publishing),
             ("configure", r"|Common\.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent", publishing),
             ("write", r"|Common\.Contracts:IIntegrationEvent$", "Common.Contracts:IIntegrationEvent", publishing),
         ]
@@ -1726,14 +1834,16 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                 self.assertIn(cut, entry[verb], "the case, not the gate")
                 kept = cut.partition("|")[2] if not cut.startswith("|") else ""
                 entry[verb] = entry[verb].replace(cut, kept, 1)
-                self.assertEqual([f"{self.USER}: {verb} does not cover `{resource}`, which {why} takes"],
-                                 self.judge(definitions))
+                self.assertEqual(
+                    [f"{self.USER}: {verb} does not cover `{resource}`, which {why} takes"],
+                    self.judge(definitions))
 
     def test_no_platform_event_is_its_to_publish(self):
         for event in (self.CONFIRMED, "Common.Contracts.Ordering.V2:OrderPlaced"):
             with self.subTest(event):
-                self.assertEqual([f"{self.USER}: write COVERS `{event}`, which nothing the grant is for takes"],
-                                 self.widened("write", f"^{re.escape(event)}$"))
+                self.assertEqual(
+                    [f"{self.USER}: write COVERS `{event}`, which nothing the grant is for takes"],
+                    self.widened("write", f"^{re.escape(event)}$"))
 
     def test_a_grant_past_its_parts(self):
         cases = [
@@ -1753,7 +1863,8 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
             with self.subTest(verb=verb, alternative=alternative):
                 failures = self.widened(verb, alternative)
                 self.assertTrue(
-                    any(f.startswith(f"{self.USER}: {verb} COVERS `{resource}") for f in failures), failures)
+                    any(f.startswith(f"{self.USER}: {verb} COVERS `{resource}") for f in failures),
+                    failures)
 
     def test_a_name_no_probe_reaches(self):
         # A misspelt event, one the platform no longer declares, and another outside service's message named exactly.
@@ -1831,13 +1942,15 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         reader = self.consumer(re.escape(self.POINTS))
         quiet = self.publisher()
         permission(quiet, "rewards-svc").update(
-            configure="^(rewards-|MassTransit:)", write="^(rewards-|MassTransit:)",
+            configure="^(rewards-|MassTransit:)",
+            write="^(rewards-|MassTransit:)",
             read="^(rewards-|MassTransit:ReceiveFault$)")
         for files in ((reader,), (reader, quiet)):
             with self.subTest(files=len(files)):
                 failures = self.judge(*files)
-                self.assertEqual([f"{self.USER}: {verb} names" for verb in ("configure", "read")],
-                                 [f[: f.index(" names") + len(" names")] for f in failures])
+                self.assertEqual(
+                    [f"{self.USER}: {verb} names" for verb in ("configure", "read")],
+                    [f[: f.index(" names") + len(" names")] for f in failures])
 
     def test_a_grant_past_the_event_it_hears(self):
         cases = [
@@ -1849,22 +1962,27 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
             with self.subTest(verb=verb, alternative=alternative):
                 reader = self.consumer(re.escape(self.POINTS))
                 self.inside(permission(reader, self.USER), verb, alternative)
-                self.assertIn(f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes",
-                              self.judge(reader, self.publisher()))
+                self.assertIn(
+                    f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes",
+                    self.judge(reader, self.publisher()))
 
     def test_an_event_whose_name_the_pattern_leaves_open_is_refused(self):
         event = re.escape(self.POINTS)
         for tail in (".?", "s?"):
             with self.subTest(tail=tail):
                 failures = self.judge(self.consumer(f"{event}{tail}"), self.publisher())
-                self.assertEqual([f"{self.USER}: {verb} cannot be compared" for verb in ("configure", "read")],
-                                 [f[: f.index(" compared") + len(" compared")] for f in failures])
+                self.assertEqual(
+                    [f"{self.USER}: {verb} cannot be compared" for verb in ("configure", "read")],
+                    [f[: f.index(" compared") + len(" compared")] for f in failures])
 
     def test_a_pattern_built_of_a_heard_events_words_is_refused(self):
         space = r"Rewards\.Contracts\.V1:"
         tails = [f"^{space}{tail}" for tail in (r"(?!PointsEarned).+$", "." * 12 + "$", "PointsEarned.?$")]
-        spelled = [r"^Rewards[.]Contracts[.]V1:(?!PointsEarned).+$", r"^(Rewards)\.Contracts\.V1:(?!PointsEarned).+$",
-                   r"Contracts\.V1:(?!PointsEarned).+$", r"V1:(?!PointsEarned).+$"]
+        spelled = [
+            r"^Rewards[.]Contracts[.]V1:(?!PointsEarned).+$",
+            r"^(Rewards)\.Contracts\.V1:(?!PointsEarned).+$",
+            r"Contracts\.V1:(?!PointsEarned).+$",
+            r"V1:(?!PointsEarned).+$"]
         for alternative in (*tails, *spelled):
             for verb in ("configure", "write", "read"):
                 with self.subTest(verb=verb, alternative=alternative):
@@ -1891,13 +2009,16 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                     reader = self.consumer(re.escape(self.POINTS))
                     self.inside(permission(reader, self.USER), verb, alternative)
                     failures = self.judge(reader, self.publisher())
-                    self.assertTrue(any(f.startswith(f"{self.USER}: {verb} spells `Rewards.`") for f in failures),
-                                    failures)
+                    self.assertTrue(
+                        any(f.startswith(f"{self.USER}: {verb} spells `Rewards.`") for f in failures),
+                        failures)
 
     def test_another_services_event_is_owed_whole(self):
         event = re.escape(self.POINTS)
-        for verb, cut, resource in (("configure", f"|{event}$", self.POINTS),
-                                    ("read", f"|MassTransit:Fault--{event}--$", f"MassTransit:Fault--{self.POINTS}--")):
+        for verb, cut, resource in (
+            ("configure", f"|{event}$", self.POINTS),
+            ("read", f"|MassTransit:Fault--{event}--$", f"MassTransit:Fault--{self.POINTS}--")
+        ):
             with self.subTest(verb=verb):
                 reader = self.consumer(event)
                 entry = permission(reader, self.USER)
@@ -1933,8 +2054,10 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                 self.assertTrue(any(f"{name}-svc: write COVERS `{held}" in f for f in failures), failures)
 
     def test_a_consumer_is_judged_without_privacy(self):
-        with (mock.patch.object(gate, "COMPLETIONS", "no-such-completions"),
-              mock.patch.object(gate, "OUTSIDE_EXAMPLES", [])):
+        with (
+            mock.patch.object(gate, "COMPLETIONS", "no-such-completions"),
+            mock.patch.object(gate, "OUTSIDE_EXAMPLES", [])
+        ):
             self.assertEqual([], self.judge(self.consumer(f"{self.EVENTS}OrderPlaced")))
 
     def test_events_that_could_not_be_read_are_refused(self):
@@ -1979,8 +2102,9 @@ class APickingServiceOutsideThePlatform(OutsideThePlatform):
                 entry = permission(definitions, self.USER)
                 self.assertIn(f"|{gate.PICKING}$", entry[verb], "the case, not the gate")
                 entry[verb] = entry[verb].replace(f"|{gate.PICKING}$", "")
-                self.assertEqual([f"{self.USER}: {verb} does not cover `{gate.PICKING}`, which {self.WHY} takes"],
-                                 self.judge(definitions))
+                self.assertEqual(
+                    [f"{self.USER}: {verb} does not cover `{gate.PICKING}`, which {self.WHY} takes"],
+                    self.judge(definitions))
 
     def test_a_grant_past_it_is_refused(self):
         cases = [
@@ -1995,7 +2119,8 @@ class APickingServiceOutsideThePlatform(OutsideThePlatform):
             with self.subTest(verb=verb, alternative=alternative):
                 failures = self.widened(verb, alternative)
                 self.assertEqual(
-                    [f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes"], failures)
+                    [f"{self.USER}: {verb} COVERS `{resource}`, which nothing the grant is for takes"],
+                    failures)
 
     def test_another_part_takes_it_beside_its_own(self):
         definitions = AServiceOutsideThePlatform("example").example()
@@ -2024,8 +2149,10 @@ class APickingServiceOutsideThePlatform(OutsideThePlatform):
         with mock.patch.object(gate, "sends_and_consumes", renamed):
             failures = self.judge()
         self.assertEqual(1, len(failures), failures)
-        self.assertIn(f"{self.EXAMPLE}: {self.USER} sends a picking service's commands, and no source declares "
-                      f"`{gate.PICKING}`", failures[0])
+        self.assertIn(
+            f"{self.EXAMPLE}: {self.USER} sends a picking service's commands, and no source declares "
+            f"`{gate.PICKING}`",
+            failures[0])
 
     def test_a_platform_service_may_send_there_beside_it(self):
         definitions = real()
@@ -2033,9 +2160,13 @@ class APickingServiceOutsideThePlatform(OutsideThePlatform):
         for verb in ("configure", "write"):
             self.assertIn(f"|{gate.COMPLETIONS}$|", entry[verb], "the case, not the gate")
             entry[verb] = entry[verb].replace(gate.COMPLETIONS, gate.PICKING)
-        self.assertEqual([], run_with_sources(
-            definitions, f'new("exchange:{gate.COMPLETIONS}")', f'new("exchange:{gate.PICKING}")',
-            under="/Shipping.Infrastructure/"))
+        self.assertEqual(
+            [],
+            run_with_sources(
+                definitions,
+                f'new("exchange:{gate.COMPLETIONS}")',
+                f'new("exchange:{gate.PICKING}")',
+                under="/Shipping.Infrastructure/"))
 
 
 if __name__ == "__main__":

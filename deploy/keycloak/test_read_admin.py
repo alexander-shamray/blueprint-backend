@@ -98,8 +98,7 @@ class TheEnvironment(unittest.TestCase):
 
     def test_a_trailing_slash_is_trimmed_rather_than_doubling_every_path(self):
         self.set(read_admin.BASE_URL, "https://id.example.com/")
-        self.assertEqual(read_admin.environment()[read_admin.BASE_URL],
-                         "https://id.example.com")
+        self.assertEqual(read_admin.environment()[read_admin.BASE_URL], "https://id.example.com")
 
 
 class Stubbed(unittest.TestCase):
@@ -115,9 +114,15 @@ class Stubbed(unittest.TestCase):
         # `read_admin.py` gives beside its own REQUIRED tuple: a
         # credential-shaped name next to a literal is a secret-scan finding,
         # and an accepted finding is a decision somebody has to re-read.
-        self.values = dict(zip(read_admin.REQUIRED, (
-            "https://id.example.com", "commerce", "realm-check", "an-invented-value",
-        ), strict=True))
+        self.values = dict(zip(
+            read_admin.REQUIRED,
+            (
+                "https://id.example.com",
+                "commerce",
+                "realm-check",
+                "an-invented-value",
+            ),
+            strict=True))
         # The originals are captured by `getattr` in the argument list, so the
         # cleanup restores what was there before this test replaced it. Written
         # this way rather than as two saved locals because a local named for a
@@ -140,8 +145,7 @@ class Stubbed(unittest.TestCase):
             json.dumps(claims).encode("utf-8")).decode("ascii").rstrip("=")
         return f"header.{payload}.signature"
 
-    def answers(self, representation, clients, scopes=(), mappings=None, own_roles=None, effective=None,
-                profile=None):
+    def answers(self, representation, clients, scopes=(), mappings=None, own_roles=None, effective=None, profile=None):
         """One realm, its clients and their scopes, served the way Keycloak does.
 
         The `max` ceiling is honoured, or it would be untested while looking covered; a client given no `id` gets one.
@@ -185,8 +189,7 @@ class TheJoin(Stubbed):
     """The clients list is added to the realm representation, and never over it."""
 
     def test_the_two_documents_join_into_one_export_shape(self):
-        self.answers({"realm": "commerce", "accessTokenLifespan": 300},
-                     [{"clientId": "web-app"}])
+        self.answers({"realm": "commerce", "accessTokenLifespan": 300}, [{"clientId": "web-app"}])
         realm = read_admin.fetch(self.values)
         self.assertEqual(realm["accessTokenLifespan"], 300)
         self.assertEqual([c["clientId"] for c in realm["clients"]], ["web-app"])
@@ -279,10 +282,11 @@ class TheScopeJoin(Stubbed):
 class TheEffectiveScope(Stubbed):
     """Each capped worker's scope is read as Keycloak expands it, beside its mappings (ADR-088)."""
 
-    CLIENTS = [{"clientId": read_admin.realm_check.CONTACT_CLIENT, "id": "contact-id"},
-               {"clientId": read_admin.realm_check.WORKER_CLIENT, "id": "worker-id"},
-               {"clientId": "realm-management", "id": "rm-id"},
-               {"clientId": "web-app", "id": "web-id"}]
+    CLIENTS = [
+        {"clientId": read_admin.realm_check.CONTACT_CLIENT, "id": "contact-id"},
+        {"clientId": read_admin.realm_check.WORKER_CLIENT, "id": "worker-id"},
+        {"clientId": "realm-management", "id": "rm-id"},
+        {"clientId": "web-app", "id": "web-id"}]
 
     def fetched(self, effective: dict) -> dict:
         self.answers({"realm": "commerce"}, self.CLIENTS, [], effective=effective)
@@ -291,11 +295,12 @@ class TheEffectiveScope(Stubbed):
     def test_what_the_mapped_roles_compose_is_written_under_its_own_key(self):
         composed = [{"name": name} for name in ("view-users", "query-users", "query-groups", "manage-users")]
         realm = self.fetched({("contact-id", "rm-id"): composed, ("contact-id", "realm"): [{"name": "r"}]})
-        self.assertEqual(realm["effectiveScope"][read_admin.realm_check.CONTACT_CLIENT], {
-            "realm": ["r"],
-            "client": {"realm-management": ["view-users", "query-users", "query-groups", "manage-users"]}})
-        self.assertEqual(realm["effectiveScope"][read_admin.realm_check.WORKER_CLIENT],
-                         {"realm": [], "client": {}})
+        self.assertEqual(
+            realm["effectiveScope"][read_admin.realm_check.CONTACT_CLIENT],
+            {
+                "realm": ["r"],
+                "client": {"realm-management": ["view-users", "query-users", "query-groups", "manage-users"]}})
+        self.assertEqual(realm["effectiveScope"][read_admin.realm_check.WORKER_CLIENT], {"realm": [], "client": {}})
         self.assertNotIn("effectiveScope", realm["roles"])
 
     def test_the_view_is_asked_of_every_other_client_and_the_realm_for_each_worker_only(self):
@@ -312,11 +317,15 @@ class TheEffectiveScope(Stubbed):
         """Found by its mapping, since no list here names it (ADR-344)."""
         clients = [{"clientId": "routing-worker", "id": "routing-id"}, {"clientId": "commerce-api", "id": "api-id"}]
         grant = [{"name": "orders:delivery-address"}]
-        self.answers({"realm": "commerce"}, clients, [],
-                     {"routing-id": {"clientMappings": {"commerce-api": {"client": "commerce-api", "mappings": grant}}}},
-                     effective={("routing-id", "api-id"): grant})
-        self.assertEqual(read_admin.fetch(self.values)["effectiveScope"],
-                         {"routing-worker": {"realm": [], "client": {"commerce-api": ["orders:delivery-address"]}}})
+        self.answers(
+            {"realm": "commerce"},
+            clients,
+            [],
+            {"routing-id": {"clientMappings": {"commerce-api": {"client": "commerce-api", "mappings": grant}}}},
+            effective={("routing-id", "api-id"): grant})
+        self.assertEqual(
+            read_admin.fetch(self.values)["effectiveScope"],
+            {"routing-worker": {"realm": [], "client": {"commerce-api": ["orders:delivery-address"]}}})
 
     def test_a_worker_absent_from_the_realm_asks_nothing(self):
         self.answers({"realm": "commerce"}, self.CLIENTS[2:], [])
@@ -328,8 +337,10 @@ class TheEffectiveScope(Stubbed):
     def test_an_effective_answer_that_is_not_a_list_of_named_roles_stops(self):
         with self.assertRaises(SystemExit) as stop:
             self.fetched({("contact-id", "rm-id"): {"name": "view-users"}})
-        self.assertIn(f"the realm-management roles in client "
-                      f"{read_admin.realm_check.CONTACT_CLIENT!r}'s effective scope", str(stop.exception))
+        self.assertIn(
+            f"the realm-management roles in client "
+            f"{read_admin.realm_check.CONTACT_CLIENT!r}'s effective scope",
+            str(stop.exception))
         self.assertIn("did not answer a list of named roles", str(stop.exception))
 
 
@@ -543,7 +554,11 @@ class TheRedirect(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as refused:
             handler.redirect_request(
                 urllib.request.Request("https://id.example.com/admin/realms/commerce"),
-                None, 302, "Found", {}, "https://elsewhere.example.com/")
+                None,
+                302,
+                "Found",
+                {},
+                "https://elsewhere.example.com/")
         self.assertIn("elsewhere.example.com", str(refused.exception))
 
     def test_the_opener_this_file_uses_carries_the_refusal(self):
@@ -608,88 +623,121 @@ class WhatItWrites(Stubbed):
         """A compliant deployed client list, in the shape the admin API answers."""
         import realm_check
 
-        return [{"clientId": realm_check.BROWSER_CLIENT,
-                 "standardFlowEnabled": True,
-                 "implicitFlowEnabled": False,
-                 "directAccessGrantsEnabled": False,
-                 "publicClient": True,
-                 "redirectUris": ["https://spa.example/*"],
-                 "webOrigins": ["https://spa.example"],
-                 "attributes": {"use.refresh.tokens": "false",
-                                "pkce.code.challenge.method": "S256"}},
-                {"clientId": realm_check.MOBILE_CLIENT,
-                 "standardFlowEnabled": True,
-                 "implicitFlowEnabled": False,
-                 "directAccessGrantsEnabled": False,
-                 "publicClient": True,
-                 "redirectUris": ["blueprint://auth/callback"],
-                 "webOrigins": ["https://localhost", "capacitor://localhost"],
-                 "defaultClientScopes": ["web-origins", "acr", "profile", "roles",
-                                         "basic", "commerce-api", "email"],
-                 "attributes": {"use.refresh.tokens": "true",
-                                "pkce.code.challenge.method": "S256"}},
-                {"clientId": realm_check.WORKER_CLIENT,
-                 "id": "worker-id",
-                 "fullScopeAllowed": False,
-                 "enabled": True,
-                 "standardFlowEnabled": False,
-                 "implicitFlowEnabled": False,
-                 "directAccessGrantsEnabled": False,
-                 "serviceAccountsEnabled": True,
-                 "publicClient": False,
-                 "defaultClientScopes": ["basic", "commerce-api"],
-                 "optionalClientScopes": ["address"],
-                 "webOrigins": []},
-                {"clientId": realm_check.CONTACT_CLIENT,
-                 "id": "contact-id",
-                 "fullScopeAllowed": False,
-                 "enabled": True,
-                 "standardFlowEnabled": False,
-                 "implicitFlowEnabled": False,
-                 "directAccessGrantsEnabled": False,
-                 "serviceAccountsEnabled": True,
-                 "publicClient": False,
-                 "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
-                 "optionalClientScopes": ["address"],
-                 "webOrigins": []},
-                {"clientId": realm_check.BFF_CLIENT,
-                 "enabled": True,
-                 "standardFlowEnabled": False,
-                 "implicitFlowEnabled": False,
-                 "directAccessGrantsEnabled": False,
-                 "serviceAccountsEnabled": True,
-                 "publicClient": False,
-                 "defaultClientScopes": ["basic", "commerce-api"],
-                 "optionalClientScopes": ["address"],
-                 "webOrigins": []}] + [
-                {"clientId": owner, "id": ident, "enabled": True, "standardFlowEnabled": False,
-                 "implicitFlowEnabled": False, "directAccessGrantsEnabled": False,
-                 "serviceAccountsEnabled": False, "publicClient": False}
+        return [
+            {
+                "clientId": realm_check.BROWSER_CLIENT,
+                "standardFlowEnabled": True,
+                "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False,
+                "publicClient": True,
+                "redirectUris": ["https://spa.example/*"],
+                "webOrigins": ["https://spa.example"],
+                "attributes": {"use.refresh.tokens": "false", "pkce.code.challenge.method": "S256"}},
+            {
+                "clientId": realm_check.MOBILE_CLIENT,
+                "standardFlowEnabled": True,
+                "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False,
+                "publicClient": True,
+                "redirectUris": ["blueprint://auth/callback"],
+                "webOrigins": ["https://localhost", "capacitor://localhost"],
+                "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "commerce-api", "email"],
+                "attributes": {"use.refresh.tokens": "true", "pkce.code.challenge.method": "S256"}},
+            {
+                "clientId": realm_check.WORKER_CLIENT,
+                "id": "worker-id",
+                "fullScopeAllowed": False,
+                "enabled": True,
+                "standardFlowEnabled": False,
+                "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False,
+                "serviceAccountsEnabled": True,
+                "publicClient": False,
+                "defaultClientScopes": ["basic", "commerce-api"],
+                "optionalClientScopes": ["address"],
+                "webOrigins": []},
+            {
+                "clientId": realm_check.CONTACT_CLIENT,
+                "id": "contact-id",
+                "fullScopeAllowed": False,
+                "enabled": True,
+                "standardFlowEnabled": False,
+                "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False,
+                "serviceAccountsEnabled": True,
+                "publicClient": False,
+                "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
+                "optionalClientScopes": ["address"],
+                "webOrigins": []},
+            {
+                "clientId": realm_check.BFF_CLIENT,
+                "enabled": True,
+                "standardFlowEnabled": False,
+                "implicitFlowEnabled": False,
+                "directAccessGrantsEnabled": False,
+                "serviceAccountsEnabled": True,
+                "publicClient": False,
+                "defaultClientScopes": ["basic", "commerce-api"],
+                "optionalClientScopes": ["address"],
+                "webOrigins": []}] + [
+                {
+                    "clientId": owner,
+                    "id": ident,
+                    "enabled": True,
+                    "standardFlowEnabled": False,
+                    "implicitFlowEnabled": False,
+                    "directAccessGrantsEnabled": False,
+                    "serviceAccountsEnabled": False,
+                    "publicClient": False}
                 for owner, ident in (("commerce-api", "api-id"), ("realm-management", "rm-id"))]
 
     # What Keycloak answers for each worker's effective scope over the role owners, as §14.1's export composes it.
-    EXPANDED = {("worker-id", "api-id"): ["orders:delivery-address"],
-                ("contact-id", "rm-id"): ["view-users", "query-users", "query-groups"]}
+    EXPANDED = {
+        ("worker-id", "api-id"): ["orders:delivery-address"],
+        ("contact-id", "rm-id"): ["view-users", "query-users", "query-groups"]}
 
-    def serve(self, representation: dict, mappings: dict | None = None, effective: dict | None = None,
-              profile: object = None) -> None:
+    def serve(
+        self,
+        representation: dict,
+        mappings: dict | None = None,
+        effective: dict | None = None,
+        profile: object = None
+    ) -> None:
         """The compliant clients, their scopes, and each worker's grant as its only scope mapping."""
         scopes = [{"id": f"{name}-id", "name": name, "protocolMappers": []}
                   for name in ("web-origins", "acr", "profile", "basic", "roles", "email", "address")]
-        scopes.append({"id": "commerce-api-id", "name": "commerce-api", "protocolMappers": [
-            {"name": "commerce-api-audience", "protocolMapper": "oidc-audience-mapper",
-             "config": {"included.client.audience": "commerce-api"}},
-            {"name": "permission", "protocolMapper": "oidc-usermodel-client-role-mapper",
-             "config": {"claim.name": "permission", "usermodel.clientRoleMapping.clientId": "commerce-api"}}]})
-        scopes.append({"id": "kc-admin-api-id", "name": "kc-admin-api", "protocolMappers": [
-            {"name": "admin-api-audience", "protocolMapper": "oidc-admin-api-audience-mapper"}]})
-        granted = {"worker-id": {"clientMappings": {"commerce-api": {
-                       "client": "commerce-api", "mappings": [{"name": "orders:delivery-address"}]}}},
-                   "contact-id": {"clientMappings": {"realm-management": {
-                       "client": "realm-management", "mappings": [{"name": "view-users"}]}}}}
+        scopes.append({
+            "id": "commerce-api-id",
+            "name": "commerce-api",
+            "protocolMappers": [
+                {
+                    "name": "commerce-api-audience",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {"included.client.audience": "commerce-api"}},
+                {
+                    "name": "permission",
+                    "protocolMapper": "oidc-usermodel-client-role-mapper",
+                    "config": {"claim.name": "permission", "usermodel.clientRoleMapping.clientId": "commerce-api"}}]})
+        scopes.append({
+            "id": "kc-admin-api-id",
+            "name": "kc-admin-api",
+            "protocolMappers": [
+                {"name": "admin-api-audience", "protocolMapper": "oidc-admin-api-audience-mapper"}]})
+        granted = {
+            "worker-id": {"clientMappings": {"commerce-api": {
+                "client": "commerce-api",
+                "mappings": [{"name": "orders:delivery-address"}]}}},
+            "contact-id": {"clientMappings": {"realm-management": {
+                "client": "realm-management",
+                "mappings": [{"name": "view-users"}]}}}}
         expanded = {key: [{"name": name} for name in names] for key, names in self.EXPANDED.items()}
-        self.answers(representation, self.clients(), scopes, {**granted, **(mappings or {})},
-                     effective={**expanded, **(effective or {})}, profile=profile)
+        self.answers(
+            representation,
+            self.clients(),
+            scopes,
+            {**granted, **(mappings or {})},
+            effective={**expanded, **(effective or {})},
+            profile=profile)
 
     def judged_after(self, profile: object) -> list[str]:
         """What the deploy path finds in a realm served with this profile, read back through `--out`."""
@@ -705,7 +753,10 @@ class WhatItWrites(Stubbed):
             profile=profile)
         self.run_main()
         return realm_check.check_realm(
-            realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+            realm_check.load_realm(self.out),
+            realm_check.DEPLOYED,
+            300,
+            realm_check.read_audience(),
             realm_check.read_contact_grant())
 
     def test_the_profile_is_asked_for_and_written_as_the_projection_the_gate_reads(self):
@@ -745,8 +796,10 @@ class WhatItWrites(Stubbed):
         """A proxy's 200 page and a 403 both stop the run, as every other fetch's do."""
         self.serve({"realm": "commerce"})
         served = read_admin.get
-        for failure in (json.JSONDecodeError("Expecting value", "<html>", 0),
-                        urllib.error.HTTPError("https://id.example.com", 403, "Forbidden", {}, None)):
+        for failure in (
+            json.JSONDecodeError("Expecting value", "<html>", 0),
+            urllib.error.HTTPError("https://id.example.com", 403, "Forbidden", {}, None)
+        ):
             def refusing(url, access, failure=failure):
                 if url.endswith("/users/profile"):
                     raise failure
@@ -771,8 +824,13 @@ class WhatItWrites(Stubbed):
         # Read back through the deploy path's own two calls, not through json.
         document = realm_check.load_realm(self.out)
         self.assertEqual(
-            realm_check.check_realm(document, realm_check.DEPLOYED, 300, realm_check.read_audience(),
-                                    realm_check.read_contact_grant()), [])
+            realm_check.check_realm(
+                document,
+                realm_check.DEPLOYED,
+                300,
+                realm_check.read_audience(),
+                realm_check.read_contact_grant()),
+            [])
 
     def test_a_realm_the_fetch_returns_is_judged_and_can_fail(self):
         """The positive above proves the seam carries a compliant realm.
@@ -790,7 +848,10 @@ class WhatItWrites(Stubbed):
             "bruteForceProtected": True})
         self.run_main()
         found = realm_check.check_realm(
-            realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+            realm_check.load_realm(self.out),
+            realm_check.DEPLOYED,
+            300,
+            realm_check.read_audience(),
             realm_check.read_contact_grant())
         self.assertEqual(len(found), 1, found)
         self.assertIn("accessTokenLifespan", found[0])
@@ -817,7 +878,10 @@ class WhatItWrites(Stubbed):
                     effective={("routing-id", "api-id"): grant})
                 self.run_main()
                 found = realm_check.check_realm(
-                    realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+                    realm_check.load_realm(self.out),
+                    realm_check.DEPLOYED,
+                    300,
+                    realm_check.read_audience(),
                     realm_check.read_contact_grant())
                 self.assertEqual(len(found), expected, found)
                 self.assertTrue(all("client 'routing-worker' has fullScopeAllowed=True" in one for one in found))
@@ -843,7 +907,10 @@ class WhatItWrites(Stubbed):
                     effective={("import-id", "api-id"): [*grant, *composed]})
                 self.run_main()
                 found = realm_check.check_realm(
-                    realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+                    realm_check.load_realm(self.out),
+                    realm_check.DEPLOYED,
+                    300,
+                    realm_check.read_audience(),
                     realm_check.read_contact_grant())
                 self.assertEqual(len(found), expected, found)
                 self.assertTrue(all("carries commerce-api ['payments:admin']" in one for one in found), found)
@@ -863,7 +930,10 @@ class WhatItWrites(Stubbed):
             effective={("contact-id", "rm-id"): widened})
         self.run_main()
         found = realm_check.check_realm(
-            realm_check.load_realm(self.out), realm_check.DEPLOYED, 300, realm_check.read_audience(),
+            realm_check.load_realm(self.out),
+            realm_check.DEPLOYED,
+            300,
+            realm_check.read_audience(),
             realm_check.read_contact_grant())
         self.assertEqual(len(found), 1, found)
         self.assertIn(f"client {realm_check.CONTACT_CLIENT!r} carries realm-management ['manage-users']", found[0])

@@ -54,13 +54,17 @@ def everything() -> dict[str, str]:
 
 class CheckTests(unittest.TestCase):
     def test_a_provisioned_environment_has_no_problem(self):
-        gh = FakeGh(variables=provision.VARIABLES, secrets=provision.SECRETS,
-                    repo_variables={provision.OPT_IN: "enabled"})
+        gh = FakeGh(
+            variables=provision.VARIABLES,
+            secrets=provision.SECRETS,
+            repo_variables={provision.OPT_IN: "enabled"})
         self.assertEqual(provision.problems(gh), [])
 
     def test_each_missing_name_is_listed(self):
-        gh = FakeGh(variables=provision.VARIABLES[1:], secrets=provision.SECRETS[:-1],
-                    repo_variables={provision.OPT_IN: "enabled"})
+        gh = FakeGh(
+            variables=provision.VARIABLES[1:],
+            secrets=provision.SECRETS[:-1],
+            repo_variables={provision.OPT_IN: "enabled"})
         found = " ".join(provision.problems(gh))
         self.assertIn(provision.VARIABLES[0], found)
         self.assertIn(provision.SECRETS[-1], found)
@@ -80,13 +84,15 @@ class CheckTests(unittest.TestCase):
 
     def test_an_environment_open_to_other_branches_is_a_problem(self):
         for policies in ((), ("main", "feature/x")):
-            gh = FakeGh(policies=policies, variables=provision.VARIABLES, secrets=provision.SECRETS,
-                        repo_variables={provision.OPT_IN: "enabled"})
+            gh = FakeGh(
+                policies=policies,
+                variables=provision.VARIABLES,
+                secrets=provision.SECRETS,
+                repo_variables={provision.OPT_IN: "enabled"})
             self.assertIn("main", " ".join(provision.problems(gh)), policies)
 
     def test_an_opt_in_with_another_value_is_a_problem(self):
-        gh = FakeGh(variables=provision.VARIABLES, secrets=provision.SECRETS,
-                    repo_variables={provision.OPT_IN: "true"})
+        gh = FakeGh(variables=provision.VARIABLES, secrets=provision.SECRETS, repo_variables={provision.OPT_IN: "true"})
         self.assertIn(provision.OPT_IN, " ".join(provision.problems(gh)))
 
 

@@ -76,9 +76,14 @@ class PlanDocumentTests(unittest.TestCase):
             with self.subTest(name=name):
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     code = canary.main([
-                        "canary", "attested-image", "--file", str(path),
-                        "--image", f"ghcr.io/alexander-shamray/blueprint-backend/{name}",
-                        "--digest", "sha256:1ff08137321c491621591dbea1c3ba84b125aaac90818bb2592c2b95e967bbf1"])
+                        "canary",
+                        "attested-image",
+                        "--file",
+                        str(path),
+                        "--image",
+                        f"ghcr.io/alexander-shamray/blueprint-backend/{name}",
+                        "--digest",
+                        "sha256:1ff08137321c491621591dbea1c3ba84b125aaac90818bb2592c2b95e967bbf1"])
 
                 self.assertEqual(code, expected)
 
@@ -126,8 +131,15 @@ class LayeringTests(unittest.TestCase):
     case, so the order cannot stop covering the newest file.
     """
 
-    ORDER = ("descriptor_model", "release_inputs", "csharp_sources", "analysis",
-             "workflow_reads", "rollout_gate", "repo_gate", "canary")
+    ORDER = (
+        "descriptor_model",
+        "release_inputs",
+        "csharp_sources",
+        "analysis",
+        "workflow_reads",
+        "rollout_gate",
+        "repo_gate",
+        "canary")
 
     def modules(self) -> set[str]:
         folder = Path(canary.__file__).parent

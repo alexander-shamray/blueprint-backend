@@ -43,9 +43,12 @@ class DescriptorTests(unittest.TestCase):
             code = canary.main(["canary", "smoke-cases"])
 
         self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue().splitlines(), workflow_reads.smoke_cases(descriptor_model.load_plan()["workloads"]))
-        self.assertIn("payments overlay paymentProvider.baseUrl=https://psp.example.invalid/",
-                      out.getvalue().splitlines())
+        self.assertEqual(
+            out.getvalue().splitlines(),
+            workflow_reads.smoke_cases(descriptor_model.load_plan()["workloads"]))
+        self.assertIn(
+            "payments overlay paymentProvider.baseUrl=https://psp.example.invalid/",
+            out.getvalue().splitlines())
         self.assertIn("notifications host Notifications.Worker", out.getvalue().splitlines())
 
     def test_a_host_name_smoke_sh_cannot_find_settings_by_is_refused(self) -> None:
@@ -56,8 +59,7 @@ class DescriptorTests(unittest.TestCase):
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(
-            any("payments-api.serviceName" in f and "one project name" in f for f in failures), failures)
+        self.assertTrue(any("payments-api.serviceName" in f and "one project name" in f for f in failures), failures)
 
     def test_a_case_smoke_sh_would_split_into_two_words_is_refused(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
@@ -126,8 +128,7 @@ class DescriptorTests(unittest.TestCase):
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(
-            any("notifications-api" in f and "names no migratedBy" in f for f in failures), failures)
+        self.assertTrue(any("notifications-api" in f and "names no migratedBy" in f for f in failures), failures)
 
     def test_a_chart_that_migrates_itself_names_no_other(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
@@ -135,8 +136,7 @@ class DescriptorTests(unittest.TestCase):
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(
-            any("catalog-api.migratedBy" in f and "no schema" in f for f in failures), failures)
+        self.assertTrue(any("catalog-api.migratedBy" in f and "no schema" in f for f in failures), failures)
 
     def test_migrated_by_must_name_a_workload_whose_chart_migrates(self) -> None:
         for named in ("gateway", "notifications-api", "no-such-workload"):
@@ -148,7 +148,8 @@ class DescriptorTests(unittest.TestCase):
 
                 self.assertTrue(
                     any("notifications-api.migratedBy" in f and "runs a migration Job" in f
-                        for f in failures), failures)
+                        for f in failures),
+                    failures)
 
     def test_the_shipped_plan_names_the_worker_as_the_api_host_s_migrator(self) -> None:
         cases = workflow_reads.smoke_cases(descriptor_model.load_plan()["workloads"])
@@ -264,7 +265,8 @@ class WorkloadImageTests(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         (root / "deploy" / "helm" / "x").mkdir(parents=True)
         (root / "deploy" / "helm" / "x" / "values.yaml").write_text(
-            "image:\n  # api: commented-out\n  tag: \"\"\n", encoding="utf-8")
+            "image:\n  # api: commented-out\n  tag: \"\"\n",
+            encoding="utf-8")
 
         with self.assertRaises(descriptor_model.PlanError):
             descriptor_model.workload_images("x", {"workloads": {"x": {"chart": "x"}}}, root)
@@ -273,7 +275,8 @@ class WorkloadImageTests(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         (root / "deploy" / "helm" / "x").mkdir(parents=True)
         (root / "deploy" / "helm" / "x" / "values.yaml").write_text(
-            "image:\n  api: x-api\nworker:\n  migrator: not-an-image\n", encoding="utf-8")
+            "image:\n  api: x-api\nworker:\n  migrator: not-an-image\n",
+            encoding="utf-8")
 
         self.assertEqual(
             {"api": "x-api"},
