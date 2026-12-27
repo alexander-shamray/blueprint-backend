@@ -4,6 +4,7 @@ Run: cd tools/game-day && py -3.12 -m unittest. The cases around the real tree p
 
 import importlib
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,10 @@ from pathlib import Path
 import game_day
 import harness
 import runbook_coverage as coverage
+
+# Where the readers of a workflow's `paths:` live, as deploy/observability/check.py imports them.
+sys.path.append(str(coverage.ROOT / "deploy" / "workflow_paths"))
+import workflow_paths  # noqa: E402
 
 LOADED_RULES = coverage.ROOT / "deploy" / "observability" / "alerts" / "platform-alerts.yaml"
 
@@ -78,6 +83,29 @@ class JobLimit(unittest.TestCase):
             if re.search(r"wait_until\(|time\.sleep\(", Path(module.__file__).read_text(encoding="utf-8")):
                 with self.subTest(name):
                     self.assertTrue(hasattr(module, "BLOCKING_SECONDS"), "its blocking waits are not counted")
+
+
+class WorkflowPaths(unittest.TestCase):
+    """game-day.yml starts on a change to every file this directory's sources name from the root."""
+
+    # Each literal segment joined to ROOT; a variable after them leaves the directory before it as the read.
+    READ = re.compile(r'\bROOT((?:\s*/\s*"[^"]+")+)')
+
+    def reads(self):
+        found = set()
+        for path in sorted((coverage.ROOT / "tools" / "game-day").rglob("*.py")):
+            for segments in self.READ.findall(path.read_text(encoding="utf-8")):
+                found.add("/".join(re.findall(r'"([^"]+)"', segments)))
+        # Where the runner writes, and no input.
+        return found - {"artifacts/game-day"}
+
+    def test_both_triggers_cover_every_read(self):
+        reads = self.reads()
+        # So that a scan which stops reaching a read is a failure.
+        self.assertLessEqual({"src", "docs/runbooks", "tools/psp-simulator/SimulatorCommand.cs"}, reads)
+        workflow = coverage.ROOT / ".github" / "workflows" / "game-day.yml"
+        self.assertEqual([], workflow_paths.check_workflow_covers_inputs(
+            workflow, sorted(reads), reader="the game day's suite"))
 
 
 class Problems(unittest.TestCase):

@@ -7,17 +7,15 @@ on:
     paths:
       - 'deploy/compose/**'
       - '.github/dependabot.yml'
-      - '.github/workflows/compose-images.yml'
-      - '.github/workflows/compose.yml'
-      - '.github/workflows/game-day.yml'
+      # Every one, since the suite looks for a stack started in any of them.
+      - '.github/workflows/**'
   push:
     branches: [main]
     paths:
       - 'deploy/compose/**'
       - '.github/dependabot.yml'
-      - '.github/workflows/compose-images.yml'
-      - '.github/workflows/compose.yml'
-      - '.github/workflows/game-day.yml'
+      # Every one, since the suite looks for a stack started in any of them.
+      - '.github/workflows/**'
 
 permissions:
   contents: read
