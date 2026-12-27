@@ -84,6 +84,11 @@ asks no service, so it places the order without its charges and its discounts.
 which moves the revision `pricing.service.baseUrl` waits on: a replica from
 before it may ask a service and still reserve nothing.
 
+**Note, 2026-12-27.** `main`'s history was rewritten once, on this day
+([ADR-134](ADR-134-each-image-has-a-main-tag-that-names-its-newest-signed-build-and-compose-names-the-image-beside-its-build-1111-adding-to-adr-109.md)):
+every revision a descriptor names was moved to its counterpart, so each is again
+a commit of `main`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
