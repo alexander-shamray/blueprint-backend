@@ -73,6 +73,11 @@ a product an operator suspended leaves the listing's search and its suggestions,
 though not the other public reads or the quotes, and a draft's publication is
 refused at its seller's bound.
 
+**Amended by
+[ADR-405](ADR-405-a-seller-keeps-a-bounded-number-of-drafts-and-the-search-first-reads-only-what-it-finds-3098.md)**:
+a seller at their bound starts no further draft until one is published or
+withdrawn.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

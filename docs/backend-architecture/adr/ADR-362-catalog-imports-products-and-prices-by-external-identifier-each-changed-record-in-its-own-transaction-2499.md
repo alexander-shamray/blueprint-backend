@@ -80,6 +80,11 @@ for both of its routes.
 Exchange calls both imports and the read, for the one seller its deployment
 names, under the first client to hold `catalog:import`.
 
+**Amended by
+[ADR-405](ADR-405-a-seller-keeps-a-bounded-number-of-drafts-and-the-search-first-reads-only-what-it-finds-3098.md)**:
+an import drafts nothing past its seller's bound of drafts: the record of a new
+product is refused, and the records of known ones apply.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
