@@ -27,7 +27,8 @@ Those of a refused status do not wait for one.
 Under `exchange:admin`, the oldest first:
 
 ```bash
-curl -H "Authorization: Bearer $STAFF_TOKEN" "$GATEWAY/api/v1/exchange/documents"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -H @- "$GATEWAY/api/v1/exchange/documents"
 ```
 
 Or against Exchange's database:
@@ -73,15 +74,17 @@ connector. Mend that before settling any, or a resend ends as the first did.
   location's next number, its products named as they are now:
 
   ```bash
-  curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" \
-    "$GATEWAY/api/v1/exchange/documents/$DOCUMENT_ID/resend"
+  printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+    curl -X POST -H @- \
+      "$GATEWAY/api/v1/exchange/documents/$DOCUMENT_ID/resend"
   ```
 
 - **Close it**, only after the sale was posted at the ERP by hand:
 
   ```bash
-  curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" \
-    "$GATEWAY/api/v1/exchange/documents/$DOCUMENT_ID/close"
+  printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+    curl -X POST -H @- \
+      "$GATEWAY/api/v1/exchange/documents/$DOCUMENT_ID/close"
   ```
 
 **Never close one to quiet the alert.** Closing says that the ERP counts the

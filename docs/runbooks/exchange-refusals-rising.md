@@ -44,7 +44,8 @@ ORDER BY COUNT(*) DESC;
 The records themselves, with the owner's message, under `exchange:admin`:
 
 ```bash
-curl -H "Authorization: Bearer $STAFF_TOKEN" "$GATEWAY/api/v1/exchange/refusals?flow=products"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -H @- "$GATEWAY/api/v1/exchange/refusals?flow=products"
 ```
 
 - **One reason on many records since one hour**: a change on one side. A release
@@ -72,8 +73,9 @@ gone when it is accepted. A record that did not change, because the cause was on
 this side, waits for the next read of everything. Ask for one:
 
 ```bash
-curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-  -d '{"flow":"products"}' "$GATEWAY/api/v1/exchange/full"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -X POST -H @- -H "Content-Type: application/json" \
+    -d '{"flow":"products"}' "$GATEWAY/api/v1/exchange/full"
 ```
 
 Where products were refused, ask for the prices and the stock once the products

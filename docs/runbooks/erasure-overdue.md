@@ -41,8 +41,9 @@ the gateway's base address and `$REQUEST_ID` the overdue request's
 `RequestId`, which the first database query below lists:
 
 ```bash
-curl -H "Authorization: Bearer $STAFF_TOKEN" \
-  "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -H @- \
+    "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID"
 ```
 
 The view lists the status, the kind of subject, `missing` (the holders with no
@@ -106,9 +107,10 @@ COMMAND_ID=$(uuidgen)
 ```
 
 ```bash
-curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-  -d "{\"commandId\": \"$COMMAND_ID\"}" \
-  "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID/reissue"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -X POST -H @- -H "Content-Type: application/json" \
+    -d "{\"commandId\": \"$COMMAND_ID\"}" \
+    "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID/reissue"
 ```
 
 The same command id is the same reissue, so a retry broadcasts once: mint the
@@ -138,9 +140,10 @@ AMEND_ID=$(uuidgen)
 ```
 
 ```bash
-curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-  -d "{\"commandId\": \"$AMEND_ID\", \"add\": [\"shipping\"], \"remove\": [\"shiping\"], \"reason\": \"privacy.responders misspelt shipping\"}" \
-  "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID/responders"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -X POST -H @- -H "Content-Type: application/json" \
+    -d "{\"commandId\": \"$AMEND_ID\", \"add\": [\"shipping\"], \"remove\": [\"shiping\"], \"reason\": \"privacy.responders misspelt shipping\"}" \
+    "$GATEWAY/api/v1/privacy/erasure-requests/$REQUEST_ID/responders"
 ```
 
 Answers already heard are counted again against the new set, so the

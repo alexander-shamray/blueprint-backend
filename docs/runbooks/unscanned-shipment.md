@@ -96,8 +96,9 @@ Secret that `carrier.apiKeySecretRef` names in
 `deploy/helm/shipping/values.yaml`:
 
 ```bash
-curl -i -H "Authorization: Bearer $CARRIER_KEY" \
-  "$CARRIER_BASE_URL/v1/shipments/$SCANNED_REFERENCE/events"
+printf 'Authorization: Bearer %s' "$CARRIER_KEY" |
+  curl -i -H @- \
+    "$CARRIER_BASE_URL/v1/shipments/$SCANNED_REFERENCE/events"
 ```
 
 A 404 for a reference the carrier has already scanned is the route: the

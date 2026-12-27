@@ -32,7 +32,8 @@ its end for longer than `ImportOptions.StaleAfter`, which follows its interval
 Under `exchange:admin`:
 
 ```bash
-curl -H "Authorization: Bearer $STAFF_TOKEN" "$GATEWAY/api/v1/exchange/status"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -H @- "$GATEWAY/api/v1/exchange/status"
 ```
 
 Or against Exchange's database:
@@ -143,8 +144,9 @@ Where a location's figures are too old to sell by, disable the location under
 already holds as they are:
 
 ```bash
-curl -X PUT -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-  -d '{"enabled":false}' "$GATEWAY/api/v1/inventory/locations/$LOCATION_ID/enabled"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -X PUT -H @- -H "Content-Type: application/json" \
+    -d '{"enabled":false}' "$GATEWAY/api/v1/inventory/locations/$LOCATION_ID/enabled"
 ```
 
 Enable it again once its flow has been read. **Do not change its stock source
@@ -158,8 +160,9 @@ The alert clears when each flow has been read to its end. An outage longer than
 nothing to ask for. To have one sooner:
 
 ```bash
-curl -X POST -H "Authorization: Bearer $STAFF_TOKEN" -H "Content-Type: application/json" \
-  -d '{"flow":"stock"}' "$GATEWAY/api/v1/exchange/full"
+printf 'Authorization: Bearer %s' "$STAFF_TOKEN" |
+  curl -X POST -H @- -H "Content-Type: application/json" \
+    -d '{"flow":"stock"}' "$GATEWAY/api/v1/exchange/full"
 ```
 
 **It can go quiet with nothing read**: no pod is up to read the table, the read
