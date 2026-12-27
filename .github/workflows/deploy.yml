@@ -229,10 +229,10 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # The identity is ci.yml on main and nothing else, so a branch, a fork or
-      # another workflow verifies as unsigned. Both checks cover the digest cosign
-      # verified (ADR-081), and hold it to the commit the tag names and the image
-      # asked for (ADR-404). A tag of this run's own then keeps that digest from
-      # the prune, and is verified again (ADR-201).
+      # another workflow verifies as unsigned. Both checks hold the digest cosign
+      # verified (ADR-081) to the commit the tag names, and the provenance is held
+      # to the image asked for (ADR-404). A tag of this run's own then keeps that
+      # digest from the prune, and is verified again (ADR-201).
       - name: The images are the ones CI built and signed
         run: |
           set -euo pipefail
