@@ -4,7 +4,12 @@ using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Persistence;
 using Ordering.Migrator;
 using Common.TestSupport;
+using MassTransit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace Ordering.TestSupport;
@@ -17,6 +22,20 @@ namespace Ordering.TestSupport;
 public class ServiceFixture()
     : ServiceFixture<OrderingApiFactory, Program, OrderingDbContext>("Ordering", redis: true, schedules: true)
 {
+    /// <summary>A host of a test's own, the fixture's but for <paramref name="configure"/> and its bus.</summary>
+    /// <remarks>
+    /// <see cref="MassTransitHostedService"/> does not stop a bus that is still starting, so a host disposed early
+    /// would go on consuming the fixture's queues.
+    /// </remarks>
+    public WebApplicationFactory<Program> DeriveHost(Action<IWebHostBuilder> configure) =>
+        Factory.WithWebHostBuilder(builder =>
+        {
+            configure(builder);
+            builder.ConfigureTestServices(services => services.Remove(services.Single(d =>
+                d.ServiceType == typeof(IHostedService) &&
+                d.ImplementationType == typeof(MassTransitHostedService))));
+        });
+
     /// <summary>Runs the real §7.4 job host; a null argument leaves that key unset.</summary>
     public static Task<int> RunMigratorAsync(
         string? migratorConnectionString,
