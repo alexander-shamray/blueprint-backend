@@ -4,6 +4,7 @@ using MassTransit;
 using MassTransit.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -272,6 +273,95 @@ public class OperatorSwitchTests
         });
         Volatile.Read(ref attempts).ShouldBe(2);
         endpoints.IsStopped(Queue).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task A_topology_bus_whose_stop_hangs_has_still_declared_its_topology(int hung, bool warned)
+    {
+        // MassTransit's stop never returns, whatever its token says, when it overtakes the endpoint's ready signal; the
+        // queue and its bindings exist by then, so declaring them again would answer nothing.
+        MutableSource source = new();
+        source.Set(Queue);
+        OperatorSwitches switches = SwitchesOver(source, out ServiceProvider provider);
+        using ServiceProvider _ = provider;
+
+        int attempts = 0;
+        int stops = 0;
+        TaskCompletionSource never = new();
+        IBusControl Create(Action<IBusFactoryConfigurator> configure)
+        {
+            Interlocked.Increment(ref attempts);
+            IBusControl bus = Substitute.For<IBusControl>();
+            bus.StopAsync(Arg.Any<CancellationToken>())
+                .Returns(_ => Interlocked.Increment(ref stops) <= hung ? never.Task : Task.CompletedTask);
+            return bus;
+        }
+
+        ILogger<ReceiveEndpointSwitch> log = Substitute.For<ILogger<ReceiveEndpointSwitch>>();
+        log.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
+        int Logged(string name) => log.ReceivedCalls()
+            .Count(call => call.GetArguments() is [_, EventId id, ..] && id.Name == name);
+
+        FakeTimeProvider clock = new();
+        using ReceiveEndpointSwitch endpoints = new(switches, log, clock);
+        await using ServiceProvider container = new ServiceCollection().BuildServiceProvider();
+        endpoints.Attach(container, Create);
+        endpoints.Register(Queue, _ => { }).ShouldBeFalse();
+
+        await endpoints.DeclareDeferredAsync().WaitAsync(Budget, TestContext.Current.CancellationToken);
+        await Until(() => endpoints.TopologyPending.Count == 0);
+
+        // Asked a second time, since only that ends the first stop and closes the connection it left open.
+        await Until(() => Volatile.Read(ref stops) == 1);
+        clock.Advance(ReceiveEndpointSwitch.TopologyStopTimeout);
+        await Until(() => Volatile.Read(ref stops) == 2);
+        clock.Advance(ReceiveEndpointSwitch.TopologyStopTimeout);
+        await Until(() => Logged("TopologyBusAbandoned") == (warned ? 1 : 0));
+
+        clock.Advance(ReceiveEndpointSwitch.LastRetry);
+        await endpoints.ApplyAllAsync().WaitAsync(Budget, TestContext.Current.CancellationToken);
+        Volatile.Read(ref attempts).ShouldBe(1, "a stop that hangs is no reason to declare the topology again");
+        Logged("ApplyFailed").ShouldBe(0);
+        Logged("TopologyBusAbandoned").ShouldBe(warned ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task A_topology_declaration_that_ignores_its_token_is_abandoned_and_retried()
+    {
+        // A cancelled start stops its bus before it returns, and that stop can hang as any other can.
+        MutableSource source = new();
+        source.Set(Queue);
+        OperatorSwitches switches = SwitchesOver(source, out ServiceProvider provider);
+        using ServiceProvider _ = provider;
+
+        int attempts = 0;
+        TaskCompletionSource<BusHandle> never = new();
+        IBusControl Create(Action<IBusFactoryConfigurator> configure)
+        {
+            IBusControl bus = Substitute.For<IBusControl>();
+            if (Interlocked.Increment(ref attempts) == 1)
+                bus.StartAsync(Arg.Any<CancellationToken>()).Returns(never.Task);
+            return bus;
+        }
+
+        FakeTimeProvider clock = new();
+        using ReceiveEndpointSwitch endpoints = new(switches, clock: clock);
+        await using ServiceProvider container = new ServiceCollection().BuildServiceProvider();
+        endpoints.Attach(container, Create);
+        endpoints.Register(Queue, _ => { }).ShouldBeFalse();
+
+        await endpoints.DeclareDeferredAsync().WaitAsync(Budget, TestContext.Current.CancellationToken);
+        clock.Advance(ReceiveEndpointSwitch.TopologyTimeout * 2);
+        endpoints.TopologyPending.ShouldBe([Queue], "a declaration that never finished has declared nothing");
+
+        await Until(() =>
+        {
+            clock.Advance(ReceiveEndpointSwitch.FirstRetry);
+            return endpoints.TopologyPending.Count == 0;
+        });
+        Volatile.Read(ref attempts).ShouldBe(2);
     }
 
     [Fact]
