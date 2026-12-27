@@ -100,12 +100,16 @@ def _is(world: harness.World, alert: str, wanted: str) -> tuple[bool, str]:
     return state == wanted, f"{alert} is {state}"
 
 
+def restore_bound(scenario: ModuleType) -> int:
+    # Settling is bounded by the cause's derivation: the gauge has to be exported and judged again. A rule
+    # that reads a window (an `increase` over 30m) names its own, as SETTLE, because it outlasts that sum.
+    return getattr(scenario, "SETTLE", scenario.DEADLINE).seconds + 120
+
+
 def _restore(scenario: ModuleType, world: harness.World, fired: bool, clock, sleep) -> list[str]:
     try:
         scenario.restore(world)
-        # Settling is bounded by the cause's derivation: the gauge has to be exported and judged again. A rule
-        # that reads a window (an `increase` over 30m) names its own, as SETTLE, because it outlasts that sum.
-        bound = getattr(scenario, "SETTLE", scenario.DEADLINE).seconds + 120
+        bound = restore_bound(scenario)
         started = clock()
 
         # An alert never seen firing reads `inactive` as one not yet reported does (README.md, *Reporting is a
