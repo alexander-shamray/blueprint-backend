@@ -23,7 +23,12 @@ HEADER = "| Service | Owns | Publishes (events) | Consumes (events) | Accepts (c
 
 # What the code says, each read where the registration lives (§9.3, §9.4, §9.6).
 # The table names a message without its version, so `V2.OrderPlaced` is read as `OrderPlaced` (ADR-282).
-TO_CONTRACT = re.compile(r"private static (?:\w+\.)*(\w+) ToContract\(")
+TO_CONTRACT = re.compile(r"private static (?:\w+\.)*(\w+) ToContract\(\s*(?:\w+\.)*(\w+)")
+REGISTERED = re.compile(r"typeof\(\s*(?:\w+\.)*(\w+)\s*\)")
+# A string or character literal is matched first and kept, so a comment opener inside one opens nothing.
+LITERAL_OR_COMMENT = re.compile(
+    r'''("{3,}).*?\1|\$?@\$?"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|(//[^\n]*|/\*.*?\*/)''',
+    flags=re.DOTALL)
 BOUND_EVENT = re.compile(r"ConfigureConsumer<\s*IntegrationEventConsumer<\s*(?:\w+\.)*(\w+)\s*>\s*>")
 STATE_MACHINE = re.compile(r"MassTransitStateMachine<\s*(\w+)\s*>")
 SAGA_EVENT = re.compile(r"public Event<(?:\w+\.)*(\w+)> \w+ \{")
@@ -71,6 +76,10 @@ def host_directories(root: Path) -> dict[str, Path]:
     return found
 
 
+def without_comments(source: str) -> str:
+    return LITERAL_OR_COMMENT.sub(lambda found: " " if found.group(2) else found.group(), source)
+
+
 def read_host(directory: Path) -> Host:
     host = Host()
     saga_events: dict[str, set[str]] = {}
@@ -78,9 +87,11 @@ def read_host(directory: Path) -> Host:
     for path in sorted(directory.rglob("*.cs")):
         if {"obj", "bin", "Migrations"} & set(path.parts):
             continue
-        text = path.read_text(encoding="utf-8-sig")
+        text = without_comments(path.read_text(encoding="utf-8-sig"))
         if path.name.endswith("IntegrationEventMapper.cs"):
-            host.publishes |= set(TO_CONTRACT.findall(text))
+            # The mapper publishes what its Registry names; a method no entry reaches maps nothing.
+            registered = set(REGISTERED.findall(text))
+            host.publishes |= {contract for contract, event in TO_CONTRACT.findall(text) if event in registered}
         host.consumes |= set(BOUND_EVENT.findall(text))
         # Each machine's events run from its declaration to the next one's, keyed by its instance type.
         machines = list(STATE_MACHINE.finditer(text))

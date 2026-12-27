@@ -28,11 +28,13 @@ Prose after the table.
 
 FILES = {
     "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs":
+        "[typeof(ProductPublishedDomainEvent)] = e => ToContract((ProductPublishedDomainEvent)e),\n"
         "private static ProductPublished ToContract(ProductPublishedDomainEvent e) => new()",
     "src/Services/Catalog/Catalog.Infrastructure/Messaging/StockLevelConsumer.cs":
         "x.AddConsumer<IntegrationEventConsumer<StockLevelChanged>>();\n"
         "e.ConfigureConsumer<IntegrationEventConsumer<StockLevelChanged>>(context);",
     "src/Services/Ordering/Ordering.Application/Integration/OrderingIntegrationEventMapper.cs":
+        "[typeof(OrderPlacedDomainEvent)] = e => ToContract((OrderPlacedDomainEvent)e),\n"
         "private static OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()",
     "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs":
         "e.ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>(context);\n"
@@ -42,6 +44,7 @@ FILES = {
         "public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmentState>\n"
         "    public Event<OrderPlaced> OrderPlaced { get; private set; } = null!;",
     "src/Services/Inventory/Inventory.Application/Integration/InventoryIntegrationEventMapper.cs":
+        "[typeof(StockLevelChangedDomainEvent)] = e => ToContract((StockLevelChangedDomainEvent)e),\n"
         "private static StockLevelChanged ToContract(StockLevelChangedDomainEvent e) => new()",
     "src/Services/Inventory/Inventory.Infrastructure/Messaging/DependencyInjection.cs":
         "e.ConfigureConsumer<IntegrationEventConsumer<OrderPlaced>>(context);",
@@ -98,6 +101,26 @@ class TableAgainstCode(Fixture):
         problems = self.check()
         self.assertIn("§3.2's Catalog row publishes ProductPublished and the code does not", problems)
         self.assertIn("Catalog's code publishes ProductRenamed and §3.2's Catalog row does not say so", problems)
+
+    def test_a_mapping_the_registry_does_not_name_is_not_a_publish(self) -> None:
+        self.edit("src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
+                  "[typeof(ProductPublishedDomainEvent)] = ", "// [typeof(ProductPublishedDomainEvent)] = ")
+
+        self.assertIn("§3.2's Catalog row publishes ProductPublished and the code does not", self.check())
+
+    def test_a_commented_out_binding_is_not_a_consumer(self) -> None:
+        path = "src/Services/Catalog/Catalog.Infrastructure/Messaging/StockLevelConsumer.cs"
+        bound = "e.ConfigureConsumer<IntegrationEventConsumer<StockLevelChanged>>(context);"
+        for commented in (f"// {bound}", f"/* {bound}\n*/"):
+            with self.subTest(commented=commented):
+                self.write(path, commented)
+                self.assertIn("§3.2's Catalog row consumes StockLevelChanged and the code does not", self.check())
+
+        # A comment opener inside a string opens nothing, so the binding after it still counts.
+        for text in ('"amqp://host"', '@"C:\\"', '"\\"//"', '"""a "//" b"""', "'\"'"):
+            with self.subTest(text=text):
+                self.write(path, f"var a = {text}; {bound}")
+                self.assertEqual(self.check(), [])
 
     def test_a_registration_with_no_binding_is_not_a_consumer(self) -> None:
         # Registration alone binds nothing, which is the case a broker-side map would show as missing.
@@ -209,7 +232,8 @@ class Owed(Fixture):
 
     def test_code_ahead_of_the_table_cannot_be_owed(self) -> None:
         # Owed is for a row the code has not caught up with; a name the table lacks is the table's to fix.
-        self.write(self.MAPPER, "private static Unrelated ToContract(UnrelatedDomainEvent e) => new()")
+        self.write(self.MAPPER, "[typeof(UnrelatedDomainEvent)] = e => ToContract((UnrelatedDomainEvent)e),\n"
+                                "private static Unrelated ToContract(UnrelatedDomainEvent e) => new()")
         self.owed.write_text("Catalog publishes ProductPublished #471\nCatalog publishes Unrelated #1\n",
                              encoding="utf-8")
 
