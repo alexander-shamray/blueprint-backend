@@ -221,9 +221,11 @@ deadline, `OutboxLocalLaneStalled` after 128 of 150, and
 `OutboxBrokerLaneStalled` after 209 and 226 of 240. The last is close to its
 ceiling, which is what a sum of ceilings looks like when the cause lands on a
 bad phase of both intervals.
-`ErasureRequestsOverdue`, run on 2026-10-11, fired after 173 and 213 seconds, a
-wait for Privacy's sweep among them. `ErrorQueueDepth` and `SkippedQueueDepth`,
-run on 2026-10-11, each fired after 177 seconds of 240, and
+`ErasureRequestsOverdue`, run on 2026-10-11, fired after 173 and 213 seconds
+against an earlier deadline, whose 70-second signal waited for Privacy's sweep.
+The gauge no longer needs the sweep, so that term is gone, and no run has yet
+been timed against the shorter deadline. `ErrorQueueDepth` and
+`SkippedQueueDepth`, run on 2026-10-11, each fired after 177 seconds of 240, and
 `QueueBacklogGrowing` after 712 of 780.
 
 **Reporting is a second evaluation.** Prometheus shows an alert one evaluation
@@ -233,7 +235,8 @@ after the one whose expression first read true: the rule's entry in
 a count that reads above zero the moment it is exported, fired 169, 172, 176
 and 181 seconds after its row was planted, where the export and one evaluation
 allow 125. The three terms above could not hold it, so `REPORT_LAG_SECONDS` is
-the fourth and every deadline carries it; the runs above fit under it too.
+the fourth and every deadline carries it; the runs above fit under it too,
+`ErasureRequestsOverdue`'s under the deadline they were timed against.
 
 The same lag is why `inactive` after the restore is not yet "resolved": an
 alert that had not reported when the deadline ran out reads `inactive` exactly
