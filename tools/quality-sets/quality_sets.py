@@ -301,7 +301,7 @@ def ask(claude, agent, prompt, cwd, add_dirs=(), spent=None):
     """One non-interactive agent run; its findings, or SystemExit when it returned no JSON or read nothing.
 
     spent, a Counter, gains the run's tokens whether or not it returned findings. A non-zero exit is
-    read for its usage, findings and a usage-limit notice; it is refused only when it returned none.
+    read for its usage, findings and a usage-limit notice.
     """
     extra = [arg for d in add_dirs for arg in ("--add-dir", str(d))]
     done = run(claude, "-p", prompt, "--agents", agent_definition(agent), "--agent", agent,
