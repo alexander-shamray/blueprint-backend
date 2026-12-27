@@ -47,3 +47,52 @@ jobs:
         env:
           DELETE: ${{ github.event_name == 'schedule' || inputs.delete }}
           GH_TOKEN: ${{ github.token }}
+
+  # A red run is ADR-391's signal, and nobody watches a schedule's runs. A job of its own with no checkout, and an issue
+  # rather than a notification, both on nuget-audit.yml's reasoning; a dispatch has a person reading it.
+  file:
+    needs: prune
+    if: ${{ always() && github.event_name == 'schedule' && contains(fromJSON('["failure", "cancelled"]'), needs.prune.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: A red prune is an issue, not a notification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.prune.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TITLE="The scheduled GHCR prune is red"
+          # A list as long as its limit may be cut, and one that cannot see the open issue files a second, so it is refused.
+          LIST=$(gh issue list --state open --label bug --limit 1000 --json number,title)
+          [ "$(jq length <<<"$LIST")" -lt 1000 ] || { echo "::error::the issue list reached its limit and may be cut"; exit 1; }
+          EXISTING=$(jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty' <<<"$LIST")
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Still red ($RESULT): $RUN_URL"
+          else
+            gh issue create --title "$TITLE" --label bug --label medium --label code --body "$(cat <<EOF
+          ## What happened
+
+          The scheduled prune of the container registry ended \`$RESULT\`: $RUN_URL
+
+          Either a deletion failed, or more is owed than one run may delete, so
+          the backlog grows (ADR-391). The run's log says which.
+
+          ## What to do
+
+          A failed deletion that the next run repeats is the registry's answer to
+          read. A backlog that grows wants the cap or the schedule moved, which
+          ADR-391 leaves to the owner. Close this issue on a green scheduled run.
+
+          ## Severity
+
+          medium
+
+          Filed by ghcr-prune.yml.
+          EOF
+          )"
+          fi
