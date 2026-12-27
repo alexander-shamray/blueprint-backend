@@ -223,6 +223,18 @@ def names_itself(match: re.Match[str]) -> bool:
     return bool(IDENTIFIER.match(value)) and value.lower() in name.lower()
 
 
+# A bare right-hand side that is code: a call, an index or a generic call on a dotted name, closed or left open at the
+# end of the line, with any attribute read from its result; or a prefixed string literal, as `r"..."` or `$"..."`.
+EXPRESSION = re.compile(
+    r"^(?:[A-Za-z_][\w.]*[(\[<](?:.*(?:[(\[)\]]|[)\]](?:\.[A-Za-z_]\w*)+))?"
+    r"|(?:[A-Za-z]{1,2}|\$@?|@\$?)([\"']).*\1)$")
+
+
+def names_itself_or_computes(match: re.Match[str]) -> bool:
+    """`self.secret = secret`, or `token = match.group(1)` — a parameter stored, or an expression."""
+    return names_itself(match) or bool(EXPRESSION.match(match.group("value")))
+
+
 # GitHub Actions' `permissions:` levels. Under `id-token` the key says token, but the value grants the job an OIDC
 # token rather than being one, and a synced workflow cannot carry an allow-list entry ahead of the sync.
 ACTIONS_PERMISSION_LEVELS = frozenset({"read", "write", "none"})
@@ -274,11 +286,13 @@ RULES: list[Rule] = [
         flags=re.IGNORECASE),
 
     # `ghp_` personal, `gho_` OAuth, `ghu_` user-to-server, `ghs_` server-to-
-    # server, `ghr_` refresh. The body is at least 36 characters.
+    # server, `ghr_` refresh, each with a body of at least 36 characters; and
+    # `github_pat_`, a fine-grained personal token, whose first part is 22.
     Rule(
         "github-token",
         "a GitHub token",
-        r"(?<![A-Za-z0-9_])(gh[pousr]_[A-Za-z0-9]{36,255})(?![A-Za-z0-9])"),
+        r"(?<![A-Za-z0-9_])(gh[pousr]_[A-Za-z0-9]{36,255}(?![A-Za-z0-9])"
+        r"|github_pat_[A-Za-z0-9_]{22,})"),
 
     Rule(
         "slack-token",
@@ -316,39 +330,41 @@ RULES: list[Rule] = [
 
     # The catch-all, and the only rule whose evidence is a name rather than a
     # shape. A quoted literal is required: an unquoted right-hand side in C# is
-    # an expression, and `bool useToken = enabled` is not a finding.
+    # an expression, and `bool useToken = enabled` is not a finding. A `]` may
+    # follow the name's closing quote, as it does in a C# indexer.
     Rule(
         "credential-assignment",
         "a credential-shaped name is assigned a literal",
-        rf"[\"']?\b(?:{CREDENTIAL_NAME})\b[\"']?\s*[:=]\s*"
+        rf"[\"']?\b(?:{CREDENTIAL_NAME})\b(?:[\"']\]?)?\s*[:=]\s*"
         rf"([\"'])(?P<value>[^\"'\r\n]{{{MIN_NAME_RULE_VALUE},}})\1",
         group="value",
         flags=re.IGNORECASE),
 
     # A `.env` file, a Compose list item or a Dockerfile `ENV` or `ARG` line, where the value is not quoted. The value
-    # has to be a bare word, or this fires on every module-level assignment in Python and C#: whitespace, brackets,
-    # quotes and a trailing `;` or `,` describe an expression, not a password. The quoted form is left to the rule
-    # above rather than reported twice, and a number the YAML rule below skips as a count is skipped here too.
+    # has to be one word, or this fires on every module-level assignment in Python and C#: whitespace, a trailing `;`
+    # or `,` and the shapes `EXPRESSION` names are code, and any of those characters elsewhere is a password's. The
+    # quoted form is left to the rule above, and a number the YAML rule below skips as a count is skipped here too.
     Rule(
         "env-assignment",
         "an environment-style assignment gives a credential-shaped name a value",
         rf"^[ \t]*(?:-[ \t]+|(?:ENV|ARG)[ \t]+)?(?:export[ \t]+)?(?P<name>{CREDENTIAL_NAME})[ \t]*=[ \t]*"
-        r"(?![0-9]{1,5}(?:\.[0-9]+)?[ \t]*$)(?P<value>[^\s\"'()\[\]<>;,]+)[ \t]*$",
+        r"(?![0-9]{1,5}(?:\.[0-9]+)?(?:[ \t]+#.*)?[ \t]*$)"
+        r"(?P<value>[^\s\"'()\[\]<>]\S*(?<![;,]))(?:[ \t]+#.*)?[ \t]*$",
         group="value",
         flags=re.IGNORECASE,
-        reject=names_itself),
+        reject=names_itself_or_computes),
 
     # The same, for a YAML mapping value: how the Helm values and Compose's map form are written. A YAML indicator
     # may not start the value but may sit inside it, so `P@ss!` and `${X:-default}` are read. Booleans, an unsigned
-    # number of up to five digits before an optional fraction, and a type name are what a switch, a count or an
-    # annotation is made of, and are skipped.
+    # number of up to five digits before an optional fraction, and a type name are a switch, a count or an annotation,
+    # and are skipped, as is a value ending in `)`, `;` or `,`, which is a C# named argument.
     Rule(
         "yaml-credential-value",
         "a credential-shaped YAML key is given an unquoted literal",
         rf"^[ \t]*(?:-[ \t]+)?(?P<name>{CREDENTIAL_NAME})[ \t]*:[ \t]+"
         r"(?!(?:true|false|null|yes|no|on|off|~|[0-9]{1,5}(?:\.[0-9]+)?"
         r"|str|string|int|integer|bool|boolean|float|number|any|object)(?:[ \t]+#.*)?[ \t]*$)"
-        r"(?P<value>[^\s\"'()\[\]{}|>&*!%@`#,;][^\s\"'();,]*)(?:[ \t]+#.*)?[ \t]*$",
+        r"(?P<value>[^\s\"'()\[\]{}|>&*!%@`#,;]\S*(?<![);,]))(?:[ \t]+#.*)?[ \t]*$",
         group="value",
         flags=re.IGNORECASE,
         reject=names_exactly_or_grants),

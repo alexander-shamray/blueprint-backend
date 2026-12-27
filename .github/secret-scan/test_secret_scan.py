@@ -85,6 +85,8 @@ def run(root: Path, *allowed: str) -> tuple[int, str, str]:
 AWS_ID = "AKIAIOSFODNN7EXAMPLE"
 AWS_SECRET = "wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY12"
 GITHUB = "ghp_1234567890abcdefghijklmnopqrstuvwxyzAB"
+# In two halves for the reason `test_slack_token` gives: the push protection knows this prefix too.
+GITHUB_FINE_GRAINED = "github_" + "pat_11ABCDEFG0123456789abc_" + "a1B2c3D4" * 7 + "e5F"
 GOOGLE = "AIzaSyB-1234567890abcdefghijklmnopqrstu"
 JWT = ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
        "dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk")
@@ -120,6 +122,9 @@ class Detects(unittest.TestCase):
     def test_github_token(self):
         self.assertEqual(found("github-token", f"GH_TOKEN={GITHUB}"), [GITHUB])
         self.assertEqual(len(found("github-token", GITHUB.replace("ghp_", "ghs_"))), 1)
+        # A fine-grained token, with no telling name beside it.
+        self.assertEqual(found("github-token", f"curl -H 'X: {GITHUB_FINE_GRAINED}'"), [GITHUB_FINE_GRAINED])
+        self.assertEqual(len(found("github-token", GITHUB_FINE_GRAINED[:len("github_pat_") + 22])), 1)
 
     def test_slack_token(self):
         # Assembled from two halves because GitHub's push protection refuses a
@@ -153,6 +158,9 @@ class Detects(unittest.TestCase):
         self.assertEqual(found("credential-assignment", '"secret": "hunter2xyz"'), ["hunter2xyz"])
         self.assertEqual(
             found("credential-assignment", "  api_key: 'abcdefghij'"), ["abcdefghij"])
+        # A C# indexer, whose bracket closes between the name's quote and the separator.
+        self.assertEqual(
+            found("credential-assignment", '["Payments:Provider:ApiKey"] = "abcdefgh",'), ["abcdefgh"])
 
     def test_env_assignment(self):
         self.assertEqual(found("env-assignment", "SQL_PASSWORD=Tr0ub4dor"), ["Tr0ub4dor"])
@@ -161,6 +169,14 @@ class Detects(unittest.TestCase):
         self.assertEqual(found("env-assignment", "      - MSSQL_SA_PASSWORD=Tr0ub4dor"), ["Tr0ub4dor"])
         self.assertEqual(found("env-assignment", "ENV SQL_PASSWORD=Tr0ub4dor"), ["Tr0ub4dor"])
         self.assertEqual(found("env-assignment", "ARG API_TOKEN=Tr0ub4dor"), ["Tr0ub4dor"])
+        # A trailing comment is not part of the value, and a `#` inside it is.
+        self.assertEqual(found("env-assignment", "SQL_PASSWORD=Tr0ub4dor # rotate"), ["Tr0ub4dor"])
+        self.assertEqual(found("env-assignment", "SQL_PASSWORD=Tr0ub#4dor"), ["Tr0ub#4dor"])
+        # Punctuation an expression ends in or opens with is a password's own anywhere else.
+        for value in ("Tr0ub;4dor", "Tr0ub,4dor", "Tr0ub(4dor", "Tr0ub)4dor", "Tr0ub(4)dor", "Tr0ub'4dor",
+                      'Tr0ub"4dor', "Tr0ub[4dor", "Tr0ub<4>dor"):
+            with self.subTest(value):
+                self.assertEqual(found("env-assignment", f"SQL_PASSWORD={value}"), [value])
 
     def test_yaml_credential_value(self):
         self.assertEqual(found("yaml-credential-value", "password: Tr0ub4dor"), ["Tr0ub4dor"])
@@ -174,6 +190,9 @@ class Detects(unittest.TestCase):
             found("yaml-credential-value", "      SQL_PASSWORD: ${SQL_PASSWORD:-Tr0ub4dor}"), ["Tr0ub4dor"])
         # A value contained in its key name is still a value here, unlike a field storing its parameter.
         self.assertEqual(found("yaml-credential-value", "KC_BOOTSTRAP_ADMIN_PASSWORD: admin"), ["admin"])
+        for value in ("Tr0ub;4dor", "Tr0ub,4dor", "Tr0ub(4)dor", "Tr0ub'4dor", 'Tr0ub"4dor'):
+            with self.subTest(value):
+                self.assertEqual(found("yaml-credential-value", f"password: {value}"), [value])
 
 
 class NearMisses(unittest.TestCase):
@@ -219,6 +238,8 @@ class NearMisses(unittest.TestCase):
     def test_github_token(self):
         self.assertEqual(found("github-token", "ghp_" + "a" * 35), [])
         self.assertEqual(found("github-token", "ghz_" + "a" * 40), [])
+        self.assertEqual(found("github-token", "github_pat_" + "a" * 21), [])
+        self.assertEqual(found("github-token", "my_github_pat_" + "a" * 40), [])
 
     def test_slack_token(self):
         self.assertEqual(found("slack-token", "xoxz-2468013579-abcdefghijklmno"), [])
@@ -251,6 +272,8 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("credential-assignment", 'if (token == "abcdefgh")'), [])
         self.assertEqual(found("credential-assignment", 'public string Token => "abcdefgh";'), [])
         self.assertEqual(found("credential-assignment", 'secret: "${VAULT_SECRET}"'), [])
+        # An index by a variable names no key.
+        self.assertEqual(found("credential-assignment", 'seen[token] = "abcdefgh"'), [])
         # Keycloak's realm export carries `webAuthnPolicyPasswordless*`
         # keys. The word inside them is the opposite of a credential.
         self.assertEqual(
@@ -267,10 +290,19 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("env-assignment", "TOKEN_PATTERN = re.compile(r'x')"), [])
         self.assertEqual(found("env-assignment", "        _token = someOtherToken;"), [])
         self.assertEqual(found("env-assignment", "# SQL_PASSWORD=Tr0ub4dor"), [])
+        # Each shape of expression with no blank in it: a call, open or closed, an index, a read of its result, and
+        # a prefixed string literal.
+        for value in ("command.split()", "re.compile(", "tokens[index]", "token[:-1]", "match.group(0).value",
+                      "table.Column<byte[]>(", 'base64.b64encode(raw).decode("ascii")', "r'[a-z]{8}'",
+                      '$"local-dev-{service}"'):
+            with self.subTest(value):
+                self.assertEqual(found("env-assignment", f"        token = {value}"), [])
+        self.assertEqual(found("env-assignment", "        token = tokens[index]  # the next one"), [])
         # A count, as a Python module constant and as a `.env` line, and a fraction.
         self.assertEqual(found("env-assignment", "MIN_TOKENS = 70"), [])
         self.assertEqual(found("env-assignment", "TOKEN_TTL_SECONDS=86400"), [])
         self.assertEqual(found("env-assignment", "TOKEN_RATIO = 0.75"), [])
+        self.assertEqual(found("env-assignment", "TOKEN_TTL_SECONDS=86400  # a day"), [])
         # A longer number may be a PIN or a numeric password, and a value that only starts with digits is no count.
         self.assertEqual(found("env-assignment", "SQL_PASSWORD=123456"), ["123456"])
         self.assertEqual(found("env-assignment", "SQL_PASSWORD=70Tr0ub4dor"), ["70Tr0ub4dor"])
@@ -295,6 +327,7 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("yaml-credential-value", "    client_secret: str"), [])
         # A C# named argument ends in a parenthesis, a comma or a semicolon, which no YAML value does.
         self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct);"), [])
+        self.assertEqual(found("yaml-credential-value", "        cancellationToken: ct))"), [])
         self.assertEqual(found("yaml-credential-value", "        token: TestContext.Current.Token,"), [])
 
     def test_yaml_credential_value_skips_an_actions_permission_level(self):
