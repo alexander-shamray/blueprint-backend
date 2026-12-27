@@ -70,6 +70,8 @@ it off the build's path: it runs beside the build, never downstream of it.
   imports among them, since the pins are read from that one alone, and a
   `PackageDownload` anywhere, since it names its own version and no pin can
   declare one;
+- a package two rows register, since the gate judges one licence cell for each
+  and the other would clear unread;
 - a pinned package whose register row's licence cell names nothing, empty
   or slashes alone: a cell read as no licences would otherwise clear itself;
 - a pinned package whose register row names a licence any part of which is

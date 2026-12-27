@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
+from collections import Counter
 from pathlib import Path
 
 GATE_DIR = Path(__file__).resolve().parent
@@ -475,11 +476,15 @@ def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str],
     `kept_out` is not judged by licence; `audit_published` holds it out.
     """
     registered: dict[str, list[str]] = {}
+    holding: Counter[str] = Counter()
     for identities, licence_cell in rows:
         if UNPINNED_ROWS.intersection(identities):
             continue
+        holding.update(set(identities))
         for identity in identities:
             registered[identity] = spdx(licence_cell)
+    repeated = [f"{identity} is registered by {count} rows of Appendix B, and only the last one's licence would "
+                f"be judged: leave it one row" for identity, count in sorted(holding.items()) if count > 1]
 
     unregistered: list[str] = []
     forbidden: list[str] = []
@@ -521,7 +526,7 @@ def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str],
             f"{identity} is registered in Appendix B and pinned nowhere: a dropped pin, "
             f"or a row that outlived its dependency")
 
-    return unregistered + forbidden + stale
+    return unregistered + forbidden + repeated + stale
 
 
 def main(argv: list[str] | None = None) -> int:
