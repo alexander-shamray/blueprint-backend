@@ -1,6 +1,6 @@
-using System.Collections.ObjectModel;
 using Common.Application;
 using Common.Infrastructure.Messaging;
+using Common.Infrastructure.Switching;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
@@ -14,7 +14,12 @@ public abstract class MetricsRegistrationTests<TInitialiser>
     where TInitialiser : class, IHostedService
 {
     /// <summary>Types deliberately not forced, each with the reason the initialiser need not build it.</summary>
-    protected virtual IReadOnlyDictionary<Type, string> NotForced => ReadOnlyDictionary<Type, string>.Empty;
+    protected virtual IReadOnlyDictionary<Type, string> NotForced => new Dictionary<Type, string>
+    {
+        [typeof(OperatorSwitchMetrics)] =
+            "ConnectOperatorSwitch builds it with the bus, which OperatorSwitchMetricsTests holds; a host that " +
+            "connects no switch to its bus has no endpoint to name"
+    };
 
     /// <summary>Runs each host helper that registers a metrics type, over unreachable configuration (§12.4).</summary>
     protected abstract ServiceCollection BuildServices();
