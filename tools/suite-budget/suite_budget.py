@@ -104,6 +104,10 @@ def run(directory: Path, module: str, ceiling: float, kill_factor: float = KILL_
         except subprocess.TimeoutExpired:
             stop(child)
             returncode = None
+        except BaseException:
+            # The child leads a group of its own, so the terminal's Ctrl+C never reaches it.
+            stop(child)
+            raise
         seconds = time.monotonic() - started
         output.seek(0)
         text = output.read().decode("utf-8", "replace")
