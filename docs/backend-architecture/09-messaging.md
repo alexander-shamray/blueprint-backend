@@ -1608,8 +1608,9 @@ public sealed class CancelOrderMapper : ICommandMessageMapper<CancelOrder, Cance
 > sender binds it**: a send to `queue:inventory-commands` declares and binds
 > it, `queue.bind` takes `read` on the exchange, and a RabbitMQ permission
 > pattern cannot tell a queue from an exchange — so granting the bind grants
-> the consume. That is taken only for a queue with one sender. Six holders
-> answer Privacy, so they send to `exchange:privacy-completions`, which binds
+> the consume. That is taken only for a queue with one sender. In the reference
+> domain ([E.6.9](appendix-e-reference-domain.md#e69-personal-data-erasure)), six holders answer
+> Privacy, so they send to `exchange:privacy-completions`, which binds
 > nothing, and none of them can read Privacy's queue
 > ([ADR-190](adr/ADR-190-holders-send-to-privacys-exchange-and-fault-reads-stop-at-consumed-namespaces-1682-1683-amending-adr-036-and-adr-094.md)).
 > **The per-type fault exchanges are read per type**: MassTransit names
@@ -1632,8 +1633,8 @@ from a message, a header or a request body is the case that re-opens the
 failure §11.4 describes, because it moves the choice to the caller.
 
 A command endpoint is declared in the service's `AddMassTransitMessaging`,
-which holds each queue name once as a constant, and the consumers a service's
-command endpoints bind are together its Accepts column
+which holds each queue name once as a constant, and the command consumers a
+service's command endpoints bind are together its Accepts column
 ([Appendix E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
 one line each. Here, in the reference domain, this is
 Ordering's (`Ordering.Infrastructure/Messaging/DependencyInjection.cs`,
