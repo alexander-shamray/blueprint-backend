@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Contracts.Ordering.V1;
+using Payments.Application.Provider;
 using Payments.Application.Refunds;
 
 namespace Payments.Application.Orders.RecordOrderCancelled;
@@ -21,12 +22,18 @@ public sealed class OrderCancelledHandler(IDispatcher dispatcher) : IIntegration
             // The refunds the units above saved, and any an earlier message saved and did not ask for (ADR-406).
             await SavedRefunds.AskAsync(dispatcher, integrationEvent.OrderId, ct);
         }
-        finally
+        catch when (RetryMends(supplements.Exception?.InnerException))
         {
-            // A supplement that cannot be ended keeps no refund waiting, and its fault is the one a retry goes by.
+            // Of two faults, the bus is given one a retry mends: a terminal one would end the redelivery for both.
             await supplements;
         }
+
+        // A supplement that cannot be ended keeps no refund waiting, and still faults the message.
+        await supplements;
     }
+
+    private static bool RetryMends(Exception? fault) =>
+        fault is not (null or PaymentMismatchException or UnknownPaymentChannelException);
 
     private async Task EndSupplementsAsync(
         RecordOrderCancelledCommand first,
