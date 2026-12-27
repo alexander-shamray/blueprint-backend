@@ -63,6 +63,8 @@ public sealed class ImportProductHandler(IProductRepository products, TimeProvid
             return Result.Success(ImportedProduct.Of(ImportOutcome.Unchanged, product));
         if (product is { Status: ProductStatus.Published } && product.Unit != unit)
             return Result.Failure<ImportedProduct>(ProductErrors.UnitFixed);
+        if (product is null && await products.CountDraftsAsync(seller, ct) >= Product.MaxDraftsPerSeller)
+            return Result.Failure<ImportedProduct>(ProductErrors.DraftsFull);
 
         DateTimeOffset now = clock.GetUtcNow();
         ImportOutcome outcome = product is null ? ImportOutcome.Created : ImportOutcome.Updated;

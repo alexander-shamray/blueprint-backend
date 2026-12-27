@@ -158,6 +158,36 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
     }
 
     [Fact]
+    public async Task A_seller_at_their_bound_of_drafts_adds_none_until_one_is_withdrawn_or_published()
+    {
+        Guid withdrawn = await DraftedAsync();
+        Guid published = await DraftedAsync(19.99m, "EUR");
+        await PublishedAsync();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO catalog.Products (Id, Name, PublishedAt, SellerId, Status)
+            SELECT TOP ({0}) NEWID(), N'Lamp', SYSDATETIMEOFFSET(), {1}, 'Draft'
+            FROM sys.all_objects a
+            CROSS JOIN sys.all_objects b
+            """,
+            Product.MaxDraftsPerSeller - 2,
+            Seller);
+
+        (await SendAsync(Another())).Error.ShouldBe(ProductErrors.DraftsFull);
+        (await SendAsync(Another(), caller: Guid.CreateVersion7())).IsSuccess
+            .ShouldBeTrue("the bound is each seller's own");
+
+        (await SendAsync(new WithdrawProductCommand(Guid.CreateVersion7(), withdrawn))).IsSuccess.ShouldBeTrue();
+        (await SendAsync(Another())).IsSuccess.ShouldBeTrue();
+        (await SendAsync(Another())).Error.ShouldBe(ProductErrors.DraftsFull);
+
+        (await SendAsync(new PublishDraftCommand(Guid.CreateVersion7(), published))).IsSuccess.ShouldBeTrue();
+        (await SendAsync(Another())).IsSuccess.ShouldBeTrue();
+
+        static DraftProductCommand Another() => new(Guid.CreateVersion7(), "Walnut desk", null, null);
+    }
+
+    [Fact]
     public async Task A_withdrawn_draft_stages_nothing()
     {
         Guid productId = await DraftedAsync();
