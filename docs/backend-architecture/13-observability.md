@@ -1968,7 +1968,12 @@ service host's own derives from
 
 ```csharp
     /// <summary>Types deliberately not forced, each with the reason the initialiser need not build it.</summary>
-    protected virtual IReadOnlyDictionary<Type, string> NotForced => ReadOnlyDictionary<Type, string>.Empty;
+    protected virtual IReadOnlyDictionary<Type, string> NotForced => new Dictionary<Type, string>
+    {
+        [typeof(OperatorSwitchMetrics)] =
+            "ConnectOperatorSwitch builds it with the bus, which OperatorSwitchMetricsTests holds; a host that " +
+            "connects no switch to its bus has no endpoint to name"
+    };
 
     // The collection, not a built provider, which cannot enumerate its registrations.
     private Type[] Registered() =>
@@ -2003,8 +2008,9 @@ service host's own derives from
     }
 ```
 
-`NotForced` is empty, and a host overrides it only when someone argues a
-name in a pull request. `TInitialiser` is the host's initialiser.
+`NotForced` names the one building-block type a host's bus builds, and a host
+overrides it only when someone argues a name in a pull request.
+`TInitialiser` is the host's initialiser.
 `BuildServices` is the derived class's, in the host's own test project, and
 runs every helper of the host's that registers a metrics type. The one in
 `tests/<Service>.Api.Tests/MetricsRegistrationTests.cs` runs both
