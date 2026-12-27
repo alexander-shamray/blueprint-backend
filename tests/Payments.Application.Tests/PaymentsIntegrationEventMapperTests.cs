@@ -103,7 +103,14 @@ public class PaymentsIntegrationEventMapperTests
         // The four places a decimal(19,4) column gives back.
         Guid line = Guid.CreateVersion7();
         PaymentRefundedDomainEvent refunded = new(
-            OrderId.New(), RefundId.New(), "wallet", "psp_1", 42.10m, "EUR", Raised, [new(line, 1.5m, 40.1000m)]);
+            OrderId.New(),
+            RefundId.New(),
+            "wallet",
+            "psp_1",
+            42.10m,
+            "EUR",
+            Raised,
+            [new(line, 1.5m, 40.1000m)]);
 
         PaymentRefunded contract = Mapper()
             .Map([refunded])
@@ -250,7 +257,13 @@ public class PaymentsIntegrationEventMapperTests
             .Map(
                 [
                     new PaymentAuthorisedDomainEvent(
-                        OrderId.New(), "ord_1-1", 5.2m, "EUR", Raised, OnDelivery: onDelivery, Sequence: 1)
+                        OrderId.New(),
+                        "ord_1-1",
+                        5.2m,
+                        "EUR",
+                        Raised,
+                        OnDelivery: onDelivery,
+                        Sequence: 1)
                 ])
             .ShouldHaveSingleItem()
             .ShouldBeOfType<SupplementaryPaymentAuthorised>()
@@ -301,7 +314,14 @@ public class PaymentsIntegrationEventMapperTests
                 new PaymentCapturedDomainEvent(order, "default", "psp_1", 1m, "EUR", Raised, Sequence: sequence),
                 new PaymentCaptureFailedDomainEvent(order, "capture_expired", Raised, Sequence: sequence),
                 new PaymentRefundedDomainEvent(
-                    order, refund, "default", "psp_1", 1m, "EUR", Raised, Sequence: sequence),
+                    order,
+                    refund,
+                    "default",
+                    "psp_1",
+                    1m,
+                    "EUR",
+                    Raised,
+                    Sequence: sequence),
                 new PaymentRefundFailedDomainEvent(order, refund, "refund_window_closed", Raised, Sequence: sequence)
             ]);
 

@@ -35,7 +35,13 @@ public class ReconcilePaymentHandlerTests
     {
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
             new ReconcilePaymentCommand(
-                PaymentIntentId.First(new OrderId(Order)), "second", reference, 42.10m, "EUR", closing, RefundIdKey),
+                PaymentIntentId.First(new OrderId(Order)),
+                "second",
+                reference,
+                42.10m,
+                "EUR",
+                closing,
+                RefundIdKey),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -67,7 +73,10 @@ public class ReconcilePaymentHandlerTests
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Unknown);
 
         _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new ApplyProviderStatusCommand(
-            PaymentIntentId.First(new OrderId(Order)), "psp_1", null, false));
+            PaymentIntentId.First(new OrderId(Order)),
+            "psp_1",
+            null,
+            false));
     }
 
     [Fact]
@@ -77,7 +86,9 @@ public class ReconcilePaymentHandlerTests
 
         _provider.Gets.ShouldBeEmpty();
         _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(
-            PaymentIntentId.First(new OrderId(Order)), 42.10m, "EUR"));
+            PaymentIntentId.First(new OrderId(Order)),
+            42.10m,
+            "EUR"));
     }
 
     [Fact]
@@ -142,7 +153,13 @@ public class ReconcilePaymentHandlerTests
 
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
             new ReconcilePaymentCommand(
-                PaymentIntentId.First(new OrderId(Order)), "second", null, 42.10m, "EUR", false, RefundIdKey),
+                PaymentIntentId.First(new OrderId(Order)),
+                "second",
+                null,
+                42.10m,
+                "EUR",
+                false,
+                RefundIdKey),
             TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
@@ -173,11 +190,15 @@ public class ReconcilePaymentHandlerTests
         (await Reconcile("psp_1")).ShouldBe(ReconciliationOutcomes.Returned);
 
         _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(
-            PaymentIntentId.First(new OrderId(Order)).Key, "psp_1", AfterCancellation: true));
+            PaymentIntentId.First(new OrderId(Order)).Key,
+            "psp_1",
+            AfterCancellation: true));
         _provider.Refunds.ShouldBeEmpty();
         _steps.ShouldBe([nameof(ApplyProviderStatusCommand), nameof(RecordLateReturnCommand)]);
         _dispatcher.Sent[^1].ShouldBe(new RecordLateReturnCommand(
-            PaymentIntentId.First(new OrderId(Order)), "psp_1", null));
+            PaymentIntentId.First(new OrderId(Order)),
+            "psp_1",
+            null));
     }
 
     [Fact]
@@ -339,7 +360,9 @@ public class ReconcilePaymentHandlerTests
         _provider.Refunds.ShouldBeEmpty();
         _dispatcher.Sent[^1].ShouldBe(
             new RecordLateReturnCommand(
-                PaymentIntentId.First(new OrderId(Order)), "psp_1", ReconcilePaymentHandler.RefundRefused));
+                PaymentIntentId.First(new OrderId(Order)),
+                "psp_1",
+                ReconcilePaymentHandler.RefundRefused));
     }
 
     [Theory]
@@ -389,9 +412,16 @@ public class ReconcilePaymentHandlerTests
         _dispatcher.Sent[^1].ShouldBe(
             outcome == ReconciliationOutcomes.Unreturned
                 ? new RecordLateReturnCommand(
-                    PaymentIntentId.First(new OrderId(Order)), "psp_1", ReconcilePaymentHandler.RefundShort, late)
+                    PaymentIntentId.First(new OrderId(Order)),
+                    "psp_1",
+                    ReconcilePaymentHandler.RefundShort,
+                    late)
                 : new RecordLateReturnCommand(
-                    PaymentIntentId.First(new OrderId(Order)), "psp_1", null, late, InFlight: true));
+                    PaymentIntentId.First(new OrderId(Order)),
+                    "psp_1",
+                    null,
+                    late,
+                    InFlight: true));
     }
 
     [Fact]

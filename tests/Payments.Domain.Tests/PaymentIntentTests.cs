@@ -21,7 +21,12 @@ public class PaymentIntentTests
         OrderId order = OrderId.New();
 
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now);
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
         intent.Reference.ShouldBe("psp_1");
@@ -36,7 +41,12 @@ public class PaymentIntentTests
         OrderId order = OrderId.New();
 
         PaymentIntent intent = PaymentIntent.Declined(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "card_declined", Now);
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "card_declined",
+            Now);
 
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
         intent.Reference.ShouldBeNull();
@@ -49,9 +59,19 @@ public class PaymentIntentTests
     public void An_authorisation_needs_a_reference_and_a_decline_a_reason()
     {
         Should.Throw<DomainException>(() => PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", " ", Now));
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            "default",
+            " ",
+            Now));
         Should.Throw<DomainException>(() => PaymentIntent.Declined(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "default", "", Now));
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            "default",
+            "",
+            Now));
 
         Should.Throw<DomainException>(() => Pending().Authorise(" ", Later));
         Should.Throw<DomainException>(() => Pending().Decline("", Later));
@@ -62,17 +82,41 @@ public class PaymentIntentTests
     public void An_intent_names_and_keeps_its_channel()
     {
         PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "second", "psp_1", Now).Channel.ShouldBe("second");
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            "second",
+            "psp_1",
+            Now).Channel.ShouldBe("second");
         PaymentIntent.Declined(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "second", "card_declined", Now).Channel.ShouldBe("second");
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            "second",
+            "card_declined",
+            Now).Channel.ShouldBe("second");
         PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 1m, "EUR", "second", Now).Channel.ShouldBe("second");
 
         Should.Throw<DomainException>(() => PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", " ", "psp_1", Now));
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            " ",
+            "psp_1",
+            Now));
         Should.Throw<DomainException>(() => PaymentIntent.Declined(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "", "card_declined", Now));
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            "",
+            "card_declined",
+            Now));
         Should.Throw<DomainException>(() => PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 1m, "EUR", "", Now));
+            PaymentIntentId.First(OrderId.New()),
+            1m,
+            "EUR",
+            "",
+            Now));
     }
 
     [Fact]
@@ -215,7 +259,12 @@ public class PaymentIntentTests
     public void A_capture_after_the_void_is_reported_for_an_authorised_intent_alone()
     {
         PaymentIntent authorised = PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "psp_1", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now);
         authorised.ClearDomainEvents();
 
         authorised.ReportCapturedAfterVoid(Later).ShouldBeTrue();
@@ -259,7 +308,11 @@ public class PaymentIntentTests
     }
 
     private static PaymentIntent Pending() => PaymentIntent.Open(
-        PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
+        PaymentIntentId.First(OrderId.New()),
+        42.10m,
+        "EUR",
+        "default",
+        Now);
 
     private static PaymentIntent Settled(PaymentIntentStatus status)
     {

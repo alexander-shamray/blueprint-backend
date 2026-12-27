@@ -82,7 +82,14 @@ public sealed class RefundPaymentHandler(
 
         // Built before the call, so an amount or a reason the domain refuses reaches no provider.
         Refund refund = Refund.Requested(
-            id, payment, reference, amount, intent.Currency, command.Reason, now, command.Lines);
+            id,
+            payment,
+            reference,
+            amount,
+            intent.Currency,
+            command.Reason,
+            now,
+            command.Lines);
 
         RefundResult answer = await provider.RefundAsync(
             new RefundRequest(id.Value, reference, amount, intent.Currency, command.Reason),

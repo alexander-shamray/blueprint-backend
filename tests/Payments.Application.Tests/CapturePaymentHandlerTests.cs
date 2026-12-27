@@ -70,7 +70,9 @@ public sealed class CapturePaymentHandlerTests : IDisposable
         (await CaptureAsync(dispatcher, 40m, "EUR")).IsSuccess.ShouldBeTrue();
 
         dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new TakeCaptureCommand(
-            PaymentIntentId.First(new OrderId(_order)), 40m, "EUR"));
+            PaymentIntentId.First(new OrderId(_order)),
+            40m,
+            "EUR"));
         _counted.ShouldBe([(1L, "second", outcome)]);
     }
 

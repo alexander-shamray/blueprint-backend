@@ -96,7 +96,13 @@ public class SupplementTests
         held.Authorise("psp_2", Now).ShouldBeTrue();
         held.Capture(5m, Now).ShouldBeTrue();
         Refund others = Refund.Requested(
-            RefundId.New(), PaymentIntentId.First(_order), "psp_1", 3m, "EUR", "goodwill", Now);
+            RefundId.New(),
+            PaymentIntentId.First(_order),
+            "psp_1",
+            3m,
+            "EUR",
+            "goodwill",
+            Now);
         Refund own = Refund.Requested(RefundId.New(), Second, "psp_2", 1m, "EUR", "goodwill", Now);
 
         Refund.Refundable(held, [others, own]).ShouldBe(4m);

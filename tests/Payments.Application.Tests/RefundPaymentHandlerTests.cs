@@ -48,7 +48,12 @@ public class RefundPaymentHandlerTests
     private PaymentIntent Captured(decimal taken = 42.10m)
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now.AddHours(-1));
+            PaymentIntentId.First(_order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now.AddHours(-1));
         intent.Capture(taken, Now.AddMinutes(-30)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -172,12 +177,23 @@ public class RefundPaymentHandlerTests
         Captured();
         OrderId other = OrderId.New();
         _refunds.Seed(Refund.Requested(
-            new RefundId(_refund), PaymentIntentId.First(other), "psp_9", 10m, "EUR", "goodwill", Now));
+            new RefundId(_refund),
+            PaymentIntentId.First(other),
+            "psp_9",
+            10m,
+            "EUR",
+            "goodwill",
+            Now));
         Guid voidId = Guid.CreateVersion7();
         _refunds.Seed(
             Refund.Voided(
                 PaymentIntent.Authorised(
-                    PaymentIntentId.First(new OrderId(voidId)), 10m, "EUR", "default", "psp_8", Now),
+                    PaymentIntentId.First(new OrderId(voidId)),
+                    10m,
+                    "EUR",
+                    "default",
+                    "psp_8",
+                    Now),
                 Now));
 
         (await RefundAsync(10m)).Error.ShouldBe(RefundErrors.IdInUse);
@@ -192,7 +208,12 @@ public class RefundPaymentHandlerTests
         Captured();
         OrderId other = OrderId.New();
         _intents.Seed(PaymentIntent.Authorised(
-            PaymentIntentId.First(other), 5m, "EUR", "default", "psp_2", Now.AddHours(-1)));
+            PaymentIntentId.First(other),
+            5m,
+            "EUR",
+            "default",
+            "psp_2",
+            Now.AddHours(-1)));
 
         Guid[] reserved =
         [
@@ -320,7 +341,12 @@ public class RefundPaymentHandlerTests
     public async Task The_refund_goes_to_the_channel_the_payment_was_opened_on()
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(_order), 42.10m, "EUR", "elsewhere", "psp_1", Now);
+            PaymentIntentId.First(_order),
+            42.10m,
+            "EUR",
+            "elsewhere",
+            "psp_1",
+            Now);
         intent.Capture(42.10m, Now).ShouldBeTrue();
         _intents.Seed(intent);
         OneChannel channels = new(_provider);

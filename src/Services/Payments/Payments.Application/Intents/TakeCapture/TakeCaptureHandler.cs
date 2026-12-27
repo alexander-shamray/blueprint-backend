@@ -156,7 +156,10 @@ public sealed class TakeCaptureHandler(
             command.Amount is null && StillToTake() is { } owed
                 ? Result.Success(
                     new CaptureOutcome(
-                        payments.First(i => i.Sequence == owed[0]).Channel, CaptureOutcome.Unchanged, owed, error))
+                        payments.First(i => i.Sequence == owed[0]).Channel,
+                        CaptureOutcome.Unchanged,
+                        owed,
+                        error))
                 : Result.Failure<CaptureOutcome>(error);
 
         // One captured for an amended order is visited too: what it keeps above its share is still to go back.

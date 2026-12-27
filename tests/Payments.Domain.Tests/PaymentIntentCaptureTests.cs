@@ -16,7 +16,12 @@ public class PaymentIntentCaptureTests
     private static PaymentIntent Authorised(OrderId? order = null)
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(order ?? OrderId.New()), 42.10m, "EUR", "wallet", "psp_1", Now);
+            PaymentIntentId.First(order ?? OrderId.New()),
+            42.10m,
+            "EUR",
+            "wallet",
+            "psp_1",
+            Now);
         intent.ClearDomainEvents();
         return intent;
     }
@@ -61,8 +66,7 @@ public class PaymentIntentCaptureTests
         intent.DomainEvents
             .ShouldHaveSingleItem()
             .ShouldBe(
-                new PaymentCapturedDomainEvent(
-                    order, "wallet", "psp_1", 42.10m, "EUR", Later, Returning: 2.50m));
+                new PaymentCapturedDomainEvent(order, "wallet", "psp_1", 42.10m, "EUR", Later, Returning: 2.50m));
     }
 
     [Theory]
@@ -114,12 +118,25 @@ public class PaymentIntentCaptureTests
     {
         PaymentIntent pending = PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
         PaymentIntent declined = PaymentIntent.Declined(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "card_declined", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            "card_declined",
+            Now);
         PaymentIntent cancelled = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now);
         cancelled.Cancel(Now).ShouldBeTrue();
         PaymentIntent unreturned = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now);
         unreturned.MarkUnreturned("psp_1");
 
         foreach (PaymentIntent intent in new[] { pending, declined, cancelled, unreturned })

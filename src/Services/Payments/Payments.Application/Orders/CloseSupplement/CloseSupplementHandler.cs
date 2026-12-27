@@ -30,7 +30,12 @@ public sealed class CloseSupplementHandler(
         if (await intents.GetAsync(payment, ct) is { } intent)
         {
             await PaymentEnding.EndAsync(
-                intent, DeclineReasons.ProposalClosed, refunds, channels, clock.GetUtcNow(), ct);
+                intent,
+                DeclineReasons.ProposalClosed,
+                refunds,
+                channels,
+                clock.GetUtcNow(),
+                ct);
         }
 
         return Result.Success();

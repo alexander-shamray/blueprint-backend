@@ -42,7 +42,12 @@ public class AskSavedRefundHandlerTests
     private PaymentIntent Captured(int sequence)
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            new PaymentIntentId(_order, sequence), 40m, "EUR", "default", $"psp_{sequence}", Now.AddHours(-1));
+            new PaymentIntentId(_order, sequence),
+            40m,
+            "EUR",
+            "default",
+            $"psp_{sequence}",
+            Now.AddHours(-1));
         intent.Capture(40m, Now.AddMinutes(-30)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);

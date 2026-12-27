@@ -94,12 +94,14 @@ public static class DependencyInjection
             x.UsingRabbitMq((context, cfg) =>
             {
                 Uri broker = new(connectionString);
-                cfg.Host(broker, host =>
-                {
-                    // MassTransit reads TLS from the port and trusts any chain, so the scheme asks (ADR-079).
-                    if (TransportSecurity.IsTls(broker))
-                        host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
-                });
+                cfg.Host(
+                    broker,
+                    host =>
+                    {
+                        // MassTransit reads TLS from the port and trusts any chain, so the scheme asks (ADR-079).
+                        if (TransportSecurity.IsTls(broker))
+                            host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
+                    });
 
                 // ADR-021's transport half, the delayed-exchange plugin; on a broker without it redelivery hangs.
                 cfg.UseDelayedMessageScheduler();
