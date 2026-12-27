@@ -402,7 +402,8 @@ file and a reviewer are the only things that do.
   all: the C# default for `csharp_new_line_before_open_brace` is `all`, IDE0055
   reports a trailing one, and ADR-019 turns that into a failed build. `[` has no
   such backing — Roslyn has no opinion on bracket placement and `dotnet format`
-  neither introduces nor removes the break — so that half is *review-carried*.
+  neither introduces nor removes the break, and the list-shape gate judges the
+  elements, not where `[` stands — so that half is *review-carried*.
 - **A trailing lambda is an argument like any other**, and does not hang off the
   opening line. An argument list holding a lambda has exactly two legal shapes:
 
