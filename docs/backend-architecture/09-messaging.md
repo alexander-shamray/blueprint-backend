@@ -2414,7 +2414,7 @@ public static class CancelOrigins
 // reference itself originates in Payments as an opaque provider token.
 public sealed record ConfirmOrder(Guid OrderId, string PaymentReference)
 {
-    // PaymentAuthorised's amount, which an amendment is judged against;
+    // PaymentAuthorised's amount, which the order's own starts from (§5.4);
     // additive, so a saga older than it sends none (ADR-315).
     public decimal? HeldAmount { get; init; }
 }
