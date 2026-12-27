@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Common.Assistant.Protocol;
@@ -939,6 +940,37 @@ public sealed class AssistantSessionTests
         AssistantMessage reply = second[1].ShouldBeOfType<AssistantMessage>();
         reply.Opaque.Single().ShouldBeSameAs(thinking);
         reply.Opaque.Single().ToJsonString().ShouldBe("""{"type":"thinking","signature":"sig-1"}""");
+    }
+
+    [Fact]
+    public async Task A_reply_is_kept_in_the_order_its_blocks_came_and_counted_with_all_it_holds()
+    {
+        Opaque first = new(new JsonObject { ["signature"] = "sig-1" });
+        Opaque second = new(new JsonObject { ["signature"] = "sig-2" });
+        ToolCall call = new("call-1", "nowhere", new JsonObject { ["path"] = "logs" });
+        ScriptedProvider provider = new ScriptedProvider()
+            .Round(
+                first,
+                new TextDelta("Opening "),
+                new TextDelta("logs."),
+                second,
+                call,
+                new RoundEnd(ProviderStop.Done))
+            .Round(new TextDelta("Done."), new RoundEnd(ProviderStop.Done));
+        AssistantSession session = Open(Core(provider));
+
+        session.TryStart(Given.Turn("open the logs"));
+        await Given.UntilEnded(session);
+
+        AssistantMessage reply = provider.Requests[1].History[1].ShouldBeOfType<AssistantMessage>();
+        reply.Blocks.ShouldBe([first, new TextDelta("Opening logs."), second, call]);
+        reply.Text.ShouldBe("Opening logs.");
+        reply.Calls.ShouldBe([call]);
+        reply.Opaque.ShouldBe([first.Payload, second.Payload]);
+        // The history budget counts a message by its JSON, so none of a reply may be missing from it.
+        JsonSerializer.Serialize<object>(reply).ShouldBe(
+            """{"Text":"Opening logs.","Calls":[{"Id":"call-1","Name":"nowhere","Input":{"path":"logs"}}]""" +
+            ""","Opaque":[{"signature":"sig-1"},{"signature":"sig-2"}]}""");
     }
 
     [Fact]

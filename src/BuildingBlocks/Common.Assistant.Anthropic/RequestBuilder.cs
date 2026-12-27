@@ -279,27 +279,30 @@ internal static class RequestBuilder
         return messages;
     }
 
-    // The reasoning first, as it was returned, then the text, then the tool calls.
+    // In the order they came: the API refuses a turn, on every later request, whose thinking blocks were moved.
     private static List<Block> Blocks(AssistantMessage message)
     {
-        List<Block> blocks =
-        [
-            .. message.Opaque
-                .Select(OpaqueBlocks.ToParam)
-                .OfType<BetaContentBlockParam>()
-                .Select<BetaContentBlockParam, Block>(b => _ => b)
-        ];
+        List<Block> blocks = [];
 
-        // The API refuses a text block of whitespace alone, and the history keeps a round's text as it came, a lone
-        // newline before a tool call included; replaying that block would fail every later request of the conversation.
-        if (!string.IsNullOrWhiteSpace(message.Text))
+        foreach (ProviderEvent value in message.Blocks)
         {
-            blocks.Add(mark => TextBlock(message.Text, mark));
-        }
+            switch (value)
+            {
+                case Opaque opaque when OpaqueBlocks.ToParam(opaque.Payload) is { } param:
+                    blocks.Add(_ => param);
 
-        foreach (ToolCall call in message.Calls)
-        {
-            blocks.Add(mark => ToolUse(call, mark));
+                    break;
+                // The API refuses a text block of whitespace alone, and the history keeps a round's text as it came, a
+                // lone newline before a tool call included; replaying one would fail every later request.
+                case TextDelta text when !string.IsNullOrWhiteSpace(text.Text):
+                    blocks.Add(mark => TextBlock(text.Text, mark));
+
+                    break;
+                case ToolCall call:
+                    blocks.Add(mark => ToolUse(call, mark));
+
+                    break;
+            }
         }
 
         return blocks;
