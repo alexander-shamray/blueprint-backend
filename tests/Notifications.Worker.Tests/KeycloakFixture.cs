@@ -147,6 +147,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         {
             attributes["phoneNumber"] = [number];
             attributes["phoneNumberVerified"] = [numberVerified ? "true" : "false"];
+            attributes["phoneNumberVerifiedUntil"] = ["4102444800"];
         }
 
         if (attributes.Count > 0)
