@@ -620,6 +620,29 @@ public sealed class SupplementaryPaymentTests : IDisposable
         waiting.DeclineReason.ShouldBe(DeclineReasons.OrderCancelled);
     }
 
+    [Fact]
+    public async Task A_supplement_that_cannot_be_voided_keeps_no_refund_of_the_first_payment_waiting()
+    {
+        Captured(0, 40m);
+        Authorised(1, 5m);
+        _provider.VoidFault = new PaymentMismatchException("The hold is another payment's.");
+
+        await Should.ThrowAsync<PaymentMismatchException>(CancelAsync);
+
+        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(40m);
+    }
+
+    [Fact]
+    public async Task A_supplements_fault_a_retry_mends_is_thrown_over_a_refund_no_retry_does()
+    {
+        Captured(0, 40m);
+        Authorised(1, 5m);
+        _provider.VoidFault = new PaymentProviderUnavailableException("No answer.");
+        _provider.MismatchedReference = "psp_0";
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(CancelAsync);
+    }
+
     private async Task CancelAsync()
     {
         LoopingDispatcher dispatcher =
