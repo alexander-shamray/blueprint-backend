@@ -121,10 +121,12 @@ EXTERNAL_METRICS = {
         "Gauge", "kube-state-metrics — the Job's Failed CONDITION, which is "
                  "retries exhausted. `kube_job_status_failed` counts failed "
                  "pods and goes above zero mid-retry under `backoffLimit: 2`"),
-    "kube_job_status_active": (
-        "Gauge", "kube-state-metrics — the stuck-pending half of §13.6's migration alert"),
+    "kube_job_created": (
+        "Gauge", "kube-state-metrics — which migration Job of a workload is the newest"),
     "kube_job_status_start_time": (
-        "Gauge", "kube-state-metrics — how long that Job has been active"),
+        "Gauge", "kube-state-metrics — the stuck half of §13.6's migration alert"),
+    "kube_job_status_completion_time": (
+        "Gauge", "kube-state-metrics — present once a Job has succeeded"),
 }
 
 # The cache row has no predicate here: it is owed an instrument, and a host calling `AddRedisConnections`

@@ -1,5 +1,6 @@
 # Cases for platform-alerts.yaml, by `promtool test rules`: low traffic, a
-# telemetry gap, and what an operator switched off. Each reads ALERTS rather than the alert's text, so a reworded
+# telemetry gap, what an operator switched off, and which migration Job is
+# judged. Each reads ALERTS rather than the alert's text, so a reworded
 # annotation breaks none.
 rule_files:
   - platform-alerts.yaml
@@ -322,4 +323,49 @@ tests:
         eval_time: 10m
         exp_samples:
           - labels: '{queue="shipping-events"}'
+            value: 1
+
+  # Ordering's failed Job was followed by one that succeeded and Catalog's by
+  # none; Pricing's pod was refused, so its Job has no active pod to count.
+  - name: a migration pages for the newest Job alone, one with no pod included
+    interval: 1m
+    input_series:
+      - series: kube_job_created{namespace="commerce", job_name="ordering-migrate-aaa"}
+        values: 0x60
+      - series: kube_job_status_start_time{namespace="commerce", job_name="ordering-migrate-aaa"}
+        values: 0x60
+      - series: kube_job_failed{namespace="commerce", job_name="ordering-migrate-aaa", condition="true"}
+        values: 0x4 1x55
+      - series: kube_job_created{namespace="commerce", job_name="ordering-migrate-bbb"}
+        values: _x20 1200x40
+      - series: kube_job_status_start_time{namespace="commerce", job_name="ordering-migrate-bbb"}
+        values: _x20 1200x40
+      - series: kube_job_status_completion_time{namespace="commerce", job_name="ordering-migrate-bbb"}
+        values: _x21 1260x39
+      - series: kube_job_created{namespace="commerce", job_name="catalog-migrate-aaa"}
+        values: 0x60
+      - series: kube_job_status_start_time{namespace="commerce", job_name="catalog-migrate-aaa"}
+        values: 0x60
+      - series: kube_job_failed{namespace="commerce", job_name="catalog-migrate-aaa", condition="true"}
+        values: 0x4 1x55
+      - series: kube_job_created{namespace="commerce", job_name="pricing-migrate-aaa"}
+        values: 0x60
+      - series: kube_job_status_start_time{namespace="commerce", job_name="pricing-migrate-aaa"}
+        values: 0x60
+      - series: kube_job_status_active{namespace="commerce", job_name="pricing-migrate-aaa"}
+        values: 0x60
+    promql_expr_test:
+      - expr: count by (job_name) (ALERTS{alertname="MigrationJobFailed", alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{job_name="ordering-migrate-aaa"}'
+            value: 1
+          - labels: '{job_name="catalog-migrate-aaa"}'
+            value: 1
+      - expr: count by (job_name) (ALERTS{alertname="MigrationJobFailed", alertstate="firing"})
+        eval_time: 50m
+        exp_samples:
+          - labels: '{job_name="catalog-migrate-aaa"}'
+            value: 1
+          - labels: '{job_name="pricing-migrate-aaa"}'
             value: 1

@@ -29,10 +29,12 @@ metadata:
   annotations:
     "helm.sh/hook": pre-install,pre-upgrade
     "helm.sh/hook-weight": "-5"
-    {{- /* `hook-succeeded` too, because the name embeds the tag. A failed Job
-    stays, and no TTL is set, because `migration-failure.md` starts from it. */}}
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    "helm.sh/hook-delete-policy": before-hook-creation
 spec:
+  {{- /* A finished Job stays a week and no `hook-succeeded` removes it (§7.4):
+  a success is what clears `MigrationJobFailed`, and a failure is what
+  `migration-failure.md` reads. */}}
+  ttlSecondsAfterFinished: 604800
   backoffLimit: 2
   template:
     metadata:

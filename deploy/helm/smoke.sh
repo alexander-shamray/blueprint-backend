@@ -2315,13 +2315,13 @@ for chart in $MIGRATOR_CHARTS; do
         grep -q '"helm.sh/hook": pre-install,pre-upgrade' "$OUT/$chart.job.yaml"
     check "$chart weights the Job ahead of every hook but its fence" \
         grep -q '"helm.sh/hook-weight": "-5"' "$OUT/$chart.job.yaml"
-    # BOTH policies. `before-hook-creation` matches on NAME and the name embeds
-    # the tag, so on its own every new SHA leaves its completed Job behind for
-    # ever — and §13.6's runbook then looks for the failed one in a list of
-    # every migration that ever succeeded. `hook-failed` is deliberately absent:
-    # the failed Job is the artefact that runbook needs.
-    check "$chart deletes the previous hook rather than accumulating them" \
-        grep -q '"helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded' "$OUT/$chart.job.yaml"
+    # `before-hook-creation` alone: a succeeded Job is what tells §13.6's rule that the failure before it is over,
+    # and a failed one is what the runbook reads, so Helm deletes neither. The name embeds the tag, so the TTL
+    # is what keeps them from accumulating.
+    check "$chart keeps a finished migration Job, whatever its outcome" \
+        grep -q '"helm.sh/hook-delete-policy": before-hook-creation$' "$OUT/$chart.job.yaml"
+    check "$chart's finished migration Job is removed in time" \
+        grep -qE '^  ttlSecondsAfterFinished: [1-9][0-9]*$' "$OUT/$chart.job.yaml"
     check "$chart keeps a FAILED migration Job for the runbook" \
         test "$(count 'hook-failed' "$OUT/$chart.yaml")" -eq 0
     check "$chart mounts the MIGRATOR connection string, not the runtime one" \

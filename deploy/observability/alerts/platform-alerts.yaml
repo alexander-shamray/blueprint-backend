@@ -450,35 +450,25 @@ groups:
             The host is down, or its endpoint did not connect.
           runbook_url: docs/runbooks/queue-backlog.md
 
-      # TWO BRANCHES, because §13.6's condition is "non-zero, OR a release stuck
-      # pending". A failed-count-only rule catches the first and is blind to the
-      # second: a hook Job that never completes keeps `kube_job_status_failed`
-      # at zero for ever, so the deploy hangs and nothing pages. The second
-      # branch is an *active* Job older than fifteen minutes — well past any
-      # migration this platform has, and the shape a stuck release takes.
-      # 900 + `for: 1m` is SIXTEEN MINUTES, and the deploy has to outlive it or
-      # this branch watches a window that is already closed. Helm blocks on a
-      # hook whatever `--wait` says, and its default timeout is five minutes —
-      # so it would give up first, and a Job finishing at eight minutes takes
-      # `kube_job_status_active` back to zero with nothing fired: a failed
-      # release and no page. deploy/helm/README.md pins `--timeout 20m` on both
-      # documented commands for exactly this, and 20m > 16m is the constraint
-      # between them. Move either number and the other follows.
-      #
-      # `kube_job_failed{condition="true"}`, NOT `kube_job_status_failed`. The
-      # latter counts failed *pods*, and §15.3's hook sets `backoffLimit: 2` —
-      # so one transient attempt puts it above zero while a retry is still
-      # running, and this rule would page on a deploy that then succeeds. The
-      # Job's Failed *condition* is the thing that means "retries exhausted",
-      # which is the event a human is needed for.
+      # Only the newest Job of a workload is judged, so a release that succeeds clears the failure before it.
+      # The Job's Failed condition, since `kube_job_status_failed` counts pods and `backoffLimit` retries them; or
+      # one unfinished past 900 s, by its start and not by active pods, because a Job whose pod is refused has none.
+      # 900 s and `for: 1m` stay under Helm's `--timeout` (deploy/helm/README.md): move either and the other follows.
       - alert: MigrationJobFailed
         expr: |
-          max by (namespace, job_name) (kube_job_failed{job_name=~".+-migrate.*", condition="true"}) > 0
-          or
-          (
-            max by (namespace, job_name) (kube_job_status_active{job_name=~".+-migrate.*"}) > 0
-            and
-            (time() - max by (namespace, job_name) (kube_job_status_start_time{job_name=~".+-migrate.*"})) > 900
+          max by (namespace, job_name) (
+            topk by (namespace, workload) (1,
+              label_replace(kube_job_created{job_name=~".+-migrate-.+"}, "workload", "$1", "job_name", "(.+?)-migrate-.+")
+            )
+            and on (namespace, job_name) (
+              kube_job_failed{condition="true"} > 0
+              or
+              (
+                (time() - kube_job_status_start_time) > 900
+                unless on (namespace, job_name)
+                kube_job_status_completion_time
+              )
+            )
           )
         for: 1m
         labels:
@@ -488,10 +478,10 @@ groups:
           summary: "Migration job {{ $labels.job_name }} failed or is stuck"
           description: >-
             The deploy stopped before any pod rolled (§7.4). **Which branch
-            fired decides where to look**: a non-zero failed count is a Job that
-            ran and exited, with a log to read; an active Job past fifteen
-            minutes is one that has not finished, where the pod may never have
-            started at all. The runbook separates them. On an upgrade the
+            fired decides where to look**: a failed Job ran and exited, with a
+            log to read; one unfinished past fifteen minutes may still be
+            running, or its pod may never have started or been created at all.
+            The runbook separates them. On an upgrade the
             previous version is still serving, which is why nothing else fires;
             on a first install there is no previous version and nothing else
             fires for the opposite reason. Check which before promising
