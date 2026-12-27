@@ -23,8 +23,6 @@
     "src/Services/Receipts/**",
     "src/Services/Shipping/**",
     "tests/**",
-    "tools/bff-replay/**",
-    "tools/erp-simulator/**",
-    "tools/psp-simulator/**"
+    "tools/**"
   ]
 }
