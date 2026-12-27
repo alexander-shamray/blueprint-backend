@@ -94,6 +94,13 @@ class CriticalPath(unittest.TestCase):
         path = ci_latency.critical_path(run(1, moment(1), moment(1), moment(1, 11)), jobs)
         self.assertEqual(path, {"lag": 60.0, "span": 600.0, "longest": 540.0, "beyond": 60.0})
 
+    def test_a_job_carried_over_from_an_earlier_attempt_is_not_the_reruns_time(self):
+        carried = job(moment(1), moment(1, 1), moment(1, 4), "a")
+        rerun = [carried, job(moment(3), moment(3, 1), moment(3, 6), "b")]
+        path = ci_latency.critical_path(run(1, moment(1), moment(3), moment(3, 6)), rerun)
+        self.assertEqual(path, {"lag": 60.0, "span": 300.0, "longest": 300.0, "beyond": 0.0})
+        self.assertIsNone(ci_latency.critical_path(run(1, moment(1), moment(3), moment(3)), [carried]))
+
     def test_a_run_with_no_job_that_ran_has_no_path(self):
         self.assertIsNone(ci_latency.critical_path(run(1, moment(1), moment(1), moment(1)), []))
 

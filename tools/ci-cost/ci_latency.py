@@ -80,9 +80,12 @@ def weekly(runs: list[dict]) -> dict[str, list[float]]:
 
 def critical_path(run: dict, jobs: list[dict]) -> dict[str, float] | None:
     """Where a run's time went: to its first job, across its jobs, and beyond its longest one."""
-    done = [job for job in jobs if ran(job)]
     start = parse(run.get("run_started_at"))
-    if not done or not start:
+    if not start:
+        return None
+    # A partial re-run lists the jobs it kept with their first attempt's times, before this attempt began.
+    done = [job for job in jobs if ran(job) and parse(job["started_at"]) >= start]
+    if not done:
         return None
     first = min(parse(job["started_at"]) for job in done)
     last = max(parse(job["completed_at"]) for job in done)
