@@ -103,11 +103,11 @@ verified ([ADR-109](../../docs/backend-architecture/adr/ADR-109-images-are-pushe
 window it watches.** Helm always blocks on a hook — `--wait` governs the
 release's own resources, never this — so the migration Job (§7.4) gets whatever
 `--timeout` allows, and the default is **5 minutes**. §13.6's
-`MigrationJobFailed` has a second branch for a Job that is *stuck*: active for
-more than 900 seconds, plus `for: 1m`, so it needs **16 minutes** before it will
+`MigrationJobFailed` has a second branch for a Job that is *stuck*: unfinished
+for more than 900 seconds, plus `for: 1m`, so it needs **16 minutes** before it will
 page. At the default those two never overlap. Helm gives up first, and a Job
-that then finishes at, say, eight minutes takes `kube_job_status_active` back to
-zero with nothing having fired — a failed release and no alert.
+that then succeeds at, say, eight minutes is a finished one with nothing having
+fired — a failed release and no alert.
 
 Two numbers, and the deploy is the one that moves. Pinning the alert under five
 minutes instead would page on a migration that is merely slow, on a deploy that

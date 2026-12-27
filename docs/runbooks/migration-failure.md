@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Alert | `MigrationJobFailed`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | A `pre-install,pre-upgrade` hook Job non-zero, or a release stuck pending |
-| Signal | `kube_job_failed{condition="true"}` — the Job's Failed *condition*, meaning retries exhausted — plus `kube_job_status_active` and `kube_job_status_start_time` for the stuck-pending branch. kube-state-metrics, not solution instruments |
+| Condition | The newest `pre-install,pre-upgrade` hook Job of a workload failed, or is unfinished 15 minutes after it started |
+| Signal | `kube_job_failed{condition="true"}` — the Job's Failed *condition*, meaning retries exhausted — plus `kube_job_status_start_time` without `kube_job_status_completion_time` for the stuck branch, and `kube_job_created` for which Job is the newest. kube-state-metrics, not solution instruments |
 | Owner | Platform ([§13.8](../backend-architecture/13-observability.md)) |
 
 ## What it means
@@ -76,6 +76,13 @@ deliberately withholds from the service. Three ways it fails:
   not the cluster.
 - The database is unreachable — a NetworkPolicy or a firewall, not the app.
 
+### Its pod was never created
+
+`logs` finds no pod, and `describe job` shows `FailedCreate` events: a quota, a
+limit range or an admission policy refused the pod. The Job is not failed, and
+no attempt is counted, so it waits until the refusal is lifted. The event names
+what refused it.
+
 ### It refused the database's isolation
 
 The log says the database runs read committed without row versioning, with
@@ -113,8 +120,8 @@ ORDER BY MigrationId DESC;
 ### The release is stuck pending
 
 `helm` reports `pending-install` or `pending-upgrade` when a hook never
-completed — often because the Job is still retrying rather than because it
-failed.
+completed — often because the Job is still retrying, or because its pod was
+never created, rather than because it failed.
 
 ```bash
 helm -n <ns> status <release>
@@ -125,7 +132,7 @@ A pending release blocks the next deploy. Once the Job's outcome is understood,
 `helm rollback` (upgrade) or `helm uninstall` (failed first install) clears it.
 
 **By the time this branch pages, the client that started the deploy is gone.**
-It fires on a Job active past 900 seconds plus `for: 1m`, and
+It fires on a Job unfinished past 900 seconds plus `for: 1m`, and
 `deploy/helm/README.md` runs `helm upgrade` with `--timeout 20m` so the alert
 lands inside that window rather than after it — but the release is stuck either
 way, and whoever ran the command may have seen it return long before you were
@@ -177,8 +184,14 @@ objects that already exist.
 
 ## Closing it
 
-The alert clears when no failed Job matches. Confirm the *deploy* completed
-rather than the Job merely being gone:
+The alert judges the newest migration Job of the workload, so it clears when the
+next release's Job succeeds. **A `helm rollback` runs no migration**, and leaves
+the failed Job the newest: once its log is read and kept, delete it, and the
+alert clears. Left alone it is removed a week after it ended
+([§7.4](../backend-architecture/07-persistence.md)), which clears the alert and
+repairs nothing.
+
+Confirm the *deploy* completed rather than the Job merely being gone:
 
 ```bash
 helm -n <ns> status <release>

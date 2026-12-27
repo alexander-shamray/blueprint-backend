@@ -441,8 +441,9 @@ metadata:
   annotations:
     "helm.sh/hook": pre-install,pre-upgrade
     "helm.sh/hook-weight": "-5"
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    "helm.sh/hook-delete-policy": before-hook-creation
 spec:
+  ttlSecondsAfterFinished: 604800
   backoffLimit: 2
   template:
     spec:
@@ -458,10 +459,12 @@ The chart validates the name's length rather than truncating it: Kubernetes
 stamps `job-name` onto the pods it creates and a label value may not exceed 63,
 and a cut can end on a character the API server refuses or give two tags one
 Job. A tag that does not fit is a deploy that must fail, not a name to mangle.
-`hook-succeeded` is in the delete policy as well, or the Jobs accumulate:
-`before-hook-creation` matches on name, and the name embeds the tag. A failed
-Job is left behind on purpose, because the runbook needs it. The connection
-string is the migrator identity (DDL), not the runtime one (§7.1), and its
+A finished Job is left behind on purpose, whichever way it ended:
+`migration-failure.md` reads the log of a failed one, and a succeeded one is
+what tells §13.6's rule that the failure before it is over. So the delete policy
+has no `hook-succeeded`, and since `before-hook-creation` matches on name and
+the name embeds the tag, the TTL is what keeps the Jobs from accumulating. The
+connection string is the migrator identity (DDL), not the runtime one (§7.1), and its
 secret is mounted into no API pod.
 
 **A migration's commands run under `MigratorCommandTimeout.Seconds`, not
