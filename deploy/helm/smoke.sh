@@ -848,15 +848,21 @@ refuses_chart ordering 'ordering: a broker peer of ::/0 fails the render' \
 refuses_chart ordering 'ordering: two /1 broker peers fail the render' \
     'wider than a /8' --set 'networkPolicy.broker.to[0].ipBlock.cidr=0.0.0.0/1' \
     --set 'networkPolicy.broker.to[1].ipBlock.cidr=128.0.0.0/1'
-refuses_chart ordering 'ordering: an empty namespaceSelector fails the render' \
+# Helm applies every --set after every --set-json, so the overlay's CIDR would be merged into the peer stated here:
+# these cases drop the broker's pair and render the peer as it is written.
+WITHOUT_BROKER="${NETPOL_OVERLAY/ --set networkPolicy.broker.to\[0\].ipBlock.cidr=$(cidr_of broker)/}"
+check 'the overlay these cases render under states no broker peer' \
+    sh -c 'case "$1" in *broker*) exit 1 ;; *database*redis*identity*) ;; *) exit 1 ;; esac' _ "$WITHOUT_BROKER"
+NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart ordering 'ordering: an empty namespaceSelector fails the render' \
     'empty namespaceSelector' --set-json 'networkPolicy.broker.to=[{"namespaceSelector":{}}]'
-refuses_chart ordering 'ordering: a bare empty podSelector fails the render' \
+NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart ordering 'ordering: a bare empty podSelector fails the render' \
     'empty podSelector' --set-json 'networkPolicy.broker.to=[{"podSelector":{}}]'
-refuses_chart ordering 'ordering: an empty namespaceSelector beside an empty podSelector fails the render' \
+NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart ordering \
+    'ordering: an empty namespaceSelector beside an empty podSelector fails the render' \
     'empty namespaceSelector' --set-json 'networkPolicy.broker.to=[{"namespaceSelector":{},"podSelector":{}}]'
 # An empty namespaceSelector narrowed by named pods selects those pods alone.
 check 'ordering: an empty namespaceSelector beside named pods still renders' \
-    "$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    "$HELM" template ordering "$CHARTS_DIR/ordering" $WITHOUT_BROKER --set-string "image.tag=$TAG" \
     $(overlay_for ordering) \
     --set-json 'networkPolicy.broker.to=[{"namespaceSelector":{},"podSelector":{"matchLabels":{"app":"rabbitmq"}}}]'
 refuses_chart ordering 'ordering: a broker peer with no prefix length fails the render' \
@@ -958,13 +964,18 @@ check 'receipts: a stated give-up age is in the ConfigMap' \
     in_configmap "$OUT/receipts-age.yaml" '^ *Fiscal__GiveUpAge: "02:00:00"$'
 
 # ADR-363: a further channel beside the default, on a port of its own, and the two maps.
-check 'receipts: no further channel and no map renders no key' \
-    outside_configmap "$RECEIPTS" 'Fiscal__\(Channels\|ByPaymentChannel\|PaymentMeans\)'
+FISCAL_FURTHER='^ *Fiscal__(Channels|ByPaymentChannel|PaymentMeans)__'
+check 'receipts: no further channel and no map renders no key' outside_configmap "$RECEIPTS" "$FISCAL_FURTHER"
 FISCAL_CHANNELS='{"cash-office":{"baseUrl":"https://cash.example.invalid:8443/","apiKeySecretRef":{"name":"cash-fiscal","key":"api-key"}}}'
 "$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
     $(overlay_for receipts) --set-json "fiscal.channels=$FISCAL_CHANNELS" \
     --set-string fiscal.byPaymentChannel.cash=cash-office --set-string fiscal.byPaymentChannel.card=default \
     --set-string fiscal.paymentMeans.cash=cash >"$OUT/receipts-channels.yaml"
+for key in Channels ByPaymentChannel PaymentMeans; do
+    printf '%s\n' 'kind: ConfigMap' "  Fiscal__${key}__a: \"b\"" >"$OUT/fiscal-further.yaml"
+    check "the pattern for no further channel finds a Fiscal__$key row" \
+        in_configmap "$OUT/fiscal-further.yaml" "$FISCAL_FURTHER"
+done
 check 'receipts: a further channel has its address in the ConfigMap' \
     in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__Channels__cash-office__BaseUrl: "https://cash.example.invalid:8443/"$'
 check 'receipts: and its own key from a secretKeyRef' \
@@ -1911,7 +1922,7 @@ check 'notifications: an APNs address on another port opens that port' \
 "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
     $(overlay_for notifications) $PUSH_APPS --set networkPolicy.push.port=8443 >"$OUT/notifications-push-stated.yaml"
 check 'notifications: a push port stated wins over the addresses'"'"' own' \
-    grep -q 'port: 8443' "$OUT/notifications-push-stated.yaml"
+    test "$(egress_ports "$OUT/notifications-push-stated.yaml" "$(peer_pattern push)")" = 8443
 # A peer and a port stated with no app: no provider is called, so no rule, and a refusal is no pass either.
 if "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
     $(overlay_for notifications) --set networkPolicy.push.port=8443 >"$OUT/notifications-push-noapp.yaml" 2>&1; then
@@ -2309,6 +2320,21 @@ printf '%s\n' '---' 'kind: Service' 'metadata:' '  labels:' '    app.kubernetes.
 check 'service_selector_name reads nothing from a Service with no selector' \
     test -z "$(service_selector_name "$OUT/selector.yaml")"
 
+# §7.4's two logins, each in its own document: the DDL one in the Job and nowhere in the Deployment.
+MIGRATOR_ROW='^ *- name: ConnectionStrings__[A-Za-z]+Migrator$'
+mounts_migrator_alone() {
+    grep -qE "$MIGRATOR_ROW" "$1" && ! grep -E '^ *- name: ConnectionStrings__' "$1" | grep -qvE "$MIGRATOR_ROW"
+}
+mounts_no_migrator() { grep -q '^kind: Deployment$' "$1" && ! grep -qE "$MIGRATOR_ROW" "$1"; }
+refuses_mount() { ! "$@"; }
+printf '%s\n' 'kind: Job' '  - name: ConnectionStrings__CatalogMigrator' >"$OUT/mount-job.yaml"
+printf '%s\n' 'kind: Deployment' '  - name: ConnectionStrings__CatalogMigrator' >"$OUT/mount-deployment.yaml"
+printf '%s\n' 'kind: Job' '  - name: ConnectionStrings__CatalogMigrator' '  - name: ConnectionStrings__Catalog' \
+    >"$OUT/mount-both.yaml"
+check 'a Job with the migrator login alone passes' mounts_migrator_alone "$OUT/mount-job.yaml"
+check 'a Job with the runtime login beside it is refused' refuses_mount mounts_migrator_alone "$OUT/mount-both.yaml"
+check 'a Deployment with the migrator login is refused' refuses_mount mounts_no_migrator "$OUT/mount-deployment.yaml"
+
 for chart in $MIGRATOR_CHARTS; do
     check "$chart renders a migration Job" test "$(count '^kind: Job$' "$OUT/$chart.yaml")" -eq 1
     check "$chart runs it pre-install,pre-upgrade" \
@@ -2324,8 +2350,11 @@ for chart in $MIGRATOR_CHARTS; do
         grep -qE '^  ttlSecondsAfterFinished: [1-9][0-9]*$' "$OUT/$chart.job.yaml"
     check "$chart keeps a FAILED migration Job for the runbook" \
         test "$(count 'hook-failed' "$OUT/$chart.yaml")" -eq 0
-    check "$chart mounts the MIGRATOR connection string, not the runtime one" \
-        grep -qE '^ *- name: ConnectionStrings__[A-Za-z]+Migrator$' "$OUT/$chart.yaml"
+    docs_of "$OUT/$chart.yaml" Deployment plain >"$OUT/$chart.deployment.yaml"
+    check "$chart's Job mounts the MIGRATOR connection string, not the runtime one" \
+        mounts_migrator_alone "$OUT/$chart.job.yaml"
+    check "$chart's Deployment mounts no MIGRATOR connection string" \
+        mounts_no_migrator "$OUT/$chart.deployment.yaml"
 
     # The migrator must not be selectable by the Service it migrates: during a
     # pre-upgrade hook a pod with a database connection and no HTTP listener
@@ -3198,7 +3227,7 @@ every_pod_is_restricted() {
         /^ +readOnlyRootFilesystem: true[ ]*$/ { ro++ }
         /^ +allowPrivilegeEscalation: false[ ]*$/ { esc++ }
         /^ +drop: \[ALL\][ ]*$/ { drop++ }
-        /privileged: true|allowPrivilegeEscalation: true|readOnlyRootFilesystem: false|type: Unconfined/ { hostile = 1 }
+        /privileged: true|allowPrivilegeEscalation: true|readOnlyRootFilesystem: false|runAsNonRoot: false|type: Unconfined/ { hostile = 1 }
         /^ +(hostPath|hostPort):|^ +host(Network|PID|IPC): true|^ +add:|^ +runAsUser: 0[ ]*$/ { hostile = 1 }
         END { close_doc(); exit (bad || seen == 0) ? 1 : 0 }
     ' "$1"
@@ -3264,7 +3293,7 @@ for field in runAsNonRoot allowPrivilegeEscalation readOnlyRootFilesystem drop; 
     sed "/$field/d" "$OUT/restricted-one.yaml" >"$OUT/restricted-no-$field.yaml"
     check "a pod without $field is refused" not_restricted "$OUT/restricted-no-$field.yaml"
 done
-for line in 'privileged: true' 'allowPrivilegeEscalation: true' 'readOnlyRootFilesystem: false' \
+for line in 'privileged: true' 'allowPrivilegeEscalation: true' 'readOnlyRootFilesystem: false' 'runAsNonRoot: false' \
     'hostNetwork: true' 'hostPID: true' 'hostIPC: true' 'hostPort: 8080' 'add: [NET_RAW]' 'runAsUser: 0'; do
     { cat "$OUT/restricted-one.yaml"; echo "            $line"; } >"$OUT/restricted-extra.yaml"
     check "a container setting $line is refused beside the compliant fields" \
@@ -3518,8 +3547,20 @@ section 'A suspended service renders no workload, and only where ADR-104 allows 
 # may add a row of the table's shape, read after it, so the later row holds.
 ADR_DIR="$ROOT/docs/backend-architecture/adr"
 ADR104="$(ls "$ADR_DIR"/ADR-104-*.md)"
-ADR104_AMENDERS="$(awk '/^\*\*Amended by$/ { want = 1; next }
-    want { if (match($0, /\(ADR-[0-9]+-[^)]*\.md\)/)) print substr($0, RSTART + 1, RLENGTH - 2); want = 0 }' "$ADR104")"
+amenders_of() {
+    # amenders_of <record> -> each record an `**Amended by` footer links, on its own line or the next
+    awk '{ line = $0; own = sub(/.*\*\*Amended by/, "", line) }
+        own || want {
+            want = own
+            if (match(line, /\(ADR-[0-9]+-[^)]*\.md\)/)) { print substr(line, RSTART + 1, RLENGTH - 2); want = 0 }
+        }' "$1"
+}
+printf '%s\n' '**Amended by' '[ADR-901](ADR-901-a.md)**' '[ADR-902](ADR-902-no-footer.md)' \
+    '**Amended by [ADR-903](ADR-903-b.md)**: see [ADR-904](ADR-904-no-footer.md).' '[ADR-905](ADR-905-no-footer.md)' \
+    >"$OUT/amenders.md"
+check 'an amender is read from either form of the footer, and no other link is' \
+    test "$(amenders_of "$OUT/amenders.md" | tr '\n' ' ')" = 'ADR-901-a.md ADR-903-b.md '
+ADR104_AMENDERS="$(amenders_of "$ADR104")"
 ADR104_ROWS="$(for record in "$(basename "$ADR104")" $ADR104_AMENDERS; do
     awk -F'|' '$3 ~ /^ (Yes|No) $/ { gsub(/ /, "", $2); gsub(/ /, "", $3); print tolower($2), $3 }' "$ADR_DIR/$record"
 done)"
