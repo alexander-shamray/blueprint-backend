@@ -23,8 +23,13 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -2761,6 +2766,20 @@ MUTATION = re.compile(
     r"|helm\s+(?:upgrade|install|uninstall|rollback))\b")
 
 
+def find_bash() -> str:
+    # Git for Windows' bash first: a bare `bash` on a Windows PATH can be WSL's.
+    if sys.platform == "win32" and shutil.which("git"):
+        top = Path(shutil.which("git")).resolve().parent.parent
+        for candidate in (top / "bin" / "bash.exe", top.parent / "bin" / "bash.exe"):
+            if candidate.is_file():
+                return str(candidate)
+    found = shutil.which("bash")
+    if found is None:
+        # Not a skip, which would report a pass for a step nothing has run.
+        raise RuntimeError("bash is needed to run realm.yml's judge step")
+    return found
+
+
 def commands_of(relative: str) -> str:
     """A workflow's COMMANDS, with its comment lines removed.
 
@@ -2960,6 +2979,41 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
         """The set of releases is the canary plan's, not a list restated in
         YAML — `deploy.yml`'s `options:` is a dispatch menu, this is a subject."""
         self.assertIn("canary.py workloads", self.job())
+
+    def judge(self, fails: str) -> subprocess.CompletedProcess[str]:
+        """The judge step's own script over three releases, its `helm` and `python` stood in for by functions;
+        the call whose words hold `fails` exits 1."""
+        job = self.job()
+        script = job[job.index("        run: |\n", job.index("id: judge")):].split("\n", 1)[1]
+        script = textwrap.dedent(script[:script.index("\n        env:")])
+        stand_ins = textwrap.dedent("""\
+            answer() { case "$*" in *"$FAILS"*) return 1 ;; esac; }
+            helm() { answer "helm $*"; }
+            python() {
+              case "$*" in
+                *" workloads") printf 'one\\ntwo\\nthree\\n' ;;
+                *" authority "*) echo "KEYCLOAK_REALM=commerce" ;;
+                *" check "*) echo "judged $*" ;;
+              esac
+              answer "$*"
+            }
+            """)
+        with tempfile.TemporaryDirectory() as directory:
+            return subprocess.run(
+                [find_bash(), "-e", "-c", stand_ins + script], capture_output=True, text=True, encoding="utf-8",
+                check=False, env={**os.environ, "RUNNER_TEMP": Path(directory).as_posix(), "NAMESPACE": "commerce",
+                                  "KEYCLOAK_TRUSTED_ORIGIN": "https://id.example", "FAILS": fails})
+
+    def test_a_red_release_does_not_keep_the_ones_after_it_unjudged(self):
+        for fails, judged in (("one.realm.json --kind", 3), ("helm get values one", 2),
+                              ("authority --values", 0), ("read_admin.py --out", 0)):
+            with self.subTest(fails=fails):
+                done = self.judge(fails)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertEqual(done.stdout.count("judged "), judged)
+                self.assertIn("Red or unread: one", done.stdout)
+        clean = self.judge("nothing fails")
+        self.assertEqual((clean.returncode, clean.stdout.count("judged ")), (0, 3), clean.stderr)
 
     def test_the_workload_list_is_assigned_before_it_is_looped(self):
         """`for X in $(cmd)` swallows cmd's failure under `set -e`: a plan
