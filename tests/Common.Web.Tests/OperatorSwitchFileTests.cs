@@ -66,6 +66,73 @@ public sealed class OperatorSwitchFileTests : IDisposable
         configuration["Switches:Other"].ShouldBeNull();
     }
 
+    /// <summary>Two reloads, since the switches come back on at the second if the first emptied them.</summary>
+    [Theory]
+    [InlineData("""{ "Switches": { "Off": [ """)]
+    [InlineData("")]
+    [InlineData("[]")]
+    public void A_reload_that_cannot_be_read_keeps_the_switches_last_read_and_says_so(string broken)
+    {
+        File.WriteAllText(FilePath, """{ "Switches": { "Off": [ "a", "b" ] } }""");
+        IConfigurationRoot configuration = Build();
+
+        File.WriteAllText(FilePath, broken);
+        configuration.Reload();
+        configuration.Reload();
+
+        configuration["Switches:Off:0"].ShouldBe("a");
+        configuration["Switches:Off:1"].ShouldBe("b");
+        configuration[OperatorSwitchFile.UnreadKey].ShouldNotBeNull().ShouldContain(FilePath);
+    }
+
+    [Fact]
+    public void A_file_that_arrives_broken_after_the_host_started_without_one_is_reported()
+    {
+        IConfigurationRoot configuration = Build();
+
+        File.WriteAllText(FilePath, "{");
+        configuration.Reload();
+
+        configuration["Switches:Off:0"].ShouldBeNull();
+        configuration[OperatorSwitchFile.UnreadKey].ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData("""{ "Switches": { "Off": [ "b" ] } }""", "b")]
+    [InlineData(null, null)]
+    public void A_file_mended_or_removed_is_read_again_and_no_longer_reported(string? next, string? off)
+    {
+        File.WriteAllText(FilePath, """{ "Switches": { "Off": [ "a" ] } }""");
+        IConfigurationRoot configuration = Build();
+        File.WriteAllText(FilePath, "{");
+        configuration.Reload();
+
+        if (next is null)
+            File.Delete(FilePath);
+        else
+            File.WriteAllText(FilePath, next);
+        configuration.Reload();
+
+        configuration["Switches:Off:0"].ShouldBe(off);
+        configuration[OperatorSwitchFile.UnreadKey].ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_file_that_is_broken_at_the_first_read_still_refuses_the_host()
+    {
+        File.WriteAllText(FilePath, "{");
+
+        Should.Throw<InvalidDataException>(Build);
+    }
+
+    [Fact]
+    public void The_file_cannot_report_itself_unread()
+    {
+        File.WriteAllText(FilePath, """{ "Switches": { "Unread": "x" } }""");
+
+        Build()[OperatorSwitchFile.UnreadKey].ShouldBeNull();
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private IConfigurationRoot Build() =>

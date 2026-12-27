@@ -39,8 +39,10 @@ public sealed class OperatorSwitches(IOptionsMonitor<OperatorSwitchOptions> opti
         }
     }
 
-    /// <summary>Why the switches cannot be read as written, or null: a scalar <c>Off</c> binds as none.</summary>
-    public string? Unreadable => services.GetService<OperatorSwitchSource>()?.Scalar();
+    /// <summary>Why the switches cannot be read as written, or null: a file that does not parse, or a scalar
+    /// <c>Off</c>, which binds as none.</summary>
+    public string? Unreadable =>
+        services.GetService<OperatorSwitchSource>() is { } source ? source.Unread() ?? source.Scalar() : null;
 
     public void DeclareEndpoint(string queue) => _endpoints.TryAdd(queue, 0);
 

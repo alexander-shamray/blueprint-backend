@@ -7,6 +7,10 @@ namespace Common.Infrastructure.Switching;
 /// Nothing is then off, and nothing throws or logs, while the operator believes a queue is stopped (ADR-113).</remarks>
 internal sealed class OperatorSwitchSource(IConfigurationSection section)
 {
+    /// <summary>Why the switch file cannot be read, set by its source while the switches last read hold
+    /// (§13.5).</summary>
+    public string? Unread() => section["Unread"];
+
     /// <summary>Why <c>Off</c> cannot be read, or null when it holds no scalar; an empty value names nothing, and
     /// a value beside indexed children is let by, since the binder reads the children.</summary>
     public string? Scalar()
