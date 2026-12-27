@@ -1,4 +1,4 @@
-# ADR-402 — A despatch returns what an amended order's capture kept above its total (#3005), amending ADR-257, ADR-322 and ADR-399
+# ADR-403 — A despatch returns what an amended order's capture kept above its total (#3005), amending ADR-257, ADR-322 and ADR-399
 
 **Decision.** A `ShipmentDispatched` that finds a payment `Captured` still
 takes nothing, and now returns what the payment keeps above its share of an

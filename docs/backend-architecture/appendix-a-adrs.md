@@ -409,7 +409,7 @@ decision looks wrong.
 | **ADR-400** | [A skipped publish is owed by the filters its push matched (#3102), amending ADR-396](adr/ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md) |
 | **ADR-401** | [A despatch that finds no saga still ships its order (#3004)](adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md) |
 | **ADR-402** | [A switch file that does not parse keeps the switches last read (#3077), amending ADR-113, ADR-115 and ADR-119](adr/ADR-402-a-switch-file-that-does-not-parse-keeps-the-switches-last-read-3077-amending-adr-113-adr-115-and-adr-119.md) |
-| **ADR-402** | [A despatch returns what an amended order's capture kept above its total (#3005), amending ADR-257, ADR-322 and ADR-399](adr/ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md) |
+| **ADR-403** | [A despatch returns what an amended order's capture kept above its total (#3005), amending ADR-257, ADR-322 and ADR-399](adr/ADR-403-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md) |
 
 ---
 
