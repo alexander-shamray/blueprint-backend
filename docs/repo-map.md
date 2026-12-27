@@ -218,11 +218,13 @@ Platform.slnx                the solution, and the only list of its projects
                              read it was never told about, so a test over
                              the reads is what keeps that list complete, not
                              a more careful list
-.github/workflows/gates.yml  the closure, commit, harness-drift, comment and
-                             locality gates as steps of one job, each
-                             gate's verdict reported under a check of the
-                             gate's own name, and the duplication gate as a job
-                             of its own, whose name is its check. It has no
+.github/workflows/gates.yml  the closure, commit, harness-drift, comment,
+                             list-shape and locality gates as steps of one
+                             job, each gate's verdict reported under a check of
+                             the gate's own name, the duplication gate as a job
+                             of its own, whose name is its check, and the
+                             python-version gate in the job that runs the
+                             gates' suites. It has no
                              path filter, since what each judges is a
                              property of every pull request and a filter
                              could only make it skippable. It runs on
@@ -316,7 +318,8 @@ Platform.slnx                the solution, and the only list of its projects
                              on a schedule once the repository variable
                              GHCR_PRUNE_SCHEDULED opts it in, and on
                              dispatch, which only reports unless asked to
-                             delete
+                             delete; a red scheduled run files a tracker
+                             issue, or comments on the open one
 .github/workflows/nuget-audit.yml  NuGet's audit as an error over the
                              whole solution, daily and on dispatch, filing a
                              tracker issue when red, or commenting on the
@@ -327,7 +330,7 @@ Platform.slnx                the solution, and the only list of its projects
                              setup switched off: a pull request analyses
                              only the languages whose files it changed, read
                              by its `languages` job, and a push to main, the
-                             weekly run and a dispatch analyse all four. The
+                             weekly run and a dispatch analyse every one. The
                              analysis holds read grants only and uploads in
                              a job with no checkout (ADR-197). No check of it
                              is required, so a skipped language blocks nothing
@@ -350,6 +353,7 @@ Platform.slnx                the solution, and the only list of its projects
                              domain-name-gate, sql-style-gate,
                              issue-form-gate, path-length-gate,
                              adr-index-gate, duplication-gate, setup-gate,
+                             list-shape-gate, python-version-gate,
                              harness-drift — holding the gate,
                              its suite and a README. The README is the ONE
                              owner of what the gate reads and what it claims,
