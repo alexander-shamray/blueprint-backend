@@ -13,31 +13,35 @@ namespace Catalog.Infrastructure.Search;
 public sealed class SqlProductSearch(IDbConnectionFactory connections, ILogger<ProductSearchIndex> log)
     : IProductSearch, IDisposable
 {
-    // The window is [Since, Upper): MIN_ACTIVE_ROWVERSION is the least an open transaction may yet commit, so a row
-    // below it is final and one at or above it is the next read's. A listed product's rename moves its row through
-    // ADR-075's stamp (ADR-304), a draft's at its publication, and a product is withdrawn, never deleted (ADR-074).
-    // A change of category is a write to the row too, so the listing keys ADR-309 holds move with it, and so is an
-    // operator's suspension, which takes the product out of the search until it is lifted (ADR-392).
+    // The window is [Since, Upper): below MIN_ACTIVE_ROWVERSION no open transaction may yet commit, so a row there is
+    // final. Whatever the search shows moves the product's row: a rename through ADR-075's stamp (ADR-304), a category
+    // (ADR-309), a withdrawal, which never deletes (ADR-074), an operator's suspension (ADR-392). From zero the index
+    // holds nothing to remove, so the read leaves out what the search does not find; later it comes with no name
+    // (ADR-405).
     internal const string Delta =
         """
         DECLARE @Upper bigint = CAST(MIN_ACTIVE_ROWVERSION() AS bigint);
 
         SELECT
             Id            = p.Id,
-            Searchable    = CAST(
-                CASE
-                    WHEN p.WithdrawnAt IS NULL AND p.Status = 'Published' AND p.SuspendedByOperator = 0 THEN 1
-                    ELSE 0
-                END AS bit),
-            Name          = p.Name,
+            Searchable    = s.Searchable,
+            Name          = CASE WHEN s.Searchable = 1 THEN p.Name ELSE N'' END,
             PublishedAt   = p.PublishedAt,
             CategoryId    = p.CategoryId,
             LocalisedName = l.Name
         FROM catalog.Products p
+        CROSS APPLY (
+            SELECT Searchable = CAST(
+                CASE
+                    WHEN p.WithdrawnAt IS NULL AND p.Status = 'Published' AND p.SuspendedByOperator = 0 THEN 1
+                    ELSE 0
+                END AS bit)) s
         LEFT JOIN catalog.ProductLocalisations l
             ON l.ProductId = p.Id
+            AND s.Searchable = 1
         WHERE p.Version >= CAST(@Since AS binary(8))
-            AND p.Version < CAST(@Upper AS binary(8));
+            AND p.Version < CAST(@Upper AS binary(8))
+            AND (@Since > 0 OR s.Searchable = 1);
 
         SELECT @Upper;
         """;
@@ -64,7 +68,7 @@ public sealed class SqlProductSearch(IDbConnectionFactory connections, ILogger<P
     }
 
     /// <summary>Reads what changed since the last read, unless one begun after this call has finished.</summary>
-    /// <remarks>The first read is the whole catalogue, which <see cref="ProductSearchWarmUp"/> takes.</remarks>
+    /// <remarks>The first read is every product the search finds, which <see cref="ProductSearchWarmUp"/> takes.</remarks>
     public async Task RefreshAsync(CancellationToken ct)
     {
         long arrived = Volatile.Read(ref _begun);

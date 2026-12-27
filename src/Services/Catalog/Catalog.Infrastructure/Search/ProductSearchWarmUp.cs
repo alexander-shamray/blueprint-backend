@@ -4,8 +4,9 @@ using Microsoft.Extensions.Logging;
 namespace Catalog.Infrastructure.Search;
 
 /// <summary>
-/// Reads the whole catalogue into ADR-306's index at start, under the host's token rather than a request's, so once
-/// it has finished a search reads only a delta and a request's deadline never cuts a large catalogue's read short.
+/// Reads every product the search finds into ADR-306's index at start, under the host's token rather than a
+/// request's, so once it has finished a search reads only a delta and a request's deadline never cuts a large
+/// catalogue's read short.
 /// </summary>
 public sealed class ProductSearchWarmUp(SqlProductSearch search, ILogger<ProductSearchWarmUp> log) : BackgroundService
 {

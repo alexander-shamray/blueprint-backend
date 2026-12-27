@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Catalog.Application.Products.GetProducts;
 using Catalog.Application.Products.SetSuspension;
+using Catalog.Infrastructure.Search;
 using Catalog.TestSupport;
 using Common.Application;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -1275,6 +1277,43 @@ public sealed class ProductEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
                 Guid.CreateVersion7(),
                 CatalogPermissions.Admin))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task The_search_reads_only_what_it_finds_at_first_and_the_rest_with_no_name_after()
+    {
+        foreach (string name in new[] { "Listed", "Suspended", "Withdrawn", "Drafted" })
+            (await PublishAsync(name)).EnsureSuccessStatusCode();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO catalog.ProductLocalisations (ProductId, Locale, Name)
+            SELECT p.Id, l.Locale, p.Name + l.Locale
+            FROM catalog.Products p
+            CROSS JOIN (VALUES ('de'), ('fr')) l (Locale);
+
+            UPDATE catalog.Products SET SuspendedByOperator = 1 WHERE Name = N'Suspended';
+            UPDATE catalog.Products SET WithdrawnAt = SYSDATETIMEOFFSET() WHERE Name = N'Withdrawn';
+            UPDATE catalog.Products SET Status = 'Draft' WHERE Name = N'Drafted';
+            """);
+
+        (string, string?)[] listed = [("Listed", "Listedde"), ("Listed", "Listedfr")];
+        (await ReadAsync(since: 0)).ShouldBe(listed, ignoreOrder: true);
+        (await ReadAsync(since: 1)).ShouldBe([.. listed, ("", null), ("", null), ("", null)], ignoreOrder: true);
+
+        async Task<List<(string Name, string? Localised)>> ReadAsync(long since)
+        {
+            await using SqlConnection connection = new(fixture.ConnectionString);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using SqlCommand command = new(SqlProductSearch.Delta, connection);
+            command.Parameters.AddWithValue("@Since", since);
+            await using SqlDataReader reader =
+                await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+            List<(string, string?)> rows = [];
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+                rows.Add(((string)reader["Name"], reader["LocalisedName"] as string));
+            return rows;
+        }
     }
 
     [Fact]
