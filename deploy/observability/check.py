@@ -426,7 +426,11 @@ def exported_series(name: str, kind: str, unit: str) -> set[str]:
     is dropped, and then the KIND decides the rest. Nothing else is accepted:
     that is what stops a rule querying a name the instrument never writes.
     """
-    base = name.replace(".", "_") + UNIT_SUFFIX.get(unit, "")
+    base = name.replace(".", "_")
+    suffix = UNIT_SUFFIX.get(unit, "")
+    # The unit 1 names a gauge alone a ratio, and no suffix is written twice.
+    if not base.endswith(suffix) and (suffix != "_ratio" or kind == "Gauge"):
+        base += suffix
 
     if kind == "Histogram":
         return {f"{base}_bucket", f"{base}_count", f"{base}_sum"}
@@ -682,9 +686,40 @@ def check_dashboards(instruments: set[str]) -> None:
                 # A source this cannot judge would otherwise pass unread.
                 fail(f"{path.name}: a panel queries `{kind}`, which this gate has no check for")
 
-        variables = {v.get("name") for v in document.get("templating", {}).get("list", [])}
-        if "correlation_id" in variables:
+        variables = document.get("templating", {}).get("list", [])
+        check_variables(path.name, variables, instruments)
+        if "correlation_id" in {v.get("name") for v in variables}:
             check_correlation_queries(path.name, compared)
+
+
+def metrics_in_variable(query: str) -> set[str] | None:
+    """Every metric one templating query reads, or None for a query this cannot read."""
+    query = query.strip()
+    if re.fullmatch(r"label_(?:values|names)\(\s*\w*\s*\)", query):
+        return set()
+    call = re.fullmatch(r"label_values\((.*),\s*\w+\s*\)|query_result\((.*)\)", query, re.S)
+    if call is None:
+        return None
+    selector = call.group(1) or call.group(2) or ""
+    named = re.findall(r'__name__\s*=~?\s*"([^"]*)"', selector)
+    return metrics_in(selector) | {name for names in named for name in names.split("|")}
+
+
+def check_variables(name: str, variables: list[dict], instruments: set[str]) -> None:
+    """A variable over a series nothing writes is an empty list, and every panel filtering by it draws nothing."""
+    for variable in variables:
+        if variable.get("type") != "query" or data_source_type(variable.get("datasource")) != "prometheus":
+            continue
+        query = variable.get("query", "")
+        query = query.get("query", "") if isinstance(query, dict) else query
+        metrics = metrics_in_variable(query)
+        if metrics is None:
+            fail(f"{name}: the variable `{variable.get('name')}` asks `{query}`, which this gate cannot read")
+            continue
+        for metric in sorted(metrics):
+            if not is_published(metric, instruments):
+                fail(f"{name}: the variable `{variable.get('name')}` reads `{metric}`, which no C# instrument "
+                     f"declares and EXTERNAL_METRICS does not list")
 
 
 def check_published_image() -> None:

@@ -88,6 +88,16 @@ class InstrumentUnitTests(unittest.TestCase):
         self.assertEqual([], found)
         self.assertIn("request_duration_seconds_bucket", names)
 
+    def test_the_unit_one_makes_a_ratio_of_a_gauge_alone(self) -> None:
+        for kind, series in (("Gauge", "pool_use_ratio"), ("Counter", "pool_use_total"), ("UpDownCounter", "pool_use")):
+            with self.subTest(kind=kind):
+                self.assertEqual({series}, check.exported_series("pool.use", kind, "1"))
+        self.assertIn("pool_use_bucket", check.exported_series("pool.use", "Histogram", "1"))
+
+    def test_a_suffix_the_name_already_ends_in_is_not_doubled(self) -> None:
+        self.assertEqual({"cache_hit_ratio"}, check.exported_series("cache.hit_ratio", "Gauge", "1"))
+        self.assertEqual({"queue_wait_seconds"}, check.exported_series("queue.wait.seconds", "Gauge", "s"))
+
     def test_an_annotation_unit_is_dropped(self) -> None:
         names, found = self.instruments("{request}")
 
@@ -225,6 +235,57 @@ class DashboardTests(unittest.TestCase):
             check.check_dashboards(set())
 
         self.assertTrue(any("`unpublished_total`" in f for f in failures), failures)
+
+    def variable_failures(self, query: object, kind: str = "prometheus") -> list[str]:
+        """What the gate says of one templating variable, `known_total` being the only published series."""
+        variable = {"name": "service", "type": "query", "datasource": {"type": kind}, "query": query}
+        with mock.patch.object(check, "failures", []) as failures:
+            check.check_variables("one.json", [variable], {"known_total"})
+            return list(failures)
+
+    def test_a_variable_over_an_unpublished_series_is_refused_in_each_form(self) -> None:
+        for query in (
+            "label_values(gone_total, service_name)",
+            'label_values(gone_total{lane="Broker"}, service_name)',
+            'label_values({__name__=~"known_total|gone_total"}, service_name)',
+            {"query": "label_values(gone_total, service_name)", "refId": "A"},
+            "query_result(sum by (service_name) (gone_total))"
+        ):
+            with self.subTest(query=query):
+                found = self.variable_failures(query)
+
+                self.assertEqual(1, len(found), found)
+                self.assertIn("`gone_total`", found[0])
+
+    def test_a_variable_over_a_published_series_or_none_passes(self) -> None:
+        for query in ("label_values(known_total, service_name)", "label_values(service_name)", "label_names()"):
+            with self.subTest(query=query):
+                self.assertEqual([], self.variable_failures(query))
+
+    def test_a_variable_query_this_cannot_read_is_refused(self) -> None:
+        self.assertIn("cannot read", self.variable_failures("metrics(gone.*)")[0])
+
+    def test_a_variable_over_another_source_is_not_read_as_prometheus(self) -> None:
+        self.assertEqual([], self.variable_failures("anything", "loki"))
+
+    def test_the_gate_reads_a_dashboards_variables(self) -> None:
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "dashboards").mkdir()
+        (root / "dashboards" / "one.json").write_text(
+            json.dumps({
+                "templating": {"list": [{"name": "s", "type": "query", "query": "label_values(gone_total, a)"}]},
+                "panels": [{"targets": [{"expr": "sum(known_total)"}]}],
+            }),
+            encoding="utf-8")
+
+        with (
+            mock.patch.object(check, "OBSERVABILITY", root),
+            mock.patch.object(check, "failures", []) as failures,
+        ):
+            check.check_dashboards({"known_total"})
+
+        self.assertEqual(1, len(failures), failures)
 
 
 class PublishedImageTests(unittest.TestCase):
