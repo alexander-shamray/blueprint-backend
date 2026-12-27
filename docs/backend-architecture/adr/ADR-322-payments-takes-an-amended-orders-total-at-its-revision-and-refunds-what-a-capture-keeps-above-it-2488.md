@@ -111,6 +111,12 @@ and
 [the order review runbook](../../runbooks/order-review.md#capture_failed) says
 what that person does.
 
+**Amended by
+[ADR-402](ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)**:
+the difference is not refunded only on the capture's own unit. Where that unit
+faulted and the provider's report recorded the capture, the despatch delivered
+again asks for it, under the same id while the order's revision has not moved.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

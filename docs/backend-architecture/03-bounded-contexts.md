@@ -142,6 +142,10 @@ despatch captures what was packed, or the whole hold with the rest refunded
 where the channel takes no part, and one after the capture refunds what the
 capture still keeps above it
 ([ADR-322](adr/ADR-322-payments-takes-an-amended-orders-total-at-its-revision-and-refunds-what-a-capture-keeps-above-it-2488.md)).
+A despatch that finds the payment already captured returns that excess too, so
+a capture the provider reported after its own unit faulted is put right by the
+redelivery
+([ADR-402](adr/ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)).
 
 **That record also settles why the subject is omitted and the other two are
 not, and it is not because only they can be checked.** Once the payer is in

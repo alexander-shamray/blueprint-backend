@@ -69,6 +69,12 @@ That capture stated nothing, and the packing and the capture may reach Receipts
 before the refund and the supplement's capture do. Closing either takes the
 packing saying which payments the order has, which is Ordering's to say.
 
+**Amended by
+[ADR-402](ADR-402-a-despatch-returns-what-an-amended-orders-capture-kept-above-its-total-3005.md)**:
+a capture recorded from the provider's own report no longer waits for a person
+to return the difference. The next delivery of the despatch does, and that
+refund still gets a receipt the supplement's capture need not balance.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
