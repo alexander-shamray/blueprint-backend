@@ -833,6 +833,26 @@ class Walking(unittest.TestCase):
         self.assertIn("deploy/y/node_modules/z/leak.txt", err)
         self.assertNotIn("src/A/obj", err)
 
+    def test_a_tracked_file_that_cannot_be_opened_fails_and_an_untracked_one_is_passed_over(self):
+        opened = Path.open
+
+        def refusing(path, *args, **kwargs):
+            if path.name == "locked.txt":
+                raise PermissionError(13, "Permission denied", str(path))
+            return opened(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            for name in ("locked.txt", "kept.txt"):
+                (root / name).write_bytes(b"nothing here\n")
+            subprocess.run(["git", "-C", str(root), "add", "kept.txt"], check=True)
+            with mock.patch.object(Path, "open", refusing):
+                self.assertEqual(run(root)[0], 0)
+            subprocess.run(["git", "-C", str(root), "add", "locked.txt"], check=True)
+            with mock.patch.object(Path, "open", refusing), self.assertRaisesRegex(PermissionError, "locked.txt"):
+                run(root)
+
     def test_a_checkout_whose_index_cannot_be_read_fails_rather_than_reading_less(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
