@@ -3000,13 +3000,25 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
             """)
         with tempfile.TemporaryDirectory() as directory:
             return subprocess.run(
-                [find_bash(), "-e", "-c", stand_ins + script], capture_output=True, text=True, encoding="utf-8",
-                check=False, env={**os.environ, "RUNNER_TEMP": Path(directory).as_posix(), "NAMESPACE": "commerce",
-                                  "KEYCLOAK_TRUSTED_ORIGIN": "https://id.example", "FAILS": fails})
+                [find_bash(), "-e", "-c", stand_ins + script],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+                env={
+                    **os.environ,
+                    "RUNNER_TEMP": Path(directory).as_posix(),
+                    "NAMESPACE": "commerce",
+                    "KEYCLOAK_TRUSTED_ORIGIN": "https://id.example",
+                    "FAILS": fails})
 
     def test_a_red_release_does_not_keep_the_ones_after_it_unjudged(self):
-        for fails, judged in (("one.realm.json --kind", 3), ("helm get values one", 2),
-                              ("authority --values", 0), ("read_admin.py --out", 0)):
+        for fails, judged in (
+            ("one.realm.json --kind", 3),
+            ("helm get values one", 2),
+            ("authority --values", 0),
+            ("read_admin.py --out", 0)
+        ):
             with self.subTest(fails=fails):
                 done = self.judge(fails)
                 self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
