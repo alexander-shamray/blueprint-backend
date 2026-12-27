@@ -292,8 +292,8 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
         int abandoned = 0;
         _ordering.Hangs = true;
 
-        // The one test about the attempt's deadline, so the one host that keeps it. The total is lifted, since a
-        // starved machine can reach it before the last attempt's own deadline (§9.7).
+        // This test is about the attempt's deadline, so its host keeps it. The total is lifted, since a starved
+        // machine can reach it before the last attempt's own deadline (§9.7).
         using ShippingWorkerFactory deployed = new(
             Unreachable.Sql,
             Unreachable.Rabbit,
