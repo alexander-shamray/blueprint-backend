@@ -473,9 +473,9 @@ order is a 422 (§6.6). The read names no id. It takes the first seeded
 product, from the `5eed0000-` ids
 [`deploy/compose/README.md`](../compose/README.md#seeded-products)'s table
 owns, that Ordering holds as available. Its price must end in none of the
-pence the payment simulator scripts as a decline or a timeout
+pence the payment simulator scripts
 ([`psp-simulator/README.md`](../compose/psp-simulator/README.md)), because
-either would cancel the order. The currency comes from the same row, so a
+one may cancel the order or leave it waiting. The currency comes from the same row, so a
 change to the seed moves both. `none` means Ordering has received no usable
 product yet. The password is read inside the container, as its healthcheck
 reads it, so the command carries none:
@@ -485,7 +485,7 @@ row=$(docker exec commerce-sql-1 sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec
     /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -d Ordering -h -1 -W -s , \
     -Q "SET NOCOUNT ON; SELECT TOP 1 LOWER(CONVERT(char(36), ProductId)), Currency FROM ordering.ProductPrices
         WHERE IsAvailable = 1 AND CONVERT(char(36), ProductId) LIKE '5EED0000-%'
-        AND CAST(ROUND(Amount * 100, 0) AS bigint) % 100 NOT IN (1, 2, 5, 9) ORDER BY CONVERT(char(36), ProductId)" \
+        AND CAST(ROUND(Amount * 100, 0) AS bigint) % 100 NOT BETWEEN 1 AND 9 ORDER BY CONVERT(char(36), ProductId)" \
     | tr -d '\r')
 IFS=, read -r product currency <<< "$row"
 echo "product: ${product:-none}, currency: ${currency:-none}"
