@@ -113,8 +113,8 @@ Read the refund at the provider, by `RefundId` and by the payment's
 
 | The provider shows the refund | Do |
 |---|---|
-| Still being made | Take it up with the provider, with the `RefundId`. Tell the customer their refund is late and not lost |
 | Under this `RefundId` for another amount, and the row's `AwaitsAnswer` is 1 | The provider refuses this one, below |
+| Still being made | Take it up with the provider, with the `RefundId`. Tell the customer their refund is late and not lost |
 | Made, or failed | Payments was not told, or did not apply what it was told: read its notifications, below |
 | Not at all, and the row's `AwaitsAnswer` is 1 | Payments has no answer to it, below |
 | Not at all, and the row's `AwaitsAnswer` is 0 | The provider took the request and lost it. Have it report the refund failed; until it does, the refund's amount counts as money on its way and cannot be refunded again here |
