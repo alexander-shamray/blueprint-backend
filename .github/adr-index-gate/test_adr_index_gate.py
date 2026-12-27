@@ -159,15 +159,33 @@ class ARepository(unittest.TestCase):
         self.assertIn("does not give it merge=union", err)
 
     def test_base_refuses_a_number_another_file_holds_there(self) -> None:
-        first = self.adr("001", "First")
-        self.index(first)
+        self.index()
+        self.commit("fork")
+        git(self.root, "checkout", "-q", "-b", "base")
+        self.index(self.adr("001", "First"))
         self.commit("base")
-        git(self.root, "branch", "base")
-        (self.root / gate.ADR_DIR / "ADR-001-first.md").unlink()
+        git(self.root, "checkout", "-q", "main")
+        (self.root / gate.ADR_DIR).mkdir(exist_ok=True)
         self.index(self.adr("001", "Mine"))
         code, _, err = run_gate(self.root, "--base", "base")
         self.assertEqual(1, code)
         self.assertIn("adr/ADR-001-mine.md: base already gives ADR-001 to ADR-001-first.md", err)
+
+    def test_base_passes_a_file_this_branch_renamed(self) -> None:
+        self.index(self.adr("001", "First"))
+        self.commit("base")
+        git(self.root, "branch", "base")
+        (self.root / gate.ADR_DIR / "ADR-001-first.md").unlink()
+        self.index(self.adr("001", "First", slug="the-first"))
+        self.assertEqual((0, ""), run_gate(self.root, "--base", "base")[::2])
+
+    def test_base_refuses_a_second_file_under_a_number_both_sides_hold(self) -> None:
+        first = self.adr("001", "First")
+        self.index(first)
+        self.commit("base")
+        git(self.root, "branch", "base")
+        self.index(first, self.adr("001", "Mine"))
+        self.assertIn("adr/ADR-001-mine.md: base already gives ADR-001", run_gate(self.root, "--base", "base")[2])
 
     def test_base_passes_a_file_it_holds_itself(self) -> None:
         self.index(self.adr("001", "First"))

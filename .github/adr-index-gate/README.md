@@ -46,7 +46,9 @@ the time between a push and its merge, but does not close it.
 - `git check-attr merge` on the appendix, so a deleted or misspelt attribute
   line fails here rather than at the next pair of ADRs.
 - With `--base <ref>`, the ADR file names on that ref, so a number another file
-  already holds there is refused before the branch is rebased onto it.
+  already holds there is refused before the branch is rebased onto it. A file
+  the branch renamed is not another file: the merge base holds it and the
+  branch's tree does not.
 
 An empty `adr/` and an appendix with no table fail, so a gate that read nothing
 never reports a clean index.

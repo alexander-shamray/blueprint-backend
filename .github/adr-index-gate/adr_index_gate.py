@@ -81,16 +81,23 @@ def merges_by_union(root: Path) -> bool:
     return attribute.strip().endswith(": merge: union")
 
 
-def taken_on(root: Path, ref: str) -> list[str]:
-    """Each ADR file here whose number a different file already holds on ref."""
+def names_on(root: Path, ref: str) -> set[str]:
+    """The file names ref holds under the ADR directory."""
     listing = subprocess.run(["git", "ls-tree", "-z", "--name-only", ref, "--", f"{ADR_DIR}/"], cwd=root,
                              capture_output=True, check=True).stdout
-    theirs = {}
-    for entry in listing.split(b"\0"):
-        name = entry.decode("utf-8").rsplit("/", 1)[-1]
-        match = FILE_NAME.match(name)
-        if match:
-            theirs[match.group(1)] = name
+    return {entry.decode("utf-8").rsplit("/", 1)[-1] for entry in listing.split(b"\0")}
+
+
+def names_forked_from(root: Path, ref: str) -> set[str]:
+    """The names the merge base with ref holds, or none where the two share no history this clone has."""
+    base = subprocess.run(["git", "merge-base", "HEAD", ref], cwd=root, capture_output=True)
+    return names_on(root, base.stdout.decode("ascii").strip()) if base.returncode == 0 else set()
+
+
+def taken_on(root: Path, ref: str) -> list[str]:
+    """Each ADR file here whose number a different file already holds on ref, but for one this branch renamed."""
+    renamed = {name for name in names_forked_from(root, ref) if not (root / ADR_DIR / name).exists()}
+    theirs = {match.group(1): name for name in names_on(root, ref) - renamed if (match := FILE_NAME.match(name))}
     problems = []
     directory = root / ADR_DIR
     for path in sorted(directory.iterdir()) if directory.is_dir() else []:
