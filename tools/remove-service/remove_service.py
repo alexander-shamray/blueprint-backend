@@ -45,10 +45,6 @@ from scaffold.render import (  # noqa: E402
 from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST  # noqa: E402
 
-# Any service's marker, not only the one being removed: ENV_MARKER skips "The BFF's",
-# and a block that ran on to the next marker it recognised would take the BFF's with it.
-ANY_ENV_MARKER = re.compile(r"# .+'s two §7\.1 keys")
-
 SLNX = "Platform.slnx"
 INFRA_ONLY = "deploy/compose/docker-compose.infra-only.yml"
 BROKER_DEFINITIONS = "deploy/compose/rabbitmq/definitions.json"
@@ -179,7 +175,7 @@ def without_stress_entry(repo_root: Path, names: Names, plan: Plan) -> str | Non
 
 
 def without_env_block(repo_root: Path, names: Names, plan: Plan) -> str | None:
-    """The service's commented pair of §7.1 keys, up to the next service's marker."""
+    """The service's commented pair of §7.1 keys, and each paragraph after it that opens with the service's name."""
     relative = "deploy/compose/.env.example"
     text, newline = read(repo_root, relative)
     lines = text.split("\n")
@@ -190,7 +186,9 @@ def without_env_block(repo_root: Path, names: Names, plan: Plan) -> str | None:
     if not once(mine, f"\"# {names.pascal}'s two §7.1 keys\" block", relative, required=False, plan=plan):
         return None
     start = mine[0]
-    stop = next((i for i, line in enumerate(lines) if i > start and ANY_ENV_MARKER.match(line)), len(lines))
+    own = re.compile(rf"# {re.escape(names.pascal)}'s? ")
+    stop = next((i for i in range(start + 1, len(lines))
+                 if lines[i] and not lines[i - 1] and not own.match(lines[i])), len(lines))
     rest = lines[:start] + lines[stop:]
     # Last in the file, the block leaves the blank line that separated it
     # from the one before: the scaffold's own append is "\n\n" + block.
