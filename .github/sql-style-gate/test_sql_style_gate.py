@@ -86,6 +86,14 @@ class AndAlignsWithTheOn(unittest.TestCase):
         self.assertEqual(messages("A.cs", f"{self.JOINED}    ON (t.A = 1 AND t.B = 2)"), [])
         self.assertEqual(messages("A.cs", f"{self.JOINED}    ON t.Kind = 'A AND B'"), [])
 
+    def test_the_and_of_a_between_is_not_a_connector(self) -> None:
+        on = f"{self.JOINED}    ON c.Id BETWEEN i.Low AND i.High"
+        self.assertEqual(messages("A.cs", on), [])
+        for connector in ("AND", "OR"):
+            with self.subTest(connector=connector):
+                self.assertEqual(messages("A.cs", f"{on} {connector} c.Kind = 1"),
+                                 [f"an ON line packs a second predicate: give the {connector} its own line"])
+
     def test_a_merge_on_is_not_the_join_rule_and_is_not_judged(self) -> None:
         merge = "MERGE t AS target\nUSING (SELECT 1 AS Id) AS source\n    ON target.Id = source.Id AND target.A = 1"
         self.assertEqual(messages("A.cs", merge), [])
@@ -108,6 +116,13 @@ class WhatIsNotAJoin(unittest.TestCase):
         self.assertEqual(messages("x.md", prose), [])
         self.assertEqual(messages("x.md", fenced), ["a bare JOIN: name its kind, INNER JOIN or LEFT JOIN"])
         self.assertEqual(gate.judge("x.md", fenced)[0][0].line, 3)
+
+    def test_a_fence_inside_a_blockquote_is_judged_and_ends_with_the_quote(self) -> None:
+        quoted = "> Note\n>\n> ```sql\n> INNER JOIN b\n>     ON a.X = b.X AND a.Y = 1\n> ```\n> A bare JOIN orders.\n"
+        self.assertEqual(messages("x.md", quoted), ["an ON line packs a second predicate: give the AND its own line"])
+        self.assertEqual(messages("x.md", "> ```sql\n> SELECT 1\n\nA bare JOIN orders.\n"), [])
+        # Inside a plain fence a quoted fence is content, so it closes nothing.
+        self.assertEqual(len(messages("x.md", "```text\n> ```\nJOIN b\n```\n")), 1)
 
     def test_the_same_prose_outside_markdown_is_judged(self) -> None:
         self.assertEqual(gate.judge("x.cs", "A bare JOIN orders ON the page.")[1], 1)

@@ -18,16 +18,16 @@ would catch a join already in the tree.
   holding SQL is read without this gate learning its name. A file holding a
   NUL byte is binary and is not read. A file listed but gone from the working
   tree is not read either.
-- A Markdown file's lines inside its fences only, so prose that names a
-  `JOIN` is not judged as SQL. Every other file is read line by line, its
-  comments included.
-- A join is `JOIN` in capitals followed by its source: a name, a bracketed
-  name, a variable, a temp table, a parenthesised rowset or a C# interpolation
-  hole. The word before it is its kind, and only `INNER`, `LEFT`, `RIGHT`,
-  `FULL` and `CROSS` name one. `CROSS JOIN` and the `APPLY` forms take no `ON`
-  and pass.
+- A Markdown file's lines inside its fences only, a fence in a blockquote
+  included, so prose that names a `JOIN` is not judged as SQL. Every other file
+  is read line by line, its comments included.
+- A join is `JOIN` in capitals followed by its source: a name, a bracketed name,
+  a variable, a temp table, a parenthesised rowset or a C# interpolation hole.
+  The word before it is its kind, and only `INNER`, `LEFT`, `RIGHT`, `FULL` and
+  `CROSS` name one. `CROSS JOIN` and the `APPLY` forms take no `ON` and pass.
 - An `ON` line packs a second predicate when an `AND` or `OR` sits outside
-  every parenthesis and quoted string after the `ON`. Only the first `ON` line
+  every parenthesis and quoted string after the `ON`, the `AND` that closes a
+  `BETWEEN` aside. Only the first `ON` line
   after a join that takes one is judged, however many lines its source wraps
   across.
 - A run that reads no file fails, so a gate that read nothing never reports a
