@@ -17,8 +17,8 @@ public sealed record TakeCaptureCommand(
 
 /// <summary>What <see cref="TakeCaptureCommand"/> came to, and the channel it came to it on.</summary>
 /// <param name="Outcome">One of this record's codes.</param>
-/// <param name="Supplements">After the first payment, the order's supplements still to capture; else null.</param>
-/// <param name="Refused">Why the first payment was not asked for, where supplements are still to capture.</param>
+/// <param name="Supplements">After the first payment, the supplements to capture or return from; else null.</param>
+/// <param name="Refused">Why the first payment was not asked for, where supplements are still to visit.</param>
 public sealed record CaptureOutcome(
     string Channel,
     string Outcome,
