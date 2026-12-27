@@ -42,8 +42,9 @@ suppression whose finding has gone is a decision nobody has re-read.
   quoted value, a bare value after `=` (also behind a list dash, `ENV` or
   `ARG`) and a bare YAML mapping value; a block scalar, a flow mapping or a
   value split across lines is not read. Nor is a bare value written as code
-  is: one ending in `;` or `,`, a YAML one ending in `)`, or one after `=`
-  in a shape `EXPRESSION` in `secret_scan.py` names, such as a call.
+  is: one ending in `;` or `,`, a YAML one ending in a parenthesis or written
+  as a prefixed string literal, or one after `=` in a shape `EXPRESSION` in
+  `secret_scan.py` names, such as a call.
 - **Whether a value is live.** A sample password and a production one are the
   same shape, which is why the accepted ones are enumerated rather than
   guessed at.
