@@ -39,10 +39,14 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
     public DateTimeOffset RequestedAt { get; private set; }
 
-    /// <summary>When it succeeded or failed; null while the provider has only taken it.</summary>
+    /// <summary>When it succeeded or failed; null until its provider says which.</summary>
     public DateTimeOffset? SettledAt { get; private set; }
 
     public string? FailureReason { get; private set; }
+
+    /// <summary>Saved before its provider was asked, and not answered yet: it is still to be asked for (ADR-406).
+    /// </summary>
+    public bool AwaitsAnswer { get; private set; }
 
     /// <summary>The order's lines it is for, as its sender named them; empty where it is by amount (ADR-361).</summary>
     public IReadOnlyList<RefundLine> Lines => _lines.AsReadOnly();
@@ -90,6 +94,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
     /// <summary>A refund its provider is asked for, accepted until the provider's answer settles it.</summary>
     /// <remarks>ADR-258: it raises nothing, since <c>PaymentRefunded</c> says money went back.</remarks>
+    /// <param name="awaitsAnswer">Whether it is saved first and asked for by a unit after (ADR-406).</param>
     public static Refund Requested(
         RefundId id,
         PaymentIntentId payment,
@@ -98,7 +103,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         string currency,
         string reason,
         DateTimeOffset now,
-        IReadOnlyList<RefundLine>? lines = null)
+        IReadOnlyList<RefundLine>? lines = null,
+        bool awaitsAnswer = false)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new DomainException("A refund names the provider's payment.");
@@ -121,11 +127,15 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
             Amount = amount,
             Currency = currency,
             Reason = reason,
-            RequestedAt = now
+            RequestedAt = now,
+            AwaitsAnswer = awaitsAnswer
         };
         refund._lines.AddRange(lines ?? []);
         return refund;
     }
+
+    /// <summary>The provider answered, so it is not asked again, whatever it said (ADR-406).</summary>
+    public void Answered() => AwaitsAnswer = false;
 
     /// <summary>The money went back; said once, whoever reports it, with this refund's id and amount.</summary>
     /// <param name="channel">Its payment's, which the intent keeps and this row does not.</param>
@@ -136,6 +146,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
         Status = RefundStatus.Succeeded;
         SettledAt = now;
+        Answered();
         Raise(
             new PaymentRefundedDomainEvent(
                 Order,
@@ -161,6 +172,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
         Status = RefundStatus.Failed;
         SettledAt = now;
+        Answered();
         FailureReason = reason;
         Raise(new PaymentRefundFailedDomainEvent(Order, Id, reason, now, Sequence));
         return true;

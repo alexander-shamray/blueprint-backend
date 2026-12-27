@@ -14,6 +14,7 @@ using Payments.Application.Orders.RecordOrderDispatched;
 using Payments.Application.Orders.RecordSupplement;
 using Payments.Application.Provider;
 using Payments.Application.Refunds;
+using Payments.Application.Refunds.AskSavedRefund;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
@@ -488,6 +489,53 @@ public sealed class SupplementaryPaymentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refund_a_provider_refuses_as_another_faults_the_delivery_once_the_others_are_asked_for()
+    {
+        Captured(0, 40m);
+        Captured(1, 5m);
+        _provider.MismatchedReference = "psp_1";
+
+        await Should.ThrowAsync<PaymentMismatchException>(() => AmendAsync(1, 38m));
+
+        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(2m, "the first payment's own part");
+        _refunds.Added.Select(r => (r.Amount, r.Status, r.AwaitsAnswer)).ShouldBe(
+        [
+            (5m, RefundStatus.Accepted, true),
+            (2m, RefundStatus.Succeeded, false)
+        ]);
+    }
+
+    [Fact]
+    public async Task A_refund_whose_answer_was_lost_is_finished_by_the_orders_cancellation_beside_the_rest()
+    {
+        Captured(0, 40m);
+        await LoseTheAnswerAsync(() => AmendAsync(1, 38m));
+
+        await CancelAsync();
+
+        _provider.Refunds.Select(r => r.Amount).ShouldBe([38m, 2m]);
+    }
+
+    [Fact]
+    public async Task A_refund_whose_answer_was_lost_is_finished_by_a_despatch_that_a_rule_refuses()
+    {
+        Authorised(0, 45m).RecordCaptureFailure("capture_expired", Now).ShouldBeTrue();
+        Captured(1, 5m);
+        await LoseTheAnswerAsync(() => AmendAsync(1, 3m));
+
+        await DespatchAsync();
+
+        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(2m);
+    }
+
+    private async Task LoseTheAnswerAsync(Func<Task> trigger)
+    {
+        _provider.RefundFault = new PaymentProviderUnavailableException("The answer was lost.");
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(trigger);
+        _provider.RefundFault = null;
+    }
+
+    [Fact]
     public async Task A_part_a_provider_refused_is_not_taken_from_another_payment_instead()
     {
         Captured(0, 40m);
@@ -520,8 +568,21 @@ public sealed class SupplementaryPaymentTests : IDisposable
         Authorised(1, 5m);
         PaymentIntent waiting = PaymentIntent.Open(Payment(2), 7m, "EUR", "default", Now);
         _intents.Seed(waiting);
+
+        await CancelAsync();
+
+        _provider.Refunds.ShouldHaveSingleItem().Reference.ShouldBe("psp_0");
+        _provider.Voids.ShouldHaveSingleItem().Payment.ShouldBe(Payment(1).Key);
+        waiting.Status.ShouldBe(PaymentIntentStatus.Cancelled);
+        waiting.DeclineReason.ShouldBe(DeclineReasons.OrderCancelled);
+    }
+
+    private async Task CancelAsync()
+    {
         LoopingDispatcher dispatcher =
-            new(command => Canceller().HandleAsync((RecordOrderCancelledCommand)command, Ct));
+            new(command => command is AskSavedRefundCommand ask
+                ? Asker().HandleAsync(ask, Ct)
+                : Canceller().HandleAsync((RecordOrderCancelledCommand)command, Ct));
 
         await new OrderCancelledHandler(dispatcher).HandleAsync(
             new OrderCancelled
@@ -534,11 +595,6 @@ public sealed class SupplementaryPaymentTests : IDisposable
                 Reason = CancelReasons.CustomerRequest
             },
             Ct);
-
-        _provider.Refunds.ShouldHaveSingleItem().Reference.ShouldBe("psp_0");
-        _provider.Voids.ShouldHaveSingleItem().Payment.ShouldBe(Payment(1).Key);
-        waiting.Status.ShouldBe(PaymentIntentStatus.Cancelled);
-        waiting.DeclineReason.ShouldBe(DeclineReasons.OrderCancelled);
     }
 
     [Fact]
@@ -600,8 +656,9 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
     private Task<Result> CaptureAsync(CapturePaymentCommand capture)
     {
-        LoopingDispatcher dispatcher = new(command =>
-            new TakeCaptureHandler(
+        LoopingDispatcher dispatcher = new(command => command is AskSavedRefundCommand ask
+            ? Asker().HandleAsync(ask, Ct)
+            : new TakeCaptureHandler(
                     _orders,
                     _intents,
                     _refunds,
@@ -619,9 +676,12 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
     private Task AmendAsync(int revision, decimal total, int? supplement = null) =>
         new OrderAmendedHandler(
-                new LoopingDispatcher(command => command is CapturePaymentCommand capture
-                    ? CaptureAsync(capture)
-                    : Amender().HandleAsync((RecordOrderAmendedCommand)command, Ct)))
+                new LoopingDispatcher(command => command switch
+                {
+                    CapturePaymentCommand capture => CaptureAsync(capture),
+                    AskSavedRefundCommand ask => Asker().HandleAsync(ask, Ct),
+                    _ => Amender().HandleAsync((RecordOrderAmendedCommand)command, Ct)
+                }))
             .HandleAsync(
                 new OrderAmended
                 {
@@ -645,6 +705,15 @@ public sealed class SupplementaryPaymentTests : IDisposable
             Channels,
             new FixedClock(Now),
             NullLogger<RecordOrderAmendedHandler>.Instance);
+
+    private AskSavedRefundHandler Asker() =>
+        new(
+            _orders,
+            _intents,
+            _refunds,
+            Channels,
+            new FixedClock(Now),
+            NullLogger<AskSavedRefundHandler>.Instance);
 
     private RecordOrderCancelledHandler Canceller() =>
         new(

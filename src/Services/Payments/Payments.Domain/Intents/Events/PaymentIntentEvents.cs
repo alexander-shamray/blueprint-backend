@@ -32,7 +32,7 @@ public sealed record PaymentDeclinedDomainEvent(
 /// <summary>Raised when an authorised <see cref="PaymentIntent"/>'s money is taken (ADR-257).</summary>
 /// <param name="Amount">What was taken, which may be less than what was held.</param>
 /// <param name="Sequence">Zero for the order's first payment (ADR-372).</param>
-/// <param name="Returning">How much of it a refund asked for with the capture gives back (ADR-399).</param>
+/// <param name="Returning">How much of it a refund saved with the capture gives back (ADR-399).</param>
 public sealed record PaymentCapturedDomainEvent(
     OrderId OrderId,
     string Channel,

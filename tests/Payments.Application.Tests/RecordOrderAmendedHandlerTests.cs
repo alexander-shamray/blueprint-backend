@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Payments.Application.Orders;
 using Payments.Application.Orders.RecordOrderAmended;
 using Payments.Application.Provider;
+using Payments.Application.Refunds.AskSavedRefund;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
 using Payments.Domain.Refunds;
@@ -38,8 +39,25 @@ public class RecordOrderAmendedHandlerTests
             AuthorisationAmount: 45m);
     }
 
-    // One unit: an order with its first payment alone needs no second.
     private async Task AmendAsync(int revision, decimal total, int? supplement = null)
+    {
+        await DecideAsync(revision, total, supplement);
+        await AskAsync();
+    }
+
+    private async Task AskAsync()
+    {
+        AskSavedRefundHandler asker = new(
+            _orders, _intents, _refunds, new OneChannel(_provider), new FixedClock(Now), _log);
+
+        while ((await asker.HandleAsync(
+            new AskSavedRefundCommand(_order.Value, []), TestContext.Current.CancellationToken)).Value is not null)
+        {
+        }
+    }
+
+    // One unit: an order with its first payment alone needs no second.
+    private async Task DecideAsync(int revision, decimal total, int? supplement = null)
     {
         Result<AmendedReturn?> amended = await new RecordOrderAmendedHandler(
                 _orders,
@@ -91,7 +109,7 @@ public class RecordOrderAmendedHandlerTests
     {
         Captured(42.10m);
 
-        await AmendAsync(1, 40m);
+        await DecideAsync(1, 40m);
 
         _orders.LockCalls.ShouldBe(1);
         _intents.GetCallsBeforeLock.ShouldBe(0);
@@ -142,6 +160,40 @@ public class RecordOrderAmendedHandlerTests
         row.DomainEvents.ShouldHaveSingleItem()
             .ShouldBe(new PaymentRefundedDomainEvent(_order, row.Id, "default", "psp_1", 2.50m, "EUR", Now));
         intent.Status.ShouldBe(PaymentIntentStatus.Captured);
+    }
+
+    [Fact]
+    public async Task The_refund_is_saved_by_the_unit_that_decides_it_and_its_provider_is_not_asked_there()
+    {
+        PaymentIntent intent = Captured(42.10m);
+
+        await DecideAsync(3, 39.60m);
+
+        _provider.Refunds.ShouldBeEmpty();
+        Refund saved = _refunds.Added.ShouldHaveSingleItem();
+        saved.AwaitsAnswer.ShouldBeTrue();
+        saved.Status.ShouldBe(RefundStatus.Accepted);
+        Refund.Refundable(intent, _refunds.Rows).ShouldBe(39.60m, "whatever comes next counts it");
+    }
+
+    [Fact]
+    public async Task A_refund_whose_answer_was_lost_is_counted_by_a_later_amendment_and_each_sum_goes_back_once()
+    {
+        PaymentIntent intent = Captured(42.10m);
+        await DecideAsync(1, 40m);
+        _provider.RefundFault = new PaymentProviderUnavailableException("The answer was lost.");
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(AskAsync);
+        _provider.RefundFault = null;
+
+        await AmendAsync(2, 38m);
+        await AmendAsync(1, 40m);
+
+        _provider.Refunds.Select(r => (r.RefundId, r.Amount)).ShouldBe(
+        [
+            (RefundRequest.AmendmentRefundId(intent.RefundIdKey, 1), 2.10m),
+            (RefundRequest.AmendmentRefundId(intent.RefundIdKey, 2), 2m)
+        ]);
+        Refund.Refundable(intent, _refunds.Rows).ShouldBe(38m);
     }
 
     [Fact]
@@ -312,7 +364,7 @@ public class RecordOrderAmendedHandlerTests
             .ShouldNotBe(RefundRequest.AmendmentRefundId(payment.RefundIdKey, 1));
     }
 
-    private sealed class ListLogger : ILogger<RecordOrderAmendedHandler>
+    private sealed class ListLogger : ILogger<RecordOrderAmendedHandler>, ILogger<AskSavedRefundHandler>
     {
         public List<string> Errors { get; } = [];
 

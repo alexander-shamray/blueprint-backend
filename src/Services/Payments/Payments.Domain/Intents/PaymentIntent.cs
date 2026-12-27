@@ -227,7 +227,7 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     /// <summary>The authorised money was taken: all of it, or the lower amount the order came to.</summary>
     /// <remarks>ADR-257: only from <see cref="PaymentIntentStatus.Authorised"/>, whoever says so, this service's own
     /// capture or its provider's report; a capture refused earlier does not stand in the way of the fact.</remarks>
-    /// <param name="returning">How much of it a refund the provider did not decline gives back (ADR-399).</param>
+    /// <param name="returning">How much of it a refund saved with the capture gives back (ADR-399).</param>
     public bool Capture(decimal amount, DateTimeOffset now, decimal returning = 0m)
     {
         if (amount < 0m || amount > Amount)

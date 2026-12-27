@@ -45,6 +45,9 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         builder.Property(r => r.Reason).HasMaxLength(ProviderLimits.MaxReasonLength).IsRequired();
         builder.Property(r => r.FailureReason).HasMaxLength(ProviderLimits.MaxReasonLength);
 
+        // ADR-406: the default is a row of the release before, whose provider had answered when it was saved.
+        builder.Property(r => r.AwaitsAnswer).HasDefaultValue(false).ValueGeneratedNever();
+
         // ADR-258: the column keeps the name the version before reads (§7.4); its rename is the release after's.
         builder.Property(r => r.RequestedAt).HasColumnName("VoidedAt").IsRequired();
 

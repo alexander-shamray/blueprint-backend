@@ -7,10 +7,12 @@ namespace Payments.Application.Refunds;
 /// <summary>The one place a provider's answer to a refund becomes the refund's status (ADR-258).</summary>
 public static class RefundAnswers
 {
-    /// <summary>Settles a refund just asked for, or leaves it accepted with a check owed on its payment.</summary>
+    /// <summary>Settles an answered refund, or leaves it accepted with a check owed on its payment.</summary>
     /// <remarks>ADR-258: the caller holds the order's lock; a fault never reaches here, being no answer.</remarks>
     public static void Record(Refund refund, RefundResult answer, PaymentIntent intent, DateTimeOffset now)
     {
+        refund.Answered();
+
         switch (answer)
         {
             case RefundResult.Succeeded:
