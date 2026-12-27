@@ -83,6 +83,12 @@ the provider then declines as well. "Or where the provider declines it" and
 "the provider declines the refund" above no longer hold: that refund is one
 that fails later, and the sale waits as it does for those.
 
+**Amended by
+[ADR-411](ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md)**:
+the packing names the supplements paid for the order, and the sale waits for the
+capture of each. In both courses above the sale so falls due once, on the money
+kept.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

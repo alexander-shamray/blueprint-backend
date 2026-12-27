@@ -1410,6 +1410,9 @@ name the payment's channel
 A capture some of which goes back at once says how much, and Receipts' sale
 receipt waits for that refund
 ([ADR-399](adr/ADR-399-a-capture-says-how-much-of-it-goes-back-at-once-and-a-sale-receipt-waits-for-it-3074-amending-adr-354.md)).
+It waits too for the capture of every supplement `OrderPacked` names, which are
+those Ordering applied
+([ADR-411](adr/ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md)).
 
 An order may have a second payment and more, each a supplement its customer
 agreed to in accepting a proposal, and numbered from one. Payments reads

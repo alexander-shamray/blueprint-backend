@@ -101,6 +101,10 @@ id after all, erases it when asked, and has an endpoint, the customer's read.
 a capture says how much of it goes back at once, and the sale receipt waits for
 that refund.
 
+**Amended by [ADR-411](ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md)**:
+the packing names the supplements paid for the order, and no sale receipt is due
+before the capture of each.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

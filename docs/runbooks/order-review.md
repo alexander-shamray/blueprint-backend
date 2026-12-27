@@ -1005,7 +1005,7 @@ money still only held.
    below. **Any other intent that reads `Captured` has since been paid**:
    the provider reported the capture afterwards, or the money was collected
    on a later visit, and `capturedAmount` and `capturedAt` say what was
-   taken. Go to step 4. Read each of `supplements` the same way: every
+   taken. Go to step 5. Read each of `supplements` the same way: every
    payment of an order is captured by itself, so one may have failed and the
    others been taken
    ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
@@ -1022,7 +1022,11 @@ money still only held.
    authorises the order a second time, so a capture made at the provider's
    own console is the only one this platform records: its notification
    moves the intent to `Captured`.
-4. Resolve the row with the provider's own record of what was taken, or
+4. Where the refused payment is an applied supplement and is not pursued, the
+   order's sale receipt waits for it for good: have the receipt for what the
+   other payments kept issued by hand at the fiscal operator
+   ([ADR-411](../backend-architecture/adr/ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md)).
+5. Resolve the row with the provider's own record of what was taken, or
    with the decision not to pursue it.
 
 **Paid on delivery.** The order stays shipped whatever was paid, and where the
