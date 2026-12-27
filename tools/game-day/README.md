@@ -298,7 +298,7 @@ three, and the erasure-overdue run, fired.
 | `outbox-broker` | `OutboxBrokerLaneStalled` | `stop rabbitmq` | not timed |
 | `projection-lag` | `OutboxLocalLaneStalled` | a table renamed through SQL | not timed |
 | `outbox-abandoned` | `OutboxAbandonedRows` | a row planted at the ceiling | not timed |
-| `queue-backlog` (lag half) | `DeliveryLagHigh` | `web-bff` paused for 20 seconds in each round, for 12 minutes, to outlast the `for:` | 23m16s |
+| `queue-backlog` (lag half) | `DeliveryLagHigh` | `web-bff` paused for 20 seconds in each round, for 7 minutes, to outlast the `for:` | 23m16s, measured with a `for:` five minutes longer |
 | `error-queue` | `ErrorQueueDepth` | a `CancelOrder` with a reason no mapper knows, sent to `ordering-commands`, which faults to `_error` | 5m11s |
 | `skipped-queue` | `SkippedQueueDepth` | a message type nothing binds, sent to `ordering-stock-events` | 5m13s |
 | `queue-backlog` (backlog half) | `QueueBacklogGrowing` | `web-bff` stopped, 1100 messages sent to `bff-order-events` and more topped up | 37m58s with the lag half |

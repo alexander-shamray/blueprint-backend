@@ -156,19 +156,24 @@ groups:
             whose loss it is.
           runbook_url: docs/runbooks/outbox-abandoned.md
 
-      # §13.7's event end-to-end target as a rule, read at a bucket edge
-      # because MessagingMetrics exports the target as a bound. A ticket for
-      # QueueBacklogGrowing's reason: a message late here is still on the
-      # broker, and one that fails for good reaches _error, which
-      # ErrorQueueDepth pages on. The two share a runbook, and SHARED_RUNBOOKS
-      # in check.py says why.
+      # §13.7's event end-to-end target, read at a bucket edge MessagingMetrics
+      # exports. A ticket for QueueBacklogGrowing's reason, whose runbook it shares.
+      # The `for:` is shorter than the window, or late messages a window apart
+      # restart the wait for ever. The second half asks for two late messages:
+      # `increase` reads one as slightly more than one.
       - alert: DeliveryLagHigh
         expr: |
           histogram_quantile(
             0.95,
             sum by (service_name, le) (rate(messaging_delivery_lag_seconds_bucket[10m]))
           ) > 2
-        for: 10m
+          and
+          (
+            sum by (service_name) (increase(messaging_delivery_lag_seconds_count[10m]))
+            -
+            sum by (service_name) (increase(messaging_delivery_lag_seconds_bucket{le=~"2(\\.0)?"}[10m]))
+          ) > 1.5
+        for: 5m
         labels:
           severity: ticket
           owner: service

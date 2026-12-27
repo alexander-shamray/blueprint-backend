@@ -1,4 +1,4 @@
-"""docs/runbooks/queue-backlog.md. Alerts: DeliveryLagHigh, then QueueBacklogGrowing as NEXT, each `for: 10m`.
+"""docs/runbooks/queue-backlog.md. Alerts: DeliveryLagHigh, `for: 5m`, then QueueBacklogGrowing as NEXT, `for: 10m`.
 Cause:      web-bff paused 20s a round past the `for:`; then stopped, its queue sent 1100 messages and 20 every 30s.
 First step: Translated: the consume-rate and lag queries, a running check; then the depth, `queue` and consumer reads.
 Restore:    unpause web-bff and wait out the 10m window; then stop the top-up, purge, and start web-bff again.
@@ -21,9 +21,9 @@ LANDED_AFTER_SECONDS = 20.0
 ALERT = "DeliveryLagHigh"
 CONSUMER = "web-bff"
 LOG_SERVICE = "Web.Bff"
-# The rule is `> 2` seconds, `for: 10m`. Late deliveries must run for the whole `for:` and a minute over, or the
+# The rule is `> 2` seconds, `for: 5m`. Late deliveries must run for the whole `for:` and a minute over, or the
 # last evaluation before they leave the window is the only one short of it.
-FOR_SECONDS = 600
+FOR_SECONDS = 300
 DEADLINE = harness.Deadline(signal_seconds=0, for_seconds=FOR_SECONDS)
 # The late deliveries leave the rule's 10-minute `rate` window ten minutes after the last.
 SETTLE = harness.Deadline(signal_seconds=600)
@@ -100,7 +100,7 @@ QUEUE = "bff-order-events"
 BACKLOG_TYPE = "urn:message:GameDay:Backlog"
 # The rule is `> 1000` and a positive `deriv` over 10 minutes, `for: 10m`; the first batch crosses the depth at once,
 # and the `deriv(...[10m:])` half sees it one subquery step later (harness.SUBQUERY_STEP_SECONDS).
-BACKLOG_DEADLINE = harness.Deadline(signal_seconds=harness.SUBQUERY_STEP_SECONDS, for_seconds=FOR_SECONDS)
+BACKLOG_DEADLINE = harness.Deadline(signal_seconds=harness.SUBQUERY_STEP_SECONDS, for_seconds=600)
 FIRST_BATCH = 1100
 TOP_UP_MESSAGES = 20
 TOP_UP_SECONDS = 30
