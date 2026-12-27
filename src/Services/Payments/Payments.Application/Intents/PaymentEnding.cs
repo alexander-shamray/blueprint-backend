@@ -69,6 +69,13 @@ internal static class PaymentEnding
             return;
 
         refunds.Add(Refund.Requested(
-            id, captured.Id, captured.Reference!, owed, captured.Currency, cause, now, awaitsAnswer: true));
+            id,
+            captured.Id,
+            captured.Reference!,
+            owed,
+            captured.Currency,
+            cause,
+            now,
+            awaitsAnswer: true));
     }
 }

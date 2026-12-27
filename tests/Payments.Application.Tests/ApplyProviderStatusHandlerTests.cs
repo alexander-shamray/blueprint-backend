@@ -40,7 +40,11 @@ public class ApplyProviderStatusHandlerTests
     private PaymentIntent Waiting()
     {
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-5));
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-5));
         intent.RequireAction(Reference, Redirect, Now.AddMinutes(-5));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -259,7 +263,12 @@ public class ApplyProviderStatusHandlerTests
         intent.ReportPaidAfterCancellation(Now);
         Refund refund = Refund.Requested(
             new RefundId(RefundRequest.LateRefundId(intent.Order.Value)),
-            intent.Id, Reference, 42.10m, "EUR", DeclineReasons.OrderCancelled, Now);
+            intent.Id,
+            Reference,
+            42.10m,
+            "EUR",
+            DeclineReasons.OrderCancelled,
+            Now);
         _refunds.Seed(refund);
 
         (await Apply(intent, Answer(ProviderPayment.Captured, captured: 42.10m), closing))
@@ -333,7 +342,12 @@ public class ApplyProviderStatusHandlerTests
     {
         // A pod of the release before ADR-252 settles an intent and leaves NextCheckAt as it found it.
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Reference, Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Reference,
+            Now);
         intent.ClearDomainEvents();
         typeof(PaymentIntent).GetProperty(nameof(PaymentIntent.NextCheckAt))!.SetValue(intent, Now);
         _intents.Seed(intent);
@@ -390,7 +404,12 @@ public class ApplyProviderStatusHandlerTests
     private (PaymentIntent Intent, Refund Refund) AwaitingRefund(decimal amount = 10m)
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Reference, Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Reference,
+            Now);
         intent.Capture(42.10m, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);

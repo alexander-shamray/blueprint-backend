@@ -31,7 +31,9 @@ public class AuthorisePaymentHandlerTests
         (await Authorise()).IsSuccess.ShouldBeTrue();
 
         _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(
-            PaymentIntentId.First(new OrderId(Order)), 42.10m, "EUR"));
+            PaymentIntentId.First(new OrderId(Order)),
+            42.10m,
+            "EUR"));
     }
 
     [Fact]

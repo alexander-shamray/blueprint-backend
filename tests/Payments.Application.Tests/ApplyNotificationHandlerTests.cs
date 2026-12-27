@@ -260,7 +260,11 @@ public class ApplyNotificationHandlerTests
     {
         // ADR-323: the order came to less after its payment was confirmed due, and the record holds what it came to.
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-1));
         intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -279,7 +283,11 @@ public class ApplyNotificationHandlerTests
     public async Task Money_collected_on_delivery_above_the_amended_total_is_kept_and_logged_for_a_person()
     {
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-1));
         intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -297,19 +305,34 @@ public class ApplyNotificationHandlerTests
     {
         OrderId order = OrderId.New();
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-1));
         intent.ConfirmOnDelivery(Reference, Now.AddMinutes(-1)).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
         PaymentIntent supplement = PaymentIntent.Authorised(
-            new PaymentIntentId(order, 1), 20m, "EUR", "default", "psp_supplement", Now.AddMinutes(-1));
+            new PaymentIntentId(order, 1),
+            20m,
+            "EUR",
+            "default",
+            "psp_supplement",
+            Now.AddMinutes(-1));
         supplement.Capture(20m, Now.AddMinutes(-1)).ShouldBeTrue();
         _intents.Seed(supplement);
         _orders.Record = Placed(intent, cancelledAt: null) with { TotalAmount = 50m, Revision = 2 };
         await _orders.ApplySupplementAsync(supplement.Id, 1, TestContext.Current.CancellationToken);
         _refunds.Seed(
             Refund.Requested(
-                RefundId.New(), supplement.Id, "psp_supplement", 10m, "EUR", DeclineReasons.OrderAmended, Now));
+                RefundId.New(),
+                supplement.Id,
+                "psp_supplement",
+                10m,
+                "EUR",
+                DeclineReasons.OrderAmended,
+                Now));
 
         await Apply(Reported(ProviderNotification.Captured, amount: 30m));
 
@@ -354,7 +377,12 @@ public class ApplyNotificationHandlerTests
     {
         // ADR-258: the event names the refund, and moves that row and never the intent's status.
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Reference, Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Reference,
+            Now);
         intent.Capture(42.10m, Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
@@ -485,7 +513,11 @@ public class ApplyNotificationHandlerTests
     private PaymentIntent Waiting(string reference = Reference)
     {
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-1));
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-1));
         intent.RequireAction(reference, Redirect, Now.AddMinutes(-1));
         intent.ClearDomainEvents();
         _intents.Seed(intent);

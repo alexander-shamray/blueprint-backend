@@ -207,11 +207,13 @@ public static class DependencyInjection
     // One pipeline per channel: one provider's outage opens its own circuit and no other's.
     private static void AddClient(IServiceCollection services, PaymentChannelSettings channel)
     {
-        IHttpClientBuilder client = services.AddHttpClient(ClientName(channel.Name), http =>
-        {
-            http.BaseAddress = channel.BaseAddress;
-            http.DefaultRequestHeaders.Authorization = new("Bearer", channel.ApiKey);
-        });
+        IHttpClientBuilder client = services.AddHttpClient(
+            ClientName(channel.Name),
+            http =>
+            {
+                http.BaseAddress = channel.BaseAddress;
+                http.DefaultRequestHeaders.Authorization = new("Bearer", channel.ApiKey);
+            });
 
         // A followed redirect would replay the payer and amount wherever it pointed and take that as the verdict.
         client.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });

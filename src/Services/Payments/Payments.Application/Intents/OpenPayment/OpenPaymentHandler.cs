@@ -129,8 +129,7 @@ public sealed class OpenPaymentHandler(
         if (record?.EndedBecause(payment) is { } ended)
         {
             intents.Add(
-                PaymentIntent.Declined(
-                    payment, command.Amount, command.Currency, channel, ended, clock.GetUtcNow()));
+                PaymentIntent.Declined(payment, command.Amount, command.Currency, channel, ended, clock.GetUtcNow()));
             return Result.Success(new OpenedPayment(channel, null, false));
         }
 
@@ -142,7 +141,11 @@ public sealed class OpenPaymentHandler(
             new OpenedPayment(
                 channel,
                 new StartRequest(
-                    payment.Key, payment.Order.Value, record.CustomerId!.Value, command.Amount, command.Currency),
+                    payment.Key,
+                    payment.Order.Value,
+                    record.CustomerId!.Value,
+                    command.Amount,
+                    command.Currency),
                 false));
     }
 

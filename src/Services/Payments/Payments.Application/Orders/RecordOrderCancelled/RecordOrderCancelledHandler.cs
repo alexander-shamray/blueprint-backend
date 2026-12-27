@@ -33,7 +33,12 @@ public sealed class RecordOrderCancelledHandler(
         if (payments.FirstOrDefault(i => i.Sequence == command.Sequence) is { } payment)
         {
             await PaymentEnding.EndAsync(
-                payment, DeclineReasons.OrderCancelled, refunds, channels, clock.GetUtcNow(), ct);
+                payment,
+                DeclineReasons.OrderCancelled,
+                refunds,
+                channels,
+                clock.GetUtcNow(),
+                ct);
         }
 
         return Result.Success<IReadOnlyList<int>>(

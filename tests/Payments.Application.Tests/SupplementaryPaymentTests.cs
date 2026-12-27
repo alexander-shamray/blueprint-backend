@@ -41,7 +41,13 @@ public sealed class SupplementaryPaymentTests : IDisposable
         _intents = new RecordingIntents(_orders);
         _refunds = new RecordingRefunds(_orders);
         _orders.Record = new PaymentOrderRecord(
-            _order, Guid.CreateVersion7(), 40m, "EUR", Now.AddHours(-1), null, AuthorisationAmount: 45m);
+            _order,
+            Guid.CreateVersion7(),
+            40m,
+            "EUR",
+            Now.AddHours(-1),
+            null,
+            AuthorisationAmount: 45m);
     }
 
     public void Dispose() => _services.Dispose();
@@ -60,7 +66,12 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
 
         PaymentIntent intent = PaymentIntent.Authorised(
-            Payment(sequence), amount, "EUR", "default", $"psp_{sequence}", Now.AddMinutes(-30));
+            Payment(sequence),
+            amount,
+            "EUR",
+            "default",
+            $"psp_{sequence}",
+            Now.AddMinutes(-30));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
         return intent;
@@ -569,7 +580,13 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
     private void SeedOperatorRefund(int sequence, decimal amount) =>
         _refunds.Seed(Refund.Requested(
-            RefundId.New(), Payment(sequence), $"psp_{sequence}", amount, "EUR", "goodwill", Now));
+            RefundId.New(),
+            Payment(sequence),
+            $"psp_{sequence}",
+            amount,
+            "EUR",
+            "goodwill",
+            Now));
 
     private async Task LoseTheAnswerAsync(Func<Task> trigger)
     {
@@ -731,7 +748,8 @@ public sealed class SupplementaryPaymentTests : IDisposable
     private async Task<Result> DespatchAsync()
     {
         await new RecordOrderDispatchedHandler(_orders).HandleAsync(
-            new RecordOrderDispatchedCommand(_order.Value, Now), Ct);
+            new RecordOrderDispatchedCommand(_order.Value, Now),
+            Ct);
         return await CaptureAsync(new CapturePaymentCommand(_order.Value, null, null));
     }
 

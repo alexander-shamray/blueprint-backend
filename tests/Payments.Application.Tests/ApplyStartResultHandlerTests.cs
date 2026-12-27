@@ -49,7 +49,11 @@ public class ApplyStartResultHandlerTests
     private PaymentIntent Pending(string channel = "default")
     {
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", channel, Now.AddMinutes(-1));
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            channel,
+            Now.AddMinutes(-1));
         _intents.Seed(intent);
         return intent;
     }
@@ -100,7 +104,10 @@ public class ApplyStartResultHandlerTests
         intent.DomainEvents
             .ShouldHaveSingleItem("the saga waits on a verdict, and this is not one: it tells the customer alone")
             .ShouldBe(new PaymentActionRequiredDomainEvent(
-                intent.Order, PaymentAction.Redirect, Now.AddMinutes(15), Now));
+                intent.Order,
+                PaymentAction.Redirect,
+                Now.AddMinutes(15),
+                Now));
         _provider.Voids.ShouldBeEmpty("ADR-235: a payment that waits on its customer is no longer cancelled");
     }
 

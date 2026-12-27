@@ -28,7 +28,11 @@ public class RecordLateReturnHandlerTests
     private PaymentIntent Cancelled(bool reported = true)
     {
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now.AddMinutes(-5));
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-5));
         PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
         intent.RequireAction(Reference, action, Now.AddMinutes(-5));
         intent.Cancel(Now.AddMinutes(-1));

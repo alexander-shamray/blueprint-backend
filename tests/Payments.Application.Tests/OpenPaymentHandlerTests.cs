@@ -50,8 +50,10 @@ public class OpenPaymentHandlerTests
 
         Result<OpenedPayment> opened = await Open(order);
 
-        opened.Value.ShouldBe(new OpenedPayment("second", new StartRequest(
-            PaymentIntentId.First(order).Key, order.Value, Payer, 42.10m, "EUR"), false));
+        opened.Value.ShouldBe(new OpenedPayment(
+            "second",
+            new StartRequest(PaymentIntentId.First(order).Key, order.Value, Payer, 42.10m, "EUR"),
+            false));
         PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
         intent.Channel.ShouldBe("second", "chosen once, and every later call for the payment goes there");
@@ -109,7 +111,11 @@ public class OpenPaymentHandlerTests
         OrderId order = OrderId.New();
         _orders.Record = Placed(order, cancelledAt: Now);
         PaymentIntent cancelled = PaymentIntent.Open(
-            PaymentIntentId.First(order), 42.10m, "EUR", "second", Now.AddMinutes(-1));
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "second",
+            Now.AddMinutes(-1));
         cancelled.Cancel(Now);
         _intents.Seed(cancelled);
 
@@ -126,7 +132,11 @@ public class OpenPaymentHandlerTests
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(order), 42.10m, "EUR", "second", Now.AddMinutes(-1));
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "second",
+            Now.AddMinutes(-1));
         intent.MarkUnreturned("psp_1");
         _intents.Seed(intent);
 
@@ -146,7 +156,11 @@ public class OpenPaymentHandlerTests
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(order), 42.10m, "EUR", "second", Now.AddMinutes(-1));
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "second",
+            Now.AddMinutes(-1));
         PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
 
         switch (state)
@@ -244,7 +258,12 @@ public class OpenPaymentHandlerTests
         OrderId order = OrderId.New();
         _orders.Record = Placed(order);
         _intents.Seed(PaymentIntent.Authorised(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-1)));
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now.AddMinutes(-1)));
 
         await Should.ThrowAsync<PaymentMismatchException>(() => Open(order, 99.99m));
     }
@@ -277,15 +296,18 @@ public class OpenPaymentHandlerTests
     [InlineData(true, 46.31)]
     [InlineData(false, 42.10)]
     public async Task A_channel_that_holds_is_asked_for_the_bound_and_one_that_does_not_for_the_total(
-        bool holds, decimal asked)
+        bool holds,
+        decimal asked)
     {
         OrderId order = OrderId.New();
         _orders.Record = WithMargin(order);
 
         Result<OpenedPayment> opened = await Open(order, 46.31m, hold: new ChannelHold("second", holds));
 
-        opened.Value.ShouldBe(new OpenedPayment("second", new StartRequest(
-            PaymentIntentId.First(order).Key, order.Value, Payer, asked, "EUR"), false));
+        opened.Value.ShouldBe(new OpenedPayment(
+            "second",
+            new StartRequest(PaymentIntentId.First(order).Key, order.Value, Payer, asked, "EUR"),
+            false));
         _intents.Added.ShouldHaveSingleItem().Amount.ShouldBe(asked, "the intent holds what the provider is asked");
     }
 

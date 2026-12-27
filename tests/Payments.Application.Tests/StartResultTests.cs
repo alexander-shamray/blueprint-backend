@@ -16,7 +16,11 @@ public class StartResultTests
         Guid order = Guid.Parse("7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");
 
         string authorise = new StartRequest(
-            PaymentIntentId.First(new OrderId(order)).Key, order, Guid.CreateVersion7(), 1m, "EUR").IdempotencyKey;
+            PaymentIntentId.First(new OrderId(order)).Key,
+            order,
+            Guid.CreateVersion7(),
+            1m,
+            "EUR").IdempotencyKey;
         string @void = new VoidRequest(PaymentIntentId.First(new OrderId(order)).Key, "psp_x").IdempotencyKey;
 
         authorise.ShouldBe("start:7d1f3c0a-5b1e-4c58-9a51-2f6f1f0c9b11");

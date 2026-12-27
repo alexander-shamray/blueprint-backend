@@ -83,7 +83,13 @@ public sealed class RecordLateReturnHandler(
         if (refund is null)
         {
             refund = Refund.Requested(
-                id, intent.Id, reference, late.Amount, late.Currency, DeclineReasons.Ending(intent.Id), now);
+                id,
+                intent.Id,
+                reference,
+                late.Amount,
+                late.Currency,
+                DeclineReasons.Ending(intent.Id),
+                now);
             refunds.Add(refund);
         }
 

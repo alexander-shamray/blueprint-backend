@@ -17,7 +17,10 @@ public sealed class CapturePaymentHandler(IDispatcher dispatcher, CaptureMetrics
         OrderId order = new(command.OrderId);
         Result<CaptureOutcome> first = await TakeAsync(
             new TakeCaptureCommand(
-                PaymentIntentId.First(order), command.Amount, command.Currency, command.AfterDespatch),
+                PaymentIntentId.First(order),
+                command.Amount,
+                command.Currency,
+                command.AfterDespatch),
             ct);
 
         if (command.Amount is not null)

@@ -20,7 +20,12 @@ public class RefundTests
     {
         OrderId order = OrderId.New();
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-5));
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now.AddMinutes(-5));
 
         Refund refund = Refund.Voided(intent, Now);
 
@@ -43,10 +48,20 @@ public class RefundTests
     public void A_void_is_not_the_record_of_a_captured_or_a_declined_intent()
     {
         PaymentIntent captured = PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "psp_2", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_2",
+            Now);
         captured.Capture(42.10m, Now).ShouldBeTrue();
         PaymentIntent declined = PaymentIntent.Declined(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", "card_declined", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            "card_declined",
+            Now);
 
         Should.Throw<DomainException>(() => Refund.Voided(captured, Now));
         Should.Throw<DomainException>(
@@ -82,7 +97,13 @@ public class RefundTests
     public void A_refund_saved_before_its_provider_is_asked_waits_until_any_answer(string answer)
     {
         Refund refund = Refund.Requested(
-            RefundId.New(), PaymentIntentId.First(OrderId.New()), "psp_1", 1m, "EUR", "goodwill", Now,
+            RefundId.New(),
+            PaymentIntentId.First(OrderId.New()),
+            "psp_1",
+            1m,
+            "EUR",
+            "goodwill",
+            Now,
             awaitsAnswer: true);
         refund.AwaitsAnswer.ShouldBeTrue();
 
@@ -144,7 +165,12 @@ public class RefundTests
     public void A_void_says_the_channel_its_payment_was_opened_on()
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "wallet", "psp_1", Now);
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "wallet",
+            "psp_1",
+            Now);
 
         Refund.Voided(intent, Now).DomainEvents
             .ShouldHaveSingleItem()
@@ -193,7 +219,13 @@ public class RefundTests
     {
         Should.Throw<DomainException>(
             () => Refund.Requested(
-                RefundId.New(), PaymentIntentId.First(OrderId.New()), "psp_1", -0.01m, "EUR", "goodwill", Now));
+                RefundId.New(),
+                PaymentIntentId.First(OrderId.New()),
+                "psp_1",
+                -0.01m,
+                "EUR",
+                "goodwill",
+                Now));
 
         // A one-step channel may take a total of nothing (ADR-234); the wire refuses it for a command.
         Refund.Requested(RefundId.New(), PaymentIntentId.First(OrderId.New()), "psp_1", 0m, "EUR", "goodwill", Now)
@@ -205,7 +237,13 @@ public class RefundTests
     {
         Should.Throw<DomainException>(
             () => Refund.Requested(
-                RefundId.New(), PaymentIntentId.First(OrderId.New()), " ", 1m, "EUR", "goodwill", Now));
+                RefundId.New(),
+                PaymentIntentId.First(OrderId.New()),
+                " ",
+                1m,
+                "EUR",
+                "goodwill",
+                Now));
         Should.Throw<DomainException>(
             () => Refund.Requested(RefundId.New(), PaymentIntentId.First(OrderId.New()), "psp_1", 1m, "EUR", " ", Now));
         Should.Throw<DomainException>(() => Accepted(OrderId.New(), RefundId.New()).Fail(" ", Now));
@@ -216,7 +254,12 @@ public class RefundTests
     {
         OrderId order = OrderId.New();
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now);
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now);
         intent.Capture(40m, Now).ShouldBeTrue();
 
         Refund accepted = Accepted(order, RefundId.New(), 10m);
@@ -235,13 +278,23 @@ public class RefundTests
     {
         OrderId order = OrderId.New();
         PaymentIntent authorised = PaymentIntent.Authorised(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now);
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now);
         Refund voided = Refund.Voided(authorised, Now);
 
         Refund.Refundable(authorised, [voided]).ShouldBe(0m);
 
         PaymentIntent captured = PaymentIntent.Authorised(
-            PaymentIntentId.First(order), 42.10m, "EUR", "default", "psp_1", Now);
+            PaymentIntentId.First(order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now);
         captured.Capture(42.10m, Now).ShouldBeTrue();
 
         Refund.Refundable(captured, [voided]).ShouldBe(42.10m, "a void released a hold; it returned no money taken");

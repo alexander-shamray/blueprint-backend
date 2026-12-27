@@ -49,7 +49,12 @@ public class TakeCaptureHandlerTests
     private PaymentIntent Authorised()
     {
         PaymentIntent intent = PaymentIntent.Authorised(
-            PaymentIntentId.First(_order), 42.10m, "EUR", "default", "psp_1", Now.AddMinutes(-30));
+            PaymentIntentId.First(_order),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now.AddMinutes(-30));
         intent.ClearDomainEvents();
         _intents.Seed(intent);
         return intent;
@@ -336,7 +341,11 @@ public class TakeCaptureHandlerTests
     public async Task A_dispatch_takes_nothing_that_is_due_on_delivery_and_an_amount_asked_for_is_refused()
     {
         PaymentIntent intent = PaymentIntent.Open(
-            PaymentIntentId.First(_order), 42.10m, "EUR", "cash", Now.AddMinutes(-30));
+            PaymentIntentId.First(_order),
+            42.10m,
+            "EUR",
+            "cash",
+            Now.AddMinutes(-30));
         intent.ConfirmOnDelivery("ord_1", Now).ShouldBeTrue();
         intent.ClearDomainEvents();
         _intents.Seed(intent);
