@@ -57,10 +57,10 @@ than stated twice: its own port, or its scheme's. A policy matches the pod's
 port after a Service translates it, so a peer's stated port wins (ADR-065). */}}
 {{- define "commerce.urlPort" -}}
 {{- /* Trimmed, as commerce.require trims the same address into the ConfigMap, so the policy opens the port the
-pod dials. */}}
+pod dials. Its leading zeros go too: the port is printed unquoted, and YAML reads 0443 as octal. */}}
 {{- $url := . | default "" | toString | trim -}}
 {{- $port := regexFind ":[0-9]+$" (regexFind "^[a-z]+://[^/]+" $url) -}}
-{{- if $port }}{{ trimPrefix ":" $port }}{{ else if hasPrefix "https://" $url }}443{{ else }}80{{ end -}}
+{{- if $port }}{{ regexReplaceAll "^:0*([0-9])" $port "${1}" }}{{ else if hasPrefix "https://" $url }}443{{ else }}80{{ end -}}
 {{- end -}}
 
 {{- /* ADR-065's fence, on both tracks: each release selects its own track's pods
