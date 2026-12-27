@@ -41,6 +41,10 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
     /// <summary>When the last read of either kind ended.</summary>
     public DateTimeOffset? LastReadAt { get; private set; }
 
+    /// <summary>When the flow was first tried, whatever came of it: the age of one that has never been read to its end
+    /// counts from here, since each first page moves <see cref="FullStartedAt"/>.</summary>
+    public DateTimeOffset? FirstTriedAt { get; private set; }
+
     /// <summary>When the read of everything under way began.</summary>
     public DateTimeOffset? FullStartedAt { get; private set; }
 
@@ -78,6 +82,8 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
     /// <summary>Records a page that was handed over and answered, refusals included.</summary>
     public void Took(FlowRead read, string next, bool more, Guid? readId, DateTimeOffset now, FlowPace pace)
     {
+        FirstTriedAt ??= read.At;
+
         if (read.After is null)
         {
             FullStartedAt = read.At;
@@ -110,6 +116,7 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
     /// read again from none.</param>
     public void Failed(DateTimeOffset now, bool cursorLost = false)
     {
+        FirstTriedAt ??= now;
         FailingSince ??= now;
         LastFailedAt = now;
 

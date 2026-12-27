@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `ExchangeImportStale`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | A flow, a location's stock each its own, was last read to its end longer ago than `ImportOptions.StaleAfter` |
+| Condition | A flow, a location's stock each its own, was last read to its end longer ago than `ImportOptions.StaleAfter`; one never read to its end counts from its `FirstTriedAt` |
 | Signal | `exchange.import.stale`, from `ExchangeMetrics`, `src/Services/Exchange/Exchange.Infrastructure/Observability` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | The team that owns Exchange, with whoever runs the ERP's connector ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -42,6 +42,7 @@ SELECT
     f.Id,
     f.LocationId,
     f.LastReadAt,
+    f.FirstTriedAt,
     f.FailingSince,
     f.LastFailedAt,
     f.[Full],

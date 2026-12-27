@@ -22,8 +22,8 @@ internal sealed class ExchangeStats(
     /// <summary>Bounds each statement, because gauge callbacks run on the metric reader's own thread.</summary>
     private const int CommandTimeoutSeconds = 2;
 
-    // A first read has no end to go by, so one that has only failed counts from its first failure. For products and
-    // prices only while it still fails: a connector that was down may turn out never to offer them.
+    // A first read has no end to go by, so it counts from the flow's first try. One that has had no page counts for
+    // products and prices only while it still fails: a connector that was down may turn out never to offer them.
     private const string StaleSql =
         """
         SELECT What = LOWER(v.Kind), Found = COUNT(f.Id)
@@ -32,8 +32,8 @@ internal sealed class ExchangeStats(
             ON f.Kind = v.Kind
             AND COALESCE(
                 f.LastReadAt,
-                f.FullStartedAt,
-                CASE WHEN f.Kind = N'Stock' OR f.LastFailedAt >= v.Before THEN f.FailingSince END) < v.Before
+                CASE WHEN f.Kind = N'Stock' OR f.FullStartedAt IS NOT NULL OR f.LastFailedAt >= v.Before
+                    THEN f.FirstTriedAt END) < v.Before
         GROUP BY v.Kind;
         """;
 

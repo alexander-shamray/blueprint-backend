@@ -95,6 +95,25 @@ public sealed class ExchangeStateTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_first_read_that_keeps_starting_over_grows_older_until_it_ends()
+    {
+        // The second page is gone every time, so each try begins the read again from its first.
+        _erp.Products = after => after is null
+            ? new([FakeErp.Product("MILK")], "products-1", More: true)
+            : null;
+        TimeSpan step = new ImportOptions().StaleAfter(FlowKind.Products) / 2;
+
+        for (int tries = 0; tries < 3; tries++)
+        {
+            await ImportAsync();
+            _clock.Advance(step);
+        }
+
+        _erp.Asked.Count(asked => asked == "products after none").ShouldBeGreaterThan(1);
+        Read(Stale)["products"].ShouldBe(1);
+    }
+
+    [Fact]
     public void A_flow_read_seldom_is_given_two_of_its_intervals()
     {
         ImportOptions seldom = new() { StockInterval = TimeSpan.FromHours(1) };

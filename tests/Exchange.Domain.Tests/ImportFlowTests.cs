@@ -118,6 +118,27 @@ public sealed class ImportFlowTests
     }
 
     [Fact]
+    public void The_first_try_is_remembered_however_often_the_first_read_starts_over()
+    {
+        Take(Noon, "p2", more: true);
+        _flow.Failed(Noon.AddMinutes(1), cursorLost: true);
+
+        Take(Noon.AddMinutes(8), "p2", more: true);
+
+        _flow.FirstTriedAt.ShouldBe(Noon);
+        _flow.FullStartedAt.ShouldBe(Noon.AddMinutes(8));
+    }
+
+    [Fact]
+    public void A_try_that_failed_is_the_first_try_too()
+    {
+        _flow.Failed(Noon);
+        Take(Noon.AddMinutes(1), "c1", more: false);
+
+        _flow.FirstTriedAt.ShouldBe(Noon);
+    }
+
+    [Fact]
     public void An_unconfirmed_location_ends_a_read_of_changes_and_not_one_of_everything()
     {
         Take(Noon, "p2", more: true);
