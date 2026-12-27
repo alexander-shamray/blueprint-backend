@@ -1252,7 +1252,7 @@ def check_mobile_client(client: dict) -> list[str]:
     if OFFLINE_SCOPE in held_scopes(client):
         problems.append(
             f"client {MOBILE_CLIENT!r} may ask for {OFFLINE_SCOPE}. An offline token outlives the sign-in session "
-            "and its idle limit, so one taken from a device stays good after the customer signs out (ADR-044)")
+            "and its idle limit, so one taken from a device stays good after the customer signs out")
     return problems
 
 
