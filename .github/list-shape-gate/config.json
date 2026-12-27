@@ -1,0 +1,7 @@
+{
+  "clean": [
+    "src/Services/Payments/**",
+    "tests/Payments.Application.Tests/**",
+    "tests/Payments.Domain.Tests/**"
+  ]
+}
