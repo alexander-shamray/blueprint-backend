@@ -50,7 +50,7 @@ from this list without its section is how one gets "corrected" back.
 - **Statements and types**: braces for two statements or one that wraps;
   explicit local types but for the four carve-outs; target-typed `new()`
   only beside its type; a spread `[.. x]` to materialise.
-- **Wrapping**: a list on one line or one element per line; a broken
+- **Wrapping**: a list's shape is `docs/harness/list-shape.md`'s; a broken
   chain one call per line at head + 4; break at the outermost bracket;
   operators end the line, `?` and `:` lead it.
 - **Whitespace, suppressions and secrets**: one space before `=`, `=>`
@@ -365,17 +365,12 @@ file and a reviewer are the only things that do.
 
 ### Wrapping
 
-- **A list is on one line, or one element per line. Never a ragged middle.**
-  "List" means anything comma-separated inside brackets — parameters,
-  arguments, collection expressions, initialisers, tuple members. The budget is
-  **120 columns** (`max_line_length`); within it the list stays on one line,
-  past it every element gets its own. **A single continuation line is not one
-  line**: `SendAsync(` ending its line with `command, ct);` alone below it puts
-  two elements on a line that is neither the call's nor their own, so it joins
-  back up when the call fits and splits when it does not. One element alone
-  below its `(` is the outermost-bracket break further down, not this.
-  No analyser measures the 120 — `max_line_length` only draws the editor's
-  ruler — so the comment gate does: a line a pull request adds to a `.cs`
+- **The shape of a list is `docs/harness/list-shape.md`'s to state**, the width
+  and what counts as a list included, and `.github/list-shape-gate/` holds a
+  pull request to it. The bullets here add only what is this repository's own.
+  One element alone below its `(` is the outermost-bracket break further down.
+  No analyser measures a line's 120 columns — `max_line_length` only draws the
+  editor's ruler — so the comment gate does: a line a pull request adds to a `.cs`
   file past it, comment or literal alike, fails the gate
   ([`.github/comment-gate/`](../.github/comment-gate/README.md)). Generated
   migrations and designers are exempt.
@@ -410,14 +405,13 @@ file and a reviewer are the only things that do.
   such backing — Roslyn has no opinion on bracket placement and `dotnet format`
   neither introduces nor removes the break — so that half is *review-carried*.
 - **A trailing lambda is an argument like any other**, and does not hang off the
-  opening line. An argument list holding a lambda has exactly two legal shapes,
-  tried in this order:
+  opening line. An argument list holding a lambda has exactly two legal shapes:
 
   ```csharp
-  // 1. One line, if it fits inside 120. Always preferred.
+  // 1. One line, where it fits.
   Publish(payload, type, c => { … }, ct);
 
-  // 2. Otherwise one argument per line — the lambda included, braces and all.
+  // 2. One argument per line — the lambda included, braces and all.
   Publish(
       payload,
       type,
@@ -487,10 +481,10 @@ file and a reviewer are the only things that do.
       .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
   ```
 
-  Unlike a list, a chain is **never joined back up to fit** — it is broken for
-  reading order, not for width. One exception: a short qualifier and its
-  subject count as one call (`.That().ResideInNamespaceContaining(…)` —
-  NetArchTest's idiom reads as pairs).
+  A chain is **never joined back up to fit** — it is broken for reading order,
+  not for width. One exception: a short qualifier and its subject count as one
+  call (`.That().ResideInNamespaceContaining(…)` — NetArchTest's idiom reads as
+  pairs).
 
   **The head is the line the chain starts on**, which is not always the
   statement's first line. When a declaration's initialiser wraps, that wrapped
