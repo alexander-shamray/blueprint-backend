@@ -11,7 +11,7 @@ namespace Common.Web.Tests;
 public sealed class LoopbackGuardTests : IDisposable
 {
     private const string AsksWindows = "Listens on every interface, which Windows' firewall asks about.";
-    private const string HostArgument = "LOOPBACK_GUARD_HOST_ARGUMENT";
+    internal const string GuardArgument = "GUARD_RUN_ARGUMENT";
 
     private readonly DirectoryInfo _scratch = Directory.CreateTempSubdirectory("loopback-guard-");
 
@@ -71,7 +71,7 @@ public sealed class LoopbackGuardTests : IDisposable
     [Fact(Explicit = true)]
     public async Task A_host_listens_where_its_argument_says()
     {
-        string argument = Environment.GetEnvironmentVariable(HostArgument).ShouldNotBeNull();
+        string argument = Environment.GetEnvironmentVariable(GuardArgument).ShouldNotBeNull();
         WebApplicationBuilder builder = WebApplication.CreateBuilder([argument]);
         builder.Logging.ClearProviders();
         await using WebApplication app = builder.Build();
@@ -85,7 +85,7 @@ public sealed class LoopbackGuardTests : IDisposable
     }
 
     [Fact]
-    public async Task A_new_test_project_compiles_the_guard_without_asking_for_it()
+    public async Task A_new_test_project_compiles_the_guards_without_asking_for_it()
     {
         // Under the root's artifacts/, so it takes the shared build files as a project under tests/ does.
         DirectoryInfo directory =
@@ -99,12 +99,16 @@ public sealed class LoopbackGuardTests : IDisposable
 
             exit.ShouldBe(0, output);
             using JsonDocument items = JsonDocument.Parse(output);
-            items.RootElement
-                .GetProperty("Items")
-                .GetProperty("Compile")
-                .EnumerateArray()
-                .Select(item => item.GetProperty("Filename").GetString())
-                .ShouldContain(nameof(LoopbackGuard));
+            string?[] compiled =
+            [
+                .. items.RootElement
+                    .GetProperty("Items")
+                    .GetProperty("Compile")
+                    .EnumerateArray()
+                    .Select(item => item.GetProperty("Filename").GetString())
+            ];
+            compiled.ShouldContain(nameof(LoopbackGuard));
+            compiled.ShouldContain(nameof(ResolverGuard));
         }
         finally
         {
@@ -133,10 +137,14 @@ public sealed class LoopbackGuardTests : IDisposable
         running.ShouldContain("Common.Web.Tests");
         running
             .Where(name => !name.EndsWith("Tests", StringComparison.Ordinal))
-            .ShouldBeEmpty("Directory.Build.props gives a project LoopbackGuard by a name ending in Tests.");
+            .ShouldBeEmpty("Directory.Build.props gives a project its guards by a name ending in Tests.");
     }
 
     private static Task<(int Exit, string Output)> RunListeningAsync(string argument) =>
+        RunExplicitAsync(typeof(LoopbackGuardTests), nameof(A_host_listens_where_its_argument_says), argument);
+
+    /// <summary>Runs one explicit test of this assembly in a process of its own, whose guards judge it alone.</summary>
+    internal static Task<(int Exit, string Output)> RunExplicitAsync(Type suite, string method, string argument) =>
         RunAsync(
             [
                 "test",
@@ -145,11 +153,11 @@ public sealed class LoopbackGuardTests : IDisposable
                 "--explicit",
                 "only",
                 "--filter-method",
-                $"{typeof(LoopbackGuardTests).FullName}.{nameof(A_host_listens_where_its_argument_says)}"
+                $"{suite.FullName}.{method}"
             ],
             argument);
 
-    private static async Task<(int Exit, string Output)> RunAsync(string[] arguments, string? hostArgument = null)
+    private static async Task<(int Exit, string Output)> RunAsync(string[] arguments, string? guardArgument = null)
     {
         ProcessStartInfo start = new("dotnet", arguments)
         {
@@ -158,7 +166,7 @@ public sealed class LoopbackGuardTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        start.Environment[HostArgument] = hostArgument;
+        start.Environment[GuardArgument] = guardArgument;
 
         using Process process = Process.Start(start).ShouldNotBeNull();
         Task<string> output = process.StandardOutput.ReadToEndAsync(Ct);
