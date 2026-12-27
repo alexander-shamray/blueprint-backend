@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Shouldly;
 using Xunit;
 
@@ -67,6 +68,16 @@ public sealed class RequestSizeLimitTests(StubDestination stub) : IClassFixture<
         response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
     }
 
+    /// <summary>Otherwise whatever holds Kestrel's default port on the machine fails this class (§12.4).</summary>
+    [Fact]
+    public void Each_gateway_on_Kestrel_takes_a_port_of_its_own()
+    {
+        using GatewayOnKestrel one = new(stub.Address);
+        using GatewayOnKestrel other = new(stub.Address);
+
+        other.Client.BaseAddress.ShouldNotBe(one.Client.BaseAddress);
+    }
+
     /// <summary>Posts with <c>Expect: 100-continue</c>, without which an abortive close can discard the 413.</summary>
     private static async Task<HttpResponseMessage> Post(long bytes, string destination, CancellationToken ct)
     {
@@ -130,11 +141,11 @@ public sealed class RequestSizeLimitTests(StubDestination stub) : IClassFixture<
     /// <summary>The stubbed gateway on Kestrel, set before <c>CreateClient</c> initialises it (§12.4).</summary>
     private sealed class GatewayOnKestrel : IDisposable
     {
-        private readonly StubbedGatewayFactory _factory;
+        private readonly EphemeralPortFactory _factory;
 
         public GatewayOnKestrel(string destination)
         {
-            _factory = new StubbedGatewayFactory(destination);
+            _factory = new EphemeralPortFactory(destination);
             _factory.UseKestrel(0);
             _factory.StartServer();
 
@@ -148,5 +159,12 @@ public sealed class RequestSizeLimitTests(StubDestination stub) : IClassFixture<
             Client.Dispose();
             _factory.Dispose();
         }
+    }
+
+    /// <summary>Names the port itself, as <c>HeldStart</c> replaces the base applying <c>UseKestrel</c>'s.</summary>
+    private sealed class EphemeralPortFactory(string destination) : StubbedGatewayFactory(destination)
+    {
+        protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
+            [.. base.AdditionalSettings, new(WebHostDefaults.ServerUrlsKey, "http://127.0.0.1:0")];
     }
 }
