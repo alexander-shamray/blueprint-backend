@@ -1,3 +1,4 @@
+using System.Globalization;
 using Common.Application;
 using Common.Contracts.Payments.V1;
 using Ordering.Application.Orders.RecordCapture;
@@ -6,13 +7,18 @@ using Xunit;
 
 namespace Ordering.Application.Tests;
 
-/// <summary>ADR-398: every capture, a supplement's too, is recorded on its order.</summary>
+/// <summary>ADR-410: every capture, a supplement's too, is recorded on its order with what was kept of it.</summary>
 public class PaymentCapturedHandlerTests
 {
     [Theory]
-    [InlineData(null)]
-    [InlineData(1)]
-    public async Task A_capture_is_recorded_on_its_order_whichever_payment_it_took(int? sequence)
+    [InlineData(null, null, 0, "7.50")]
+    [InlineData(1, null, 1, "7.50")]
+    [InlineData(null, "2.50", 0, "5.00")]
+    public async Task A_capture_is_recorded_on_its_order_with_its_payment_and_what_was_kept(
+        int? sequence,
+        string? returning,
+        int recorded,
+        string kept)
     {
         RecordingDispatcher dispatcher = new();
         Guid order = Guid.CreateVersion7();
@@ -27,11 +33,13 @@ public class PaymentCapturedHandlerTests
                 Reference = "pay-1",
                 Amount = 7.50m,
                 Currency = "EUR",
-                Sequence = sequence
+                Sequence = sequence,
+                Returning = returning is null ? null : decimal.Parse(returning, CultureInfo.InvariantCulture)
             },
             TestContext.Current.CancellationToken);
 
-        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new RecordCaptureCommand(order));
+        dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordCaptureCommand(order, recorded, decimal.Parse(kept, CultureInfo.InvariantCulture)));
     }
 
     private sealed class RecordingDispatcher : IDispatcher

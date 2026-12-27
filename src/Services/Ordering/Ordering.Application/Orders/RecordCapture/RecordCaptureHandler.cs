@@ -12,7 +12,7 @@ public sealed class RecordCaptureHandler(IOrderRepository orders) : ICommandHand
         if (order is null)
             return Result.Failure(OrderErrors.NotFound);
 
-        order.RecordCapture();
+        order.RecordCapture(command.Sequence, command.Kept);
 
         return Result.Success();
     }

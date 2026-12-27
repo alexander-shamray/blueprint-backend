@@ -136,16 +136,7 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
                 .SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await PublishAsync(order, new PaymentCaptured
-        {
-            MessageId = Guid.CreateVersion7(),
-            CorrelationId = order.Id.Value,
-            OccurredAt = DateTimeOffset.UtcNow,
-            OrderId = order.Id.Value,
-            Reference = "pay-1",
-            Amount = 7.50m,
-            Currency = "EUR"
-        });
+        await PublishAsync(order, Captured(order, 7.50m, sequence: null));
 
         await UntilAsync(
             async () => (await ReadAsync(order)).HeldAmount!.Value.Amount == 2.50m,
@@ -153,8 +144,31 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
         (await ShowAsync(order)).HeldAmount.ShouldBe(2.50m, "the packer's screen judges an amendment by it");
     }
 
-    // Three loaves at 2.50, so 7.50 is held, and five of them proposed.
-    private async Task<(Order Order, Guid Proposal)> SeedAsync(bool accepted = false)
+    [Fact]
+    public async Task What_a_capture_kept_is_stored_and_lowers_the_amount_held_once_a_supplement_ends_unpaid()
+    {
+        (Order order, _) = await SeedAsync(accepted: true, held: 10m);
+        await PublishAsync(order, Captured(order, 7.50m, sequence: null));
+        await UntilAsync(
+            async () => await StoredKeptAsync(order) == 7.50m,
+            $"what was kept was not stored; {MessagingRegistration.CapturesQueue} heard nothing");
+        (await ReadAsync(order)).HeldAmount!.Value.Amount.ShouldBe(10m, "the supplement was computed from it");
+
+        await PublishAsync(order, new SupplementaryPaymentDeclined
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order.Id.Value,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = order.Id.Value,
+            Sequence = 1,
+            Reason = "declined"
+        });
+
+        (await EndedAsync(order)).HeldAmount!.Value.Amount.ShouldBe(7.50m);
+    }
+
+    // Three loaves at 2.50, so 7.50 is held unless a test says more, and five of them proposed.
+    private async Task<(Order Order, Guid Proposal)> SeedAsync(bool accepted = false, decimal? held = null)
     {
         await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -169,7 +183,7 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
             now,
             SubstitutionPolicy.Ask);
         order.ConfirmStock(now);
-        order.ConfirmPayment(PaymentReference.Of("pay-1"), now);
+        order.ConfirmPayment(PaymentReference.Of("pay-1"), now, held);
         order.Propose(
             proposal,
             [(order.Lines[0].Id, 5m)],
@@ -213,6 +227,27 @@ public sealed class OrderSupplementTests(ServiceFixture fixture) : IAsyncLifetim
         request.Headers.Add(TestAuthHandler.PermissionsHeader, permissions);
 
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    private static PaymentCaptured Captured(Order order, decimal amount, int? sequence) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order.Id.Value,
+        OccurredAt = DateTimeOffset.UtcNow,
+        OrderId = order.Id.Value,
+        Reference = $"pay-{(sequence ?? 0) + 1}",
+        Amount = amount,
+        Currency = "EUR",
+        Sequence = sequence
+    };
+
+    private async Task<decimal?> StoredKeptAsync(Order order)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        OrderingDbContext db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+        Order stored = (await db.Orders.FindAsync([order.Id], TestContext.Current.CancellationToken))!;
+
+        return db.Entry(stored).Property<decimal?>("_paymentKept").CurrentValue;
     }
 
     /// <summary>Publishes as Payments would, to the type's exchange.</summary>
