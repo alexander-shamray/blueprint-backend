@@ -762,7 +762,10 @@ back, and by that digest signs it keyless, attests its provenance and attests
 its SBOM. The rollout verifies the signature and the provenance before its first
 Helm command
 ([ADR-109](adr/ADR-109-images-are-pushed-to-ghcr-signed-and-attested-by-digest-on-main-and-the-rollout-verifies-them-before-helm-438.md),
-[ADR-071](adr/ADR-071-every-image-carries-an-sbom-and-signing-waits-on-a-registry.md)).
+[ADR-071](adr/ADR-071-every-image-carries-an-sbom-and-signing-waits-on-a-registry.md)),
+and holds both to the commit the tag names and the provenance to the image it
+asked for
+([ADR-404](adr/ADR-404-the-rollout-holds-an-image-to-the-commit-its-tag-names-3099-amending-adr-109-and-adr-201.md)).
 The job is path-filtered, so a dispatch of `ci.yml` builds and signs every image
 once, but for the alert rules', whose version only a push gives
 ([ADR-279](adr/ADR-279-the-alert-rules-and-dashboards-are-an-image-under-the-building-blocks-version-2525-amending-adr-263.md)).
@@ -777,8 +780,9 @@ and the set of `:main` tags is a full, current set for a consumer
 they are set; the rollout passes the digest `cosign verify` reported, and
 `image.registry` from `REGISTRY`
 ([ADR-081](adr/ADR-081-a-workload-image-may-be-pinned-by-digest-and-the-rollout-pins-it-once-a-registry-exists.md)).
-GHCR has no tag immutability, and this pinning is what answers an overwritten
-tag.
+GHCR has no tag immutability: this pinning is what answers a tag overwritten
+after the rollout verified it, and the checks above are what answer one
+overwritten before.
 **What ADR-199 does not keep is pruned, once opted in.** A scheduled run deletes
 the container versions outside what
 [ADR-199](adr/ADR-199-a-scheduled-prune-keeps-what-a-rollout-named-1900-amending-adr-071-and-adr-134.md)
