@@ -115,7 +115,9 @@ jobs:
   review-helpers:
     if: ${{ !inputs.ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Above the shard runner's own stall bound plus a normal run, so a hang is ended by the runner, whose log names the
+    # class, and not by this limit.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
