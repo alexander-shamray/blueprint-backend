@@ -22,7 +22,8 @@ public static class NotificationSigner
         string? extra = null) =>
         $"{{\"eventId\":\"{eventId}\",\"reference\":\"{reference}\",\"kind\":\"{kind}\"," +
         $"\"amountMinor\":{amountMinor.ToString(CultureInfo.InvariantCulture)},\"currency\":\"{currency}\"," +
-        $"\"occurredAt\":\"{DateTimeOffset.UtcNow:yyyy-MM-ddTHH:mm:ssZ}\"{(extra is null ? "" : "," + extra)}}}";
+        $"\"occurredAt\":\"{DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}\"" +
+        $"{(extra is null ? "" : "," + extra)}}}";
 
     /// <summary>A request to <paramref name="channel"/>'s ingress, signed with <paramref name="secret"/>.</summary>
     public static HttpRequestMessage Request(string channel, string secret, string body, DateTimeOffset? at = null)
@@ -30,7 +31,8 @@ public static class NotificationSigner
         byte[] bytes = Encoding.UTF8.GetBytes(body);
         string stamp = (at ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 
-        HttpRequestMessage request = new(HttpMethod.Post, $"/v1/payments/notifications/{channel}")
+        // Relative, so a base address that ends in a slash keeps its own path.
+        HttpRequestMessage request = new(HttpMethod.Post, $"v1/payments/notifications/{channel}")
         {
             Content = new ByteArrayContent(bytes)
         };

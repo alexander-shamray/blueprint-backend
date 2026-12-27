@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -80,6 +81,47 @@ public sealed class ProviderSideTests : IDisposable
         string stamp = request.Headers![NotificationSigner.TimestampHeader].Single();
         request.Headers[NotificationSigner.SignatureHeader].Single()
             .ShouldBe(NotificationSigner.Sign(Secret, stamp, Encoding.UTF8.GetBytes(request.Body!)));
+    }
+
+    [Fact]
+    public async Task An_ingress_under_a_path_is_called_under_that_path()
+    {
+        IngressAnswers(HttpStatusCode.NoContent);
+        await OpenAsync("k1", 4203);
+        using HttpClient underAPath = new() { BaseAddress = new Uri(_ingress.Urls[0] + "/edge/") };
+        ProviderSide side = new(_toSimulator, underAPath, PaymentsApiFactory.Channel, Secret);
+
+        await SimulatorCommand.RunAsync(
+            side,
+            new CommandLine(ProviderSide.Authorised, null, null),
+            TextWriter.Null,
+            TextWriter.Null,
+            Ct);
+
+        _ingress.LogEntries.Single().RequestMessage.ShouldNotBeNull().Path
+            .ShouldBe("/edge/v1/payments/notifications/default");
+    }
+
+    [Fact]
+    public void The_time_is_written_the_same_under_every_culture()
+    {
+        CultureInfo current = CultureInfo.CurrentCulture;
+        CultureInfo other = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        other.DateTimeFormat.TimeSeparator = ".";
+        try
+        {
+            CultureInfo.CurrentCulture = other;
+
+            using JsonDocument body = JsonDocument.Parse(
+                NotificationSigner.Body("evt_1", "psp_1", ProviderSide.Authorised));
+
+            body.RootElement.GetProperty("occurredAt").GetString().ShouldNotBeNull()
+                .ShouldMatch(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = current;
+        }
     }
 
     [Fact]
