@@ -3,14 +3,18 @@
 | | |
 |---|---|
 | Alerts | `ErrorRateGateway` and `ErrorRateService`, in `deploy/observability/alerts/platform-alerts.yaml` — one condition, split by §13.8's ownership |
-| Condition | 5xx > 1% of requests over 5 minutes, per service |
+| Condition | Failed requests > 1% of all over 5 minutes, per service: a 5xx, or a gRPC status that is the server's fault ([§13.6](../backend-architecture/13-observability.md)) |
 | Signal | `http.server.request.duration`, ASP.NET Core instrumentation ([§13.2](../backend-architecture/13-observability.md)) |
 | Owner | Platform for the gateway, the service team for a service ([§13.8](../backend-architecture/13-observability.md)) |
 
 ## What it means
 
-One request in a hundred is failing with a 5xx. Users are seeing errors **now**,
-which is what makes this a page rather than a ticket.
+One request in a hundred is failing. Users are seeing errors **now**, which is
+what makes this a page rather than a ticket.
+
+**A gRPC failure is an HTTP 200**, its error in `grpc-status`, so a service that
+answers gRPC can fire this with no 5xx anywhere: read `rpc_grpc_status_code`
+beside `http_response_status_code`.
 
 **A 4xx is not this alert and must not be added to it.** [§10.5](../backend-architecture/10-api-gateway.md)
 maps `Error.Rule` to 422 and `ValidationException` to 400, both of which are the
@@ -27,6 +31,7 @@ auth, or a backend that is not answering, never business logic.
 ```promql
 sum by (service_name, http_route) (
   rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])
+  or rate(http_server_request_duration_seconds_count{rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])
 )
 ```
 

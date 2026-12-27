@@ -9,27 +9,15 @@
 groups:
   - name: platform-golden-signals
     rules:
-      # TWO RULES FOR ONE CONDITION, because §13.8 splits the ownership:
-      # "Gateway 5xx, infrastructure alerts … Platform" against "Own p95 …
-      # the service team". A single rule with a static `owner` label routes
-      # every service's 5xx to whoever it names, and a pager that reaches the
-      # wrong team is the escalation path documented in one place and
-      # implemented in another. The condition is identical; only the selector
-      # and the owner differ.
-      #
-      # `Gateway.Api`, NOT `gateway`. §13.2's AddObservability sets the
-      # resource's service.name from `builder.Environment.ApplicationName`,
-      # which defaults to the assembly name — so the edge emits `Gateway.Api`
-      # and the chart's `workload.name` never reaches this label. Spelled
-      # `gateway`, the first rule matches no series at all and the second's
-      # exclusion excludes nothing, so the gateway's 5xx would route to the
-      # service team: the exact mis-routing this split exists to fix, restored
-      # by the fix. A selector has to be spelled from the value the system
-      # emits, never from the name the deployment uses for the same thing.
+      # Two rules for one condition, because §13.8 splits its ownership and a rule
+      # carries one static `owner`. `Gateway.Api` is the assembly name, which §13.2
+      # makes the service.name; the chart's `gateway` would match no series here and
+      # exclude none below. deploy/canary's check 3 holds each selector to its own.
       - alert: ErrorRateGateway
         expr: |
           sum by (service_name) (
             rate(http_server_request_duration_seconds_count{service_name="Gateway.Api", http_response_status_code=~"5.."}[5m])
+            or rate(http_server_request_duration_seconds_count{service_name="Gateway.Api", rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])
           )
           /
           sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name="Gateway.Api"}[5m]))
@@ -39,7 +27,7 @@ groups:
           severity: page
           owner: platform
         annotations:
-          summary: "5xx rate above 1% at the edge"
+          summary: "Failure rate above 1% at the edge"
           description: >-
             More than one request in a hundred is failing at the gateway. The
             edge has no domain and no database (§10.1), so this is routing,
@@ -50,6 +38,7 @@ groups:
         expr: |
           sum by (service_name) (
             rate(http_server_request_duration_seconds_count{service_name!="Gateway.Api", http_response_status_code=~"5.."}[5m])
+            or rate(http_server_request_duration_seconds_count{service_name!="Gateway.Api", rpc_grpc_status_code=~"2|4|12|13|14|15"}[5m])
           )
           /
           sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name!="Gateway.Api"}[5m]))
@@ -59,7 +48,7 @@ groups:
           severity: page
           owner: service
         annotations:
-          summary: "5xx rate above 1% on {{ $labels.service_name }}"
+          summary: "Failure rate above 1% on {{ $labels.service_name }}"
           description: >-
             More than one request in a hundred is failing. Users are seeing
             errors now.
@@ -69,7 +58,7 @@ groups:
         expr: |
           histogram_quantile(
             0.99,
-            sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket[10m]))
+            sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket{http_response_streamed!="true"}[10m]))
           ) > 1
         for: 10m
         labels:

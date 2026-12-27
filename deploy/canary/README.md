@@ -115,7 +115,9 @@ because a branch driven by the file it judges asserts nothing. Every value
    plus it above zero, which `required` and `plan` divide by.
 3. The absolute thresholds **are** §13.6's alert thresholds, read out of
    `platform-alerts.yaml` rather than restated. A canary tuned looser than the
-   alert promotes a release and then pages about it.
+   alert promotes a release and then pages about it. So are the selectors for
+   what fails and what is timed, whose tags `Common.Web`'s `RequestMetricTags`
+   must declare.
 4. Each workload's key is a Helm release name, its `serviceName` is an entry
    assembly this solution builds, its `chart` is a chart under `deploy/helm`
    that no other descriptor names, its `source` holds that assembly's
@@ -210,13 +212,18 @@ are `queries()`, one template per signal and role, which the suite pins as
 golden strings:
 
 - **`http`** is ASP.NET Core's request histogram, less the probe routes. It is
-  held to both of §13.6's absolute numbers.
+  held to both of §13.6's absolute numbers, on what that section calls a failed
+  request and with the event streams it leaves out of the duration.
 - **`consume`** is MassTransit's consume counters and duration histogram. Its
   fault rate is held to §13.6's error threshold; its duration is compared with
   the stable track only, because no alert owns a consume-duration number.
 - **`saga`** is MassTransit's saga instruments, judged on the same terms as
   `consume`. A state machine's messages are counted there and not on the
   consume series, so healthy consumers cannot carry a failing saga.
+
+A series born inside the window counts whole, at its value: `rate` and
+`increase` measure from a series' first sample, and a new pod's first failures
+are in it. The denominators count the same way, so the two stay one ratio.
 
 Every declared signal is compared with the stable track on both metrics, and
 every declared signal must reach `minimumRequests` on its own: a workload is

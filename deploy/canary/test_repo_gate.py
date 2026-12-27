@@ -637,6 +637,58 @@ class AlertThresholdTests(unittest.TestCase):
         self.assertEqual(repo_gate._thresholds_match_alerts(thresholds, descriptor_model.ROOT), [])
 
 
+class AlertMatcherTests(unittest.TestCase):
+    """Check 3: what fails and what is timed is the same in the canary, in the alerts and in Common.Web."""
+
+    RULES = "deploy/observability/alerts/platform-alerts.yaml"
+    TAGS = "src/BuildingBlocks/Common.Web/RequestMetricTags.cs"
+
+    def failures_with(self, path: str, old: str, new: str, count: int = -1) -> list[str]:
+        """The gate over this repository's two files, `old` replaced in the one at `path`."""
+        root = Path(tempfile.mkdtemp())
+        for name in (self.RULES, self.TAGS):
+            text = (descriptor_model.ROOT / name).read_text(encoding="utf-8")
+            if name == path:
+                self.assertIn(old, text)
+                text = text.replace(old, new, count)
+            (root / name).parent.mkdir(parents=True)
+            (root / name).write_text(text, encoding="utf-8")
+        return repo_gate._matchers_match_alerts(root)
+
+    def test_the_real_repository_agrees(self) -> None:
+        self.assertEqual(repo_gate._matchers_match_alerts(descriptor_model.ROOT), [])
+
+    def test_an_alert_that_drops_a_grpc_status_fails(self) -> None:
+        failures = self.failures_with(self.RULES, "2|4|12|13|14|15", "2|13", count=1)
+
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("ErrorRateGateway", failures[0])
+
+    def test_a_latency_alert_that_times_the_streams_fails(self) -> None:
+        failures = self.failures_with(self.RULES, '{http_response_streamed!="true"}', "")
+
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("Latency", failures[0])
+
+    def test_a_missing_alert_fails(self) -> None:
+        failures = self.failures_with(self.RULES, "alert: ErrorRateService", "alert: Renamed")
+
+        self.assertTrue(any("ErrorRateService" in failure for failure in failures), failures)
+
+    def test_a_renamed_tag_fails(self) -> None:
+        for tag, label in (("rpc.grpc.status_code", "rpc_grpc_status_code"),
+                           ("http.response.streamed", "http_response_streamed")):
+            with self.subTest(tag=tag):
+                failures = self.failures_with(self.TAGS, tag, "renamed")
+
+                self.assertEqual(len(failures), 1, failures)
+                self.assertIn(label, failures[0])
+
+    def test_check_runs_it(self) -> None:
+        with mock.patch.object(repo_gate, "_matchers_match_alerts", return_value=["held"]):
+            self.assertIn("held", repo_gate.check(descriptor_model.load_plan()))
+
+
 class SourceInputTests(unittest.TestCase):
     """TRIGGER_PATHS (SOURCE_INPUTS, deploy/canary and the workflow's own path)
     against the reads it claims to enumerate. SOURCE_INPUTS once omitted
