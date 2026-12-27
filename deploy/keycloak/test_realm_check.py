@@ -3063,7 +3063,8 @@ class TheScheduleStillCallsThisGate(unittest.TestCase):
         group = match.group(1)
         self.assertIn("github.event_name == 'schedule'", group)
         self.assertIn("github.event_name == 'workflow_dispatch'", group)
-        self.assertIn("&& 'deployed'", group)
+        # A dispatch off main is refused by the job, so it must cancel no judgement.
+        self.assertIn("&& github.ref == 'refs/heads/main' && 'deployed' ||", group)
         self.assertIn("format('{0}-{1}', github.event_name, github.ref)", group)
 
     def test_the_judge_step_times_out_before_the_job_does(self):

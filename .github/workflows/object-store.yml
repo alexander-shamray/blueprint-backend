@@ -28,8 +28,9 @@ on:
 permissions:
   contents: read
 
+# A dispatch off main is refused below, so it keeps a key of its own and cancels no judgement.
 concurrency:
-  group: object-store-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'deployed' || format('{0}-{1}', github.event_name, github.ref) }}
+  group: object-store-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && 'deployed' || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: true
 
 jobs:

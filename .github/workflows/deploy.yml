@@ -63,7 +63,9 @@ env:
 concurrency:
   # Not cancel-in-progress: cancelling a rollout mid-ladder leaves a canary
   # Deployment serving traffic with nothing left to promote or retire it, which
-  # is the one state this file exists to avoid. A second run queues.
+  # is the one state this file exists to avoid. A second run queues, and a
+  # third takes the second's place there: GitHub keeps one waiting run a group
+  # and cancels the older, so what rolls out next is the newest dispatch.
 
   # Keyed by workload rather than by ref: dispatches of one workload from two
   # branches share one stable release, HPA floor and `<workload>-canary`, so

@@ -73,7 +73,10 @@ concurrency:
   # diff-carrying triggers keep theirs by event and ref. A dispatch arriving
   # mid-schedule cancels the scheduled run, and a cancelled job runs no
   # `failure()` step, so the cancellation files nothing either.
-  group: realm-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'deployed' || format('{0}-{1}', github.event_name, github.ref) }}
+
+  # A dispatch off main is not one of them: the job refuses it, so under the
+  # shared key it would cancel a judgement and make none.
+  group: realm-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && 'deployed' || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: true
 
 jobs:
