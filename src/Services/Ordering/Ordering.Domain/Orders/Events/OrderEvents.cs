@@ -74,7 +74,7 @@ public sealed record OrderPackedDomainEvent(
     IReadOnlyList<int>? SupplementSequences = null) : IDomainEvent;
 
 /// <param name="SupplementSequence">The supplement paid for it, or null where none was (ADR-379).</param>
-/// <param name="OrderedTotal">What the order came to as it was placed; null on an older row.</param>
+/// <param name="OrderedTotal">What it came to at the quantities it was placed with; null on an older row.</param>
 public sealed record OrderAmendedDomainEvent(
     OrderId OrderId,
     int Revision,
