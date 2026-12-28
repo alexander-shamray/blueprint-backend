@@ -33,12 +33,21 @@ class TheShippedClassMapIsTheGatesOwn(unittest.TestCase):
         # `outside-class` here exactly when the gate says it is outside the
         # class's tree set, whatever the row admits, on these paths over the shipped map.
         paths = [
-            "src/Services/Ordering/A.cs", "tests/Ordering.Domain.Tests/A.cs", "docs/x.md",
-            ".claude/scripts/x.sh", ".github/workflows/x.yml", "deploy/compose/x.yml",
-            "tools/new-service/x.py", "Directory.Packages.props", "Platform.slnx",
-            "src/Services/Ordering/Ordering.Api/Ordering.Api.csproj", "CLAUDE.md",
+            "src/Services/Ordering/A.cs",
+            "tests/Ordering.Domain.Tests/A.cs",
+            "docs/x.md",
+            ".claude/scripts/x.sh",
+            ".github/workflows/x.yml",
+            "deploy/compose/x.yml",
+            "tools/new-service/x.py",
+            "Directory.Packages.props",
+            "Platform.slnx",
+            "src/Services/Ordering/Ordering.Api/Ordering.Api.csproj",
+            "CLAUDE.md",
             # Paths the grammar admits beyond letters: an at sign and a plus, which both readers take literally.
-            "src/app/@types/a.ts", "tools/c++/x.py", "docs/@notes/a+b.md",
+            "src/app/@types/a.ts",
+            "tools/c++/x.py",
+            "docs/@notes/a+b.md",
         ]
         # The cell both readers take: a reason-bearing token (the comma inside its parenthesis is the reason's,
         # not a separator), tokens holding `@` and `+`, then bare paths.
@@ -55,8 +64,11 @@ class TheShippedClassMapIsTheGatesOwn(unittest.TestCase):
                         if line.startswith("outside-class ")}
                 payload_json = json.dumps({"number": 1, "body": body, "files": paths, "changedFiles": len(paths)})
                 g = subprocess.run(
-                    [sys.executable, str(gate), "--root", str(root)], input=payload_json,
-                    capture_output=True, text=True, encoding="utf-8")
+                    [sys.executable, str(gate), "--root", str(root)],
+                    input=payload_json,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8")
                 self.assertIn(g.returncode, (0, 1), g.stderr)
                 theirs = set(re.findall(r"`([^`]+)` is outside class", g.stderr))
                 self.assertEqual(theirs, ours)

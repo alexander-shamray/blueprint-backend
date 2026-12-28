@@ -267,7 +267,11 @@ public sealed partial class CachingTokenClient(
 
         // Keycloak serves it on the authority's own host and port, both routes in §14.1's Compose included.
         if (client.BaseAddress is { } authority &&
-            Uri.Compare(parsed, authority, UriComponents.HostAndPort, UriFormat.Unescaped,
+            Uri.Compare(
+                parsed,
+                authority,
+                UriComponents.HostAndPort,
+                UriFormat.Unescaped,
                 StringComparison.OrdinalIgnoreCase) != 0)
         {
             throw new InvalidOperationException(

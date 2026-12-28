@@ -738,8 +738,13 @@ def _is_push_event(term: str) -> bool:
     return isinstance(events, list) and "push" in events and set(events) <= {"push", "workflow_dispatch"}
 
 
-def _located(steps: list[dict[str, str]], window: range, *, uses: str | None = None,
-             run: str | None = None) -> int | None:
+def _located(
+    steps: list[dict[str, str]],
+    window: range,
+    *,
+    uses: str | None = None,
+    run: str | None = None
+) -> int | None:
     for index in window:
         step = steps[index]
         if uses is not None and step.get("uses", "").strip().startswith(uses):
@@ -767,7 +772,8 @@ def read_workflow_env(workflow_text: str, key: str) -> str | None:
             if not follow.startswith("  "):
                 break
             if found := re.match(
-                rf"""^  {re.escape(key)}:[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s#].*?))?[ \t]*(?:[ \t]#.*)?$""", follow
+                rf"""^  {re.escape(key)}:[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s#].*?))?[ \t]*(?:[ \t]#.*)?$""",
+                follow
             ):
                 return next((group for group in found.groups() if group is not None), "")
         return None
@@ -895,8 +901,11 @@ def _check_admission(deploy_text: str) -> list[str]:
                         "identity or issuer is checked")
     for arguments in verifies:
         for flag, expected, value, why in (
-            ("certificate-identity", lambda repository: rf"https://github\.com/{repository}{re.escape(CI_IDENTITY)}",
-             f"https://github.com/${{{{ github.repository }}}}{CI_IDENTITY}", "pinned to ci.yml on main"),
+            (
+                "certificate-identity",
+                lambda repository: rf"https://github\.com/{repository}{re.escape(CI_IDENTITY)}",
+                f"https://github.com/${{{{ github.repository }}}}{CI_IDENTITY}",
+                "pinned to ci.yml on main"),
             ("certificate-oidc-issuer", lambda _: re.escape(OIDC_ISSUER), OIDC_ISSUER, "given an issuer"),
         ):
             if any(word.startswith(f"--{flag}-regexp") for word in arguments):
@@ -911,8 +920,10 @@ def _check_admission(deploy_text: str) -> list[str]:
     for arguments in attestations:
         for flag, expected, why in (
             ("repo", lambda repository: repository, "this repository"),
-            ("signer-workflow", lambda repository: rf"{repository}/\.github/workflows/ci\.yml",
-             "this repository's ci.yml"),
+            (
+                "signer-workflow",
+                lambda repository: rf"{repository}/\.github/workflows/ci\.yml",
+                "this repository's ci.yml"),
             ("source-ref", lambda _: re.escape("refs/heads/main"), "main"),
             ("source-digest", lambda _: TAG_INPUT, "the commit the tag names (ADR-404)"),
         ):
@@ -1068,7 +1079,8 @@ def check_supply_chain(workflow_text: str, deploy_text: str) -> list[str]:
         reads = [found for found in re.finditer(MOVING_TAG_READBACK, commands) if move and found.start() > move.end()]
         named = not reads or "$tag" not in reads[0].group(0) or re.search(MOVING_TAG_NAME, commands)
         compared = reads and re.search(
-            MOVING_TAG_COMPARISON.replace("{read}", reads[0].group(1)), commands[reads[0].end():])
+            MOVING_TAG_COMPARISON.replace("{read}", reads[0].group(1)),
+            commands[reads[0].end():])
         if move and not (reads and named and compared):
             problems.append(
                 f"{subject}: the step that moves the main tag does not read the tag back from the registry "
@@ -1100,7 +1112,8 @@ def check_supply_chain(workflow_text: str, deploy_text: str) -> list[str]:
         _, at, after = signed.partition("@")
         variable = re.fullmatch(r"\$\{?(\w+)\}?", after)
         from_env = variable is not None and re.search(
-            rf"\b{variable.group(1)}:\s*\$\{{\{{\s*{re.escape(digest)}\s*\}}\}}", steps[sign].get("env", "")
+            rf"\b{variable.group(1)}:\s*\$\{{\{{\s*{re.escape(digest)}\s*\}}\}}",
+            steps[sign].get("env", "")
         )
         if not at or not (digest in after or from_env):
             problems.append(
@@ -1121,7 +1134,10 @@ def check_supply_chain(workflow_text: str, deploy_text: str) -> list[str]:
                 problems.append(f"{subject}: the {name} attestation's subject-name is not under REGISTRY")
 
         sbom = _located(steps, window, uses=SBOM_ACTION)
-        if sbom is not None and steps[attestation].get("sbom-path", "").strip() != steps[sbom].get("output-file", "<none>").strip():
+        if sbom is not None and steps[attestation].get("sbom-path", "").strip() != steps[sbom].get(
+            "output-file",
+            "<none>"
+        ).strip():
             problems.append(
                 f"{subject}: the SBOM attestation reads {steps[attestation].get('sbom-path')!r}, "
                 "not the file the SBOM step wrote, so the attested inventory is not the artefact's"
@@ -1508,7 +1524,8 @@ UNHEARD_RERUN = frozenset({
     "needs.rerun.result != 'success'",
     "!contains(fromJSON('[\"passed\", \"replaced\", \"superseded\"]'), needs.rerun.outputs.second)"})
 NOT_ITS_OWN_RERUN = frozenset({
-    FIRST_ATTEMPT, "github.event.workflow_run.triggering_actor.login != 'github-actions[bot]'"})
+    FIRST_ATTEMPT,
+    "github.event.workflow_run.triggering_actor.login != 'github-actions[bot]'"})
 
 
 def _key(lines: list[str], key: str, indent: int) -> tuple[str, list[str]] | None:
@@ -1542,7 +1559,9 @@ def _list(value: str, nested: list[str]) -> list[str]:
 def read_workflow_name(workflow_text: str) -> str | None:
     """The top-level `name:`, bare or quoted, without a trailing comment, which would make it a name nothing runs."""
     match = re.search(
-        r"""^name:[ \t]*(?:"([^"]*)"|'([^']*)'|(\S.*?))[ \t]*(?:[ \t]#.*)?$""", workflow_text, flags=re.MULTILINE
+        r"""^name:[ \t]*(?:"([^"]*)"|'([^']*)'|(\S.*?))[ \t]*(?:[ \t]#.*)?$""",
+        workflow_text,
+        flags=re.MULTILINE
     )
     return next(group for group in match.groups() if group is not None) if match else None
 
@@ -1672,8 +1691,12 @@ def _hears_every_conclusion(term: str) -> bool:
 ALERT_TERMS: dict[str, tuple[Callable[[str], bool], ...]] = {
     "read-cancelled": (PUSH_RUN.__eq__, f"{ALERT_CONCLUSION} == 'cancelled'".__eq__),
     "rerun": ("always()".__eq__, PUSH_RUN.__eq__, FIRST_ATTEMPT.__eq__, _hears_every_conclusion),
-    "file": ("always()".__eq__, PUSH_RUN.__eq__, _hears_every_conclusion, _holds_operands(UNHEARD_RERUN),
-             _holds_operands(NOT_ITS_OWN_RERUN)),
+    "file": (
+        "always()".__eq__,
+        PUSH_RUN.__eq__,
+        _hears_every_conclusion,
+        _holds_operands(UNHEARD_RERUN),
+        _holds_operands(NOT_ITS_OWN_RERUN)),
 }
 
 
@@ -1696,8 +1719,7 @@ def check_alert_terms(alert_text: str) -> list[str]:
 def check_alert_conclusions(alert_text: str) -> list[str]:
     """The alert still hears every conclusion a red run ends on (ADR-155, ADR-196)."""
     filing = _conjuncts(read_job_condition(alert_text, "file") or "")
-    group = next((operands for operands in map(_disjuncts, filing)
-                  if _listed_beside(operands, ALERT_CONCLUSION)), [])
+    group = next((operands for operands in map(_disjuncts, filing) if _listed_beside(operands, ALERT_CONCLUSION)), [])
     conclusions = _listed_beside(group, ALERT_CONCLUSION)
     problems = [
         f"{ALERT_WORKFLOW}'s `file` job does not file on `{conclusion}`, so a run ending so alerts nobody"
@@ -2454,8 +2476,17 @@ CACHE_FLAG = re.compile(r"--cache-from(?:=|\s+)[\"']?[^\s\"'-]")
 BAKE_CACHE = re.compile(r"\bcache-from\b\s*\+?=\s*[^\s\"']")
 # `docker compose`, or a variable that holds it, up to what ends the command.
 COMPOSE_COMMAND = re.compile(r"(?:\bdocker(?:\s+|-)compose|\$\{?compose\}?)(?=\s)([^;|&)`]*)", re.IGNORECASE)
-COMPOSE_VALUE_FLAGS = {"-f", "--file", "-p", "--project-name", "--project-directory", "--profile", "--env-file",
-                       "--ansi", "--progress", "--parallel"}
+COMPOSE_VALUE_FLAGS = {
+    "-f",
+    "--file",
+    "-p",
+    "--project-name",
+    "--project-directory",
+    "--profile",
+    "--env-file",
+    "--ansi",
+    "--progress",
+    "--parallel"}
 # The subcommands that build a service whose image is missing; `build` builds it whether or not it is.
 COMPOSE_STARTS = {"up", "create", "run", "watch"}
 # Their flags that take no value. After any other the next word may be its value and no service, so it is refused.
@@ -2550,13 +2581,20 @@ def check_caches(root: Path = ROOT) -> list[str]:
 NOT_MAINS_EVENTS = {"pull_request", "workflow_call"}
 PULL_REQUEST_ONLY = "github.event_name == 'pull_request'"
 # What a checkout may name and still take the run's own commit, or one `main` holds.
-OWN_REFS = {"", "main", "refs/heads/main", "${{ github.sha }}", "${{ github.ref }}",
-            "${{ github.event.pull_request.base.sha }}", "${{ github.event.repository.default_branch }}"}
+OWN_REFS = {
+    "",
+    "main",
+    "refs/heads/main",
+    "${{ github.sha }}",
+    "${{ github.ref }}",
+    "${{ github.event.pull_request.base.sha }}",
+    "${{ github.event.repository.default_branch }}"}
 INPUT_REF = re.compile(r"\$\{\{ inputs\.[\w-]+ \}\}")
 INPUT = re.compile(r"\binputs\b", re.IGNORECASE)
 PULL_REQUEST_REF = re.compile(
     r"\bpull/\S*/(?:head|merge)\b|\bpull_request\.(?:head|merge_commit_sha)\b|\bgithub\.head_ref\b"
-    r"|\bworkflow_run\.(?:head_|pull_requests)", re.IGNORECASE)
+    r"|\bworkflow_run\.(?:head_|pull_requests)",
+    re.IGNORECASE)
 GIT_TAKES = re.compile(r"\bgit\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*(?:fetch|pull|clone|checkout|switch|worktree)\b")
 PULL_REQUEST_CHECKOUT = re.compile(r"\bgh\s+pr\s+checkout\b")
 
@@ -2596,16 +2634,22 @@ def _pull_request_code(root: Path, text: str, called: bool = False, seen: tuple[
             path = root / target
             if not target.startswith("./") or not path.is_file():
                 found.append(f"`{job}`, which calls {target}, a workflow this check cannot read")
-            elif target not in seen and _pull_request_code(root, path.read_text(encoding="utf-8"), True,
-                                                           (*seen, target)):
+            elif target not in seen and _pull_request_code(
+                root,
+                path.read_text(encoding="utf-8"),
+                True,
+                (*seen, target)
+            ):
                 found.append(f"`{job}`, which calls {target}")
             continue
         steps, unread_steps = _scan_job_steps(text, job)
         checkouts = [step for step in steps if _scalar(step.get("uses", "")).startswith("actions/checkout@")]
         body = _uncommented_lines("\n".join(lines))
         # An expression's spaces go, so that one inside a ref does not end it.
-        said = re.sub(r"\$\{\{.*?\}\}", lambda expression: re.sub(r"\s", "", expression.group()),
-                      _uncommented_lines(shared) + "\n" + body)
+        said = re.sub(
+            r"\$\{\{.*?\}\}",
+            lambda expression: re.sub(r"\s", "", expression.group()),
+            _uncommented_lines(shared) + "\n" + body)
         if unread_steps or len(checkouts) != len(CHECKOUT.findall(body)):
             found.append(f"`{job}`, whose steps this check cannot read")
         elif any(_takes_other_code(step, given) for step in checkouts

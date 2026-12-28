@@ -61,8 +61,24 @@ _LABELS = ("class", "touchset")
 # and Macedonian italic forms too, as no letter. Every other letter, of these scripts (σ, which NFKC and case
 # folding make of the lunate sigma, ц, и, й, л, у, г, п, δ, θ, λ, μ and ν among them) or of any other, still counts
 # as a look-alike of any, failing closed.
-_CONFUSABLE = {"с": "c", "ӏ": "l", "і": "l", "а": "a", "ѕ": "s", "т": "t", "о": "o", "һ": "h", "н": "h", "е": "e",
-               "ι": "l", "α": "a", "τ": "t", "ο": "o", "υ": "u", "η": "h", "ε": "e"}
+_CONFUSABLE = {
+    "с": "c",
+    "ӏ": "l",
+    "і": "l",
+    "а": "a",
+    "ѕ": "s",
+    "т": "t",
+    "о": "o",
+    "һ": "h",
+    "н": "h",
+    "е": "e",
+    "ι": "l",
+    "α": "a",
+    "τ": "t",
+    "ο": "o",
+    "υ": "u",
+    "η": "h",
+    "ε": "e"}
 _DRAWS_AS_NONE = frozenset("бвджзкмрфхчшщъыьюя" "βγζκξπρφχψω")
 _COVERED = ("CYRILLIC ", "GREEK ")
 # What CommonMark passes through as raw HTML and GitHub never shows: a comment, which `-->` ends, and a processing
@@ -636,12 +652,26 @@ def ignored_paths(paths: list[str], root: Path) -> set[str]:
     if not paths:
         return set()
     try:
-        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-                             capture_output=True, encoding="utf-8", check=True).stdout.strip()
-        result = subprocess.run(["git", "-c", "core.ignorecase=true", "-c", f"core.excludesFile={os.devnull}",
-                                 "check-ignore", "--no-index", "--stdin", "-z"],
-                                cwd=top,
-                                input="\0".join(paths) + "\0", capture_output=True, encoding="utf-8")
+        top = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            encoding="utf-8",
+            check=True).stdout.strip()
+        result = subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.ignorecase=true",
+                "-c",
+                f"core.excludesFile={os.devnull}",
+                "check-ignore",
+                "--no-index",
+                "--stdin",
+                "-z"],
+            cwd=top,
+            input="\0".join(paths) + "\0",
+            capture_output=True,
+            encoding="utf-8")
     except (OSError, subprocess.CalledProcessError) as error:
         raise InputRefused(f"git could not say which changed paths the tree ignores: {error}") from error
     # Exit 1 is git's "none of them"; anything above it is git failing to answer.
@@ -662,12 +692,22 @@ def check_ignored(payload: dict, root: Path) -> list[str]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("payload", nargs="?", type=argparse.FileType(encoding="utf-8"), default=sys.stdin,
-                        help="JSON with `number`, `body` and `files`; stdin by default")
-    parser.add_argument("--map", type=Path, default=DEFAULT_MAP,
-                        help="the class -> tree-set map; classes.yml beside this file by default")
-    parser.add_argument("--root", type=Path, default=Path.cwd(),
-                        help="a directory in the checkout whose .gitignore judges the diff; the current one by default")
+    parser.add_argument(
+        "payload",
+        nargs="?",
+        type=argparse.FileType(encoding="utf-8"),
+        default=sys.stdin,
+        help="JSON with `number`, `body` and `files`; stdin by default")
+    parser.add_argument(
+        "--map",
+        type=Path,
+        default=DEFAULT_MAP,
+        help="the class -> tree-set map; classes.yml beside this file by default")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.cwd(),
+        help="a directory in the checkout whose .gitignore judges the diff; the current one by default")
     args = parser.parse_args(argv[1:])
     # FileType's encoding is never applied to its stdin default, which Windows decodes as its code page.
     if args.payload is sys.stdin and hasattr(sys.stdin, "reconfigure"):

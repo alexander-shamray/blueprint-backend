@@ -53,16 +53,29 @@ class ShardImagesTests(unittest.TestCase):
             file.parent.mkdir(parents=True)
             file.write_text(text, encoding="utf-8", newline="\n")
 
-    def helper(self, *arguments: str, failed: int = 0, root: Path | None = None,
-               **env: str) -> subprocess.CompletedProcess[str]:
+    def helper(
+        self,
+        *arguments: str,
+        failed: int = 0,
+        root: Path | None = None,
+        **env: str
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [BASH, HELPER.as_posix(), *arguments],
-            capture_output=True, text=True, encoding="utf-8", check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
             env={
-                **os.environ, "PATH": os.pathsep.join((str(self.stubs), os.environ["PATH"])),
-                "STATE": self.temp.as_posix(), "STALL": "",
-                "RUNNER_TEMP": self.temp.as_posix(), "SHARD_IMAGES_ROOT": (root or self.tree).as_posix(),
-                "IMAGE_RETRY_WAIT_SECONDS": "0", "FAILED_PULLS": str(failed), **env,
+                **os.environ,
+                "PATH": os.pathsep.join((str(self.stubs), os.environ["PATH"])),
+                "STATE": self.temp.as_posix(),
+                "STALL": "",
+                "RUNNER_TEMP": self.temp.as_posix(),
+                "SHARD_IMAGES_ROOT": (root or self.tree).as_posix(),
+                "IMAGE_RETRY_WAIT_SECONDS": "0",
+                "FAILED_PULLS": str(failed),
+                **env,
             },
         )
 

@@ -41,8 +41,11 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
         the same copy that rots one directory over.
         """
         out = subprocess.run(
-            [GIT, "ls-files"], cwd=str(SCRIPTS.parent.parent),
-            capture_output=True, text=True, encoding="utf-8",
+            [GIT, "ls-files"],
+            cwd=str(SCRIPTS.parent.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
         if out.returncode != 0:
             raise AssertionError(f"git ls-files failed: {out.stderr}")
@@ -106,8 +109,11 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
     def tracked_root_files(cls):
         """Every tracked file at the repository root, read from git."""
         out = subprocess.run(
-            [GIT, "ls-files"], cwd=str(SCRIPTS.parent.parent),
-            capture_output=True, text=True, encoding="utf-8",
+            [GIT, "ls-files"],
+            cwd=str(SCRIPTS.parent.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
         if out.returncode != 0:
             raise AssertionError(f"git ls-files failed: {out.stderr}")
@@ -186,8 +192,16 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
                         self.assertIsNone(self.DOTNET_GRANT.match(grant))
 
     def test_a_dotnet_grant_is_seen_in_every_spelling(self):
-        for grant in ("dotnet:*", "dotnet*", "dotnet", "dotnet test", "dotnet test:*", "dotnet.exe test:*", "DOTNET:*",
-                      "DOTNET_CLI_HOME=x dotnet test"):
+        for grant in (
+            "dotnet:*",
+            "dotnet*",
+            "dotnet",
+            "dotnet test",
+            "dotnet test:*",
+            "dotnet.exe test:*",
+            "DOTNET:*",
+            "DOTNET_CLI_HOME=x dotnet test"
+        ):
             with self.subTest(grant=grant):
                 self.assertIsNotNone(self.DOTNET_GRANT.match(grant))
         self.assertIsNone(self.DOTNET_GRANT.match("bash .claude/scripts/dotnet-test.sh:*"))
@@ -203,8 +217,9 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
         self.assertIn('fast) args=(Platform.slnx --filter "Category!=Integration") ;;', code)
         # The one `dotnet` line whole, and a positional parameter in any spelling read only by the
         # mode assignment: a word added to either is a parameter however it is spelled.
-        self.assertEqual(['dotnet test "${args[@]}" || code=$?'],
-                         [line for line in code if re.search(r"\bdotnet\s", line)])
+        self.assertEqual(
+            ['dotnet test "${args[@]}" || code=$?'],
+            [line for line in code if re.search(r"\bdotnet\s", line)])
         positional = re.compile(r"\$(?:\{[#!]?)?[0-9@*]|\bshift\b|\bset --|BASH_ARGV")
         self.assertEqual(['mode="${1:-all}"'], [line for line in code if positional.search(line)])
         self.assertNotIn("$mode\"", source.replace('"$mode" in', "").replace('--mode "$mode"', ""))
@@ -231,8 +246,11 @@ class CommandsEnforceTheEditingBoundariesTheyState(unittest.TestCase):
         # `docs/` is exempt as a tree and the command audits three paths inside it, so the rest is denied entry by
         # entry. The entries are read from git, so a new file under `docs/` fails this until someone decides its side.
         out = subprocess.run(
-            [GIT, "ls-files", "docs/"], cwd=str(SCRIPTS.parent.parent),
-            capture_output=True, text=True, encoding="utf-8",
+            [GIT, "ls-files", "docs/"],
+            cwd=str(SCRIPTS.parent.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
         if out.returncode != 0:
             raise AssertionError(f"git ls-files failed: {out.stderr}")

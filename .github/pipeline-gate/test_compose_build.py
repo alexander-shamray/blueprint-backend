@@ -12,8 +12,10 @@ from pathlib import Path
 from test_image_retry import BASH
 
 HELPER = Path(__file__).resolve().parent / "compose_build.sh"
-MODEL = {"services": {"sql": {"image": "sql:1"}, "keycloak": {"build": {"context": "k"}},
-                      "api": {"image": "r/api:main", "build": {"context": "a"}}}}
+MODEL = {"services": {
+    "sql": {"image": "sql:1"},
+    "keycloak": {"build": {"context": "k"}},
+    "api": {"image": "r/api:main", "build": {"context": "a"}}}}
 
 # `config` answers the model; `build` keeps its arguments and the override, which the helper deletes.
 DOCKER = r"""#!/usr/bin/env bash
@@ -34,21 +36,35 @@ class ComposeBuildTests(unittest.TestCase):
         (self.temp / "docker").write_text(DOCKER, encoding="utf-8", newline="\n")
         (self.temp / "docker").chmod(0o755)
 
-    def helper(self, *arguments: str, cache: str = "r/compose-cache",
-               broken: str = "") -> subprocess.CompletedProcess[str]:
+    def helper(
+        self,
+        *arguments: str,
+        cache: str = "r/compose-cache",
+        broken: str = ""
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [BASH, HELPER.as_posix(), *arguments], capture_output=True, text=True, encoding="utf-8", check=False,
-            env={**os.environ, "PATH": os.pathsep.join((str(self.temp), os.environ["PATH"])),
-                 "STATE": self.temp.as_posix(), "LAYER_CACHE": cache, "BROKEN": broken},
+            [BASH, HELPER.as_posix(), *arguments],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            env={
+                **os.environ,
+                "PATH": os.pathsep.join((str(self.temp), os.environ["PATH"])),
+                "STATE": self.temp.as_posix(),
+                "LAYER_CACHE": cache,
+                "BROKEN": broken},
         )
 
     def test_each_built_service_reads_its_own_tag_and_a_pulled_one_none(self) -> None:
         result = self.helper("m.yml", "keycloak", "api")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads((self.temp / "override.json").read_text(encoding="utf-8")), {"services": {
-            name: {"build": {"cache_from": [f"type=registry,ref=r/compose-cache:{name}"]}}
-            for name in ("keycloak", "api")}})
+        self.assertEqual(
+            json.loads((self.temp / "override.json").read_text(encoding="utf-8")),
+            {"services": {
+                name: {"build": {"cache_from": [f"type=registry,ref=r/compose-cache:{name}"]}}
+                for name in ("keycloak", "api")}})
         arguments = (self.temp / "arguments").read_text(encoding="utf-8").split()
         self.assertEqual(arguments[:4], ["compose", "-f", "m.yml", "-f"])
         self.assertEqual(arguments[5:], ["build", "keycloak", "api"])

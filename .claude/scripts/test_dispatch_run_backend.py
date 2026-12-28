@@ -15,8 +15,10 @@ class TheTokenKeysAreQualitySetsOwn(unittest.TestCase):
 
     def test_token_keys_are_quality_sets_own(self):
         here = Path(__file__).resolve()
-        owner = next((p / "tools" / "quality-sets" / "quality_sets.py" for p in here.parents
-                      if (p / "tools" / "quality-sets" / "quality_sets.py").is_file()), None)
+        owner = next(
+            (p / "tools" / "quality-sets" / "quality_sets.py" for p in here.parents
+             if (p / "tools" / "quality-sets" / "quality_sets.py").is_file()),
+            None)
         self.assertIsNotNone(owner, "tools/quality-sets/quality_sets.py not found above this suite")
         tree = ast.parse(owner.read_text(encoding="utf-8"))
         value = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)

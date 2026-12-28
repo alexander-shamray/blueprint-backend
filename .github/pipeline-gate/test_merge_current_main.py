@@ -34,8 +34,13 @@ class MergeCurrentMainTests(unittest.TestCase):
         self.commit({MODEL + "api.yml": "api: 1\n", MODEL + "old.yml": "old: 1\n"})
 
     def git(self, *arguments: str, at: Path | None = None) -> str:
-        return subprocess.run(["git", *arguments], cwd=at or self.origin, capture_output=True, text=True,
-                              encoding="utf-8", check=True).stdout.strip()
+        return subprocess.run(
+            ["git", *arguments],
+            cwd=at or self.origin,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True).stdout.strip()
 
     def commit(self, files: dict[str, str | None]) -> str:
         for name, content in files.items():
@@ -56,14 +61,27 @@ class MergeCurrentMainTests(unittest.TestCase):
         self.git("switch", "--quiet", "--detach", base)
         self.git("merge", "--quiet", "--no-ff", "--message", "the merge ref", "change")
         self.git("branch", "merge-ref")
-        self.git("clone", "--quiet", "--config", "core.autocrlf=false", "--branch", "merge-ref",
-                 str(self.origin), str(self.checkout), at=self.temp)
+        self.git(
+            "clone",
+            "--quiet",
+            "--config",
+            "core.autocrlf=false",
+            "--branch",
+            "merge-ref",
+            str(self.origin),
+            str(self.checkout),
+            at=self.temp)
         self.git("switch", "--quiet", "main")
 
     def helper(self) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [BASH, HELPER.as_posix()], cwd=self.checkout, capture_output=True, text=True, encoding="utf-8",
-            check=False, env={**os.environ, "GITHUB_OUTPUT": (self.temp / "output").as_posix()})
+            [BASH, HELPER.as_posix()],
+            cwd=self.checkout,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            env={**os.environ, "GITHUB_OUTPUT": (self.temp / "output").as_posix()})
 
     def model(self) -> dict[str, str]:
         return {path.name: path.read_text(encoding="utf-8") for path in (self.checkout / MODEL).iterdir()}

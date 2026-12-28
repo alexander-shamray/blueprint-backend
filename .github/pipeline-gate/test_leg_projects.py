@@ -50,8 +50,12 @@ class LegProjectsTests(unittest.TestCase):
         self.assertEqual(self.chosen("FullyQualifiedName~Payments."), ["Platform.IntegrationTests", "Web.Bff.Tests"])
 
     def test_the_category_is_read_in_every_form_the_compiler_takes(self) -> None:
-        for number, trait in enumerate(('Trait("Category","Integration")', 'Trait("Category",\n    "Integration")',
-                                        'TraitAttribute("Category", "Integration")', 'Trait( "Category" , "Integration" )')):
+        for number, trait in enumerate((
+            'Trait("Category","Integration")',
+            'Trait("Category",\n    "Integration")',
+            'TraitAttribute("Category", "Integration")',
+            'Trait( "Category" , "Integration" )'
+        )):
             with self.subTest(trait=trait):
                 self.project(f"P{number}.Tests", f"namespace P{number}.Tests;\n[{trait}]\npublic class Containers;\n")
 
@@ -70,11 +74,14 @@ class LegProjectsTests(unittest.TestCase):
             leg_projects.matches("Category=Integration", "Web.Bff.Tests.Any.")
 
     def test_the_filter_names_the_solution_from_where_it_is_written(self) -> None:
-        text = leg_projects.solution_filter(["tests/A.Tests/A.Tests.csproj"], self.root / "Platform.slnx",
-                                            self.root / "artifacts" / "shard.slnf")
+        text = leg_projects.solution_filter(
+            ["tests/A.Tests/A.Tests.csproj"],
+            self.root / "Platform.slnx",
+            self.root / "artifacts" / "shard.slnf")
 
-        self.assertEqual(json.loads(text), {"solution": {"path": "../Platform.slnx",
-                                                         "projects": ["tests/A.Tests/A.Tests.csproj"]}})
+        self.assertEqual(
+            json.loads(text),
+            {"solution": {"path": "../Platform.slnx", "projects": ["tests/A.Tests/A.Tests.csproj"]}})
 
     def test_the_real_shards_leave_no_project_out(self) -> None:
         """The subject: this tree's matrix over this tree's projects."""

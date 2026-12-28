@@ -320,7 +320,8 @@ class FilterTests(Fixture):
         for line in ("# predicate-quantifier: 'some-with-excludes'", "predicate-quantifier: 'every'"):
             with self.subTest(line=line):
                 self.write(WORKFLOW.replace(
-                    "predicate-quantifier: 'some-with-excludes'", f"{line}\n          # some-with-excludes"))
+                    "predicate-quantifier: 'some-with-excludes'",
+                    f"{line}\n          # some-with-excludes"))
 
                 problems = pipeline_gate.check_filters(self.root)
 
@@ -493,8 +494,7 @@ class ImageTests(Fixture):
         `needs.changes.outputs.gateway` reads a JOB output, so with its
         `outputs:` line gone every gateway leg reads an empty one and fails
         its guard step."""
-        self.write(WORKFLOW.replace(
-            "      gateway: ${{ steps.changes.outputs.gateway }}\n", ""))
+        self.write(WORKFLOW.replace("      gateway: ${{ steps.changes.outputs.gateway }}\n", ""))
 
         problems = pipeline_gate.check_images(self.root)
 
@@ -589,7 +589,10 @@ class ImageTests(Fixture):
     def test_a_build_main_runs_and_no_pull_request_proved_is_caught(self) -> None:
         """The pull request's build is the proof of main's only if the lines match."""
         head, tail = WORKFLOW.split("  publish-images:\n")
-        self.write(head + "  publish-images:\n" + tail.replace("          --label", "          --pull\n          --label", 1))
+        self.write(head + "  publish-images:\n" + tail.replace(
+            "          --label",
+            "          --pull\n          --label",
+            1))
 
         problems = pipeline_gate.check_images(self.root)
 
@@ -714,7 +717,9 @@ class SbomTests(Fixture):
         problems = pipeline_gate.check_images(self.root)
 
         self.assertEqual(len(problems), 1)
-        self.assertIn("publish-images job builds ${{ matrix.image }}:${{ github.sha }} and no anchore/sbom-action@", problems[0])
+        self.assertIn(
+            "publish-images job builds ${{ matrix.image }}:${{ github.sha }} and no anchore/sbom-action@",
+            problems[0])
 
     def test_a_pull_request_build_with_no_sbom_step_is_caught(self) -> None:
         """Its own job, so reading only the job that signs would leave it out."""
@@ -746,15 +751,18 @@ class SbomTests(Fixture):
     def test_an_sbom_under_another_condition_is_caught(self) -> None:
         """An SBOM step left at `always()` fails every skipped leg, and one
         narrower than the build skips legs the build ran."""
-        self.write(WORKFLOW.replace(SBOM_STEP, SBOM_STEP.replace(
-            "if: ${{ needs.changes.outputs[matrix.filter] == 'true' }}",
-            "if: ${{ github.event_name == 'push' }}")))
+        self.write(WORKFLOW.replace(
+            SBOM_STEP,
+            SBOM_STEP.replace(
+                "if: ${{ needs.changes.outputs[matrix.filter] == 'true' }}",
+                "if: ${{ github.event_name == 'push' }}")))
 
         self.assertEqual(len(pipeline_gate.check_images(self.root)), 1)
 
     def test_an_sbom_before_the_build_is_caught(self) -> None:
         moved = WORKFLOW.replace(SBOM_STEP, "").replace(
-            "      - name: Build ${{ matrix.image }}", SBOM_STEP + "\n      - name: Build ${{ matrix.image }}")
+            "      - name: Build ${{ matrix.image }}",
+            SBOM_STEP + "\n      - name: Build ${{ matrix.image }}")
         self.write(moved)
 
         self.assertEqual(len(pipeline_gate.check_images(self.root)), 1)
@@ -840,7 +848,10 @@ class RetryTests(Fixture):
     def test_a_first_attempt_with_no_second_is_caught(self) -> None:
         """The defect a retry can bring: the step's failure passes, and the main
         tag moves onto an image with no signature or attestation behind it."""
-        first = SBOM_STEP.replace("        uses:", "        id: sbom\n        continue-on-error: true\n        uses:", 1)
+        first = SBOM_STEP.replace(
+            "        uses:",
+            "        id: sbom\n        continue-on-error: true\n        uses:",
+            1)
         self.write(WORKFLOW.replace(SBOM_STEP, first))
 
         problems = pipeline_gate.check_images(self.root)
@@ -1020,13 +1031,15 @@ class RetryTests(Fixture):
         run = f"{pipeline_gate.RETRY_HELPER} run"
         for job, actions in (
             ("images", (pipeline_gate.SBOM_ACTION,)),
-            (pipeline_gate.PUBLISH_JOB, (
-                pipeline_gate.SBOM_ACTION,
-                pipeline_gate.LOGIN_ACTION,
-                pipeline_gate.COSIGN_ACTION,
-                pipeline_gate.PROVENANCE_ACTION,
-                pipeline_gate.SBOM_ATTESTATION_ACTION,
-            )),
+            (
+                pipeline_gate.PUBLISH_JOB,
+                (
+                    pipeline_gate.SBOM_ACTION,
+                    pipeline_gate.LOGIN_ACTION,
+                    pipeline_gate.COSIGN_ACTION,
+                    pipeline_gate.PROVENANCE_ACTION,
+                    pipeline_gate.SBOM_ATTESTATION_ACTION,
+                )),
         ):
             steps = pipeline_gate.read_job_steps(workflow, job)
             builds = [step for step in steps if pipeline_gate.DOCKER_BUILD.search(step.get("run", ""))]
@@ -1347,9 +1360,7 @@ class GrantTests(unittest.TestCase):
             "on :\n  pull_request:\n",
         ):
             with self.subTest(trigger=trigger):
-                self.write(GRANTED.replace(
-                    "on:\n  pull_request:\n  push:\n    branches: [main]\n", trigger
-                ).replace(
+                self.write(GRANTED.replace("on:\n  pull_request:\n  push:\n    branches: [main]\n", trigger).replace(
                     "  build:\n    steps:",
                     "  build:\n    permissions:\n      packages: write\n    steps:"))
 
@@ -1357,8 +1368,12 @@ class GrantTests(unittest.TestCase):
 
     def test_a_trigger_it_cannot_read_is_refused(self) -> None:
         for trigger in (
-            "on: {pull_request: {}}\n", "on:\n  pull_request: {types: [opened]}\n", "on:\n- pull_request\n",
-            "on: [pull_request,\n  push]\n", "on: &events [pull_request]\n", "on:\n  pull_request: *types\n",
+            "on: {pull_request: {}}\n",
+            "on:\n  pull_request: {types: [opened]}\n",
+            "on:\n- pull_request\n",
+            "on: [pull_request,\n  push]\n",
+            "on: &events [pull_request]\n",
+            "on:\n  pull_request: *types\n",
             "",
         ):
             with self.subTest(trigger=trigger):
@@ -1370,7 +1385,9 @@ class GrantTests(unittest.TestCase):
                 self.assertIn("ci.yml writes `on:` in a form this check cannot read", problems[0])
 
     def test_a_grant_at_the_workflow_level_reaches_a_job_with_no_block(self) -> None:
-        self.write(GRANTED.replace("permissions:\n  contents: read\n\njobs:", "permissions:\n  packages: write\n\njobs:"))
+        self.write(GRANTED.replace(
+            "permissions:\n  contents: read\n\njobs:",
+            "permissions:\n  packages: write\n\njobs:"))
 
         problems = pipeline_gate.check_grants(self.root)
 
@@ -1421,9 +1438,11 @@ class GrantTests(unittest.TestCase):
         self.assertEqual(pipeline_gate.check_grants(self.root), [])
 
     def test_every_workflow_is_read(self) -> None:
-        self.write(GRANTED.replace(
-            "  build:\n    steps:",
-            "  build:\n    permissions:\n      packages: write\n    steps:"), "other.yaml")
+        self.write(
+            GRANTED.replace(
+                "  build:\n    steps:",
+                "  build:\n    permissions:\n      packages: write\n    steps:"),
+            "other.yaml")
 
         problems = pipeline_gate.check_grants(self.root)
 
@@ -1476,8 +1495,11 @@ class GrantTests(unittest.TestCase):
         cases = {
             "unmanaged": ((), "gates.yml", self.POSTING, "gates.yml's job `gates`"),
             "another file": (("gates.yml", "post.yml"), "post.yml", self.POSTING, "post.yml's job `gates`"),
-            "another job": (("gates.yml",), "gates.yml", self.POSTING.replace("  gates:", "  suites:"),
-                            "gates.yml's job `suites`"),
+            "another job": (
+                ("gates.yml",),
+                "gates.yml",
+                self.POSTING.replace("  gates:", "  suites:"),
+                "gates.yml's job `suites`"),
             "a wider grant": (("gates.yml",), "gates.yml", wider, "statuses: write, contents: write"),
         }
         for case, (managed, name, text, expected) in cases.items():
@@ -1534,13 +1556,15 @@ class JobReaderTests(unittest.TestCase):
         )
         self.assertEqual(pipeline_gate.read_job_condition(text, "build"), "github.event_name == 'push'")
         self.assertEqual(
-            pipeline_gate.read_job_steps(text, "build"), [{"run": "one", "if": "always()"}, {"run": "two"}]
+            pipeline_gate.read_job_steps(text, "build"),
+            [{"run": "one", "if": "always()"}, {"run": "two"}]
         )
 
     def test_a_bare_dash_opens_a_step_of_its_own(self) -> None:
         """Folded into the step above, its keys would overwrite that step's, and a first one would vanish."""
         text = self.TEXT.replace("      - run: one\n", "      -\n        run: zero\n      - run: one\n").replace(
-            "      - run: two\n", "      - # a comment\n        run: two\n        if: always()\n")
+            "      - run: two\n",
+            "      - # a comment\n        run: two\n        if: always()\n")
 
         steps, unread = pipeline_gate._scan_job_steps(text, "build")
 
@@ -1631,8 +1655,10 @@ class SupplyChainTests(Fixture):
                 (mismatch, '            [ -n "$x" ] && { echo "no"; exit 1; }\n          fi'),
                 (mismatch, '            [ -n "$x" ] && \\\n              exit 1\n          fi'),
                 (mismatch, "            ( exit 1 )\n          fi"),
-                (mismatch, '            [ -n "$x" ] && {\n              echo "no"\n'
-                           "              exit 1\n            }\n          fi"),
+                (
+                    mismatch,
+                    '            [ -n "$x" ] && {\n              echo "no"\n'
+                    "              exit 1\n            }\n          fi"),
                 # Nested deeper than one level.
                 (mismatch, '            [ -n "$x" ] && { { exit 1; }; }\n          fi'),
                 (mismatch, "            ( ( ( echo ) ); exit 1 )\n          fi"),
@@ -1717,7 +1743,9 @@ class SupplyChainTests(Fixture):
     def test_a_main_tag_moved_before_its_attestations_is_caught(self) -> None:
         move = "      - name: Move the main tag" + SIGNING_STEPS.split("      - name: Move the main tag")[1]
         self.write(WORKFLOW.replace(move, "").replace(
-            "      - name: Provenance", move + "\n      - name: Provenance", 1))
+            "      - name: Provenance",
+            move + "\n      - name: Provenance",
+            1))
 
         problems = pipeline_gate.check_images(self.root)
 
@@ -1727,7 +1755,9 @@ class SupplyChainTests(Fixture):
     def test_a_main_tag_moved_before_the_signature_is_caught(self) -> None:
         move = "      - name: Move the main tag" + SIGNING_STEPS.split("      - name: Move the main tag")[1]
         self.write(WORKFLOW.replace(move, "").replace(
-            "      - name: Sign ${{ matrix.image }}", move + "\n      - name: Sign ${{ matrix.image }}", 1))
+            "      - name: Sign ${{ matrix.image }}",
+            move + "\n      - name: Sign ${{ matrix.image }}",
+            1))
 
         problems = pipeline_gate.check_images(self.root)
 
@@ -1772,8 +1802,7 @@ class SupplyChainTests(Fixture):
     def test_a_step_that_runs_on_a_pull_request_is_caught(self) -> None:
         """A pull request pushing is the failure the condition exists for."""
         only_the_filter = "${{ needs.changes.outputs[matrix.filter] == 'true' }}"
-        problems = self.broken(
-            f"id: push\n        if: {MAIN_PUSH}\n", f"id: push\n        if: {only_the_filter}\n")
+        problems = self.broken(f"id: push\n        if: {MAIN_PUSH}\n", f"id: push\n        if: {only_the_filter}\n")
 
         self.assertEqual(len(problems), 1)
         self.assertIn("main-push condition", problems[0])
@@ -1818,14 +1847,16 @@ class SupplyChainTests(Fixture):
                 self.assertIn("does not read the tag back from the registry", problems[0])
 
     def test_a_push_of_a_reference_the_build_never_tagged_is_caught(self) -> None:
-        problems = self.broken('docker push "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"',
-                               'docker push "ghcr.io/x/${{ matrix.image }}:${{ github.sha }}"')
+        problems = self.broken(
+            'docker push "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"',
+            'docker push "ghcr.io/x/${{ matrix.image }}:${{ github.sha }}"')
 
         self.assertTrue(any("tags no `$REGISTRY/...` reference" in problem for problem in problems))
 
     def test_a_build_that_quotes_the_tag_is_not_a_problem(self) -> None:
-        problems = self.broken("--tag $REGISTRY/${{ matrix.image }}:${{ github.sha }}",
-                               '--tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"')
+        problems = self.broken(
+            "--tag $REGISTRY/${{ matrix.image }}:${{ github.sha }}",
+            '--tag "$REGISTRY/${{ matrix.image }}:${{ github.sha }}"')
 
         self.assertEqual(problems, [])
 
@@ -1845,7 +1876,9 @@ class SupplyChainTests(Fixture):
         self.assertIn(block, WORKFLOW)
         sign = "      - name: Sign ${{ matrix.image }}"
         self.write(WORKFLOW.replace(block, "").replace(sign, sign + "\n", 1).replace(
-            "      - name: Provenance", block + "      - name: Provenance", 1))
+            "      - name: Provenance",
+            block + "      - name: Provenance",
+            1))
 
         problems = pipeline_gate.check_images(self.root)
 
@@ -1854,7 +1887,8 @@ class SupplyChainTests(Fixture):
 
     def test_a_leg_with_no_build_fails_rather_than_passing_empty(self) -> None:
         problems = pipeline_gate.check_supply_chain(
-            WORKFLOW.replace("          docker build\n", "          podman build\n"), DEPLOY_WORKFLOW)
+            WORKFLOW.replace("          docker build\n", "          podman build\n"),
+            DEPLOY_WORKFLOW)
 
         self.assertEqual(len(problems), 1)
         self.assertIn("vacuously", problems[0])
@@ -1874,8 +1908,10 @@ class SupplyChainTests(Fixture):
     # deploy.yml
 
     def test_a_registry_that_differs_between_the_workflows_is_caught(self) -> None:
-        problems = self.broken("REGISTRY: ghcr.io/${{ github.repository }}",
-                               "REGISTRY: registry.example.com/commerce", deploy=True)
+        problems = self.broken(
+            "REGISTRY: ghcr.io/${{ github.repository }}",
+            "REGISTRY: registry.example.com/commerce",
+            deploy=True)
 
         self.assertEqual(len(problems), 1)
         self.assertIn("deploy.yml's is 'registry.example.com/commerce'", problems[0])
@@ -1892,7 +1928,10 @@ class SupplyChainTests(Fixture):
                 self.assertEqual(self.broken(f"REGISTRY: {address}", f"REGISTRY: {spelling}", deploy=True), [])
 
     def test_a_second_copy_of_the_address_is_caught(self) -> None:
-        problems = self.broken("jobs:\n  rollout:", "jobs:\n  rollout:\n    env:\n      IMAGE: ghcr.io/me/app\n", deploy=True)
+        problems = self.broken(
+            "jobs:\n  rollout:",
+            "jobs:\n  rollout:\n    env:\n      IMAGE: ghcr.io/me/app\n",
+            deploy=True)
 
         self.assertEqual(len(problems), 1)
         self.assertIn("outside REGISTRY", problems[0])
@@ -1919,8 +1958,10 @@ class SupplyChainTests(Fixture):
         self.assertIn("runs after the first step that runs helm", problems[0])
 
     def test_a_verify_for_another_identity_is_caught(self) -> None:
-        problems = self.broken("/.github/workflows/ci.yml@refs/heads/main", "/.github/workflows/any.yml@refs/heads/main",
-                               deploy=True)
+        problems = self.broken(
+            "/.github/workflows/ci.yml@refs/heads/main",
+            "/.github/workflows/any.yml@refs/heads/main",
+            deploy=True)
 
         self.assertEqual(len(problems), 1)
         self.assertIn("pinned to ci.yml on main", problems[0])
@@ -1952,8 +1993,12 @@ class SupplyChainTests(Fixture):
     def test_a_verify_that_does_not_read_the_commit_is_caught(self) -> None:
         """ADR-404: without it an older image signed on main passes under a newer commit's tag."""
         flag = '--certificate-github-workflow-sha "$COMMIT"'
-        for new in ("--annotations a=b", '--certificate-github-workflow-sha "$GITHUB_SHA"',
-                    '--certificate-github-workflow-sha ""', '--certificate-github-workflow-ref "$COMMIT"'):
+        for new in (
+            "--annotations a=b",
+            '--certificate-github-workflow-sha "$GITHUB_SHA"',
+            '--certificate-github-workflow-sha ""',
+            '--certificate-github-workflow-ref "$COMMIT"'
+        ):
             with self.subTest(new=new):
                 problems = self.broken(flag, new, deploy=True)
 
@@ -1970,9 +2015,11 @@ class SupplyChainTests(Fixture):
 
     def test_a_commit_that_is_not_the_tag_input_is_caught(self) -> None:
         """Both checks read the one variable, so each reports it."""
-        for old, new in (("COMMIT: ${{ inputs.tag }}", "COMMIT: ${{ github.sha }}"),
-                         ("COMMIT: ${{ inputs.tag }}", "OTHER: ${{ inputs.tag }}"),
-                         ('cosign verify "$REGISTRY', 'COMMIT=""\n          cosign verify "$REGISTRY')):
+        for old, new in (
+            ("COMMIT: ${{ inputs.tag }}", "COMMIT: ${{ github.sha }}"),
+            ("COMMIT: ${{ inputs.tag }}", "OTHER: ${{ inputs.tag }}"),
+            ('cosign verify "$REGISTRY', 'COMMIT=""\n          cosign verify "$REGISTRY')
+        ):
             with self.subTest(new=new):
                 problems = self.broken(old, new, deploy=True)
 
@@ -1989,8 +2036,9 @@ class SupplyChainTests(Fixture):
         """The flag is a prefix of its `-regexp` form, so a substring admits any identity."""
         for old, new in (
             ('--certificate-identity "$CERTIFICATE_IDENTITY"', "--certificate-identity-regexp '.*'"),
-            ('--certificate-identity "$CERTIFICATE_IDENTITY"',
-             '--certificate-identity "$CERTIFICATE_IDENTITY" --certificate-identity-regexp=.+'),
+            (
+                '--certificate-identity "$CERTIFICATE_IDENTITY"',
+                '--certificate-identity "$CERTIFICATE_IDENTITY" --certificate-identity-regexp=.+'),
         ):
             with self.subTest(new=new):
                 problems = self.broken(old, new, deploy=True)
@@ -2000,15 +2048,19 @@ class SupplyChainTests(Fixture):
                 self.assertIn("-regexp", problems[0])
 
     def test_a_verify_that_takes_an_issuer_pattern_is_caught(self) -> None:
-        problems = self.broken("--certificate-oidc-issuer https://token.actions.githubusercontent.com",
-                               "--certificate-oidc-issuer-regexp 'https://.*'", deploy=True)
+        problems = self.broken(
+            "--certificate-oidc-issuer https://token.actions.githubusercontent.com",
+            "--certificate-oidc-issuer-regexp 'https://.*'",
+            deploy=True)
 
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("given an issuer", problems[0])
 
     def test_a_verify_for_another_repository_is_caught(self) -> None:
-        problems = self.broken("https://github.com/${{ github.repository }}/", "https://github.com/someone/else/",
-                               deploy=True)
+        problems = self.broken(
+            "https://github.com/${{ github.repository }}/",
+            "https://github.com/someone/else/",
+            deploy=True)
 
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("pinned to ci.yml on main", problems[0])
@@ -2017,9 +2069,10 @@ class SupplyChainTests(Fixture):
         """The pinned value left in `env:` proves nothing once the flag reads something else."""
         for old, new in (
             ('--certificate-identity "$CERTIFICATE_IDENTITY"', '--certificate-identity "$OTHER_IDENTITY"'),
-            ('cosign verify "$REGISTRY',
-             'CERTIFICATE_IDENTITY=https://github.com/a/b/.github/workflows/ci.yml@refs/heads/main\n'
-             '          cosign verify "$REGISTRY'),
+            (
+                'cosign verify "$REGISTRY',
+                'CERTIFICATE_IDENTITY=https://github.com/a/b/.github/workflows/ci.yml@refs/heads/main\n'
+                '          cosign verify "$REGISTRY'),
         ):
             with self.subTest(new=new):
                 problems = self.broken(old, new, deploy=True)
@@ -2028,9 +2081,12 @@ class SupplyChainTests(Fixture):
                 self.assertIn("pinned to ci.yml on main", problems[0])
 
     def test_an_identity_written_in_the_run_is_admitted(self) -> None:
-        self.assertEqual(self.broken(
-            '"$CERTIFICATE_IDENTITY"', '"https://github.com/$GITHUB_REPOSITORY/.github/workflows/ci.yml@refs/heads/main"',
-            deploy=True), [])
+        self.assertEqual(
+            self.broken(
+                '"$CERTIFICATE_IDENTITY"',
+                '"https://github.com/$GITHUB_REPOSITORY/.github/workflows/ci.yml@refs/heads/main"',
+                deploy=True),
+            [])
 
     def test_every_verify_is_pinned_not_only_the_first(self) -> None:
         problems = self.broken(
@@ -2038,7 +2094,8 @@ class SupplyChainTests(Fixture):
             "          cosign verify \"$REGISTRY/$1:$RECORD\" --certificate-identity-regexp '.*' \\\n"
             "            --certificate-github-workflow-sha \"$COMMIT\" \\\n"
             "            --certificate-oidc-issuer https://token.actions.githubusercontent.com\n"
-            "          python deploy/canary/canary.py verified-digest", deploy=True)
+            "          python deploy/canary/canary.py verified-digest",
+            deploy=True)
 
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("-regexp", problems[0])
@@ -2046,8 +2103,10 @@ class SupplyChainTests(Fixture):
     def test_a_provenance_check_for_another_repository_is_caught(self) -> None:
         for old, new, why in (
             ('--repo "$GITHUB_REPOSITORY"', "--repo someone/else", "to this repository:"),
-            ('--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml"',
-             '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/any.yml"', "this repository's ci.yml"),
+            (
+                '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml"',
+                '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/any.yml"',
+                "this repository's ci.yml"),
             ('--repo "$GITHUB_REPOSITORY"', '--owner "$GITHUB_REPOSITORY_OWNER"', "to this repository:"),
         ):
             with self.subTest(new=new):
@@ -2067,31 +2126,37 @@ class SupplyChainTests(Fixture):
         self.assertIn("no `cosign verify` command", problems[0])
 
     def test_a_path_qualified_cosign_is_read(self) -> None:
-        problems = self.broken('cosign verify "$REGISTRY/$1:$TAG" \\\n            --certificate-identity "$CERT',
-                               '/usr/local/bin/cosign verify "$REGISTRY/$1:$TAG" \\\n'
-                               "            --certificate-identity-regexp '.*' --certificate-identity \"$CERT",
-                               deploy=True)
+        problems = self.broken(
+            'cosign verify "$REGISTRY/$1:$TAG" \\\n            --certificate-identity "$CERT',
+            '/usr/local/bin/cosign verify "$REGISTRY/$1:$TAG" \\\n'
+            "            --certificate-identity-regexp '.*' --certificate-identity \"$CERT",
+            deploy=True)
 
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("-regexp", problems[0])
 
     def test_words_after_a_hash_inside_a_word_or_a_redirection_still_reach_cosign(self) -> None:
         """Bash opens a comment only at a word's start, and runs on past a redirection's target."""
-        for words in ("--annotations=a#b --certificate-identity-regexp '.*'",
-                      "--annotations=a\\ #b --certificate-identity-regexp '.*'",
-                      "> out.json --certificate-identity-regexp '.*'",
-                      "2>&1 --certificate-identity-regexp '.*'"):
+        for words in (
+            "--annotations=a#b --certificate-identity-regexp '.*'",
+            "--annotations=a\\ #b --certificate-identity-regexp '.*'",
+            "> out.json --certificate-identity-regexp '.*'",
+            "2>&1 --certificate-identity-regexp '.*'"
+        ):
             with self.subTest(words=words):
                 problems = self.broken(
                     "--certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
-                    f"--certificate-oidc-issuer https://token.actions.githubusercontent.com {words}\n", deploy=True)
+                    f"--certificate-oidc-issuer https://token.actions.githubusercontent.com {words}\n",
+                    deploy=True)
 
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn("-regexp", problems[0])
-        self.assertEqual(self.broken(
-            "--certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
-            "--certificate-oidc-issuer https://token.actions.githubusercontent.com # --certificate-identity-regexp\n",
-            deploy=True), [])
+        self.assertEqual(
+            self.broken(
+                "--certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
+                "--certificate-oidc-issuer https://token.actions.githubusercontent.com # --certificate-identity-regexp\n",
+                deploy=True),
+            [])
 
     def test_a_verify_line_that_will_not_split_fails_rather_than_passing(self) -> None:
         problems = self.broken('cosign verify "$REGISTRY/$1:$TAG"', 'cosign verify "$REGISTRY/$1:$TAG', deploy=True)
@@ -2106,24 +2171,28 @@ class SupplyChainTests(Fixture):
                     "--certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
                     "--certificate-oidc-issuer https://token.actions.githubusercontent.com "
                     f'--certificate-identity "$EVIL" {operator}/dev/null true '
-                    '--certificate-identity "$CERTIFICATE_IDENTITY"\n', deploy=True)
+                    '--certificate-identity "$CERTIFICATE_IDENTITY"\n',
+                    deploy=True)
 
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn("pinned to ci.yml on main", problems[0])
 
     def test_a_substitution_among_the_verify_words_fails_rather_than_passing(self) -> None:
         """Bash runs on past the substitution's `)`, so a flag after it would reach cosign unread."""
-        for words in ("--annotations=$(echo x) --certificate-identity-regexp '.*'",
-                      "--attachment-tag-prefix <(true) --certificate-identity-regexp '.*'",
-                      "--annotations=`echo a;b` --certificate-identity-regexp '.*'",
-                      "--annotations=${unset:-;} --certificate-identity-regexp '.*'",
-                      "$'\\x2d-certificate-identity-regexp' '.*'",
-                      "{--certificate-identity-regexp,--annotations} '.*'",
-                      "{\"a b\",--certificate-identity-regexp} '.*'"):
+        for words in (
+            "--annotations=$(echo x) --certificate-identity-regexp '.*'",
+            "--attachment-tag-prefix <(true) --certificate-identity-regexp '.*'",
+            "--annotations=`echo a;b` --certificate-identity-regexp '.*'",
+            "--annotations=${unset:-;} --certificate-identity-regexp '.*'",
+            "$'\\x2d-certificate-identity-regexp' '.*'",
+            "{--certificate-identity-regexp,--annotations} '.*'",
+            "{\"a b\",--certificate-identity-regexp} '.*'"
+        ):
             with self.subTest(words=words):
                 problems = self.broken(
                     "--certificate-oidc-issuer https://token.actions.githubusercontent.com\n",
-                    f"--certificate-oidc-issuer https://token.actions.githubusercontent.com {words}\n", deploy=True)
+                    f"--certificate-oidc-issuer https://token.actions.githubusercontent.com {words}\n",
+                    deploy=True)
 
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn("does not split into shell words", problems[0])
@@ -2146,8 +2215,12 @@ class SupplyChainTests(Fixture):
 
     def test_a_helm_upgrade_with_its_global_flags_first_is_still_read(self) -> None:
         """Helm takes `-n prod upgrade`; a reader that wants the subcommand first misses the call."""
-        for command in ('helm -n "$NAMESPACE" upgrade', "helm --namespace=prod upgrade", "helm --debug upgrade",
-                        "helm --kube-context prod --debug upgrade"):
+        for command in (
+            'helm -n "$NAMESPACE" upgrade',
+            "helm --namespace=prod upgrade",
+            "helm --debug upgrade",
+            "helm --kube-context prod --debug upgrade"
+        ):
             with self.subTest(command=command):
                 problems = self.broken("--atomic\n", f'--atomic\n          {command} "$WORKLOAD" x\n', deploy=True)
 
@@ -2167,8 +2240,10 @@ class SupplyChainTests(Fixture):
         self.assertIn("runs after the first step that runs helm", problems[0])
 
     def test_a_rollout_with_no_helm_fails_rather_than_passing_empty(self) -> None:
-        problems = pipeline_gate.check_supply_chain(WORKFLOW, "env:\n  REGISTRY: ghcr.io/${{ github.repository }}\n\n"
-                                                    "jobs:\n  rollout:\n    steps:\n      - name: x\n        run: cosign verify\n")
+        problems = pipeline_gate.check_supply_chain(
+            WORKFLOW,
+            "env:\n  REGISTRY: ghcr.io/${{ github.repository }}\n\n"
+            "jobs:\n  rollout:\n    steps:\n      - name: x\n        run: cosign verify\n")
 
         self.assertTrue(any("runs helm" in problem and "vacuously" in problem for problem in problems))
         self.assertTrue(any("no `helm upgrade`" in problem for problem in problems))
@@ -2197,16 +2272,22 @@ class SupplyChainTests(Fixture):
         uses = [step.get("uses", "").split("@")[0] for step in steps]
 
         self.assertTrue(pipeline_gate.read_job_condition(workflow, "publish-images"))
-        self.assertIn("anchore/sbom-action", [
-            step.get("uses", "").split("@")[0] for step in pipeline_gate.read_job_steps(workflow, "images")])
+        self.assertIn(
+            "anchore/sbom-action",
+            [step.get("uses", "").split("@")[0] for step in pipeline_gate.read_job_steps(workflow, "images")])
 
-        for action in ("docker/login-action", "sigstore/cosign-installer", "actions/attest-build-provenance",
-                       "actions/attest-sbom"):
+        for action in (
+            "docker/login-action",
+            "sigstore/cosign-installer",
+            "actions/attest-build-provenance",
+            "actions/attest-sbom"
+        ):
             self.assertIn(action, uses)
         self.assertTrue(any("cosign sign" in step.get("run", "") for step in steps))
         self.assertTrue(any("docker push" in step.get("run", "") for step in steps))
         rollout = pipeline_gate.read_job_steps(
-            (root / ".github/workflows/deploy.yml").read_text(encoding="utf-8"), "rollout")
+            (root / ".github/workflows/deploy.yml").read_text(encoding="utf-8"),
+            "rollout")
         self.assertTrue(any("cosign verify" in step.get("run", "") for step in rollout))
         deploy = (root / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
         self.assertGreaterEqual(len(pipeline_gate.read_helm_upgrades(deploy)), 2)
@@ -2231,12 +2312,14 @@ class ActionTests(unittest.TestCase):
         (self.workflows / name).write_text(text, encoding="utf-8")
 
     def test_pins_and_local_actions_are_clean(self) -> None:
-        self.write("ci.yml", (
-            "jobs:\n  a:\n    steps:\n"
-            "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
-            "      - uses: ./.github/actions/local\n"
-            "      - name: Filter\n"
-            "        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3\n"))
+        self.write(
+            "ci.yml",
+            (
+                "jobs:\n  a:\n    steps:\n"
+                "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                "      - uses: ./.github/actions/local\n"
+                "      - name: Filter\n"
+                "        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3\n"))
 
         self.assertEqual(pipeline_gate.check_actions(self.root), [])
 
@@ -2266,18 +2349,22 @@ class ActionTests(unittest.TestCase):
         self.assertIn("gates.yml runs azure/setup-helm@v4", problems[2])
 
     def test_a_short_sha_and_a_reusable_workflow_on_a_branch_are_caught(self) -> None:
-        self.write("ci.yml", (
-            "jobs:\n  a:\n    uses: org/repo/.github/workflows/x.yml@main\n"
-            "  b:\n    steps:\n      - uses: dorny/paths-filter@ceb8a2b\n"))
+        self.write(
+            "ci.yml",
+            (
+                "jobs:\n  a:\n    uses: org/repo/.github/workflows/x.yml@main\n"
+                "  b:\n    steps:\n      - uses: dorny/paths-filter@ceb8a2b\n"))
 
         self.assertEqual(len(pipeline_gate.check_actions(self.root)), 2)
 
     def test_a_flow_mapping_step_or_a_quoted_uses_key_is_still_read(self) -> None:
-        self.write("ci.yml", (
-            "jobs:\n  a:\n    steps:\n"
-            "      - { name: Helm, uses: azure/setup-helm@v4 }\n"
-            "      - \"uses\": 'dorny/paths-filter@v3'\n"
-            "      - {uses: actions/checkout@v4}\n"))
+        self.write(
+            "ci.yml",
+            (
+                "jobs:\n  a:\n    steps:\n"
+                "      - { name: Helm, uses: azure/setup-helm@v4 }\n"
+                "      - \"uses\": 'dorny/paths-filter@v3'\n"
+                "      - {uses: actions/checkout@v4}\n"))
 
         problems = pipeline_gate.check_actions(self.root)
 
@@ -2292,9 +2379,11 @@ class ActionTests(unittest.TestCase):
         self.assertIn("not pinned to a digest", pipeline_gate.check_actions(self.root)[0])
 
     def test_a_comment_naming_uses_is_not_a_reference(self) -> None:
-        self.write("ci.yml", (
-            "jobs:\n  a:\n    steps:\n      # refuses: anything@v1\n"
-            "      - uses: actions/checkout@v4\n"))
+        self.write(
+            "ci.yml",
+            (
+                "jobs:\n  a:\n    steps:\n      # refuses: anything@v1\n"
+                "      - uses: actions/checkout@v4\n"))
 
         self.assertEqual(pipeline_gate.read_uses((self.workflows / "ci.yml").read_text()), ["actions/checkout@v4"])
 
@@ -2371,9 +2460,11 @@ class AlertTests(unittest.TestCase):
         self.workflows.mkdir(parents=True)
         self.write(pipeline_gate.ALERT_WORKFLOW, ALERT)
         self.write("ci.yml", "name: CI\non:\n  pull_request:\n  push:\n    branches: [main]\n")
-        self.write("helm.yml", (
-            "name: Helm\non:\n  push:\n    # main only\n    branches:\n      - main\n"
-            "    paths: ['deploy/helm/**']\n"))
+        self.write(
+            "helm.yml",
+            (
+                "name: Helm\non:\n  push:\n    # main only\n    branches:\n      - main\n"
+                "    paths: ['deploy/helm/**']\n"))
         self.write("gate.yml", "name: Commit gate\non:\n  pull_request:\n    types: [opened]\n")
 
     def write(self, name: str, text: str) -> None:
@@ -2501,28 +2592,34 @@ class AlertTests(unittest.TestCase):
         self.assertIn("'Commit gate', which never runs on a push to main", pipeline_gate.check_alerts(self.root)[0])
 
     def test_a_red_conclusion_the_filing_job_drops_is_caught(self) -> None:
-        for conclusion, listed, kept in (("failure", '"failure", "timed_out"', '"timed_out"'),
-                                         ("timed_out", '"timed_out", "startup', '"startup'),
-                                         ("startup_failure", ', "startup_failure"', "")):
+        for conclusion, listed, kept in (
+            ("failure", '"failure", "timed_out"', '"timed_out"'),
+            ("timed_out", '"timed_out", "startup', '"startup'),
+            ("startup_failure", ', "startup_failure"', "")
+        ):
             with self.subTest(conclusion=conclusion):
                 self.assertIn(listed, ALERT)
                 self.write(pipeline_gate.ALERT_WORKFLOW, ALERT.replace(listed, kept))
 
                 problems = pipeline_gate.check_alerts(self.root)
 
-                self.assertEqual(problems[0], f"{pipeline_gate.ALERT_WORKFLOW}'s `file` job does not file on "
-                                 f"`{conclusion}`, so a run ending so alerts nobody")
+                self.assertEqual(
+                    problems[0],
+                    f"{pipeline_gate.ALERT_WORKFLOW}'s `file` job does not file on "
+                    f"`{conclusion}`, so a run ending so alerts nobody")
                 # The group no longer claims its place, in `rerun` as in `file`, so each is an unread term too.
                 self.assertEqual(len(problems), 3, problems)
                 self.assertTrue(all("an `&&` term no check here reads" in found for found in problems[1:]))
 
     def test_a_cancelled_run_nothing_reads_is_caught(self) -> None:
-        for dropped in (" &&\n      github.event.workflow_run.conclusion == 'cancelled'",
-                        "      always() &&\n",
-                        "      contains(fromJSON('[\"failure\", \"cancelled\"]'), needs.read-cancelled.result) ||\n",
-                        "\"failure\", ",
-                        ", \"cancelled\"",
-                        " ||\n      needs.read-cancelled.outputs.reason != ''"):
+        for dropped in (
+            " &&\n      github.event.workflow_run.conclusion == 'cancelled'",
+            "      always() &&\n",
+            "      contains(fromJSON('[\"failure\", \"cancelled\"]'), needs.read-cancelled.result) ||\n",
+            "\"failure\", ",
+            ", \"cancelled\"",
+            " ||\n      needs.read-cancelled.outputs.reason != ''"
+        ):
             with self.subTest(dropped=dropped):
                 self.assertIn(dropped, ALERT)
                 # The last occurrence: `"failure", ` is in the conclusions' list too, which must keep it.
@@ -2534,8 +2631,10 @@ class AlertTests(unittest.TestCase):
                 self.assertIn("so a job past its time limit alerts nobody", problems[0])
 
     def test_a_rerun_that_would_rerun_its_own_reruns_is_caught(self) -> None:
-        for edit, replacement in (("      github.event.workflow_run.run_attempt == 1 &&\n", ""),
-                                  ("  rerun:\n", "  later:\n")):
+        for edit, replacement in (
+            ("      github.event.workflow_run.run_attempt == 1 &&\n", ""),
+            ("  rerun:\n", "  later:\n")
+        ):
             with self.subTest(edit=edit):
                 self.assertIn(edit, ALERT)
                 self.write(pipeline_gate.ALERT_WORKFLOW, ALERT.replace(edit, replacement))
@@ -2560,12 +2659,16 @@ class AlertTests(unittest.TestCase):
     def test_a_condition_holding_every_term_joined_otherwise_is_caught(self) -> None:
         """Each edit keeps every term as text, so only a read of the operands hears it."""
         for old, new, problem in (
-                ("needs.read-cancelled.result) ||", "needs.read-cancelled.result) &&",
-                 "so a job past its time limit alerts nobody"),
+                (
+                    "needs.read-cancelled.result) ||",
+                    "needs.read-cancelled.result) &&",
+                    "so a job past its time limit alerts nobody"),
                 ("(contains(", "(!contains(", "does not file on `failure`"),
                 ("run_attempt == 1 &&", "run_attempt == 10 &&", "each rerun would start another"),
-                ("(needs.rerun.result != 'success' ||", "(needs.rerun.result != 'success' &&",
-                 "so a second red attempt alerts nobody")):
+                (
+                    "(needs.rerun.result != 'success' ||",
+                    "(needs.rerun.result != 'success' &&",
+                    "so a second red attempt alerts nobody")):
             with self.subTest(new=new):
                 self.assertIn(old, ALERT)
                 # The last occurrence, which for a text both jobs carry is `file`'s.
@@ -2583,8 +2686,10 @@ class AlertTests(unittest.TestCase):
             # A second list of conclusions after the one read, which a red run must be on too.
             ("file", last, "contains(fromJSON('[\"neutral\"]'), github.event.workflow_run.conclusion)"),
             # No check reads `rerun`'s list of conclusions, so only its claim hears a narrower one.
-            ("rerun", "  rerun:\n    needs: read-cancelled\n    if: >-\n",
-             "contains(fromJSON('[\"neutral\"]'), github.event.workflow_run.conclusion)"),
+            (
+                "rerun",
+                "  rerun:\n    needs: read-cancelled\n    if: >-\n",
+                "contains(fromJSON('[\"neutral\"]'), github.event.workflow_run.conclusion)"),
             # It names what the rerun group does, so only a claim by what that group holds refuses it.
             ("file", "  file:\n    needs: [read-cancelled, rerun]\n    if: >-\n", "needs.rerun.result == 'never'"),
         )
@@ -2596,14 +2701,18 @@ class AlertTests(unittest.TestCase):
 
                 problems = pipeline_gate.check_alerts(self.root)
 
-                self.assertEqual(problems, [
-                    f"{pipeline_gate.ALERT_WORKFLOW}'s `{job}` job's `if:` holds `{term}`, an `&&` term no check "
-                    "here reads, so it could keep the job from a run it must hear"])
+                self.assertEqual(
+                    problems,
+                    [
+                        f"{pipeline_gate.ALERT_WORKFLOW}'s `{job}` job's `if:` holds `{term}`, an `&&` term no check "
+                        "here reads, so it could keep the job from a run it must hear"])
 
     def test_a_filing_job_that_files_its_reruns_own_attempt_is_caught(self) -> None:
         for old, new in (
-                (" &&\n      (github.event.workflow_run.run_attempt == 1 ||\n"
-                 "      github.event.workflow_run.triggering_actor.login != 'github-actions[bot]')", ""),
+                (
+                    " &&\n      (github.event.workflow_run.run_attempt == 1 ||\n"
+                    "      github.event.workflow_run.triggering_actor.login != 'github-actions[bot]')",
+                    ""),
                 ("(github.event.workflow_run.run_attempt == 1 ||", "(github.event.workflow_run.run_attempt == 1 &&"),
                 ("login != 'github-actions[bot]'", "login == 'github-actions[bot]'")):
             with self.subTest(new=new):
@@ -2618,8 +2727,10 @@ class AlertTests(unittest.TestCase):
         """The subject is the real file: a term the readers refuse there is a false refusal, not a finding."""
         alert = pipeline_gate.ROOT / ".github" / "workflows" / pipeline_gate.ALERT_WORKFLOW
         text = alert.read_text(encoding="utf-8")
-        self.assertEqual(pipeline_gate.check_alert_conclusions(text) + pipeline_gate.check_alert_rerun(text)
-                         + pipeline_gate.check_alert_terms(text), [])
+        self.assertEqual(
+            pipeline_gate.check_alert_conclusions(text) + pipeline_gate.check_alert_rerun(text)
+            + pipeline_gate.check_alert_terms(text),
+            [])
 
     def test_no_alert_and_an_empty_list_fail_rather_than_passing(self) -> None:
         self.write(pipeline_gate.ALERT_WORKFLOW, "name: Main red\non:\n  workflow_run:\n    types: [completed]\n")
@@ -2729,8 +2840,7 @@ class ShardTests(Fixture):
         """The parser's subject: the value is the line after `>-`, not the indicator itself."""
         shards = pipeline_gate.read_shards(WORKFLOW + SHARDS)
 
-        self.assertEqual(
-            shards[1], ("ordering", "FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments."))
+        self.assertEqual(shards[1], ("ordering", "FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments."))
 
     def test_every_folded_line_is_part_of_the_value(self) -> None:
         """The runner filters on all of them, so a term on a later line is one the cascade judges."""
@@ -2738,12 +2848,15 @@ class ShardTests(Fixture):
             "&FullyQualifiedName!~Payments.\n          - shard: rest",
             "&FullyQualifiedName!~Payments.\n\n              &Category=Slow\n          - shard: rest"))
 
-        self.assertIn(("ordering", "FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments. &Category=Slow"),
-                      pipeline_gate.read_shards(pipeline_gate.WORKFLOW.read_text(encoding="utf-8")))
+        self.assertIn(
+            ("ordering", "FullyQualifiedName~Ordering.&FullyQualifiedName!~Payments. &Category=Slow"),
+            pipeline_gate.read_shards(pipeline_gate.WORKFLOW.read_text(encoding="utf-8")))
         self.assertTrue(any("Category=Slow" in problem for problem in pipeline_gate.check_shards()))
 
     def test_a_remainder_missing_an_exclusion_runs_tests_twice(self) -> None:
-        self.write(WORKFLOW + SHARDS.replace("FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.", "FullyQualifiedName!~Payments."))
+        self.write(WORKFLOW + SHARDS.replace(
+            "FullyQualifiedName!~Payments.&FullyQualifiedName!~Ordering.",
+            "FullyQualifiedName!~Payments."))
 
         problems = pipeline_gate.check_shards()
 
@@ -2761,7 +2874,8 @@ class ShardTests(Fixture):
 
     def test_an_exclusion_of_nothing_above_leaves_tests_in_no_shard(self) -> None:
         self.write(WORKFLOW + SHARDS.replace(
-            "selects: FullyQualifiedName~Payments.", "selects: FullyQualifiedName~Payments.&FullyQualifiedName!~Ordering."))
+            "selects: FullyQualifiedName~Payments.",
+            "selects: FullyQualifiedName~Payments.&FullyQualifiedName!~Ordering."))
 
         problems = pipeline_gate.check_shards()
 
@@ -2894,7 +3008,9 @@ class CodeTests(unittest.TestCase):
         self.assertLessEqual({"docs/personal-data.md", "docs/backend-architecture/13-observability.md"}, named)
 
     def test_a_new_exclusion_is_scanned_for_what_tests_read_under_it(self) -> None:
-        text = self.broken("              - '!docs/**'\n", "              - '!docs/**'\n              - '!deploy/helm/**'\n")
+        text = self.broken(
+            "              - '!docs/**'\n",
+            "              - '!docs/**'\n              - '!deploy/helm/**'\n")
         problems = self.problems(text)
         self.assertIn("tests/Common.Web.Tests/RequestTimeoutTests.cs names deploy/helm/?", problems)
 
@@ -2927,7 +3043,9 @@ class CodeTests(unittest.TestCase):
             source.mkdir(parents=True)
             (root / "src").mkdir()
             (root / "tools").mkdir()
-            (source / "A.cs").write_text('string[] read = ["README.md", "Program.cs", "CLAUDE.md"];\n', encoding="utf-8")
+            (source / "A.cs").write_text(
+                'string[] read = ["README.md", "Program.cs", "CLAUDE.md"];\n',
+                encoding="utf-8")
             code = pipeline_gate.read_filters_by_name(self.text)[pipeline_gate.CODE_FILTER]
             named = [path for _source, path in pipeline_gate.read_tested_paths(root, code)]
         self.assertEqual(named, ["README.md", "CLAUDE.md"])
@@ -2960,10 +3078,17 @@ class CodeTests(unittest.TestCase):
 
     def test_a_filter_line_it_cannot_read_is_refused(self) -> None:
         """A new spelling the reader drops would leave its pattern unjudged, so it fails instead."""
-        lines = ("- ['!tests/**']", "- '!tests/**' '!src/**'", '- "!tests\\x2F**"', "- !tests/**", "- added: '!tests/**'")
+        lines = (
+            "- ['!tests/**']",
+            "- '!tests/**' '!src/**'",
+            '- "!tests\\x2F**"',
+            "- !tests/**",
+            "- added: '!tests/**'")
         for line in lines:
             with self.subTest(line=line):
-                text = self.broken("              - '!docs/**'\n", f"              - '!docs/**'\n              {line}\n")
+                text = self.broken(
+                    "              - '!docs/**'\n",
+                    f"              - '!docs/**'\n              {line}\n")
                 self.assertIn(f"holds `{line}`, a line this check cannot read", self.problems(text))
 
     def test_glob_syntax_the_classifier_cannot_read_is_caught(self) -> None:
@@ -2994,10 +3119,14 @@ class CodeTests(unittest.TestCase):
     def test_an_output_whose_terms_are_joined_or_negated_otherwise_is_caught(self) -> None:
         """Every term is still there as text, so only a read of the `||` operands sees either."""
         for old, new, term in (
-                (" || steps.changes.outputs.code", " && steps.changes.outputs.code",
-                 "github.event_name != 'pull_request'"),
-                ("steps.changes.outputs.stage-inputs != 'false'",
-                 "!(steps.changes.outputs.stage-inputs != 'false')", "steps.changes.outputs.stage-inputs != 'false'")):
+                (
+                    " || steps.changes.outputs.code",
+                    " && steps.changes.outputs.code",
+                    "github.event_name != 'pull_request'"),
+                (
+                    "steps.changes.outputs.stage-inputs != 'false'",
+                    "!(steps.changes.outputs.stage-inputs != 'false')",
+                    "steps.changes.outputs.stage-inputs != 'false'")):
             with self.subTest(new=new):
                 self.assertIn(term, self.problems(self.broken(old, new)))
 
@@ -3048,8 +3177,9 @@ class CodeTests(unittest.TestCase):
         # Anchored on the step's name: another job has its own `if: failure()` above it.
         failed = "      - name: Keep a failed shard's results\n        if: failure()"
         for old, new in (
-                ("always() && hashFiles('TestResults/sightings/*.txt') != ''",
-                 "always() && hashFiles('TestResults/sightings/*.txt') != '' && false"),
+                (
+                    "always() && hashFiles('TestResults/sightings/*.txt') != ''",
+                    "always() && hashFiles('TestResults/sightings/*.txt') != '' && false"),
                 (f"{failed}\n", f"{failed} && github.event_name == 'push'\n")):
             with self.subTest(new=new):
                 self.assertIn("the integration job's step", self.problems(self.broken(old, new)))
@@ -3110,8 +3240,16 @@ class CodeTests(unittest.TestCase):
             named = {path for _source, path in pipeline_gate.read_tested_paths(root, code)}
         self.assertEqual(
             named,
-            {"docs/a.md", "docs/sub/b.md", "docs/c.md", "docs/?", ".github/e.yml", "docs/f.md", "docs/g.md",
-             "docs/h.md", "docs/i.md"},
+            {
+                "docs/a.md",
+                "docs/sub/b.md",
+                "docs/c.md",
+                "docs/?",
+                ".github/e.yml",
+                "docs/f.md",
+                "docs/g.md",
+                "docs/h.md",
+                "docs/i.md"},
         )
 
     def test_a_path_built_from_a_variable_is_refused_as_unlisted(self) -> None:
@@ -3271,12 +3409,19 @@ class RunTests(unittest.TestCase):
 
     def test_a_run_handed_the_solution_is_refused(self) -> None:
         """MSBuild in the launcher ends a run on `Handle is not initialized`, or on ComputeRunArguments."""
-        for command in ("dotnet test", "dotnet test .", "dotnet test -c Release --filter X",
-                        "dotnet test Platform.slnx", 'dotnet test --filter "A!~B&C!=D" Platform.slnx',
-                        "dotnet test --filter 'A|B;C' ./Platform.slnx", "dotnet test --no-build './Platform.slnx'",
-                        "dotnet test --solution=Platform.slnx", "dotnet test --solution Platform.slnx",
-                        'dotnet test "$GITHUB_WORKSPACE/Platform.slnx"',
-                        'dotnet test --filter "A&B" "${{ github.workspace }}/Platform.slnx"'):
+        for command in (
+            "dotnet test",
+            "dotnet test .",
+            "dotnet test -c Release --filter X",
+            "dotnet test Platform.slnx",
+            'dotnet test --filter "A!~B&C!=D" Platform.slnx',
+            "dotnet test --filter 'A|B;C' ./Platform.slnx",
+            "dotnet test --no-build './Platform.slnx'",
+            "dotnet test --solution=Platform.slnx",
+            "dotnet test --solution Platform.slnx",
+            'dotnet test "$GITHUB_WORKSPACE/Platform.slnx"',
+            'dotnet test --filter "A&B" "${{ github.workspace }}/Platform.slnx"'
+        ):
             for folded in (False, True):
                 with self.subTest(command=command, folded=folded):
                     problems = pipeline_gate.check_runs(runs_workflow(command, folded))
@@ -3334,44 +3479,66 @@ class CacheTests(unittest.TestCase):
 
     def test_the_builds_this_check_was_written_for_are_refused(self) -> None:
         """compose.yml's `published` job and game-day.yml's `run`, as they stood."""
-        for command in ('[ "${#build[@]}" -eq 0 ] || docker compose -f "$MODEL" build "${build[@]}"',
-                        "docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull"):
+        for command in (
+            '[ "${#build[@]}" -eq 0 ] || docker compose -f "$MODEL" build "${build[@]}"',
+            "docker compose -f deploy/compose/docker-compose.yml up -d --wait --quiet-pull"
+        ):
             with self.subTest(command=command):
                 self.assertEqual(len(self.problems(f"      - run: {command}\n")), 1)
 
     def test_a_compose_command_that_can_build_it_is_refused(self) -> None:
-        for command in ("docker compose build", "docker-compose build keycloak", "$compose build",
-                        "docker compose -f ${{ env.MODEL }} build", "docker compose --profile x up",
-                        "docker compose up --no-deps keycloak", "docker compose up --build sql",
-                        "docker compose up --no-deps --wait-timeout 60", "docker compose up --no-deps --pull always",
-                        'docker compose up --no-deps "${s[@]}"',
-                        "docker compose create", "docker compose run keycloak true",
-                        "true && docker compose up -d", "docker compose down; docker compose up"):
+        for command in (
+            "docker compose build",
+            "docker-compose build keycloak",
+            "$compose build",
+            "docker compose -f ${{ env.MODEL }} build",
+            "docker compose --profile x up",
+            "docker compose up --no-deps keycloak",
+            "docker compose up --build sql",
+            "docker compose up --no-deps --wait-timeout 60",
+            "docker compose up --no-deps --pull always",
+            'docker compose up --no-deps "${s[@]}"',
+            "docker compose create",
+            "docker compose run keycloak true",
+            "true && docker compose up -d",
+            "docker compose down; docker compose up"
+        ):
             with self.subTest(command=command):
                 self.assertEqual(len(self.problems(f"      - run: {command}\n")), 1)
 
     def test_a_command_over_several_lines_is_read_whole(self) -> None:
-        for body in ("|\n          docker compose -f m \\\n            build\n",
-                     ">-\n          docker compose -f m\n          build\n"):
+        for body in (
+            "|\n          docker compose -f m \\\n            build\n",
+            ">-\n          docker compose -f m\n          build\n"
+        ):
             with self.subTest(body=body):
                 self.assertEqual(len(self.problems(f"      - run: {body}")), 1)
 
     def test_a_compose_command_that_cannot_build_it_passes(self) -> None:
-        for command in ("docker compose up -d --no-build", "docker compose -f m up --no-build sql",
-                        "docker compose up --build --no-deps erp-simulator",
-                        "docker compose up --no-deps --wait-timeout=60 sql", "docker compose down -v",
-                        "docker compose config --format json", 'compose="docker compose -f $MODEL"',
-                        "$compose exec -T rabbitmq true", "docker compose logs --tail 50",
-                        "bash .github/pipeline-gate/compose_build.sh m keycloak"):
+        for command in (
+            "docker compose up -d --no-build",
+            "docker compose -f m up --no-build sql",
+            "docker compose up --build --no-deps erp-simulator",
+            "docker compose up --no-deps --wait-timeout=60 sql",
+            "docker compose down -v",
+            "docker compose config --format json",
+            'compose="docker compose -f $MODEL"',
+            "$compose exec -T rabbitmq true",
+            "docker compose logs --tail 50",
+            "bash .github/pipeline-gate/compose_build.sh m keycloak"
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.problems(f"      - run: {command}\n"), [])
         self.assertEqual(self.problems("      # docker compose build\n"), [])
 
     def test_a_docker_build_of_the_context_names_a_cache(self) -> None:
-        for command in (f"docker build {self.CONTEXT}", f"docker buildx build --load {self.CONTEXT}",
-                        f"docker image build --cache-from= {self.CONTEXT}",
-                        f"context={self.CONTEXT}; docker build $context",
-                        f"docker build --cache-from r:k {self.CONTEXT}; docker build {self.CONTEXT}"):
+        for command in (
+            f"docker build {self.CONTEXT}",
+            f"docker buildx build --load {self.CONTEXT}",
+            f"docker image build --cache-from= {self.CONTEXT}",
+            f"context={self.CONTEXT}; docker build $context",
+            f"docker build --cache-from r:k {self.CONTEXT}; docker build {self.CONTEXT}"
+        ):
             with self.subTest(command=command):
                 self.assertEqual(len(self.problems(f"      - run: {command}\n")), 1)
         self.assertEqual(self.problems("      - run: docker build src\n"), [])
@@ -3441,17 +3608,26 @@ class CacheModeTests(unittest.TestCase):
             self.assertIn(f"`{job}`", problems[0])
 
     def test_a_checkout_of_another_commit_needs_the_key(self) -> None:
-        for ref in ("refs/pull/${{ inputs.pr }}/merge", "${{ inputs.pr }}", "${{ github.event.inputs.pr }}",
-                    "${{ needs.decide.outputs.sha }}", "${{ github.event.workflow_run.head_sha }}",
-                    "${{ github.event.pull_request.head.sha }}", ">-\n            ${{ github.sha }}"):
+        for ref in (
+            "refs/pull/${{ inputs.pr }}/merge",
+            "${{ inputs.pr }}",
+            "${{ github.event.inputs.pr }}",
+            "${{ needs.decide.outputs.sha }}",
+            "${{ github.event.workflow_run.head_sha }}",
+            "${{ github.event.pull_request.head.sha }}",
+            ">-\n            ${{ github.sha }}"
+        ):
             with self.subTest(ref=ref):
                 steps = self.job(self.checkout(ref))
                 self.assertEqual(len(self.problems(self.INPUTS, steps)), 1)
                 self.assertEqual(self.problems(self.INPUTS, steps, self.READ), [])
 
     def test_an_input_counts_however_the_dispatch_declares_it(self) -> None:
-        for inputs in ("    inputs: {ref: {type: string}}\n", "      inputs:\n        ref:\n          type: string\n",
-                       "    inputs:\n      REF:\n        type: string\n"):
+        for inputs in (
+            "    inputs: {ref: {type: string}}\n",
+            "      inputs:\n        ref:\n          type: string\n",
+            "    inputs:\n      REF:\n        type: string\n"
+        ):
             with self.subTest(inputs=inputs):
                 on = f"on:\n  workflow_dispatch:\n{inputs}"
                 self.assertEqual(len(self.problems(on, self.job(self.checkout("${{ inputs.ref }}")))), 1)
@@ -3466,31 +3642,48 @@ class CacheModeTests(unittest.TestCase):
         self.assertEqual(self.problems("on: pull_request\n", steps), [])
 
     def test_the_runs_own_commit_needs_no_key(self) -> None:
-        for ref in ("main", "${{github.sha}}", "'refs/heads/main'  # the default branch", "0" * 40,
-                    "${{ github.event.pull_request.base.sha }}"):
+        for ref in (
+            "main",
+            "${{github.sha}}",
+            "'refs/heads/main'  # the default branch",
+            "0" * 40,
+            "${{ github.event.pull_request.base.sha }}"
+        ):
             with self.subTest(ref=ref):
                 self.assertEqual(self.problems(self.INPUTS, self.job(self.checkout(ref))), [])
         self.assertEqual(self.problems(self.INPUTS, self.job("      - uses: actions/checkout@v7\n")), [])
 
     def test_a_form_it_cannot_read_needs_the_key(self) -> None:
-        for steps in ("      - uses: actions/checkout@v7\n        with: {ref: main}\n",
-                      "      - {uses: actions/checkout@v7}\n",
-                      "      - uses: actions/checkout@v7\n        with:\n"
-                      "          repository: ${{ github.event.pull_request.head.repo.full_name }}\n"):
+        for steps in (
+            "      - uses: actions/checkout@v7\n        with: {ref: main}\n",
+            "      - {uses: actions/checkout@v7}\n",
+            "      - uses: actions/checkout@v7\n        with:\n"
+            "          repository: ${{ github.event.pull_request.head.repo.full_name }}\n"
+        ):
             with self.subTest(steps=steps):
                 self.assertEqual(len(self.problems(self.INPUTS, self.job(steps))), 1)
         self.assertEqual(len(self.problems("on: {push: null}\n", self.job("      - run: true\n"))), 1)
         self.assertEqual(len(self.problems(self.INPUTS, "  test: {steps: []}\n")), 1)
         checkout = self.job(self.checkout("${{ inputs.pr }}"))
-        for jobs in ("jobs:  # why\n" + checkout, '"jobs":\n' + checkout, "jobs: {}\n",
-                     "jobs:\n" + textwrap.indent(checkout, "  ")):
+        for jobs in (
+            "jobs:  # why\n" + checkout,
+            '"jobs":\n' + checkout,
+            "jobs: {}\n",
+            "jobs:\n" + textwrap.indent(checkout, "  ")
+        ):
             with self.subTest(jobs=jobs):
                 self.assertEqual(len(self.problems(self.INPUTS, "", a=self.INPUTS + jobs)), 1)
 
     def test_a_command_that_takes_the_commit_needs_the_key(self) -> None:
-        for step in ('gh pr checkout "$PR"', 'git fetch origin "pull/$PR/head"', "git -C x fetch o refs/pull/7/merge",
-                     "git switch ${{ github.head_ref }}", "git fetch origin refs/pull/${{ github.event.number }}/merge",
-                     "git fetch origin ${{ inputs.head }}", "git fetch origin ${{ github.event.inputs.head }}"):
+        for step in (
+            'gh pr checkout "$PR"',
+            'git fetch origin "pull/$PR/head"',
+            "git -C x fetch o refs/pull/7/merge",
+            "git switch ${{ github.head_ref }}",
+            "git fetch origin refs/pull/${{ github.event.number }}/merge",
+            "git fetch origin ${{ inputs.head }}",
+            "git fetch origin ${{ github.event.inputs.head }}"
+        ):
             with self.subTest(step=step):
                 self.assertEqual(len(self.problems(self.INPUTS, self.job(f"      - run: {step}\n"))), 1)
         through = ("      - env:\n          H: ${{ github.event.workflow_run.head_sha }}\n"
@@ -3502,22 +3695,32 @@ class CacheModeTests(unittest.TestCase):
         through = '      - env:\n          H: ${{ inputs.head }}\n        run: git fetch origin "$H"\n'
         self.assertEqual(len(self.problems(self.INPUTS, self.job(through))), 1)
         self.assertEqual(self.problems(self.CALLED, self.job(through)), [])
-        for step in ('git fetch origin "$GITHUB_SHA"',
-                     "gh api repos/o/r/commits/${{ github.event.workflow_run.head_sha }}",
-                     "true  # nothing\n      # git fetch origin pull/7/head"):
+        for step in (
+            'git fetch origin "$GITHUB_SHA"',
+            "gh api repos/o/r/commits/${{ github.event.workflow_run.head_sha }}",
+            "true  # nothing\n      # git fetch origin pull/7/head"
+        ):
             with self.subTest(step=step):
                 self.assertEqual(self.problems(self.INPUTS, self.job(f"      - run: {step}\n")), [])
 
     def test_a_condition_that_keeps_to_a_pull_request_keeps_it_off_main(self) -> None:
         only, either = "github.event_name == 'pull_request'", "github.event_name == 'pull_request' || always()"
         head = "${{ github.event.pull_request.head.sha }}"
-        for condition, count in ((only, 0), (f"{only} && always()", 0), (either, 1),
-                                 ("github.event_name != 'pull_request'", 1)):
+        for condition, count in (
+            (only, 0),
+            (f"{only} && always()", 0),
+            (either, 1),
+            ("github.event_name != 'pull_request'", 1)
+        ):
             with self.subTest(condition=condition):
-                self.assertEqual(len(self.problems("on: [push, pull_request]\n",
-                                                   self.job(self.checkout(head, condition)))), count)
-                self.assertEqual(len(self.problems("on: [push, pull_request]\n",
-                                                   self.job(self.checkout(head), f"    if: {condition}\n"))), count)
+                self.assertEqual(
+                    len(self.problems("on: [push, pull_request]\n", self.job(self.checkout(head, condition)))),
+                    count)
+                self.assertEqual(
+                    len(self.problems(
+                        "on: [push, pull_request]\n",
+                        self.job(self.checkout(head), f"    if: {condition}\n"))),
+                    count)
 
     def test_a_caller_answers_for_what_it_calls(self) -> None:
         called = self.CALLED + "jobs:\n" + self.job(self.checkout("${{ inputs.ref }}"))
@@ -3533,9 +3736,14 @@ class CacheModeTests(unittest.TestCase):
 
     def test_a_key_that_lets_a_save_through_is_refused(self) -> None:
         steps = self.checkout("${{ inputs.pr }}")
-        for mode, head, count in (("cache-mode: write\n", "", 1), ("# cache-mode: read\n", "", 1),
-                                  (self.READ, "    cache-mode: write\n", 1), ("", "    cache-mode: read\n", 1),
-                                  (self.READ, "    cache-mode: read\n", 0), ("'cache-mode': 'read'  # why\n", "", 0)):
+        for mode, head, count in (
+            ("cache-mode: write\n", "", 1),
+            ("# cache-mode: read\n", "", 1),
+            (self.READ, "    cache-mode: write\n", 1),
+            ("", "    cache-mode: read\n", 1),
+            (self.READ, "    cache-mode: read\n", 0),
+            ("'cache-mode': 'read'  # why\n", "", 0)
+        ):
             with self.subTest(mode=mode, head=head):
                 self.assertEqual(len(self.problems(self.INPUTS, self.job(steps, head), mode)), count)
 
@@ -3579,13 +3787,9 @@ class StageTests(unittest.TestCase):
 
     def test_a_clean_run_passes(self) -> None:
         """Every stage that `STAGE_FLOORS` names runs, as in a clean run."""
-        architecture = self.stage(
-            "architecture", trx(18, "Catalog.Domain.Tests", ["arch"])
-        )
+        architecture = self.stage("architecture", trx(18, "Catalog.Domain.Tests", ["arch"]))
         unit = self.stage("unit", trx(600, "Catalog.Domain.Tests", ["a", "b"]))
-        integration = self.stage(
-            "integration", trx(160, "Platform.IntegrationTests", ["c"])
-        )
+        integration = self.stage("integration", trx(160, "Platform.IntegrationTests", ["c"]))
 
         self.assertEqual(
             pipeline_gate.check_stages([architecture, unit, integration], self.solution),
@@ -3628,9 +3832,10 @@ class StageTests(unittest.TestCase):
         (project / "Collection.cs").write_text(
             'namespace Catalog.Domain.Tests;\n[Trait("Category", "Integration")]\npublic class Containers;\n',
             encoding="utf-8")
-        stages = [self.stage("architecture", trx(18, "Catalog.Domain.Tests", ["arch"])),
-                  self.stage("unit", trx(600, "Catalog.Domain.Tests", ["a"])),
-                  self.stage("integration", trx(160, "Platform.IntegrationTests", ["c"]))]
+        stages = [
+            self.stage("architecture", trx(18, "Catalog.Domain.Tests", ["arch"])),
+            self.stage("unit", trx(600, "Catalog.Domain.Tests", ["a"])),
+            self.stage("integration", trx(160, "Platform.IntegrationTests", ["c"]))]
 
         problems = pipeline_gate.check_stages(stages, self.solution)
 
@@ -3659,15 +3864,11 @@ class StageTests(unittest.TestCase):
         """The identity carries the assembly, and without it this is a red
         build with no defect behind it. `ArchitectureTests` is very nearly a
         class of the same name in more than one project already."""
-        architecture = self.stage(
-            "architecture", trx(18, "Catalog.Domain.Tests", ["arch"])
-        )
+        architecture = self.stage("architecture", trx(18, "Catalog.Domain.Tests", ["arch"]))
         unit = self.stage("unit", trx(600, "Catalog.Domain.Tests", ["a"]))
         integration = self.stage("integration", trx(160, "Platform.IntegrationTests", ["a"]))
 
-        problems = pipeline_gate.check_stages(
-            [architecture, unit, integration], self.solution
-        )
+        problems = pipeline_gate.check_stages([architecture, unit, integration], self.solution)
 
         self.assertEqual(problems, [])
 
@@ -3702,8 +3903,7 @@ class StageTests(unittest.TestCase):
         alike, so neither may be what clears a floor or covers a project."""
         architecture = self.stage("architecture", trx(18, "Catalog.Domain.Tests", ["arch"]))
         unit = self.stage("unit", trx(600, "Catalog.Domain.Tests", ["a"]))
-        integration = self.stage(
-            "integration", trx(0, "Platform.IntegrationTests", ["c", "d"], skipped=("c", "d")))
+        integration = self.stage("integration", trx(0, "Platform.IntegrationTests", ["c", "d"], skipped=("c", "d")))
 
         problems = pipeline_gate.check_stages([architecture, unit, integration], self.solution)
 

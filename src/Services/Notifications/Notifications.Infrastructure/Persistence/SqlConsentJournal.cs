@@ -160,8 +160,14 @@ internal sealed class SqlConsentJournal(NotificationsDbContext db, IDbConnection
                 cancellationToken: ct));
 
         ConsentEntry? newest = row.EntryId is { } id
-            ? new ConsentEntry(id, command.Topic, command.Channel, row.OptedIn!.Value, row.WrittenAt!.Value,
-                row.Client!, row.Supersedes)
+            ? new ConsentEntry(
+                id,
+                command.Topic,
+                command.Channel,
+                row.OptedIn!.Value,
+                row.WrittenAt!.Value,
+                row.Client!,
+                row.Supersedes)
             : null;
 
         return new ConsentAppend(Enum.Parse<ConsentAppendOutcome>(row.Outcome), newest);

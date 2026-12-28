@@ -81,7 +81,10 @@ class Merge(unittest.TestCase):
     def git(self, *arguments: str) -> str:
         identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
         return subprocess.run(
-            ["git", "-C", str(self.root), *identity, *arguments], capture_output=True, encoding="utf-8", check=True
+            ["git", "-C", str(self.root), *identity, *arguments],
+            capture_output=True,
+            encoding="utf-8",
+            check=True
         ).stdout.strip()
 
     def write(self, path: str, text: str) -> None:
@@ -174,8 +177,9 @@ class AMergeOfAnOlderMain(Merge):
         self.main_moves("src/A.cs", "main's\n")
         with redirect_stderr(io.StringIO()) as err:
             self.assertTrue(self.decide()["stages"])
-        self.assertIn(f"::notice::GitHub's merge is into {base}, older than main's {self.git('rev-parse', 'main')}",
-                      err.getvalue())
+        self.assertIn(
+            f"::notice::GitHub's merge is into {base}, older than main's {self.git('rev-parse', 'main')}",
+            err.getvalue())
 
     def test_stages_main_changed_since_are_refused_with_the_rebase_they_need(self) -> None:
         """The call runs `main`'s ci.yml, whose new step may read a file the older merge lacks."""
@@ -307,8 +311,15 @@ class TheCauses(Merge):
 
     def test_an_entry_the_matrix_could_not_run_is_refused(self) -> None:
         for wrong in (
-            {"issue": "7"}, {"issue": True}, {"issue": 0}, {"paths": []}, {"paths": "docs/"}, {"paths": [""]},
-            {"os": "self-hosted"}, {"run": " "}, {"extra": 1},
+            {"issue": "7"},
+            {"issue": True},
+            {"issue": 0},
+            {"paths": []},
+            {"paths": "docs/"},
+            {"paths": [""]},
+            {"os": "self-hosted"},
+            {"run": " "},
+            {"extra": 1},
         ):
             with self.subTest(wrong):
                 self.causes([CAUSE | wrong])

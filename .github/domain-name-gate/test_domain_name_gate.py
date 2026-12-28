@@ -49,14 +49,16 @@ class ScannedSet(Fixture):
         self.assertEqual(self.check(), ["docs/backend-architecture/16-new-chapter.md:3 names Catalog"])
 
     def test_the_exempt_list_is_the_named_files_and_nothing_more(self) -> None:
-        self.assertEqual(domain_name_gate.EXEMPT, {
-            "adr",
-            "appendix-a-adrs.md",
-            "appendix-b-licences.md",
-            "appendix-c-delivery-plan.md",
-            "appendix-d-type-inventory.md",
-            "appendix-e-reference-domain.md",
-        })
+        self.assertEqual(
+            domain_name_gate.EXEMPT,
+            {
+                "adr",
+                "appendix-a-adrs.md",
+                "appendix-b-licences.md",
+                "appendix-c-delivery-plan.md",
+                "appendix-d-type-inventory.md",
+                "appendix-e-reference-domain.md",
+            })
 
     def test_an_appendix_added_later_is_not_exempt_by_omission(self) -> None:
         self.write("appendix-f-something.md", f"# F\n\n{BARE}\n")

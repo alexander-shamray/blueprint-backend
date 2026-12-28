@@ -87,24 +87,30 @@ class TableAgainstCode(Fixture):
         self.assertEqual(self.check(), [])
 
     def test_a_consumer_the_table_does_not_name_is_caught_on_its_row(self) -> None:
-        self.edit("src/Services/Inventory/Inventory.Infrastructure/Messaging/DependencyInjection.cs",
-                  "OrderPlaced>>(context);",
-                  "OrderPlaced>>(context);\ne.ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>(context);")
+        self.edit(
+            "src/Services/Inventory/Inventory.Infrastructure/Messaging/DependencyInjection.cs",
+            "OrderPlaced>>(context);",
+            "OrderPlaced>>(context);\ne.ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>(context);")
 
-        self.assertEqual(self.check(), [
-            "Inventory's code consumes ProductPublished and §3.2's Inventory row does not say so"])
+        self.assertEqual(
+            self.check(),
+            ["Inventory's code consumes ProductPublished and §3.2's Inventory row does not say so"])
 
     def test_a_publish_the_code_does_not_make_is_caught(self) -> None:
-        self.edit("src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
-                  "ProductPublished ToContract", "ProductRenamed ToContract")
+        self.edit(
+            "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
+            "ProductPublished ToContract",
+            "ProductRenamed ToContract")
 
         problems = self.check()
         self.assertIn("§3.2's Catalog row publishes ProductPublished and the code does not", problems)
         self.assertIn("Catalog's code publishes ProductRenamed and §3.2's Catalog row does not say so", problems)
 
     def test_a_mapping_the_registry_does_not_name_is_not_a_publish(self) -> None:
-        self.edit("src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
-                  "[typeof(ProductPublishedDomainEvent)] = ", "// [typeof(ProductPublishedDomainEvent)] = ")
+        self.edit(
+            "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",
+            "[typeof(ProductPublishedDomainEvent)] = ",
+            "// [typeof(ProductPublishedDomainEvent)] = ")
 
         self.assertIn("§3.2's Catalog row publishes ProductPublished and the code does not", self.check())
 
@@ -124,47 +130,61 @@ class TableAgainstCode(Fixture):
 
     def test_a_registration_with_no_binding_is_not_a_consumer(self) -> None:
         # Registration alone binds nothing, which is the case a broker-side map would show as missing.
-        self.edit("src/Services/Catalog/Catalog.Infrastructure/Messaging/StockLevelConsumer.cs",
-                  "e.ConfigureConsumer<IntegrationEventConsumer<StockLevelChanged>>(context);", "")
+        self.edit(
+            "src/Services/Catalog/Catalog.Infrastructure/Messaging/StockLevelConsumer.cs",
+            "e.ConfigureConsumer<IntegrationEventConsumer<StockLevelChanged>>(context);",
+            "")
 
         self.assertIn("§3.2's Catalog row consumes StockLevelChanged and the code does not", self.check())
 
     def test_a_saga_event_is_a_consumer_and_only_inside_a_state_machine(self) -> None:
-        self.edit("src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs",
-                  "MassTransitStateMachine<OrderFulfilmentState>", "SomethingElse")
+        self.edit(
+            "src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs",
+            "MassTransitStateMachine<OrderFulfilmentState>",
+            "SomethingElse")
 
         self.assertIn("§3.2's Ordering row consumes OrderPlaced and the code does not", self.check())
 
     def test_a_state_machine_with_no_saga_binding_is_not_a_consumer(self) -> None:
         # As with a consumer, AddSagaStateMachine registers and only ConfigureSaga binds an endpoint to it.
-        self.edit("src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
-                  "\ne.ConfigureSaga<OrderFulfilmentState>(context);", "")
+        self.edit(
+            "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
+            "\ne.ConfigureSaga<OrderFulfilmentState>(context);",
+            "")
 
         self.assertEqual(self.check(), ["§3.2's Ordering row consumes OrderPlaced and the code does not"])
 
     def test_a_saga_binding_counts_only_for_its_own_state_machine(self) -> None:
-        self.edit("src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
-                  "ConfigureSaga<OrderFulfilmentState>", "ConfigureSaga<RefundState>")
+        self.edit(
+            "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
+            "ConfigureSaga<OrderFulfilmentState>",
+            "ConfigureSaga<RefundState>")
 
         self.assertEqual(self.check(), ["§3.2's Ordering row consumes OrderPlaced and the code does not"])
 
     def test_a_second_state_machine_in_the_file_is_bound_on_its_own(self) -> None:
         saga = "src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs"
-        self.edit(saga, "OrderPlaced { get; private set; } = null!;",
-                  "OrderPlaced { get; private set; } = null!;\n"
-                  "public sealed class RefundSaga : MassTransitStateMachine<RefundState>\n"
-                  "    public Event<StockReleased> StockReleased { get; private set; } = null!;")
+        self.edit(
+            saga,
+            "OrderPlaced { get; private set; } = null!;",
+            "OrderPlaced { get; private set; } = null!;\n"
+            "public sealed class RefundSaga : MassTransitStateMachine<RefundState>\n"
+            "    public Event<StockReleased> StockReleased { get; private set; } = null!;")
         self.assertEqual(self.check(), [])
 
-        self.edit("src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
-                  "e.ConfigureSaga<OrderFulfilmentState>(context);",
-                  "e.ConfigureSaga<OrderFulfilmentState>(context);\ne.ConfigureSaga<RefundState>(context);")
-        self.assertEqual(self.check(), [
-            "Ordering's code consumes StockReleased and §3.2's Ordering row does not say so"])
+        self.edit(
+            "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
+            "e.ConfigureSaga<OrderFulfilmentState>(context);",
+            "e.ConfigureSaga<OrderFulfilmentState>(context);\ne.ConfigureSaga<RefundState>(context);")
+        self.assertEqual(
+            self.check(),
+            ["Ordering's code consumes StockReleased and §3.2's Ordering row does not say so"])
 
     def test_a_command_consumer_is_an_accepted_command(self) -> None:
-        self.edit("src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
-                  "CommandConsumer<CancelOrder,", "CommandConsumer<ConfirmOrder,")
+        self.edit(
+            "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs",
+            "CommandConsumer<CancelOrder,",
+            "CommandConsumer<ConfirmOrder,")
 
         problems = self.check()
         self.assertIn("§3.2's Ordering row accepts CancelOrder and the code does not", problems)
@@ -174,21 +194,29 @@ class TableAgainstCode(Fixture):
         # The table names no version, so a host left on a later one alone still has its row (ADR-282).
         ordering = "src/Services/Ordering/Ordering.Infrastructure/Messaging/"
         self.edit(ordering + "OrderFulfilmentSaga.cs", "Event<OrderPlaced>", "Event<OrderingV2.OrderPlaced>")
-        self.edit(ordering + "DependencyInjection.cs", "<CommandConsumer<CancelOrder,",
-                  "<CommandConsumer<V2.CancelOrder,")
+        self.edit(
+            ordering + "DependencyInjection.cs",
+            "<CommandConsumer<CancelOrder,",
+            "<CommandConsumer<V2.CancelOrder,")
         self.edit("src/BFF/Web.Bff/Messaging/DependencyInjection.cs", "<OrderPlaced>", "<V2.OrderPlaced>")
-        self.edit("src/Services/Ordering/Ordering.Application/Integration/OrderingIntegrationEventMapper.cs",
-                  "static OrderPlaced ", "static V2.OrderPlaced ")
+        self.edit(
+            "src/Services/Ordering/Ordering.Application/Integration/OrderingIntegrationEventMapper.cs",
+            "static OrderPlaced ",
+            "static V2.OrderPlaced ")
 
         self.assertEqual(self.check(), [])
 
     def test_a_binding_wrapped_inside_its_generic_is_still_read(self) -> None:
         # Past 120 columns the type argument goes below its `<`, as the style guide's wrapping allows.
         path = "src/Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs"
-        self.edit(path, "ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>",
-                  "ConfigureConsumer<\n    IntegrationEventConsumer< ProductPublished >\n    >")
-        self.edit(path, "ConfigureConsumer<CommandConsumer<CancelOrder,",
-                  "ConfigureConsumer<\n    CommandConsumer<\n        CancelOrder ,")
+        self.edit(
+            path,
+            "ConfigureConsumer<IntegrationEventConsumer<ProductPublished>>",
+            "ConfigureConsumer<\n    IntegrationEventConsumer< ProductPublished >\n    >")
+        self.edit(
+            path,
+            "ConfigureConsumer<CommandConsumer<CancelOrder,",
+            "ConfigureConsumer<\n    CommandConsumer<\n        CancelOrder ,")
         self.edit(path, "ConfigureSaga<OrderFulfilmentState>", "ConfigureSaga<\n    OrderFulfilmentState >")
 
         self.assertEqual(self.check(), [])
@@ -223,24 +251,32 @@ class Owed(Fixture):
         self.assertEqual(self.check(), ["§3.2's Catalog row publishes ProductPublished and the code does not"])
 
     def test_a_line_that_is_no_longer_a_difference_is_caught(self) -> None:
-        self.owed.write_text("Catalog publishes ProductPublished #471\nInventory publishes StockLevelChanged #1\n",
-                             encoding="utf-8")
+        self.owed.write_text(
+            "Catalog publishes ProductPublished #471\nInventory publishes StockLevelChanged #1\n",
+            encoding="utf-8")
 
-        self.assertEqual(self.check(), [
-            "owed.txt says Inventory publishes StockLevelChanged is unbuilt, and it is no longer a difference: "
-            "delete the line"])
+        self.assertEqual(
+            self.check(),
+            [
+                "owed.txt says Inventory publishes StockLevelChanged is unbuilt, and it is no longer a difference: "
+                "delete the line"])
 
     def test_code_ahead_of_the_table_cannot_be_owed(self) -> None:
         # Owed is for a row the code has not caught up with; a name the table lacks is the table's to fix.
-        self.write(self.MAPPER, "[typeof(UnrelatedDomainEvent)] = e => ToContract((UnrelatedDomainEvent)e),\n"
-                                "private static Unrelated ToContract(UnrelatedDomainEvent e) => new()")
-        self.owed.write_text("Catalog publishes ProductPublished #471\nCatalog publishes Unrelated #1\n",
-                             encoding="utf-8")
+        self.write(
+            self.MAPPER,
+            "[typeof(UnrelatedDomainEvent)] = e => ToContract((UnrelatedDomainEvent)e),\n"
+            "private static Unrelated ToContract(UnrelatedDomainEvent e) => new()")
+        self.owed.write_text(
+            "Catalog publishes ProductPublished #471\nCatalog publishes Unrelated #1\n",
+            encoding="utf-8")
 
         problems = self.check()
         self.assertIn("Catalog's code publishes Unrelated and §3.2's Catalog row does not say so", problems)
-        self.assertIn("owed.txt says Catalog publishes Unrelated is unbuilt, and it is no longer a difference: "
-                      "delete the line", problems)
+        self.assertIn(
+            "owed.txt says Catalog publishes Unrelated is unbuilt, and it is no longer a difference: "
+            "delete the line",
+            problems)
 
     def test_a_malformed_line_is_refused(self) -> None:
         self.owed.write_text("Catalog publishes ProductPublished\n", encoding="utf-8")
@@ -253,11 +289,11 @@ class Closure(Fixture):
 
     def test_a_consumed_event_no_row_publishes_is_caught(self) -> None:
         self.edit(str(messaging_gate.TABLE_FILE), self.BFF_ROW, self.BFF_ROW.replace("OrderPlaced", "OrderShipped"))
-        self.write("src/BFF/Web.Bff/Messaging/DependencyInjection.cs",
-                   "e.ConfigureConsumer<IntegrationEventConsumer<OrderShipped>>(context);")
+        self.write(
+            "src/BFF/Web.Bff/Messaging/DependencyInjection.cs",
+            "e.ConfigureConsumer<IntegrationEventConsumer<OrderShipped>>(context);")
 
-        self.assertEqual(self.check(), [
-            "§3.2 has OrderShipped consumed and published by [], not exactly one row"])
+        self.assertEqual(self.check(), ["§3.2 has OrderShipped consumed and published by [], not exactly one row"])
 
     def test_a_published_event_no_row_consumes_is_caught(self) -> None:
         self.leave_order_placed_unread()
@@ -289,12 +325,16 @@ class Closure(Fixture):
     def leave_order_placed_unread(self) -> None:
         appendix = str(messaging_gate.TABLE_FILE)
         self.edit(appendix, "`OrderPlaced` (its own — the saga starts on it), ", "")
-        self.edit(appendix, "| **Inventory** | StockItem | `StockLevelChanged` | `OrderPlaced` |",
-                  "| **Inventory** | StockItem | `StockLevelChanged` | — |")
+        self.edit(
+            appendix,
+            "| **Inventory** | StockItem | `StockLevelChanged` | `OrderPlaced` |",
+            "| **Inventory** | StockItem | `StockLevelChanged` | — |")
         self.edit(appendix, self.BFF_ROW, self.BFF_ROW.replace("`OrderPlaced`", "—"))
-        for path in ("src/Services/Inventory/Inventory.Infrastructure/Messaging/DependencyInjection.cs",
-                     "src/BFF/Web.Bff/Messaging/DependencyInjection.cs",
-                     "src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs"):
+        for path in (
+            "src/Services/Inventory/Inventory.Infrastructure/Messaging/DependencyInjection.cs",
+            "src/BFF/Web.Bff/Messaging/DependencyInjection.cs",
+            "src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs"
+        ):
             self.write(path, "")
 
 

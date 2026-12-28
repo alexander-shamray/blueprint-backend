@@ -76,15 +76,21 @@ def compare(rows: list[str], wanted: list[str]) -> list[str]:
 
 
 def merges_by_union(root: Path) -> bool:
-    attribute = subprocess.run(["git", "check-attr", "merge", "--", APPENDIX], cwd=root,
-                               capture_output=True, check=True).stdout.decode("utf-8")
+    attribute = subprocess.run(
+        ["git", "check-attr", "merge", "--", APPENDIX],
+        cwd=root,
+        capture_output=True,
+        check=True).stdout.decode("utf-8")
     return attribute.strip().endswith(": merge: union")
 
 
 def names_on(root: Path, ref: str) -> set[str]:
     """The file names ref holds under the ADR directory."""
-    listing = subprocess.run(["git", "ls-tree", "-z", "--name-only", ref, "--", f"{ADR_DIR}/"], cwd=root,
-                             capture_output=True, check=True).stdout
+    listing = subprocess.run(
+        ["git", "ls-tree", "-z", "--name-only", ref, "--", f"{ADR_DIR}/"],
+        cwd=root,
+        capture_output=True,
+        check=True).stdout
     return {entry.decode("utf-8").rsplit("/", 1)[-1] for entry in listing.split(b"\0")}
 
 
@@ -147,8 +153,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"adr-index-gate: {problem}", file=sys.stderr)
     if problems:
         if args.write:
-            print("adr-index-gate: wrote nothing, since rows written over the problems above would hide them",
-                  file=sys.stderr)
+            print(
+                "adr-index-gate: wrote nothing, since rows written over the problems above would hide them",
+                file=sys.stderr)
         return 1
     print(f"adr-index-gate: {len(rows)} rows, one per file under adr/, in number order")
     return 0

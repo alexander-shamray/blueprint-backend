@@ -119,7 +119,9 @@ def judge(path: str, text: str) -> tuple[list[Finding], int]:
             connector = connector_at_depth_zero(line.split("ON", 1)[1])
             if connector:
                 findings.append(Finding(
-                    path, number, f"an ON line packs a second predicate: give the {connector} its own line"))
+                    path,
+                    number,
+                    f"an ON line packs a second predicate: give the {connector} its own line"))
     return findings, joins
 
 

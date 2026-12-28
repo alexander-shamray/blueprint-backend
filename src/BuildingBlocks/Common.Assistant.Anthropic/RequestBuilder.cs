@@ -145,12 +145,31 @@ internal static class RequestBuilder
     // applicators, with draft 7's `definitions` and `additionalItems`).
     private static readonly string[] SchemaKeywords =
     [
-        "items", "additionalItems", "additionalProperties", "not", "if", "then", "else", "contains", "propertyNames",
-        "unevaluatedItems", "unevaluatedProperties", "anyOf", "oneOf", "allOf", "prefixItems",
+        "items",
+        "additionalItems",
+        "additionalProperties",
+        "not",
+        "if",
+        "then",
+        "else",
+        "contains",
+        "propertyNames",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+        "anyOf",
+        "oneOf",
+        "allOf",
+        "prefixItems",
     ];
 
-    private static readonly string[] SchemaMaps = ["properties", "patternProperties", "$defs", "definitions",
-        "dependentSchemas"];
+    private static readonly string[] SchemaMaps =
+    [
+        "properties",
+        "patternProperties",
+        "$defs",
+        "definitions",
+        "dependentSchemas"
+    ];
 
     // Closes every object schema in the tree, the root and those under `properties`, `items`, `$defs` and the
     // combinators, keeping an `additionalProperties` already named, and moves unsupported bounds into the description;

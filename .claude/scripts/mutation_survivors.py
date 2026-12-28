@@ -37,8 +37,7 @@ def plan_of(root):
 
 
 def tracked(root, pattern):
-    out = subprocess.run(["git", "-C", root, "ls-files", "--", pattern],
-                         capture_output=True, text=True, check=False)
+    out = subprocess.run(["git", "-C", root, "ls-files", "--", pattern], capture_output=True, text=True, check=False)
     if out.returncode != 0:
         raise Refusal(f"git ls-files failed under {root}: {out.stderr.strip()}")
     return [line for line in out.stdout.splitlines() if line]
@@ -57,8 +56,13 @@ def summarise(name, report, directory):
             if status in UNDETECTED:
                 line = mutant["location"]["start"]["line"]
                 text = source[line - 1].strip() if 0 < line <= len(source) else ""
-                rows.append((relative(path, project_root, directory), line, status, mutant["mutatorName"],
-                             mutant.get("replacement", ""), text))
+                rows.append((
+                    relative(path, project_root, directory),
+                    line,
+                    status,
+                    mutant["mutatorName"],
+                    mutant.get("replacement", ""),
+                    text))
     detected = sum(counts.get(s, 0) for s in DETECTED)
     undetected = sum(counts.get(s, 0) for s in UNDETECTED)
     if detected + undetected == 0:

@@ -185,7 +185,10 @@ class ImageRetryTests(unittest.TestCase):
 
         result = subprocess.run(
             [BASH, "-c", f'f="$1"; {line}; echo "$retried"', "bash", self.record.as_posix()],
-            capture_output=True, text=True, encoding="utf-8", check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
         )
 
         self.assertEqual(result.stdout.strip(), ",".join((*rekor, "Main tag")))
@@ -219,7 +222,10 @@ class MoveTheMainTagTests(unittest.TestCase):
         identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false")
         return subprocess.run(
             ["git", "-C", str(directory), *identity, *arguments],
-            capture_output=True, text=True, encoding="utf-8", check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
         ).stdout.strip()
 
     def commit(self, message: str = "c") -> str:
@@ -234,13 +240,22 @@ class MoveTheMainTagTests(unittest.TestCase):
         script = script.replace("${{ matrix.image }}", "web").replace("${{ github.sha }}", self.built)
         return subprocess.run(
             [BASH, "-e", "-c", script],
-            capture_output=True, text=True, encoding="utf-8", check=False, cwd=self.checkout,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            cwd=self.checkout,
             env={
                 **os.environ,
                 "PATH": os.pathsep.join((str(self.temp / "stubs"), os.environ["PATH"])),
-                "RUNNER_TEMP": self.temp.as_posix(), "IMAGE_RETRY_WAIT_SECONDS": "0",
-                "REGISTRY": "registry.invalid", "GITHUB_SHA": self.built, "DIGEST": DIGEST,
-                "STATE": self.temp.as_posix(), "FAILED_PUSHES": str(failed_pushes), "NEWER": newer,
+                "RUNNER_TEMP": self.temp.as_posix(),
+                "IMAGE_RETRY_WAIT_SECONDS": "0",
+                "REGISTRY": "registry.invalid",
+                "GITHUB_SHA": self.built,
+                "DIGEST": DIGEST,
+                "STATE": self.temp.as_posix(),
+                "FAILED_PUSHES": str(failed_pushes),
+                "NEWER": newer,
             },
         )
 
