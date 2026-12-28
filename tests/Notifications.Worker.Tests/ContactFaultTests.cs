@@ -1,8 +1,11 @@
-using System.Diagnostics;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Notifications.Application.Contacts;
 using Notifications.Infrastructure.Contacts;
 using Notifications.TestSupport;
+using Polly.Timeout;
 using Shouldly;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -14,17 +17,34 @@ namespace Notifications.Worker.Tests;
 /// <summary>The contact read's transient answers, a host each, since the breaker they fill opens.</summary>
 public sealed class ContactFaultTests : IAsyncLifetime
 {
+    /// <summary>A host whose read has no deadline: a slow machine spends the total before the last retry.</summary>
+    /// <remarks>That the attempts fit inside the total is <see cref="ContactHopTests"/>' arithmetic (§9.7).</remarks>
+    private sealed class UnhurriedFactory(string contactSourceBaseUrl)
+        : ContactSourceTests.PatientFactory(contactSourceBaseUrl)
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+
+            builder.ConfigureTestServices(services =>
+                services.PostConfigure<HttpStandardResilienceOptions>(
+                    ContactHop.ResilienceOptionsName,
+                    o => o.TotalRequestTimeout.TimeoutGenerator =
+                        _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan)));
+        }
+    }
+
     private WireMockServer _keycloak = null!;
 
-    private ContactSourceTests.PatientFactory _factory = null!;
+    private UnhurriedFactory _factory = null!;
 
     private readonly Guid _customer = Guid.CreateVersion7();
 
-    // A warmed stub and a patient host, so a cold first read is no fault; the stalled owner below meets the total.
+    // A warmed stub and an unhurried host, so only the stub's answers decide a read's end.
     public async ValueTask InitializeAsync()
     {
         _keycloak = await ContactSourceTests.StartStubAsync();
-        _factory = new ContactSourceTests.PatientFactory(_keycloak.Urls[0] + "/");
+        _factory = new UnhurriedFactory(_keycloak.Urls[0] + "/");
     }
 
     public ValueTask DisposeAsync()
@@ -50,7 +70,7 @@ public sealed class ContactFaultTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_server_fault_is_retried_inside_the_budget_then_thrown_uncounted()
+    public async Task A_server_fault_is_retried_to_the_last_attempt_then_thrown_uncounted()
     {
         using OutboundCount counted = OutboundCounter.ContactRefused(_factory.Services);
         _keycloak.Given(Request.Create().WithPath(Path).UsingGet()).RespondWith(Response.Create().WithStatusCode(503));
@@ -115,13 +135,13 @@ public sealed class ContactFaultTests : IAsyncLifetime
         _keycloak
             .Given(Request.Create().WithPath(Path).UsingGet())
             .RespondWith(Response.Create().WithStatusCode(200).WithBody(User).WithDelay(TimeSpan.FromSeconds(10)));
-        using OutboundCount counted = OutboundCounter.ContactRefused(_factory.Services);
-        long started = Stopwatch.GetTimestamp();
+        // The one host here that keeps the total; its attempts have no deadline, so only the total ends the read.
+        using ContactSourceTests.PatientFactory bounded = new(_keycloak.Urls[0] + "/");
+        using OutboundCount counted = OutboundCounter.ContactRefused(bounded.Services);
 
-        Exception thrown = await Should.ThrowAsync<Exception>(() => ReadAsync());
+        TimeoutRejectedException thrown = await Should.ThrowAsync<TimeoutRejectedException>(() => ReadAsync(bounded));
 
-        thrown.ShouldNotBeOfType<ContactSourceRefusedException>();
-        Stopwatch.GetElapsedTime(started).ShouldBeLessThan(ContactHop.TotalRequestTimeout + TimeSpan.FromSeconds(2));
+        thrown.Timeout.ShouldBe(ContactHop.TotalRequestTimeout);
         counted.Value.ShouldBe(0, "an outage is not a refusal");
     }
 
