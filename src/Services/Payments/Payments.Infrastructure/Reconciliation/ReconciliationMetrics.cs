@@ -11,12 +11,12 @@ public sealed class ReconciliationMetrics
     public const string MeterName = "Payments.Reconciliation";
 
     /// <summary>The age at which a payment still pending has outlived every wait an order has for it (§13.6).</summary>
-    public static readonly TimeSpan Overdue = TimeSpan.FromHours(1);
+    public static readonly TimeSpan Overdue = TimeSpan.FromHours(2);
 
     // Minute-scale bounds, where the SDK's defaults stop short of three hours; Overdue is one, so a rule reads it.
     private static readonly InstrumentAdvice<double> AgeBuckets = new()
     {
-        HistogramBucketBoundaries = [120, 300, 600, 900, 1800, Overdue.TotalSeconds, 7200, 14400, 43200, 86400]
+        HistogramBucketBoundaries = [120, 300, 600, 900, 1800, 3600, Overdue.TotalSeconds, 14400, 43200, 86400]
     };
 
     // CA1848 (ADR-019), as OutboxMetrics does.

@@ -34,7 +34,7 @@ public sealed class FulfilmentProcessStatsTests(ServiceFixture fixture) : IAsync
             new Dictionary<string, TimeSpan>
             {
                 ["AwaitingStock"] = TimeSpan.FromMinutes(65),
-                ["AwaitingPayment"] = TimeSpan.FromMinutes(75),
+                ["AwaitingPayment"] = TimeSpan.FromHours(2),
                 ["AwaitingConfirmation"] = TimeSpan.FromMinutes(70),
                 ["Confirmed"] = TimeSpan.FromHours(73),
                 ["Compensating"] = TimeSpan.FromMinutes(75)
@@ -53,8 +53,16 @@ public sealed class FulfilmentProcessStatsTests(ServiceFixture fixture) : IAsync
         IProcessStats stats = NewStats(("Saga:ReleaseTimeoutDelay", "02:00:00"));
 
         stats.Limits["Compensating"].ShouldBe(TimeSpan.FromHours(3));
-        stats.Limits["AwaitingPayment"].ShouldBe(TimeSpan.FromMinutes(75));
+        stats.Limits["AwaitingPayment"].ShouldBe(TimeSpan.FromHours(2));
     }
+
+    [Theory]
+    [InlineData("Ordering:PriceHold:OverallLimit", "01:30:00")]
+    [InlineData("Saga:PaymentTimeoutDelay", "01:30:00")]
+    public void A_payment_is_waited_for_as_long_as_the_longer_of_a_held_price_s_limit_and_the_usual_wait(
+        string key,
+        string value) =>
+        NewStats((key, value)).Limits["AwaitingPayment"].ShouldBe(TimeSpan.FromMinutes(150));
 
     [Fact]
     public void The_gauge_and_the_read_name_the_process_alike() =>
@@ -132,6 +140,7 @@ public sealed class FulfilmentProcessStatsTests(ServiceFixture fixture) : IAsync
             configuration[key] = value;
 
         ServiceProvider provider = new ServiceCollection()
+            .AddLogging()
             .AddOrderingInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(configuration).Build())
             .BuildServiceProvider();
 

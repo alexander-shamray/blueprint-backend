@@ -46,6 +46,7 @@ public sealed record OrderPlacedDomainEvent(
     DateTimeOffset? PriceHeldUntil = null,
     DateTimeOffset? PriceLimit = null) : IDomainEvent;
 
+/// <param name="PriceHeld">Whether the order's price was held to a time; false on an older row.</param>
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -56,7 +57,8 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    bool PriceHeld = false) : IDomainEvent;
 
 /// <remarks><paramref name="Revision"/> defaulted: a row older than it was packed unamended (ADR-319).
 /// </remarks>
@@ -170,11 +172,13 @@ public sealed record OrderPriceProposedDomainEvent(
     DateTimeOffset OccurredAt) : IDomainEvent;
 
 /// <param name="Outcome">Any final state a price proposal has, <see cref="ProposalState.Accepted"/> included.</param>
+/// <param name="ProposedAt">Null on an older row.</param>
 public sealed record OrderPriceProposalClosedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,
     ProposalState Outcome,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    DateTimeOffset? ProposedAt = null) : IDomainEvent;
 
 /// <param name="Attempt">The payment attempt the new amounts are for.</param>
 /// <param name="ProposalId">What the customer accepted, or null where nobody was asked.</param>
@@ -208,10 +212,12 @@ public sealed record OrderShippedDomainEvent(
     TrackingNumber Tracking,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
+/// <param name="PriceHeld">As on <see cref="OrderConfirmedDomainEvent"/>.</param>
 public sealed record OrderCancelledDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
     CancellationReason Reason,
     CancellationOrigin Origin,
     IReadOnlyList<Guid> ErasedUnder,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    bool PriceHeld = false) : IDomainEvent;

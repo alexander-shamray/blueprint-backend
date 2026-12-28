@@ -1,7 +1,5 @@
-using System.Data;
 using System.Globalization;
 using Common.Application;
-using Dapper;
 using Ordering.Application.Orders;
 using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
@@ -18,17 +16,6 @@ public sealed class AmendmentMetricsProjection(IDbConnectionFactory connections,
       IProjectionHandler<OrderAmendmentClosedDomainEvent>,
       IProjectionHandler<PackingClaimLapsedDomainEvent>
 {
-    private const string ClaimSql =
-        """
-        INSERT INTO ordering.OrderCountedFacts (OrderId, Fact)
-        SELECT @OrderId, @Fact
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM ordering.OrderCountedFacts WITH (UPDLOCK, HOLDLOCK)
-            WHERE OrderId = @OrderId
-                AND Fact = @Fact);
-        """;
-
     public async Task HandleAsync(OrderAmendedDomainEvent domainEvent, CancellationToken ct)
     {
         string revision = domainEvent.Revision.ToString(CultureInfo.InvariantCulture);
@@ -78,11 +65,6 @@ public sealed class AmendmentMetricsProjection(IDbConnectionFactory connections,
             metrics.ClaimLapsed();
     }
 
-    private async Task<bool> ClaimAsync(OrderId order, string fact, CancellationToken ct)
-    {
-        using IDbConnection connection = connections.Create();
-
-        return await connection.ExecuteAsync(
-            new CommandDefinition(ClaimSql, new { OrderId = order.Value, Fact = fact }, cancellationToken: ct)) > 0;
-    }
+    private Task<bool> ClaimAsync(OrderId order, string fact, CancellationToken ct) =>
+        CountedFacts.ClaimAsync(connections, order, fact, ct);
 }

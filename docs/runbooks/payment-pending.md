@@ -9,13 +9,16 @@
 
 ## What it means
 
-A customer started a payment more than an hour ago and Payments still holds
+A customer started a payment more than two hours ago and Payments still holds
 it as `Pending`: nothing has said it was paid, declined or cancelled. An
-order waits `OrderFulfilmentSaga.PaymentTimeoutDelay` for its payment, twice
-at most, and then cancels, and the cancellation ends the payment. So **a
-payment still pending at an hour belongs to an order that has stopped waiting
-for it, or to one that never learned to stop**. If the provider is holding
-the customer's money for it, nothing on this platform is about to release it.
+order waits `OrderFulfilmentSaga.PaymentTimeoutDelay` for its payment, or, where
+its price is held, as long as the hold goes on, up to
+`PriceHoldRules.OverallLimit` from its placing. It then waits one
+`PaymentTimeoutDelay` more as it cancels, and the cancellation ends the
+payment. So **a payment still pending at two hours belongs to an order that has
+stopped waiting for it, or to one that never learned to stop**. If the provider
+is holding the customer's money for it, nothing on this platform is about to
+release it.
 
 A payment whose `Sequence` is above zero is a supplement, which pays for a
 proposal and not for the order, and no saga waits for it: the end of its
@@ -42,10 +45,11 @@ it is not.
 ## Telling it from a customer who is still deciding
 
 A redirect or a code the customer has not finished looks the same from the
-provider: `pending`. The difference is the age. Under
-`OrderFulfilmentSaga.PaymentTimeoutDelay` the order is still waiting and the
-customer may yet pay; past twice that, the order has given up or is stuck.
-The alert's threshold sits past both, which is why it needs no `for`.
+provider: `pending`. The difference is the age. Within the wait above the order
+may still be waiting and the customer may yet pay; past it, the order has given
+up or is stuck. The alert's threshold sits past the longest such wait a hold's
+shipped limit allows, which is why it needs no `for`. An operator who raises
+that limit past it makes this alert fire on customers still deciding.
 
 ## Find the payments
 
@@ -70,7 +74,7 @@ LEFT JOIN payments.PaymentSupplements s
     ON s.OrderId = i.OrderId
     AND s.Sequence = i.Sequence
 WHERE i.Status = 'Pending'
-    AND i.CreatedAt < DATEADD(hour, -1, SYSDATETIMEOFFSET())
+    AND i.CreatedAt < DATEADD(hour, -2, SYSDATETIMEOFFSET())
 ORDER BY i.CreatedAt;
 ```
 

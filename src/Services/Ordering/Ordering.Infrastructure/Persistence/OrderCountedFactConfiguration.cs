@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Ordering.Infrastructure.Persistence;
 
-/// <summary>What <c>AmendmentMetricsProjection</c> has counted, so a redelivery counts nothing (§13.3).</summary>
+/// <summary>What a counting projection has counted, so a redelivery counts nothing (§13.3).</summary>
 internal sealed class OrderCountedFactConfiguration : IEntityTypeConfiguration<OrderCountedFact>
 {
     public void Configure(EntityTypeBuilder<OrderCountedFact> builder)

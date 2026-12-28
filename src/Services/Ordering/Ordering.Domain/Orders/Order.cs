@@ -460,7 +460,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private void Close(PriceProposal proposal, ProposalState outcome, DateTimeOffset now)
     {
         proposal.Close(outcome, now);
-        Raise(new OrderPriceProposalClosedDomainEvent(Id, proposal.Id, outcome, now));
+        Raise(new OrderPriceProposalClosedDomainEvent(Id, proposal.Id, outcome, now, proposal.ProposedAt));
     }
 
     /// <summary>Gives the named lines their new prices and begins the payment attempt they are for.</summary>
@@ -626,7 +626,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 ErasedUnder,
                 now,
                 Breakdown(),
-                SnapshotCharges()));
+                SnapshotCharges(),
+                PriceHeldUntil is not null));
     }
 
     /// <summary>Holds a confirmed order for one packer, who may take it again to keep it (ADR-330).</summary>
@@ -1210,7 +1211,15 @@ public sealed class Order : AggregateRoot<OrderId>
 
         Status = OrderStatus.Cancelled;
         ReleasePacking();
-        Raise(new OrderCancelledDomainEvent(Id, CustomerId, reason, origin, ErasedUnder, now));
+        Raise(
+            new OrderCancelledDomainEvent(
+                Id,
+                CustomerId,
+                reason,
+                origin,
+                ErasedUnder,
+                now,
+                PriceHeldUntil is not null));
     }
 
     /// <summary>Ends an order nothing of which was found, while <see cref="Amend"/> could still change it (ADR-394).

@@ -238,7 +238,8 @@ public class OutboxSerialisationTests
                 [],
                 Raised,
                 Breakdown,
-                Charges),
+                Charges,
+                true),
             [typeof(OrderPackedDomainEvent)] =
                 new OrderPackedDomainEvent(
                     Order,
@@ -321,7 +322,8 @@ public class OutboxSerialisationTests
                 Order,
                 new ProposalId(Guid.CreateVersion7()),
                 ProposalState.Declined,
-                Raised),
+                Raised,
+                Raised.AddMinutes(-2)),
             [typeof(OrderRepricedDomainEvent)] = new OrderRepricedDomainEvent(
                 Order,
                 2,
@@ -344,7 +346,8 @@ public class OutboxSerialisationTests
                     CancellationReason.CustomerRequest,
                     CancellationOrigin.User,
                     [],
-                    Raised),
+                    Raised,
+                    true),
             [typeof(RegularPurchasesRunningOutDomainEvent)] =
                 new RegularPurchasesRunningOutDomainEvent(
                     Guid.CreateVersion7(),

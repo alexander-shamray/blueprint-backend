@@ -310,7 +310,7 @@ three, and the erasure-overdue run, fired.
 | `unscanned-shipment` | `UnscannedShipments` | a four-day-old Booked shipment planted through SQL | 4m08s |
 | `unattributed-order` | `UnattributedOrders` | an unowned payment fact planted through SQL, held 900 seconds | 18m40s |
 | `erasure-overdue` | `ErasureRequestsOverdue` | an Open request due a day ago planted through SQL | not timed |
-| `payment-pending` | `PaymentPendingOverdue` | a two-hour-old Pending intent planted through SQL, under a reference the simulator reads as pending | 34m57s |
+| `payment-pending` | `PaymentPendingOverdue` | a three-hour-old Pending intent planted through SQL, under a reference the simulator reads as pending | 34m57s |
 | `payment-review` | `PaymentNeedsAPerson` | a Pending intent of 1.00 EUR planted through SQL, which the simulator reads as 42.10 authorised | 32m46s |
 | `payment-reconciliation-faults` | `PaymentReconciliationFaulting` | a Pending intent planted through SQL on a channel no host configures, held past the 25-minute `for:` | 37m23s |
 | `payment-notifications-refused` | `PaymentNotificationsRefused` | eleven unsigned deliveries to the `default` channel's ingress | 32m21s |

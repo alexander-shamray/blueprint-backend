@@ -27,8 +27,12 @@ be taken, stock may be reserved, and nothing is moving it forward.
 
 **The limit is an hour past the timer that should have ended the state**, so
 each state has its own. `AwaitingStock` times out in 5 minutes,
-`AwaitingConfirmation` in 10, `AwaitingPayment` in 15, and `Compensating` holds
-for at most 15 past the moment it is entered — its release wait is 10 minutes,
+`AwaitingConfirmation` in 10, and `AwaitingPayment` in 15, or, where the order's
+price is held, when the hold ends, which each extension moves and
+`PriceHoldRules.OverallLimit` bounds. The gauge takes the longer of the two for
+every order, so a lost timer on an order with no held price is reported later
+than an hour past it. `Compensating` holds for at most 15 past the moment it is
+entered — its release wait is 10 minutes,
 and a payment verdict it is still owed is bounded by a 15-minute wait of its
 own. `Confirmed` is the wait on Shipping, and its timeout is **three days** by
 design, so an hour there is the healthy path and the alert says nothing for
@@ -73,7 +77,7 @@ FROM ordering.OrderFulfilmentStates s
 INNER JOIN (
     VALUES
         ('AwaitingStock', 65),
-        ('AwaitingPayment', 75),
+        ('AwaitingPayment', 120),
         ('AwaitingConfirmation', 70),
         ('Confirmed', 4380),
         ('Compensating', 75)
@@ -84,8 +88,9 @@ ORDER BY OverdueMinutes DESC;
 ```
 
 **The minutes are the limits the gauge uses**, each the state's longest timer
-and `FulfilmentProcessStats.Margin`; a host that sets a delay under `Saga` has
-moved its own limit with it, and the list here has not moved. `StateEnteredAt`
+and `FulfilmentProcessStats.Margin`; a host that sets a delay under `Saga`, or
+`Ordering:PriceHold:OverallLimit`, has moved its own limit with it, and the list here has
+not moved. `StateEnteredAt`
 is `NULL` for an instance an older release wrote. The gauge and this query then
 count from `StartedAt`, which is early by at most the waits before the state
 and never late; read that row's `OverdueMinutes` as an upper bound. Through a
@@ -148,7 +153,7 @@ release.
 
 **Only some doors into the state owe a verdict, which is why the table hedges
 rather than asserting.** A cancellation arriving in `AwaitingPayment` and the
-fifteen-minute payment timeout both enter `Compensating` with Payments still
+payment timeout both enter `Compensating` with Payments still
 unanswered — the timeout deliberately leaves the obligation standing and arms
 the wait once more, because a PSP that has not answered has not declined. A
 decline does not, and neither does anything arriving through
@@ -170,9 +175,9 @@ forward transition in those states asks before acting (#143):
 - **`AwaitingPayment`** — a `PaymentAuthorised` arriving now clears the
   verdict, raises `payment_authorised_during_compensation` and **withholds
   `ConfirmOrder`**; the instance stays here, waiting for the same cancellation.
-  **`PaymentTimeout` is deliberately left armed** — the fifteen-minute wait
-  armed when `AuthorisePayment` was sent still fires and compensates exactly as
-  it would have. A row here with `CancellationObserved = 1` and
+  **`PaymentTimeout` is deliberately left armed** — the wait armed when
+  `AuthorisePayment` was sent, or moved by the last extension of a held price,
+  still fires and compensates exactly as it would have. A row here with `CancellationObserved = 1` and
   `PaymentVerdictOutstanding = 0` has already escalated the money: expect a
   review row ([`order-review.md`](order-review.md)), and do not read the
   cleared verdict as nothing having happened.
@@ -191,8 +196,8 @@ forward transition in those states asks before acting (#143):
   `OrderReviews` row before treating it as a stall.
 
 **Past the limit this alert measures, an instance withholding a forward step is
-a missing timeout rather than a missing cancellation.** Both backstops are
-minutes long, so an instance an hour past one in `AwaitingStock` or
+a missing timeout rather than a missing cancellation.** Neither backstop
+outlasts the limit, so an instance past it in `AwaitingStock` or
 `AwaitingPayment` has outlived the wait that was supposed to end it whatever
 the flag says — the scheduler section below is the procedure, and the
 cancellation is the second thing to chase rather than the first.
