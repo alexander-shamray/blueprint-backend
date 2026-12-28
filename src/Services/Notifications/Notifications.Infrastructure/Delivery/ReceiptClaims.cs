@@ -31,8 +31,8 @@ internal sealed class ReceiptClaims(IDbConnectionFactory connections, IOptions<S
         UPDATE claimable
         SET LockedUntil = DATEADD(second, @LeaseSeconds, SYSDATETIMEOFFSET())
         OUTPUT inserted.NotificationId, inserted.OrderId, inserted.CustomerId, inserted.TemplateKey,
-            inserted.ConsentEntryId, inserted.CreatedAt, inserted.TraceParent, inserted.TraceState,
-            inserted.LockedUntil, inserted.FellBack;
+            inserted.Parameters, inserted.ConsentEntryId, inserted.CreatedAt, inserted.TraceParent,
+            inserted.TraceState, inserted.LockedUntil, inserted.FellBack;
         """;
 
     // The send's ladder, for SendClaims' reasons, never below the poll interval the document promises a provider; the

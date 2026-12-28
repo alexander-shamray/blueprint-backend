@@ -21,7 +21,9 @@ public class TemplateRendererTests
         Amount = 12345.60m,
         Currency = "KZT",
         TrackingNumber = "KZ-0042",
-        CancelReason = CancelReasons.OutOfStock
+        CancelReason = CancelReasons.OutOfStock,
+        AnswerBy = LateInTheDay.AddSeconds(59),
+        PreviousAmount = 11000.40m
     };
 
     private static TemplateRenderer Renderer(string[] languages, string zone = "Asia/Almaty") =>
@@ -160,6 +162,66 @@ public class TemplateRendererTests
         almaty.ShouldContain("October 2, 2026");
         chatham.ShouldContain("October 3, 2026");
         chatham.ShouldNotContain("October 2, 2026");
+    }
+
+    [Theory]
+    [InlineData("en", "Asia/Tashkent", "Friday, October 2, 2026, 16:00 (UTC+05:00)")]
+    [InlineData("en", "Pacific/Chatham", "Saturday, October 3, 2026, 00:45 (UTC+13:45)")]
+    [InlineData("en", "America/New_York", "Friday, October 2, 2026, 07:00 (UTC-04:00)")]
+    [InlineData("kk", "Asia/Tashkent", "16:00 (UTC+05:00)")]
+    [InlineData("ru", "Asia/Tashkent", "16:00 (UTC+05:00)")]
+    public void A_time_to_answer_by_is_to_the_minute_in_the_date_s_zone_which_it_names(
+        string language,
+        string zone,
+        string shown)
+    {
+        // The seconds are dropped and never rounded up, so no customer is told a minute they do not have. Tashkent and
+        // not Almaty, whose offset moved in 2024: a host with older zone data would print the other one.
+        string body = AnswerBy(language, zone);
+
+        body.ShouldContain(shown);
+        body.ShouldContain(
+            TimeZoneInfo
+                .ConvertTime(LateInTheDay, TimeZoneInfo.FindSystemTimeZoneById(zone))
+                .ToString("D", CultureInfo.GetCultureInfo(language)));
+    }
+
+    [Fact]
+    public void A_previous_amount_is_shown_as_the_amount_is()
+    {
+        Filled("{PreviousAmount} {Currency}, {Amount} {Currency}", "en", "UTC", Everything)
+            .ShouldContain("11,000.40 KZT, 12,345.60 KZT");
+        Filled("{PreviousAmount}, {AnswerBy}", "en", "UTC", Everything with { PreviousAmount = null, AnswerBy = null })
+            .ShouldContain($"{TemplateRenderer.Absent}, {TemplateRenderer.Absent}");
+    }
+
+    private static string AnswerBy(string language, string zone) =>
+        Filled("{AnswerBy}", language, zone, Everything);
+
+    /// <summary>A set whose proposal mail is <paramref name="text"/> alone, so a value is read apart from the shipped texts.</summary>
+    private static string Filled(string text, string language, string zone, NotificationParameters parameters)
+    {
+        List<TemplateFile> files =
+        [
+            .. TemplateKeys.Placeholders.Keys.SelectMany(key => new[]
+            {
+                new TemplateFile($"Templates/{key}.v1.{language}.txt", $"Subject: One\n\n{About(key)}\n"),
+                new TemplateFile($"Templates/{key}.v1.{language}.push.txt", $"Title: One\n\n{About(key)}\n"),
+                new TemplateFile($"Templates/{key}.v1.{language}.sms.txt", $"{About(key)}\n")
+            }),
+            new TemplateFile(
+                $"Templates/{TemplateKeys.OrderPriceProposed}.v2.{language}.txt",
+                $"Subject: Two\n\nOrder {{OrderId}}: {text}\n"),
+            new TemplateFile(
+                $"Templates/order-cancelled.v1.{language}.reasons.txt",
+                string.Concat(
+                    TemplateKeys.CancellationCodes.Append(TemplateSet.OtherReason).Select(c => $"{c}: Why.\n")))
+        ];
+
+        return TemplateRenderer
+            .Create(TemplateSet.Parse(files), [language], zone)
+            .Render(TemplateKeys.OrderPriceProposed, parameters, language)
+            .Body;
     }
 
     [Theory]

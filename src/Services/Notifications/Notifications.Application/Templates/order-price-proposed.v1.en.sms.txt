@@ -1,0 +1,2 @@
+The price of your order has changed. Open the order to agree or to cancel it: without your answer it will be cancelled.
+Order: {OrderId}

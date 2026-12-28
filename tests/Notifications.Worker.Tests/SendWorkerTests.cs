@@ -341,6 +341,56 @@ public sealed class SendWorkerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_price_proposal_is_mailed_with_both_totals_until_its_answer_is_due()
+    {
+        (Guid order, Guid customer) = Ids();
+        fixture.ContactAnswers(customer, Mailbox, "en");
+        await fixture.OrderAsync(order, customer);
+        DateTimeOffset due = DateTimeOffset.UtcNow.AddMinutes(30);
+        await fixture.PendingAsync(TemplateKeys.OrderPriceProposed, order, Proposal(order, due));
+
+        (await fixture.RunSendPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        MailpitMessage message = await fixture.Relay.SingleAsync(Ct);
+        message.Subject.ShouldBe("The price in your order has changed");
+        (await fixture.NotificationsAsync(order)).ShouldHaveSingleItem().Status.ShouldBe(NotificationStatus.Sent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_price_proposal_past_its_answer_ends_expired_and_unsent_a_resend_included(bool started)
+    {
+        (Guid order, Guid customer) = Ids();
+        fixture.ContactAnswers(customer, Mailbox, "en");
+        await fixture.OrderAsync(order, customer);
+        Notification owed = await fixture.PendingAsync(
+            TemplateKeys.OrderPriceProposed,
+            order,
+            Proposal(order, DateTimeOffset.UtcNow.AddSeconds(-1)));
+        if (started)
+        {
+            await fixture.ExecuteAsync(
+                """
+                UPDATE notifications.NotificationLog
+                SET SendStartedAt = CreatedAt,
+                    TemplateVersion = 1,
+                    Languages = 'en'
+                WHERE NotificationId = {0};
+                """,
+                owed.NotificationId);
+        }
+
+        (await fixture.RunSendPassAsync()).ShouldBe(new SendPass(1, 1));
+
+        Notification ended = await fixture.NotificationAsync(owed.NotificationId);
+        ended.Status.ShouldBe(NotificationStatus.Undeliverable);
+        ended.Reason.ShouldBe(NotificationReasons.Expired);
+        fixture.ContactCalls(customer).ShouldBe(0, "the time is asked before anyone is");
+        (await fixture.Relay.MessagesAsync(Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_notice_inside_its_give_up_age_still_waits()
     {
         Guid order = Guid.CreateVersion7();
@@ -363,7 +413,7 @@ public sealed class SendWorkerTests(ServiceFixture fixture) : IAsyncLifetime
         Notification owed = await fixture.PendingAsync(
             TemplateKeys.OrderConfirmed,
             order,
-            storedParameters: $$"""{"v":2,"orderId":"{{order:D}}","occurredAt":"2026-10-02T09:00:00+00:00"}""");
+            storedParameters: $$"""{"v":3,"orderId":"{{order:D}}","occurredAt":"2026-10-02T09:00:00+00:00"}""");
 
         (await fixture.RunSendPassAsync()).ShouldBe(new SendPass(1, 0));
 
@@ -589,6 +639,18 @@ public sealed class SendWorkerTests(ServiceFixture fixture) : IAsyncLifetime
         sent.Status.ShouldBe(NotificationStatus.Sent, "a stop drains the pass under way rather than cancel it");
         sent.Attempts.ShouldBe(0);
     }
+
+    private static string Proposal(Guid order, DateTimeOffset answerBy) =>
+        ParametersFormat.Write(
+            new NotificationParameters
+            {
+                OrderId = order,
+                OccurredAt = At,
+                PreviousAmount = 80m,
+                Amount = 91.40m,
+                Currency = "KZT",
+                AnswerBy = answerBy
+            });
 
     private static (Guid Order, Guid Customer) Ids() => (Guid.CreateVersion7(), Guid.CreateVersion7());
 

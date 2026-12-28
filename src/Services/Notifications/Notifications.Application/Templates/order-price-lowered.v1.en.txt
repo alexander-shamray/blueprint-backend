@@ -1,0 +1,12 @@
+Subject: The price of your order is lower
+
+Hello,
+
+The price of your order went down before it was paid for, and we applied the lower price. The change needs no answer from you.
+
+Order: {OrderId}
+Changed: {Date}
+Previous total: {PreviousAmount} {Currency}
+New total: {Amount} {Currency}
+
+This is a service message about an order you placed with us.

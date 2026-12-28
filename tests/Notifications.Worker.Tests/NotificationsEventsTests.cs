@@ -66,10 +66,13 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
             bound.ShouldContain(exchange, $"{exchange} is in §3.2's Consumes column and is not bound");
         }
 
-        // Its own queue, which a replica of the release before does not take from, so it skips no proposal (ADR-283).
-        const string proposed = "Common.Contracts.Ordering.V2:OrderAmendmentProposed";
-        (await fixture.BindingsAsync(MessagingRegistration.AmendmentsQueue)).ShouldContain(proposed);
-        bound.ShouldNotContain(proposed);
+        // The proposals' own queue (ADR-283), which the prices of an unpaid order share (ADR-417).
+        string[] amendments = await fixture.BindingsAsync(MessagingRegistration.AmendmentsQueue);
+        foreach (string contract in new[] { "OrderAmendmentProposed", "OrderPriceProposed", "OrderRepriced" })
+        {
+            amendments.ShouldContain($"Common.Contracts.Ordering.V2:{contract}");
+            bound.ShouldNotContain($"Common.Contracts.Ordering.V2:{contract}");
+        }
 
         // The reminder's likewise (ADR-364).
         const string reminder = "Common.Contracts.Ordering.V2:RegularPurchasesRunningOut";
@@ -101,6 +104,8 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
         await fixture.DeliverAsync(OrderEvents.Placed(order, customer, At));
         await fixture.DeliverAsync(OrderEvents.Confirmed(order, customer, At));
         await fixture.DeliverAsync(OrderEvents.Proposed(order, At), MessagingRegistration.AmendmentsQueue);
+        await fixture.DeliverAsync(OrderEvents.PriceProposed(order, At), MessagingRegistration.AmendmentsQueue);
+        await fixture.DeliverAsync(OrderEvents.Repriced(order, At), MessagingRegistration.AmendmentsQueue);
         await fixture.DeliverAsync(OrderEvents.Packed(order, At));
         await fixture.DeliverAsync(OrderEvents.Declined(order, At));
         await fixture.DeliverAsync(

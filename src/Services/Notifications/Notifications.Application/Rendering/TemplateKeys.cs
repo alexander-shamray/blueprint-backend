@@ -12,6 +12,12 @@ public static class TemplateKeys
     /// <summary>An amendment waits for the customer to accept or decline it (ADR-336).</summary>
     public const string OrderAmendmentProposed = "order-amendment-proposed";
 
+    /// <summary>A new price waits for the customer to agree to it, until a time it names (ADR-417).</summary>
+    public const string OrderPriceProposed = "order-price-proposed";
+
+    /// <summary>A lower price was applied to an unpaid order, which asks for no answer (ADR-417).</summary>
+    public const string OrderPriceLowered = "order-price-lowered";
+
     /// <summary>An amended order's final total, owed only above revision zero (ADR-327).</summary>
     public const string OrderPacked = "order-packed";
 
@@ -48,6 +54,18 @@ public static class TemplateKeys
             [OrderAmendmentProposed] = Set(
                 PlaceholderNames.OrderId,
                 PlaceholderNames.Date,
+                PlaceholderNames.Amount,
+                PlaceholderNames.Currency),
+            [OrderPriceProposed] = Set(
+                PlaceholderNames.OrderId,
+                PlaceholderNames.PreviousAmount,
+                PlaceholderNames.Amount,
+                PlaceholderNames.Currency,
+                PlaceholderNames.AnswerBy),
+            [OrderPriceLowered] = Set(
+                PlaceholderNames.OrderId,
+                PlaceholderNames.Date,
+                PlaceholderNames.PreviousAmount,
                 PlaceholderNames.Amount,
                 PlaceholderNames.Currency),
             [OrderPacked] = Set(

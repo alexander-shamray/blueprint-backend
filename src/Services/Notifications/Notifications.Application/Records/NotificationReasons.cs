@@ -19,6 +19,10 @@ public static class NotificationReasons
     public const string NotDelivered = "not_delivered";
 
     public const string GaveUp = "gave_up";
+
+    /// <summary>The time to answer passed before the notice was sent (ADR-417).</summary>
+    public const string Expired = "expired";
+
     public const string Erased = "erased";
 
     /// <summary>A suppressed row's reason when the journal withdrew its pair (ADR-120); never undeliverable.</summary>
@@ -50,6 +54,7 @@ public static class NotificationReasons
             NoMailbox,
             NotDelivered,
             GaveUp,
+            Expired,
             Erased,
             NoDevice
         };
@@ -63,6 +68,7 @@ public static class NotificationReasons
             InvalidToken,
             Rejected,
             NoDevice,
-            GaveUp
+            GaveUp,
+            Expired
         };
 }

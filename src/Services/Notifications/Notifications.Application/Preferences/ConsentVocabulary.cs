@@ -32,6 +32,8 @@ public static class ConsentVocabulary
         TemplateKeys.OrderPlaced,
         TemplateKeys.OrderConfirmed,
         TemplateKeys.OrderAmendmentProposed,
+        TemplateKeys.OrderPriceProposed,
+        TemplateKeys.OrderPriceLowered,
         TemplateKeys.OrderPacked,
         TemplateKeys.OrderCancelled,
         TemplateKeys.PaymentDeclined,
@@ -54,6 +56,10 @@ public static class ConsentVocabulary
     /// <summary>A service topic defaults on, on every channel; any other class defaults off, always.</summary>
     public static bool IsService(string topic) => ServiceTopics.Contains(topic);
 
-    /// <summary>A topic no preference switches off, in any deployment: one that asks for an answer (ADR-336).</summary>
-    public static bool IsAlwaysSent(string topic) => topic == TemplateKeys.OrderAmendmentProposed;
+    /// <summary>A topic no preference switches off, in any deployment.</summary>
+    /// <remarks>One that asks for an answer (ADR-336), or that says an unpaid order's price moved (ADR-417).</remarks>
+    public static bool IsAlwaysSent(string topic) =>
+        topic is TemplateKeys.OrderAmendmentProposed
+            or TemplateKeys.OrderPriceProposed
+            or TemplateKeys.OrderPriceLowered;
 }

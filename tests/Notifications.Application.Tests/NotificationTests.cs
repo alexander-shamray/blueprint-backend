@@ -274,8 +274,8 @@ public class NotificationTests
     public void The_closed_set_is_every_terminal_reason_the_record_names()
     {
         // ADR-052's outcomes, the relay's two refusals, §11.7's erasure, an SMS notice with no number or a failed
-        // status (ADR-294), a mail one with no mailbox (ADR-313), a push one with no device, and nothing a caller
-        // could misspell.
+        // status (ADR-294), a mail one with no mailbox (ADR-313), a push one with no device, one whose time to answer
+        // passed (ADR-417), and nothing a caller could misspell.
         NotificationReasons.All.ShouldBe(
             [
                 "no_such_customer",
@@ -285,12 +285,13 @@ public class NotificationTests
                 "no_mailbox",
                 "not_delivered",
                 "gave_up",
+                "expired",
                 "erased",
                 "no_device"
             ],
             ignoreOrder: true);
         NotificationReasons.Delivery.ShouldBe(
-            ["unregistered", "malformed_token", "invalid_token", "rejected", "no_device", "gave_up"],
+            ["unregistered", "malformed_token", "invalid_token", "rejected", "no_device", "gave_up", "expired"],
             ignoreOrder: true);
     }
 

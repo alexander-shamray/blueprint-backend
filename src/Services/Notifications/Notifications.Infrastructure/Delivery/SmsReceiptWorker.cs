@@ -135,8 +135,14 @@ public sealed class SmsReceiptWorker(
         TimeSpan giveUpAge = sp.GetRequiredService<IOptions<DeliveryOptions>>().Value.GiveUpAge!.Value;
         DateTimeOffset now = sp.GetRequiredService<TimeProvider>().GetUtcNow();
 
+        // The instant the send named as expiresAt, which the document counts the reads' end from (ADR-417).
+        DateTimeOffset expiresAt = SendRules.GiveUpAt(
+            work.CreatedAt,
+            giveUpAge,
+            SendRules.AnswerBy(work.TemplateKey, work.Parameters));
+
         // Asked before the provider is, so a text whose provider went away still ends (ADR-294).
-        if (SendRules.HasGivenUp(work.CreatedAt, now, giveUpAge + ReadAfterExpiry))
+        if (now >= expiresAt + ReadAfterExpiry)
         {
             bool ended = await CommitAsync(sp, work, (n, at) => n.MarkUnconfirmed(at), ct);
 

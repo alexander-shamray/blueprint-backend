@@ -1,0 +1,2 @@
+The price of your order went down, and you will pay the lower one. The change needs no answer from you.
+Order: {OrderId}

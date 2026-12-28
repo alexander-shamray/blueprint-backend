@@ -47,10 +47,12 @@ public class SendRulesTests
         { CancelReasons.CustomerRequest, "system", true },
     };
 
-    /// <summary>ADR-244's reading: the workflow's origin first, and only then its reason.</summary>
-    public static TheoryData<string?, string?, bool> Lapses() => new()
+    /// <summary>ADR-244's reading, with ADR-417's prices: the workflow's origin first, and only then its reason.</summary>
+    public static TheoryData<string?, string?, bool> UnpaidEnds() => new()
     {
         { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, true },
+        { CancelReasons.PriceDeclined, CancelOrigins.Workflow, true },
+        { CancelReasons.PriceUnanswered, CancelOrigins.Workflow, true },
 
         // The workflow's for anything else sends the decline, as ADR-049 did.
         { CancelReasons.PaymentDeclined, CancelOrigins.Workflow, false },
@@ -62,6 +64,7 @@ public class SendRulesTests
         { CancelReasons.PaymentTimeout, CancelOrigins.User, false },
         { CancelReasons.PaymentTimeout, null, false },
         { CancelReasons.PaymentTimeout, "system", false },
+        { CancelReasons.PriceUnanswered, null, false },
     };
 
     /// <summary>A stored contact's age in minutes: ADR-052's fifteen fresh, a day served stale.</summary>
@@ -109,18 +112,18 @@ public class SendRulesTests
     }
 
     [Theory]
-    [MemberData(nameof(Lapses))]
-    public void A_decline_is_suppressed_exactly_when_the_customer_cancelled_or_the_payment_wait_lapsed(
+    [MemberData(nameof(UnpaidEnds))]
+    public void A_decline_is_suppressed_exactly_when_the_customer_cancelled_or_no_bank_ended_the_order(
         string? reason,
         string? origin,
-        bool lapsed)
+        bool unpaid)
     {
         OrderRecord record = Cancelled(reason, origin);
 
-        SendRules.PaymentWaitLapsed(record).ShouldBe(lapsed);
+        SendRules.EndedUnpaid(record).ShouldBe(unpaid);
         SendRules
             .Suppresses(TemplateKeys.PaymentDeclined, record)
-            .ShouldBe(lapsed || SendRules.CustomerCancelled(record));
+            .ShouldBe(unpaid || SendRules.CustomerCancelled(record));
     }
 
     [Theory]
@@ -133,10 +136,10 @@ public class SendRulesTests
     }
 
     [Fact]
-    public void An_order_nobody_cancelled_was_not_cancelled_by_the_customer_nor_for_a_lapsed_wait()
+    public void An_order_nobody_cancelled_was_not_cancelled_by_the_customer_nor_ended_unpaid()
     {
         SendRules.CustomerCancelled(Placed()).ShouldBeFalse();
-        SendRules.PaymentWaitLapsed(Placed()).ShouldBeFalse();
+        SendRules.EndedUnpaid(Placed()).ShouldBeFalse();
     }
 
     [Theory]
@@ -176,6 +179,32 @@ public class SendRulesTests
         ContactRecord stored = new("aigerim@example.test", null, null, Now.AddSeconds(5));
 
         SendRules.AgeOf(stored, Now, new ContactOptions()).ShouldBe(ContactAge.Fresh);
+    }
+
+    [Fact]
+    public void A_price_proposal_expires_at_the_instant_its_answer_is_due_and_no_other_notice_does()
+    {
+        string stored = ParametersFormat.Write(
+            new NotificationParameters { OrderId = Guid.CreateVersion7(), OccurredAt = Now, AnswerBy = Now });
+
+        DateTimeOffset? due = SendRules.AnswerBy(TemplateKeys.OrderPriceProposed, stored);
+
+        due.ShouldBe(Now);
+        SendRules.HasExpired(due, Now - TimeSpan.FromTicks(1)).ShouldBeFalse();
+        SendRules.HasExpired(due, Now).ShouldBeTrue();
+        SendRules.AnswerBy(TemplateKeys.OrderPlaced, "not read").ShouldBeNull("its send reads them, and may back off");
+        SendRules.AnswerBy(TemplateKeys.OrderPriceProposed, "").ShouldBeNull("an erasure empties an accepted text's");
+        SendRules.HasExpired(null, Now).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_provider_drops_an_undelivered_notice_at_the_earlier_of_its_age_and_its_answer()
+    {
+        TimeSpan age = TimeSpan.FromDays(1);
+
+        SendRules.GiveUpAt(Now, age, null).ShouldBe(Now + age);
+        SendRules.GiveUpAt(Now, age, Now.AddMinutes(5)).ShouldBe(Now.AddMinutes(5));
+        SendRules.GiveUpAt(Now, age, Now.AddDays(2)).ShouldBe(Now + age);
     }
 
     [Fact]

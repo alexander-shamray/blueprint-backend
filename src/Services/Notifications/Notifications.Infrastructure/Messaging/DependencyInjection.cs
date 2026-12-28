@@ -21,7 +21,8 @@ public static class DependencyInjection
     /// <summary>§3.2's other events; one queue, as each writes rows here and calls nothing.</summary>
     public const string EventsQueue = "notifications-events";
 
-    /// <summary>ADR-336's proposals, on an endpoint no earlier release listens on (ADR-283).</summary>
+    /// <summary>ADR-336's proposals and ADR-417's prices, apart from the other events (ADR-283).</summary>
+    /// <remarks>A replica from before the prices skips them, so Ordering sends none until all are new (ADR-417).</remarks>
     public const string AmendmentsQueue = "notifications-amendment-events";
 
     /// <summary>ADR-364's reminders, on an endpoint of its own for the same reason.</summary>
@@ -58,6 +59,8 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderPlaced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderConfirmed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderPriceProposed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderRepriced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderPacked>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();
@@ -117,6 +120,8 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPriceProposed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderRepriced>>(context);
                     });
 
                 cfg.SwitchedReceiveEndpoint(

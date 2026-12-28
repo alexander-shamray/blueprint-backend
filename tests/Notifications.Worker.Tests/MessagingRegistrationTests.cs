@@ -122,6 +122,8 @@ public class MessagingRegistrationTests
             typeof(IntegrationEventConsumer<OrderPlaced>),
             typeof(IntegrationEventConsumer<OrderConfirmed>),
             typeof(IntegrationEventConsumer<OrderAmendmentProposed>),
+            typeof(IntegrationEventConsumer<OrderPriceProposed>),
+            typeof(IntegrationEventConsumer<OrderRepriced>),
             typeof(IntegrationEventConsumer<OrderPacked>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<PaymentDeclined>),

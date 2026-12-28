@@ -104,6 +104,26 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
     }
 
     [Fact]
+    public async Task A_price_proposal_s_text_is_dropped_by_the_provider_at_the_time_its_answer_is_due()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid customer = Guid.CreateVersion7();
+        DateTimeOffset due = DateTimeOffset.UtcNow.AddMinutes(30);
+        await fixture.OrderAsync(order, customer);
+        fixture.ContactAnswers(customer, Mailbox, "en", number: SmsSettings.Number);
+        await fixture.PendingAsync(
+            TemplateKeys.OrderPriceProposed,
+            order,
+            Proposal(order, due),
+            ConsentVocabulary.Sms);
+
+        (await PassAsync()).ShouldBe(new SendPass(1, 1));
+
+        string body = simulator.Server.LogEntries.ShouldHaveSingleItem().RequestMessage!.Body!;
+        JsonNode.Parse(body)!["expiresAt"]!.GetValue<DateTimeOffset>().ShouldBe(due);
+    }
+
+    [Fact]
     public async Task A_refused_number_ends_the_notice()
     {
         (_, Notification notice) = await OwedAsync(SmsSettings.RefusedNumber);
@@ -347,6 +367,43 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
     }
 
     [Fact]
+    public async Task A_price_proposal_s_text_is_read_until_an_hour_past_the_time_its_answer_was_due()
+    {
+        Notification notice = await AcceptedProposalAsync();
+        AnswerRead(notice.NotificationId, 200, """{"status":"accepted"}""");
+        await AnswerDueAsync(
+            notice,
+            DateTimeOffset.UtcNow - SmsReceiptWorker.ReadAfterExpiry + TimeSpan.FromMinutes(5));
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 0), "the provider may still end it");
+
+        await AnswerDueAsync(notice, DateTimeOffset.UtcNow - SmsReceiptWorker.ReadAfterExpiry);
+        await fixture.ClearBackoffAsync(notice.NotificationId);
+
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Sent);
+        simulator.Server.LogEntries.Count(e => e.RequestMessage!.Method == "GET").ShouldBe(1, "not asked past it");
+    }
+
+    [Fact]
+    public async Task An_erased_price_proposal_s_text_is_still_read()
+    {
+        Notification notice = await AcceptedProposalAsync();
+        AnswerRead(notice.NotificationId, 200, """{"status":"delivered"}""");
+
+        await using (AsyncServiceScope scope = _host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+                new ErasePersonalDataCommand(Guid.CreateVersion7(), notice.CustomerId!.Value),
+                Ct);
+        }
+
+        (await fixture.NotificationAsync(notice.NotificationId)).Parameters.ShouldBeEmpty();
+        (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Delivered);
+    }
+
+    [Fact]
     public async Task An_open_breaker_reads_nothing()
     {
         (_, Notification notice) = await AcceptedAsync();
@@ -382,6 +439,34 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
 
         return (customer, notice);
     }
+
+    /// <summary>A price proposal's text the provider took in time, its first read made due.</summary>
+    private async Task<Notification> AcceptedProposalAsync()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid customer = Guid.CreateVersion7();
+        await fixture.OrderAsync(order, customer);
+        await fixture.StageContactAsync(customer, Mailbox, "en", TimeSpan.Zero, SmsSettings.Number);
+        Notification notice = await fixture.PendingAsync(
+            TemplateKeys.OrderPriceProposed,
+            order,
+            Proposal(order, DateTimeOffset.UtcNow.AddMinutes(30)),
+            ConsentVocabulary.Sms);
+        (await PassAsync()).ShouldBe(new SendPass(1, 1));
+        await fixture.ClearBackoffAsync(notice.NotificationId);
+
+        return await fixture.NotificationAsync(notice.NotificationId);
+    }
+
+    private Task AnswerDueAsync(Notification notice, DateTimeOffset due) =>
+        fixture.ExecuteAsync(
+            "UPDATE notifications.NotificationLog SET Parameters = {1} WHERE NotificationId = {0};",
+            notice.NotificationId,
+            Proposal(notice.OrderId, due));
+
+    private static string Proposal(Guid order, DateTimeOffset due) =>
+        ParametersFormat.Write(
+            new NotificationParameters { OrderId = order, OccurredAt = due.AddHours(-1), AnswerBy = due });
 
     private Task<SendPass> ReadPassAsync() => _host.Services.GetRequiredService<SmsReceiptWorker>().RunOnceAsync(Ct);
 

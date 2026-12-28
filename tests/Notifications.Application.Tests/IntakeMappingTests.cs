@@ -342,6 +342,86 @@ public class IntakeMappingTests
     }
 
     [Fact]
+    public async Task OrderPriceProposed_owes_its_notice_with_both_totals_and_the_time_to_answer_by()
+    {
+        OrderPriceProposed proposed = new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            OccurredAt = At,
+            OrderId = Guid.CreateVersion7(),
+            ProposalId = Guid.CreateVersion7(),
+            Attempt = 2,
+            HeldTotalAmount = 80m,
+            TotalAmount = 91.40m,
+            HeldAuthorisationAmount = 85m,
+            AuthorisationAmount = 95m,
+            Currency = "GBP",
+            ExpiresAt = At.AddMinutes(30),
+            Lines = []
+        };
+
+        await new OrderPriceProposedHandler(_dispatcher)
+            .HandleAsync(proposed, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                proposed.MessageId,
+                proposed.CorrelationId,
+                TemplateKeys.OrderPriceProposed,
+                new NotificationParameters
+                {
+                    OrderId = proposed.OrderId,
+                    OccurredAt = At,
+                    PreviousAmount = 80m,
+                    Amount = 91.40m,
+                    Currency = "GBP",
+                    AnswerBy = At.AddMinutes(30)
+                },
+                Order: null));
+    }
+
+    [Fact]
+    public async Task OrderRepriced_below_its_previous_total_owes_the_lower_price_s_notice_with_both_totals()
+    {
+        OrderRepriced repriced = Repriced(total: 70.10m, previous: 80m);
+
+        await new OrderRepricedHandler(_dispatcher).HandleAsync(repriced, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(
+            new RecordNotificationCommand(
+                repriced.MessageId,
+                repriced.CorrelationId,
+                TemplateKeys.OrderPriceLowered,
+                new NotificationParameters
+                {
+                    OrderId = repriced.OrderId,
+                    OccurredAt = At,
+                    PreviousAmount = 80m,
+                    Amount = 70.10m,
+                    Currency = "GBP"
+                },
+                Order: null));
+    }
+
+    [Fact]
+    public async Task OrderRepriced_owes_nothing_where_the_customer_agreed_to_it_or_it_is_not_known_to_be_lower()
+    {
+        OrderRepriced[] silent =
+        [
+            Repriced(total: 70m, previous: 80m) with { ProposalId = Guid.CreateVersion7() },
+            Repriced(total: 80m, previous: 80m),
+            Repriced(total: 90m, previous: 80m),
+            Repriced(total: 70m, previous: null)
+        ];
+
+        foreach (OrderRepriced repriced in silent)
+            await new OrderRepricedHandler(_dispatcher).HandleAsync(repriced, TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task OrderPacked_at_revision_zero_owes_nothing_as_the_confirmation_stated_the_total()
     {
         await new OrderPackedHandler(_dispatcher)
@@ -403,6 +483,25 @@ public class IntakeMappingTests
         Currency = "GBP",
         Lines = [],
         ErasedUnder = []
+    };
+
+    private static OrderRepriced Repriced(decimal total, decimal? previous) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = Guid.CreateVersion7(),
+        OccurredAt = At,
+        OrderId = Guid.CreateVersion7(),
+        Attempt = 2,
+        TotalAmount = total,
+        AuthorisationAmount = total,
+        SubtotalAmount = total,
+        DiscountAmount = 0m,
+        ChargesAmount = 0m,
+        TaxAmount = 0m,
+        Currency = "GBP",
+        PriceHeldUntil = At.AddHours(1),
+        Lines = [],
+        PreviousTotalAmount = previous
     };
 
     private ErasedIntake Intake() => new(_dispatcher, new NobodyErased(), TimeProvider.System);

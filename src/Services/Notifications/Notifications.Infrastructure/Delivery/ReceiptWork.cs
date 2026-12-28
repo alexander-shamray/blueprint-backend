@@ -10,6 +10,7 @@ public sealed record ReceiptWork(
     Guid OrderId,
     Guid? CustomerId,
     string TemplateKey,
+    string Parameters,
     Guid? ConsentEntryId,
     DateTimeOffset CreatedAt,
     string? TraceParent,
