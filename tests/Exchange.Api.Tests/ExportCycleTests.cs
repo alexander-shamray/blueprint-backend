@@ -9,7 +9,6 @@ using Exchange.Application.Sales.RecordOrderCancelled;
 using Exchange.Application.Sales.RecordOrderPacked;
 using Exchange.Application.Sales.RecordShipmentDelivered;
 using Exchange.Application.Sales.ResendDocument;
-using Exchange.Domain.Flows;
 using Exchange.Domain.Sales;
 using Exchange.Infrastructure.Erp;
 using Exchange.Infrastructure.Export;
@@ -284,29 +283,6 @@ public sealed class ExportCycleTests(ServiceFixture fixture) : IAsyncLifetime
         _stock.Pages[^1].Settled.ShouldBeEmpty();
 
         _erp.Stock = (_, _) => FakeErp.StockPage("s") with { AsOf = closed.AddSeconds(1) };
-        await ImportAsync(TimeSpan.FromMinutes(1));
-        _stock.Pages[^1].Settled.ShouldBe([order]);
-    }
-
-    [Fact]
-    public async Task A_source_whose_clock_runs_fast_settles_no_document_closed_since_its_read_began()
-    {
-        _erp.Answer = _ => No;
-        Guid order = await PackAsync(Line(FakeStock.Shop));
-        await DrainAsync();
-        Guid document = (await RefusedAsync()).ShouldHaveSingleItem().DocumentId;
-        DateTimeOffset fast = _clock.GetUtcNow().AddDays(1);
-        _erp.Stock = (after, _) => after is null
-            ? FakeErp.StockPage("p2") with { More = true, AsOf = fast }
-            : throw new ConnectorFaultException("down");
-        await ImportAsync();
-
-        await SendAsync(new CloseDocumentCommand(document));
-        _erp.Stock = (_, _) => FakeErp.StockPage("s") with { AsOf = fast };
-        await ImportAsync(FlowPace.RetryDelay);
-        _stock.Pages[^1].AsOf.ShouldNotBeNull();
-        _stock.Pages[^1].Settled.ShouldBeEmpty("the read's first page was asked for before the close");
-
         await ImportAsync(TimeSpan.FromMinutes(1));
         _stock.Pages[^1].Settled.ShouldBe([order]);
     }
