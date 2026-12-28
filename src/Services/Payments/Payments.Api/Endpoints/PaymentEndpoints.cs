@@ -32,7 +32,12 @@ public static class PaymentEndpoints
         admin
             .MapPost(
                 "/{orderId:guid}/refunds",
-                async (Guid orderId, RefundPaymentRequest request, IDispatcher dispatcher, CancellationToken ct) =>
+                async (
+                    Guid orderId,
+                    RefundPaymentRequest request,
+                    ICurrentUser user,
+                    IDispatcher dispatcher,
+                    CancellationToken ct) =>
                 {
                     Result result = await dispatcher.SendAsync(
                         new RefundPaymentCommand(
@@ -42,7 +47,8 @@ public static class PaymentEndpoints
                             request.Currency,
                             request.Reason,
                             request.Lines,
-                            request.Sequence),
+                            request.Sequence,
+                            user.TryGetId(out Guid caller) ? caller : null),
                         ct);
 
                     if (result.IsFailure)
