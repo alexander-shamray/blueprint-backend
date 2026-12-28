@@ -1,4 +1,4 @@
-# ADR-426 — A customer adds a bounded number of new installations a day (#3014), amending ADR-117
+# ADR-426 — A customer adds a bounded number of new installations a day (#3014), amending ADR-117 and ADR-138
 
 **Decision.** Notifications counts the installations each customer registers for the first time and refuses one past
 `DeviceTokenOptions.MaxNewInstallations` within `DeviceTokenOptions.NewInstallationWindow`, which starts with the

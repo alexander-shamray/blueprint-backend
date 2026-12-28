@@ -432,6 +432,8 @@ decision looks wrong.
 | **ADR-423** | [A sale closed by hand is settled by a read that began after the close, by the platform's clock too (#3014), amending ADR-370](adr/ADR-423-a-sale-closed-by-hand-is-settled-by-a-read-that-began-after-the-close-3014.md) |
 | **ADR-424** | [A fridge scan's frame uploads in a place of its own, and takes a reading place once it has arrived (#3014), amending ADR-369](adr/ADR-424-a-fridge-scans-frame-uploads-in-a-place-of-its-own-3014.md) |
 | **ADR-425** | [The saga waits for a payment until the order's price is no longer held (#3195), amending ADR-021, ADR-025, ADR-028, ADR-128, ADR-256 and ADR-277](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md) |
+| **ADR-426** | [A customer adds a bounded number of new installations a day (#3014), amending ADR-117 and ADR-138](adr/ADR-426-a-customer-adds-a-bounded-number-of-new-installations-a-day-3014-amending-adr-117.md) |
+| **ADR-427** | [A customer signs every device out at once, and a registration outlives its session until they do (#3014), amending ADR-058 and ADR-117](adr/ADR-427-a-customer-signs-every-device-out-at-once-and-a-registration-outlives-its-session-until-they-do-3014-amending-adr-117.md) |
 
 ---
 
