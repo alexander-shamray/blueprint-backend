@@ -6,6 +6,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations;
 /// Moves each product's one pool onto the first location as a count with no batch, what it had reserved becoming what
 /// that location has committed, and places every held reservation line there (ADR-318).
 /// </summary>
+/// <remarks>An upgrade across it needs downtime, as ADR-318's note of 2026-12-28 says.</remarks>
 public partial class KeepStockPerLocationAndBatch : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
