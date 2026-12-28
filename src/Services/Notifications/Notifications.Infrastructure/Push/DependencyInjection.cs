@@ -97,7 +97,8 @@ public static class DependencyInjection
     // No message echoes a configured value, as a failed start is logged and the key sits beside the rest.
     private static void RefusePlain(Uri? url, string key)
     {
-        if (url is not null && url.Scheme != Uri.UriSchemeHttps)
+        // A relative address has no scheme to read, and the options' own check refuses it by its key.
+        if (url is { IsAbsoluteUri: true } && url.Scheme != Uri.UriSchemeHttps)
         {
             throw new InvalidOperationException(
                 $"{key} is not HTTPS outside Development; the provider's bearer token would travel in the clear.");
