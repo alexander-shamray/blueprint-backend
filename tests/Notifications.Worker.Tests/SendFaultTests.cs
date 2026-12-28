@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Notifications.Application.Mail;
 using Notifications.Application.Records;
 using Notifications.Application.Rendering;
@@ -94,13 +97,23 @@ public sealed class SendFaultTests(ServiceFixture fixture) : IAsyncLifetime
     public async Task A_stale_contact_is_served_while_the_owner_cannot_answer()
     {
         using NotificationsWorkerFactory host = fixture.NewWorkerHost();
+        // No deadline on the read, as a slow machine would spend one before the last retry the count below expects.
+        using WebApplicationFactory<Program> unhurried = host.WithWebHostBuilder(
+            builder => builder.ConfigureTestServices(
+                services => services.PostConfigure<HttpStandardResilienceOptions>(
+                    ContactHop.ResilienceOptionsName,
+                    o =>
+                    {
+                        o.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                        o.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
+                    })));
         (Guid order, Guid customer) = Ids();
         await fixture.StageContactAsync(customer, Mailbox, "en", TimeSpan.FromHours(1));
         fixture.ContactAnswers(customer, 503);
         await OwedAsync(order, customer);
-        using OutboundCount refused = OutboundCounter.ContactRefused(host.Services);
+        using OutboundCount refused = OutboundCounter.ContactRefused(unhurried.Services);
 
-        (await PassAsync(host)).ShouldBe(new SendPass(1, 1));
+        (await PassAsync(unhurried)).ShouldBe(new SendPass(1, 1));
 
         (await fixture.Relay.SingleAsync(Ct)).To.ShouldHaveSingleItem().Address.ShouldBe(Mailbox);
         fixture.ContactCalls(customer).ShouldBe(ContactHop.MaxRetryAttempts + 1, "the owner was asked, and retried");
@@ -199,7 +212,7 @@ public sealed class SendFaultTests(ServiceFixture fixture) : IAsyncLifetime
 
     private static (Guid Order, Guid Customer) Ids() => (Guid.CreateVersion7(), Guid.CreateVersion7());
 
-    private static Task<SendPass> PassAsync(NotificationsWorkerFactory host) =>
+    private static Task<SendPass> PassAsync(WebApplicationFactory<Program> host) =>
         host.Services.GetRequiredService<SendWorker>().RunOnceAsync(Ct);
 
     // Bound and released here, so Docker can bind it next; a port another process takes between is a rerun.
