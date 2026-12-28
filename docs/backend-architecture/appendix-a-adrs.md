@@ -431,6 +431,7 @@ decision looks wrong.
 | **ADR-422** | [A prune whose earlier runs hold no backlog warns, and fails only where a read was refused (#3217), amending ADR-414](adr/ADR-422-a-prune-whose-earlier-runs-hold-no-backlog-warns-and-fails-only-where-a-read-was-refused-3217-amending-adr-414.md) |
 | **ADR-423** | [A sale closed by hand is settled by a read that began after the close, by the platform's clock too (#3014), amending ADR-370](adr/ADR-423-a-sale-closed-by-hand-is-settled-by-a-read-that-began-after-the-close-3014.md) |
 | **ADR-424** | [A fridge scan's frame uploads in a place of its own, and takes a reading place once it has arrived (#3014), amending ADR-369](adr/ADR-424-a-fridge-scans-frame-uploads-in-a-place-of-its-own-3014.md) |
+| **ADR-425** | [The saga waits for a payment until the order's price is no longer held (#3195), amending ADR-021, ADR-025, ADR-028, ADR-128, ADR-256 and ADR-277](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md) |
 
 ---
 

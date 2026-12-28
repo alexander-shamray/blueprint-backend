@@ -50,6 +50,12 @@ building block can know a service's states. Nothing makes a service register a
 process at all. The alert is one for every process and its runbook is the
 saga's, so a service that registers another brings the procedure for it.
 
+**Amended by
+[ADR-425](ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)**:
+the limit of `AwaitingPayment` is the margin past the longer of its timer's delay
+and `PriceHoldRules.OverallLimit`, read as the host runs, since an extension arms
+the timer again without leaving the state.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

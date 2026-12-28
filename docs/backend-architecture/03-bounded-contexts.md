@@ -19,7 +19,8 @@ what the fulfilment saga ([§9.6](09-messaging.md)) transitions on, and drawing 
 outbound half would depict the request/response topology ADR-002 and ADR-017
 exist to reject. The saga has a fourth round trip the map does not draw, because
 both of its ends are Ordering: `ConfirmOrder` out to the aggregate and
-`OrderConfirmed` back. It is asynchronous on exactly these terms, and the
+`OrderConfirmed` back. A held price adds a fifth of the same kind,
+`CheckHeldPrices` out and the order's answer back. Each is asynchronous on exactly these terms, and the
 Consumes cell in [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table) is where it is recorded.
 
 Concretely, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)), ADR-052's reads are of another
@@ -88,8 +89,8 @@ service sends, as
 `CancelOrder` and `ConfirmOrder` route back to Ordering itself — the saga
 coordinates, the aggregate decides (§9.6).
 
-**Ordering subscribes to three of its own events, and every entry is the saga
-rather than a duplication.** Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
+**Ordering subscribes to its own events, and every entry is the saga rather than
+a duplication.** Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)),
 `OrderPlaced` starts the workflow. `OrderCancelled`
 stops it, and it is in that cell because the saga does not send every
 cancellation: [§11.4](11-identity-authorization.md)'s customer endpoint and a
@@ -99,8 +100,8 @@ Its absence here was the same gap as its absence from the state machine — a
 workflow that went on reserving stock and authorising payment for an order the
 customer had cancelled (§9.6).
 
-**`OrderConfirmed` is in the cell for a different reason from the other two,
-and the difference is worth having.** It is not a second origin: it is the
+**`OrderConfirmed` is in the cell for a different reason from those two, and the
+difference is worth having.** It is not a second origin: it is the
 **acknowledgement of a command the saga itself sent**. `ConfirmOrder` goes to
 the aggregate, and the aggregate's own event is the only evidence it
 committed — so without this subscription the saga could only assume, which is
@@ -108,9 +109,11 @@ exactly what it used to do. A state named for a command's intent rather than
 for its effect is what that assumption looked like in the machine
 ([#126](https://github.com/alexander-shamray/blueprint-backend/issues/126));
 `AwaitingConfirmation` and that cell entry are one change.
+`OrderPriceHoldExtended` and `OrderPricesMoved` are there for the same reason, as
+the aggregate's answers to the saga's `CheckHeldPrices`.
 
-**A round trip whose two ends are the same service is still a round trip**, and
-this is the platform's only one. Concretely, in the reference domain, the
+**A round trip whose two ends are the same service is still a round trip.**
+Concretely, in the reference domain, the
 context map ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)) draws no Ordering self-edge, which is a simplification
 rather than a claim: the collaboration is real, it is asynchronous like every
 one drawn here, and it obeys the same rule that the return leg is an event.
@@ -198,8 +201,8 @@ here, an assertion nobody could verify replaced by a record the service owns.
 > redelivery** — ADR-021's delayed exchange is already on this broker — with a
 > window reaching §9.6's fifteen-minute payment timeout, so an order whose
 > `OrderPlaced` never arrives compensates on that timeout rather than paging
-> long before it. An order whose price is held waits longer than that, and pages
-> first.
+> long before it. An order whose price is held waits longer than that once its
+> hold is extended, and then pages first.
 
 **A cancellation can reach Payments ahead of the `AuthorisePayment` it
 follows, too**, and in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)) Payments records it

@@ -53,6 +53,13 @@ the last sentence of the Consequences; the validator is held once in
 `PriceHoldRules.MinimumWindow`, or the host refuses to start. This record is
 otherwise unchanged.
 
+**Amended by
+[ADR-425](ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)**:
+`PaymentTimeoutDelay` bounds the wait for a payment only where the order's price
+is held to no time. Otherwise the wait ends at the hold's own deadline, and the
+delay bounds the answer about the price and the wait in `Compensating`. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

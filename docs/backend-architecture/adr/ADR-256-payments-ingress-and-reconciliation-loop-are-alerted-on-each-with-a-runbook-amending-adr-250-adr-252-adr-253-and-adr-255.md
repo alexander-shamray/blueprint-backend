@@ -94,6 +94,12 @@ an eighth rule stands beside these, for a payment due on delivery with neither a
 collection nor a refusal recorded. It reads a gauge over the payments, as the
 refund's does.
 
+**Amended by
+[ADR-425](ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)**:
+the overdue age is two hours, since an order whose price is held may wait for its
+payment for `PriceHoldRules.OverallLimit` before it gives up. The reason for the
+age is the one given here.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
