@@ -19,7 +19,9 @@ public sealed class EndPaymentAttemptHandler(IDispatcher dispatcher, IPaymentCha
     {
         PaymentIntentId payment = PaymentIntentId.First(new OrderId(command.OrderId), command.Attempt);
 
-        Result<AttemptStep> step = await dispatcher.SendAsync(new SettleAttemptCommand(payment, Asked: false), ct);
+        Result<AttemptStep> step = await dispatcher.SendAsync(
+            new SettleAttemptCommand(payment, AttemptReading.None),
+            ct);
 
         if (step.IsFailure || step.Value is not { Channel: { } channel, Reference: { } reference })
             return step;
@@ -28,23 +30,23 @@ public sealed class EndPaymentAttemptHandler(IDispatcher dispatcher, IPaymentCha
 
         // A payment read as voided holds nothing, and the void may be this command's own, its unit lost before the
         // commit. Applied, it would be a decline, and the order would be cancelled for it.
-        if (answer is not { Status: ProviderPayment.Voided })
+        if (answer is { Status: ProviderPayment.Voided })
+            return await dispatcher.SendAsync(new SettleAttemptCommand(payment, AttemptReading.Voided), ct);
+
+        Result<string> applied = await dispatcher.SendAsync(
+            new ApplyProviderStatusCommand(payment, reference, answer, Closing: false),
+            ct);
+
+        if (applied.IsFailure)
+            return applied;
+
+        // Money already taken is no void's to return, so the end is not said and a person decides.
+        if (answer is { Status: ProviderPayment.Captured } && applied.Value == ReconciliationOutcomes.Mismatch)
         {
-            Result<string> applied = await dispatcher.SendAsync(
-                new ApplyProviderStatusCommand(payment, reference, answer, Closing: false),
-                ct);
-
-            if (applied.IsFailure)
-                return applied;
-
-            // Money already taken is no void's to return, so the end is not said and a person decides.
-            if (answer is { Status: ProviderPayment.Captured } && applied.Value == ReconciliationOutcomes.Mismatch)
-            {
-                throw new PaymentMismatchException(
-                    $"The {channel} channel took another amount for {payment} as {reference} than it was opened for.");
-            }
+            throw new PaymentMismatchException(
+                $"The {channel} channel took another amount for {payment} as {reference} than it was opened for.");
         }
 
-        return await dispatcher.SendAsync(new SettleAttemptCommand(payment, Asked: true), ct);
+        return await dispatcher.SendAsync(new SettleAttemptCommand(payment, AttemptReading.Unpaid), ct);
     }
 }
