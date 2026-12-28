@@ -9,6 +9,19 @@ public sealed record FlowPace(TimeSpan Interval, TimeOnly FullAt, TimeSpan After
     /// <summary>How long a flow that failed waits before it is tried again.</summary>
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long after its last read a flow is reported: twice its interval, and no sooner than ten minutes, so
+    /// that one failed page is not yet news.</summary>
+    public TimeSpan StaleAfter
+    {
+        get
+        {
+            TimeSpan soonest = TimeSpan.FromMinutes(10);
+            TimeSpan twice = Interval * 2;
+
+            return twice > soonest ? twice : soonest;
+        }
+    }
+
     /// <summary>The latest moment at or before <paramref name="now"/> a day's full read fell due.</summary>
     public DateTimeOffset LastFullDue(DateTimeOffset now)
     {

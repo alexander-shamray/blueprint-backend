@@ -262,6 +262,55 @@ public sealed class ImportCycleTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Cursors_that_never_end_hold_their_flow_for_one_turn_and_no_other()
+    {
+        await RunAsync();
+        _erp.Asked.Clear();
+        _erp.Products = after =>
+        {
+            _clock.Advance(ImportCycle.FlowTurn / 4);
+            return new ErpPage<ErpProduct>([], after == "a" ? "b" : "a", More: true);
+        };
+
+        await RunAsync(TimeSpan.FromMinutes(5));
+
+        _erp.Asked.Count(asked => asked.StartsWith("products", StringComparison.Ordinal)).ShouldBe(4);
+        _erp.Asked[^2..].ShouldBe(["prices after prices-1", "SHOP-1 changes after stock-1"]);
+
+        _erp.Asked.Clear();
+        await RunAsync();
+        _erp.Asked[0].ShouldBe("products after b", "the read goes on where its turn ended");
+    }
+
+    [Fact]
+    public async Task A_page_its_own_rows_cannot_hold_is_its_flows_failure_and_not_the_cycles()
+    {
+        await RunAsync();
+        _erp.Asked.Clear();
+
+        // Longer than the cursor's column, which the real connector refuses before this.
+        _erp.Products = _ => FakeErp.Page<ErpProduct>(new string('c', ImportFlow.MaxCursorLength + 1));
+        await RunAsync(TimeSpan.FromMinutes(5));
+
+        _erp.Asked[^1].ShouldBe("SHOP-1 changes after stock-1");
+        (await StatusAsync()).Single(flow => flow.FailingSince is not null).Flow.ShouldBe("products");
+    }
+
+    [Fact]
+    public async Task Two_long_identifiers_that_part_inside_a_character_are_kept_as_one_refusal()
+    {
+        string stem = new('A', JournalKey.MaxLength - 1);
+        _erp.Products = _ => FakeErp.Page(
+            "c",
+            new ErpRecord<ErpProduct>(stem + "\U0001F600", null),
+            new ErpRecord<ErpProduct>(stem + "\U0001F9FF", null));
+
+        await RunAsync();
+
+        (await RefusalsAsync()).ShouldHaveSingleItem().ExternalId.ShouldBe(stem);
+    }
+
+    [Fact]
     public async Task A_cursor_the_connector_no_longer_holds_starts_the_read_over()
     {
         await RunAsync();

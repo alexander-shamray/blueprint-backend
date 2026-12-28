@@ -32,6 +32,11 @@ internal sealed class ImportCycle(
     /// <see cref="ImportLease.LeaseSeconds"/>.</summary>
     internal static readonly TimeSpan PageBudget = TimeSpan.FromSeconds(150);
 
+    /// <summary>What one flow may take of a cycle before the next has its turn; its read goes on in the next cycle.
+    /// </summary>
+    /// <remarks>A connector whose cursors never end would otherwise hold the lease for good.</remarks>
+    internal static readonly TimeSpan FlowTurn = TimeSpan.FromMinutes(5);
+
     private static readonly Action<ILogger, string, Exception?> PageFailed =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
@@ -107,10 +112,16 @@ internal sealed class ImportCycle(
             LocationsUnread(log, e);
         }
 
-        foreach (Guid location in await state.StockLocationsAsync(ct))
+        // One of no location where none is known, so that stock which could never be read is no silence (§13.6).
+        IReadOnlyList<Guid> known = await state.StockLocationsAsync(ct);
+        IEnumerable<ImportTarget> failed = known.Count > 0
+            ? known.Select(ImportTarget.Stock)
+            : [ImportTarget.UnnamedStock];
+        FlowPace pace = options.Value.PaceOf(FlowKind.Stock);
+        foreach (ImportTarget target in failed)
         {
             Result recorded = await dispatcher.SendAsync(
-                new RecordFailureCommand(_holder, ImportTarget.Stock(location), CursorLost: false),
+                new RecordFailureCommand(_holder, target, pace, CursorLost: false),
                 ct);
             if (recorded.IsFailure)
                 break;
@@ -119,7 +130,7 @@ internal sealed class ImportCycle(
         return null;
     }
 
-    /// <summary>Reads a flow to its end, or until a page fails.</summary>
+    /// <summary>Reads a flow to its end, or until a page fails or its turn is over.</summary>
     /// <returns>Whether the lease is still this cycle's.</returns>
     private async Task<bool> RunFlowAsync(
         ImportTarget target,
@@ -129,6 +140,7 @@ internal sealed class ImportCycle(
         bool unconfirmed = false)
     {
         FlowPace pace = options.Value.PaceOf(target.Kind);
+        long started = clock.GetTimestamp();
 
         while (true)
         {
@@ -143,7 +155,7 @@ internal sealed class ImportCycle(
             (PageEnd end, bool recorded) = await RunPageAsync(target, isOffered, handAsync, pace, read, ct);
             if (!recorded)
                 return false;
-            if (end is not PageEnd.Taken)
+            if (end is not PageEnd.Taken || clock.GetElapsedTime(started) >= FlowTurn)
                 return true;
 
             // Its final page confirms the location, which the read this cycle began with cannot say.
@@ -182,29 +194,40 @@ internal sealed class ImportCycle(
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             PageFailed(log, target.Flow.Value, e);
-            return await FailAsync(target, PageEnd.Failed, started, ct);
+            return await FailAsync(target, pace, PageEnd.Failed, started, ct);
         }
 
         if (page is null)
         {
             CursorLost(log, target.Flow.Value, null);
-            return await FailAsync(target, PageEnd.CursorLost, started, ct);
+            return await FailAsync(target, pace, PageEnd.CursorLost, started, ct);
         }
 
-        Result recorded = await dispatcher.SendAsync(
-            new RecordPageCommand(
-                _holder,
-                target,
-                read,
-                pace,
-                page.Next,
-                page.More,
-                page.ReadId,
-                page.Refused,
-                page.Accepted,
-                page.Products,
-                page.Counted),
-            ct);
+        Result recorded;
+        try
+        {
+            recorded = await dispatcher.SendAsync(
+                new RecordPageCommand(
+                    _holder,
+                    target,
+                    read,
+                    pace,
+                    page.Next,
+                    page.More,
+                    page.ReadId,
+                    page.Refused,
+                    page.Accepted,
+                    page.Products,
+                    page.Counted),
+                ct);
+        }
+        // A page its own rows cannot hold is this flow's fault too, and would else end every cycle before the next.
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            PageFailed(log, target.Flow.Value, e);
+            return await FailAsync(target, pace, PageEnd.Failed, started, ct);
+        }
+
         if (recorded.IsFailure)
             return (PageEnd.Failed, false);
 
@@ -219,13 +242,14 @@ internal sealed class ImportCycle(
 
     private async Task<(PageEnd End, bool Recorded)> FailAsync(
         ImportTarget target,
+        FlowPace pace,
         PageEnd end,
         long started,
         CancellationToken ct)
     {
         metrics.Ended(target.Kind, end, clock.GetElapsedTime(started));
         Result recorded = await dispatcher.SendAsync(
-            new RecordFailureCommand(_holder, target, CursorLost: end is PageEnd.CursorLost),
+            new RecordFailureCommand(_holder, target, pace, CursorLost: end is PageEnd.CursorLost),
             ct);
 
         return (end, recorded.IsSuccess);

@@ -20,7 +20,7 @@ internal sealed class ExportState(IDbConnectionFactory connections, ExchangeDbCo
             AND d.SettledAt IS NULL
             AND (
                 (d.State = N'Accepted' AND d.Number <= @Through)
-                OR (d.State = N'Closed' AND d.ClosedAt < @AsOf))
+                OR (d.State = N'Closed' AND d.ClosedAt < @ClosedBefore))
         ORDER BY d.Number;
         """;
 
@@ -55,7 +55,7 @@ internal sealed class ExportState(IDbConnectionFactory connections, ExchangeDbCo
     public async Task<IReadOnlyList<CountedSale>> CountedAsync(
         Guid locationId,
         long through,
-        DateTimeOffset asOf,
+        DateTimeOffset closedBefore,
         CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
@@ -65,7 +65,7 @@ internal sealed class ExportState(IDbConnectionFactory connections, ExchangeDbCo
             .. await connection.QueryAsync<CountedSale>(
                 new CommandDefinition(
                     CountedSql,
-                    new { LocationId = locationId, Through = through, AsOf = asOf },
+                    new { LocationId = locationId, Through = through, ClosedBefore = closedBefore },
                     cancellationToken: ct))
         ];
     }

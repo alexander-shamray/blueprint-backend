@@ -63,10 +63,12 @@ internal sealed class StockPages(
                     SellableUntil(figure.Expiry, product.ShelfLifeMarginDays)));
         }
 
-        // Settled with the page that ends the read: an earlier one would show a sold unit as available (ADR-332).
+        // Settled with the page that ends the read: an earlier one would show a sold unit as available (ADR-332). A
+        // close is on this platform's clock, so an ERP's that runs fast counts none made since the read began.
+        DateTimeOffset closedBefore = page.AsOf < read.Began ? page.AsOf : read.Began;
         IReadOnlyList<ExportState.CountedSale> counted = page.More
             ? []
-            : await sales.CountedAsync(location.LocationId, page.DocumentsThrough, page.AsOf, ct);
+            : await sales.CountedAsync(location.LocationId, page.DocumentsThrough, closedBefore, ct);
 
         // Sent with no records too: the last page confirms the figures Inventory holds (ADR-332).
         IReadOnlyList<RefusedStock> answered = await stock.ImportAsync(

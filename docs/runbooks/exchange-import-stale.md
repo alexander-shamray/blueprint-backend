@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Alert | `ExchangeImportStale`, in `deploy/observability/alerts/platform-alerts.yaml` |
-| Condition | A flow, a location's stock each its own, was last read to its end longer ago than `ImportOptions.StaleAfter`; one never read to its end counts from its `FirstTriedAt` |
+| Condition | A flow, a location's stock each its own, was last read to its end longer ago than `ImportOptions.StaleAfter`; one never read to its end counts from its `FirstTriedAt`, and every flow is stale while no cycle has ever run |
 | Signal | `exchange.import.stale`, from `ExchangeMetrics`, `src/Services/Exchange/Exchange.Infrastructure/Observability` ([§13.6](../backend-architecture/13-observability.md)) |
 | Owner | The team that owns Exchange, with whoever runs the ERP's connector ([§13.8](../backend-architecture/13-observability.md)) |
 
@@ -62,6 +62,11 @@ ORDER BY f.LastReadAt;
 
 The flows are read one after another, so a slow one delays every flow after it,
 and stock is the last.
+
+A row whose `LocationId` is all zeros is stock whose locations Inventory has
+never named: Exchange could not ask even once, and *A read that fails* has the
+line to look for. It goes when Inventory answers. **No row at all**, for any
+flow, is a cycle that has never run: *Nobody is asking*.
 
 ## A read that fails
 

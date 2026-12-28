@@ -24,9 +24,12 @@ internal sealed class ExchangeStats(
 
     // A first read has no end to go by, so it counts from the flow's first try. One that has had no page counts for
     // products and prices only while it still fails: a connector that was down may turn out never to offer them.
+    // With no lease row no cycle has ever run, so nothing has been read and every flow is stale.
     private const string StaleSql =
         """
-        SELECT What = LOWER(v.Kind), Found = COUNT(f.Id)
+        SELECT
+            What = LOWER(v.Kind),
+            Found = CASE WHEN EXISTS (SELECT 1 FROM exchange.ImportLeases) THEN COUNT(f.Id) ELSE 1 END
         FROM (VALUES (N'Products', @Products), (N'Prices', @Prices), (N'Stock', @Stock)) v (Kind, Before)
         LEFT JOIN exchange.ImportFlows f
             ON f.Kind = v.Kind

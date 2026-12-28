@@ -13,7 +13,7 @@ public sealed class RecordFailureHandler(IImportLease lease, IImportFlowReposito
 
         ImportTarget target = command.Target;
         ImportFlow flow = await flows.GetOrAddForUpdateAsync(target.Flow, target.Kind, target.LocationId, ct);
-        flow.Failed(clock.GetUtcNow(), command.CursorLost);
+        flow.Failed(clock.GetUtcNow(), command.Pace, command.CursorLost);
 
         return Result.Success();
     }

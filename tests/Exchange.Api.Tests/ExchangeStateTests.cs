@@ -78,13 +78,42 @@ public sealed class ExchangeStateTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public void Every_flow_is_stale_while_no_cycle_has_ever_run() =>
+        Read(Stale).ShouldBe(new() { ["products"] = 1, ["prices"] = 1, ["stock"] = 1 });
+
+    [Fact]
+    public async Task Stock_whose_locations_could_never_be_read_is_stale_until_they_are()
+    {
+        _stock.Down = true;
+        await ImportAsync();
+        Read(Stale)["stock"].ShouldBe(0);
+
+        _clock.Advance(new ImportOptions().StaleAfter(FlowKind.Stock) + TimeSpan.FromSeconds(1));
+        await ImportAsync();
+        Read(Stale)["stock"].ShouldBe(1);
+
+        _stock.Down = false;
+        _clock.Advance(FlowPace.RetryDelay);
+        await ImportAsync();
+        Read(Stale)["stock"].ShouldBe(0);
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM exchange.ImportFlows WHERE LocationId IS NOT NULL")).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Products_that_have_never_been_read_and_still_fail_are_stale()
     {
         _erp.Products = _ => FakeErp.Page("products-1", FakeErp.Product("MILK"));
         _catalog.Arriving = () => throw new HttpRequestException("down");
+        TimeSpan step = new ImportOptions().StaleAfter(FlowKind.Products) / 2;
         await ImportAsync();
-        _clock.Advance(new ImportOptions().StaleAfter(FlowKind.Products) + TimeSpan.FromSeconds(1));
-        await ImportAsync();
+
+        // Tried again inside the age each time, as a flow that goes on failing is; a longer silence starts it over.
+        for (int tries = 0; tries < 3; tries++)
+        {
+            _clock.Advance(step);
+            await ImportAsync();
+        }
 
         Read(Stale)["products"].ShouldBe(1);
 

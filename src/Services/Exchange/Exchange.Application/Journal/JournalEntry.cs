@@ -11,8 +11,17 @@ public sealed record JournalKey(string Subject, string Batch)
     /// <remarks>No space at the end, which SQL Server's comparison ignores and C#'s does not (ADR-368).</remarks>
     public static JournalKey Of(string? subject, string? batch = null) => new(Clip(subject), Clip(batch));
 
-    private static string Clip(string? value) =>
-        value is null ? "" : (value.Length <= MaxLength ? value : value[..MaxLength]).TrimEnd();
+    private static string Clip(string? value)
+    {
+        if (value is null)
+            return "";
+
+        // Never through a surrogate pair: two halves that differ here are one replacement character in the row's key.
+        if (value.Length > MaxLength)
+            value = value[..(char.IsHighSurrogate(value[MaxLength - 1]) ? MaxLength - 1 : MaxLength)];
+
+        return value.TrimEnd();
+    }
 }
 
 public sealed record JournalEntry(JournalKey Key, string Reason, string? Message)
