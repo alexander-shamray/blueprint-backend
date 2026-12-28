@@ -18,6 +18,9 @@ public sealed class ReconciliationOptions
     /// <summary>How old a payment is before its first check, so a notification on its way is not raced.</summary>
     public TimeSpan PendingAge { get; set; } = TimeSpan.FromMinutes(2);
 
+    // A cancelled payment with no reference: its capabilities, the find, Start again, and the void or refund.
+    private const int CallsPerCheck = 4;
+
     /// <summary>How often the loop claims.</summary>
     public TimeSpan Tick { get; set; } = TimeSpan.FromSeconds(15);
 
@@ -25,10 +28,11 @@ public sealed class ReconciliationOptions
     public int ClaimBatchSize { get; set; } = 10;
 
     /// <summary>Longer than a batch's slowest calls, so a slow pass is not claimed again under itself.</summary>
-    public int LeaseSeconds { get; set; } = 600;
+    public int LeaseSeconds { get; set; } = 1200;
 
-    /// <summary>The shortest lease a batch may run under: each row may cost Start and its answer's unit.</summary>
-    public int MinimumLeaseSeconds => ClaimBatchSize * 2 * (int)ProviderHop.TotalRequestTimeout.TotalSeconds;
+    /// <summary>The shortest lease a batch may run under, every row at <see cref="CallsPerCheck"/>.</summary>
+    public int MinimumLeaseSeconds =>
+        ClaimBatchSize * CallsPerCheck * (int)ProviderHop.TotalRequestTimeout.TotalSeconds;
 
     /// <summary>The wait after a payment's first check, doubled after each later one.</summary>
     public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(1);

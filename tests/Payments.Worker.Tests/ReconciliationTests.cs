@@ -101,7 +101,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         options.PendingAge.ShouldBe(TimeSpan.FromMinutes(2));
         options.Tick.ShouldBe(TimeSpan.FromSeconds(15));
         options.ClaimBatchSize.ShouldBe(10);
-        options.LeaseSeconds.ShouldBe(600);
+        options.LeaseSeconds.ShouldBe(1200);
         options.Fault().ShouldBeNull();
         options.Interval.ShouldBe(TimeSpan.FromMinutes(1));
         options.MaxInterval.ShouldBe(TimeSpan.FromMinutes(15));
@@ -584,7 +584,7 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("LeaseSeconds", "399")]
+    [InlineData("LeaseSeconds", "799")]
     [InlineData("Tick", "1.00:00:01")]
     [InlineData("MaxInterval", "30.00:00:01")]
     [InlineData("ClaimBatchSize", "0")]
