@@ -472,7 +472,6 @@ class LabelTests(unittest.TestCase):
             "sum by (service_name, reason) (increase(jobs_ended_total[5m])) > 0",
             "sum(increase(jobs_ended_total[5m])) by (reason) > 0",
             'sum(increase(jobs_ended_total{reason="x"}[5m])) > 0',
-            "jobs_open and on (reason) jobs_ended_total",
             'label_replace(jobs_open, "team", "$1", "reason", "(.+)")'
         ):
             with self.subTest(expression=expression):
@@ -489,6 +488,21 @@ class LabelTests(unittest.TestCase):
         found = self.failures("sum by (outcome) (jobs_wait_seconds_count) > sum by (outcome) (jobs_ended_total)")
 
         self.assertEqual(1, len(found), found)
+
+    def test_a_join_label_is_asked_of_each_side(self) -> None:
+        for expression, refused in (
+            ("jobs_open and on (reason) jobs_ended_total", 2),
+            ("jobs_ended_total unless on (outcome) jobs_wait_seconds_count", 1),
+            ("jobs_wait_seconds_count unless on (outcome) jobs_ended_total", 1),
+            ("jobs_ended_total unless on (service_name) jobs_open unless on (job_kind) jobs_wait_seconds_count", 1),
+            ("jobs_ended_total * on (service_name) group_left (job_kind) jobs_ended_total", 1),
+            ("jobs_ended_total * on (service_name) group_left (job_kind) jobs_wait_seconds_count", 0),
+            ("jobs_wait_seconds_count * on (service_name) group_right (job_kind) jobs_ended_total", 0),
+            ("jobs_ended_total unless ignoring (outcome) jobs_wait_seconds_count", 0),
+            ("sum(jobs_ended_total unless on (outcome) jobs_ended_total) > 0 or jobs_wait_seconds_count", 0)
+        ):
+            with self.subTest(expression=expression):
+                self.assertEqual(refused, len(self.failures(expression)), self.failures(expression))
 
     def test_a_value_nothing_records_is_refused_each_alternative_on_its_own(self) -> None:
         for value in ("gone", "ghost", "done|gone"):

@@ -69,6 +69,7 @@ inputs.
 **Check 11 reads the labels and their values from the C# and copies neither.** An instrument kept in a field
 carries the labels its own `Add` and `Record` calls name. An observable gauge is written by a callback the scan
 cannot follow, so it is held to its file's literals, and a label a neighbouring gauge in that file carries passes.
+A label in `on (…)` is asked of both sides of the join, though not whether an aggregation there has dropped it.
 `LABEL_VALUES` says where each compared value is written, `OPEN_LABELS` names the labels whose values no source
 here decides, and an exporter's labels stand beside its metric in `EXTERNAL_METRICS`.
 
