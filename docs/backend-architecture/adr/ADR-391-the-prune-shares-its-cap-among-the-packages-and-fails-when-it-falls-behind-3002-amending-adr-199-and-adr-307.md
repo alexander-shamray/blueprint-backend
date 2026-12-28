@@ -35,7 +35,9 @@ whose cache no longer waits for every tagged version of the other packages.
 **Amended by
 [ADR-414](ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md)**:
 a run that leaves more than the next can delete fails only where its backlog has
-grown over two days, or where that cannot be read.
+grown over two days, or where a read that would say was refused, as
+[ADR-422](ADR-422-a-prune-whose-earlier-runs-hold-no-backlog-warns-and-fails-only-where-a-read-was-refused-3217-amending-adr-414.md)
+amends it.
 
 ---
 

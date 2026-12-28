@@ -33,6 +33,11 @@ pause. The size of the cap is still the owner's.
 [ADR-391](ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md),
 whose run failed whenever it left more than the next could delete.
 
+**Amended by
+[ADR-422](ADR-422-a-prune-whose-earlier-runs-hold-no-backlog-warns-and-fails-only-where-a-read-was-refused-3217-amending-adr-414.md)**:
+where no earlier run gives a figure, the run passes with a warning if all of them were read, and fails if a read was
+refused.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
