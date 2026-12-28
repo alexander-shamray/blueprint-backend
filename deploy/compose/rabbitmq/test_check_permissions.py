@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The broker permission gate's suite. Each case mutates a parsed copy of the real `definitions.json`, since a fixture
-would be a second specification, and must go red.
+"""The broker permission gate's suite. The grant cases mutate a parsed copy of the real `definitions.json`, since a
+fixture would be a second specification.
 
     py -3.14 -m unittest discover -s deploy/compose/rabbitmq"""
 

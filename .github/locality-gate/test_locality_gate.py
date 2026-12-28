@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Negative cases for the locality gate; the last block reads the map this repository ships, not a fixture.
+"""Negative cases for the locality gate; `TheShippedMap` reads the map this repository ships, not a fixture.
 
     py -3.14 -m unittest discover -s .github/locality-gate"""
 
