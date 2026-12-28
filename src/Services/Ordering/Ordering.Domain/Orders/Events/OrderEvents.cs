@@ -32,7 +32,7 @@ public sealed record OrderChargeSnapshot(string Kind, Money Amount, Money Discou
 /// <remarks><paramref name="AuthorisationAmount"/> defaulted: an outbox row older than it was placed when
 /// every bound was its quantity, so its amount is <paramref name="Total"/> (ADR-315). <paramref name="Breakdown"/>
 /// and <paramref name="Charges"/> are last and defaulted on each event that has them: an older row says none (ADR-337,
-/// ADR-339).</remarks>
+/// ADR-339). So are the hold's two times, which an order held to no time has none of.</remarks>
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -42,7 +42,9 @@ public sealed record OrderPlacedDomainEvent(
     DateTimeOffset OccurredAt,
     Money? AuthorisationAmount = null,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    DateTimeOffset? PriceHeldUntil = null,
+    DateTimeOffset? PriceLimit = null) : IDomainEvent;
 
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,

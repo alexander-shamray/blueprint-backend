@@ -40,6 +40,8 @@ public class OrderPricingTests
 
     private readonly Orders _orders = new();
 
+    private readonly StatedPriceHold _hold = new();
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -322,6 +324,31 @@ public class OrderPricingTests
     }
 
     [Fact]
+    public async Task An_order_keeps_the_hold_it_was_placed_under_when_the_rules_change()
+    {
+        _hold.Current = PriceHoldRules.Off with { Enabled = true, DefaultWindow = TimeSpan.FromMinutes(20) };
+        await PlaceAsync(Command([new(Lamp, 1m)]));
+        _hold.Current = _hold.Current with { DefaultWindow = TimeSpan.FromMinutes(10) };
+        await PlaceAsync(Command([new(Lamp, 1m)]));
+        _hold.Current = PriceHoldRules.Off;
+        await PlaceAsync(Command([new(Lamp, 1m)]));
+
+        _orders.Added.Select(order => order.PriceWindow)
+            .ShouldBe([TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(10), null]);
+    }
+
+    [Fact]
+    public async Task A_total_the_customer_was_not_shown_is_refused_with_the_hold_on_too()
+    {
+        _hold.Current = PriceHoldRules.Off with { Enabled = true };
+
+        (await PlaceAsync(Command([new(Lamp, 1m)]) with { QuotedTotal = 1m })).Error.Code
+            .ShouldBe("order.total_changed");
+
+        _orders.Added.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task An_order_that_reaches_its_handler_unpriced_is_a_fault_and_not_an_order()
     {
         PlaceOrderHandler handler = new(
@@ -331,6 +358,7 @@ public class OrderPricingTests
             new NobodyErased(),
             new NoCarts(),
             Customer,
+            _hold,
             TimeProvider.System);
 
         await Should.ThrowAsync<InvariantViolationException>(
@@ -367,7 +395,7 @@ public class OrderPricingTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         PricedOrderContext pricing = new();
         PlaceOrderHandler handler =
-            new(_orders, pricing, Asked, new NobodyErased(), new NoCarts(), Customer, TimeProvider.System);
+            new(_orders, pricing, Asked, new NobodyErased(), new NoCarts(), Customer, _hold, TimeProvider.System);
 
         return new PlaceOrderPricing(Pricer(), Asked, pricing, new NoMarkers(), new IdempotencyContext())
             .HandleAsync(command, () => handler.HandleAsync(command, ct), ct);

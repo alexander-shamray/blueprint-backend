@@ -105,6 +105,19 @@ public sealed class Order : AggregateRoot<OrderId>
     /// (ADR-319, ADR-335).</summary>
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
+    /// <summary>When the prices stop being held; null, as the two below are, where they are held to no time.
+    /// </summary>
+    public DateTimeOffset? PriceHeldUntil { get; private set; }
+
+    /// <summary>How long a price is held for, as the rules said when the order was placed.</summary>
+    public TimeSpan? PriceWindow { get; private set; }
+
+    /// <summary>The latest any wait of the unpaid order may run to.</summary>
+    public DateTimeOffset? PriceLimit { get; private set; }
+
+    /// <summary>Which payment the customer is asked for: the first, until a new price is agreed.</summary>
+    public int PaymentAttempt { get; private set; } = 1;
+
     private PackerId? _packingClaimedBy;
 
     private DateTimeOffset? _packingClaimedAt;
@@ -173,7 +186,8 @@ public sealed class Order : AggregateRoot<OrderId>
         bool pricesIncludeTax = true,
         IReadOnlyList<ChargeItem>? charges = null,
         IReadOnlyList<DiscountItem>? discounts = null,
-        OrderId? id = null)
+        OrderId? id = null,
+        PriceHoldRules? hold = null)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one would make AddLine's
@@ -224,6 +238,9 @@ public sealed class Order : AggregateRoot<OrderId>
             .Total()
             .Amount;
 
+        if (hold is { Enabled: true })
+            order.HoldPrices(hold, now);
+
         order.Status = OrderStatus.AwaitingStock;
         // Lines travel with the event: the integration contract needs them so
         // Inventory can reserve stock (§9.6), and a handler must not have to
@@ -238,9 +255,20 @@ public sealed class Order : AggregateRoot<OrderId>
                 now,
                 order.AuthorisationAmount,
                 order.Breakdown(),
-                order.SnapshotCharges()));
+                order.SnapshotCharges(),
+                order.PriceHeldUntil,
+                order.PriceLimit));
 
         return order;
+    }
+
+    private void HoldPrices(PriceHoldRules hold, DateTimeOffset now)
+    {
+        TimeSpan window = hold.WindowFor(_currency, _lines.Select(line => line.UnitPrice.Amount), Total.Amount);
+
+        PriceWindow = window;
+        PriceHeldUntil = now + window;
+        PriceLimit = now + hold.OverallLimit;
     }
 
     private void AddLine(OrderItem item)

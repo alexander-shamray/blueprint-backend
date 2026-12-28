@@ -1,7 +1,7 @@
 namespace Ordering.Domain.Orders;
 
-/// <summary>When each wait of an unpaid order ends, none past the order's limit.</summary>
-/// <remarks>Null where too little is left to begin the wait, and the order is out of time.</remarks>
+/// <summary>When each wait of an unpaid order ends, none past the order's limit; null where too little is left to begin
+/// the wait, and the order is out of time.</summary>
 public static class PriceHoldTimes
 {
     /// <summary>Less than this is no time to pay in, nor to answer in.</summary>

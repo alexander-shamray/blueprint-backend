@@ -7,6 +7,8 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Domain;
 using Common.Infrastructure.Outbox;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Ordering.Application;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.PlaceOrder;
@@ -89,6 +91,73 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
                 && r.Lane == OutboxLane.Broker);
         row.Payload.ShouldContain(location.ToString());
     }
+
+    /// <summary>For longer than a day, which a time column could not store.</summary>
+    [Fact]
+    public async Task An_order_placed_with_the_hold_on_stores_until_when_and_says_so_on_the_wire()
+    {
+        await using WebApplicationFactory<Program> host = fixture.DeriveHost(builder => builder
+            .UseSetting("Ordering:PriceHold:Enabled", "true")
+            .UseSetting("Ordering:PriceHold:DefaultWindow", "1.06:00:00")
+            .UseSetting("Ordering:PriceHold:OverallLimit", "2.00:00:00"));
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 19.99m, "EUR");
+
+        HttpResponseMessage response = await PlaceAsync(product, host: host);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Guid id = await IdOfAsync(response);
+        DateTimeOffset placedAt = await fixture.ScalarAsync<DateTimeOffset>(
+            "SELECT Value = PlacedAt FROM ordering.Orders WHERE Id = {0}",
+            id);
+        (await fixture.ScalarAsync<long>("SELECT Value = PriceWindow FROM ordering.Orders WHERE Id = {0}", id))
+            .ShouldBe(TimeSpan.FromHours(30).Ticks);
+        (await fixture.ScalarAsync<int>("SELECT Value = PaymentAttempt FROM ordering.Orders WHERE Id = {0}", id))
+            .ShouldBe(1);
+        DateTimeOffset heldUntil = await fixture.ScalarAsync<DateTimeOffset>(
+            "SELECT Value = PriceHeldUntil FROM ordering.Orders WHERE Id = {0}",
+            id);
+        DateTimeOffset limit = await fixture.ScalarAsync<DateTimeOffset>(
+            "SELECT Value = PriceLimit FROM ordering.Orders WHERE Id = {0}",
+            id);
+        heldUntil.ShouldBe(placedAt.AddHours(30));
+        limit.ShouldBe(placedAt.AddDays(2));
+
+        JsonElement placed = await PlacedOnTheWireAsync();
+        placed.GetProperty("PriceHeldUntil").GetDateTimeOffset().ShouldBe(heldUntil);
+        placed.GetProperty("PriceLimit").GetDateTimeOffset().ShouldBe(limit);
+    }
+
+    [Fact]
+    public async Task An_order_placed_with_the_hold_off_stores_no_deadline_and_publishes_none()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 19.99m, "EUR");
+
+        Guid id = await IdOfAsync(await PlaceAsync(product));
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*) FROM ordering.Orders
+            WHERE Id = {0} AND PriceHeldUntil IS NULL AND PriceWindow IS NULL AND PriceLimit IS NULL
+                AND PaymentAttempt = 1
+            """,
+            id))
+            .ShouldBe(1);
+        JsonElement placed = await PlacedOnTheWireAsync();
+        foreach (string absent in new[] { "PriceHeldUntil", "PriceLimit" })
+        {
+            if (placed.TryGetProperty(absent, out JsonElement value))
+                value.ValueKind.ShouldBe(JsonValueKind.Null);
+        }
+    }
+
+    private async Task<JsonElement> PlacedOnTheWireAsync() =>
+        JsonSerializer.Deserialize<JsonElement>(
+            (await fixture.OutboxAsync())
+                .Single(r => r.MessageType.Contains(nameof(OrderPlaced), StringComparison.Ordinal)
+                    && r.Lane == OutboxLane.Broker)
+                .Payload);
 
     [Theory]
     [InlineData(null, "Ask")]
@@ -703,9 +772,9 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         response.StatusCode.ShouldBe(HttpStatusCode.OK, "a read never answers such a subject with a 500 (§11.4)");
     }
 
-    private HttpClient Authenticated(Guid? caller = null)
+    private HttpClient Authenticated(Guid? caller = null, WebApplicationFactory<Program>? host = null)
     {
-        HttpClient client = fixture.Factory.CreateClient();
+        HttpClient client = (host ?? fixture.Factory).CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, (caller ?? Caller).ToString());
         client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, OrderingPermissions.Write);
 
@@ -721,8 +790,9 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         Guid? caller = null,
         AddressDto? address = null,
         string? substitution = null,
-        Guid? location = null) =>
-        Authenticated(caller).PostAsJsonAsync(
+        Guid? location = null,
+        WebApplicationFactory<Program>? host = null) =>
+        Authenticated(caller, host).PostAsJsonAsync(
             "/v1/orders",
             new PlaceOrderCommand(
                 commandId ?? Guid.CreateVersion7(),

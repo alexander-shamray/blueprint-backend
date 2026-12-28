@@ -23,12 +23,14 @@ public sealed record PricedOrder(
     OrderId? ReservedFor = null)
 {
     /// <summary>The order itself, which a quote reads and drops and <c>PlaceOrderHandler</c> adds (ADR-345).</summary>
+    /// <param name="hold">How long its prices are held; a quote, which holds none, passes none.</param>
     public Result<Order> Place(
         CustomerId customer,
         Address shippingAddress,
         IReadOnlyList<Guid> erasedUnder,
         DateTimeOffset now,
-        SubstitutionPolicy substitution = SubstitutionPolicy.Ask)
+        SubstitutionPolicy substitution = SubstitutionPolicy.Ask,
+        PriceHoldRules? hold = null)
     {
         var order = Order.Place(
             customer,
@@ -41,7 +43,8 @@ public sealed record PricedOrder(
             PricesIncludeTax,
             Charges,
             Discounts,
-            ReservedFor);
+            ReservedFor,
+            hold);
 
         // On the authorisation amount, the larger of the two and the one consumers record (ADR-315).
         return order.AuthorisationAmount.Amount >= OrderAmounts.Ceiling

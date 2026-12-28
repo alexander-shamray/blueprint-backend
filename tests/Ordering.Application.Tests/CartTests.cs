@@ -481,7 +481,7 @@ public class CartTests
             CartVersion: version);
         PricedOrderContext pricing = new();
         PlaceOrderHandler handler =
-            new(_orders, pricing, Asked, _erasures, _carts, Customer, TimeProvider.System);
+            new(_orders, pricing, Asked, _erasures, _carts, Customer, new StatedPriceHold(), TimeProvider.System);
 
         return new PlaceOrderPricing(Pricer(), Asked, pricing, new NoMarkers(), new IdempotencyContext())
             .HandleAsync(command, () => handler.HandleAsync(command, Ct), Ct);

@@ -303,6 +303,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                         new PersonalDataErasureRepository(db),
                         new CartRepository(db),
                         new Caller(Subject),
+                        fixture.Factory.Services.GetRequiredService<IPriceHoldRules>(),
                         TimeProvider.System)
                     .HandleAsync(command, token),
                 ct),
