@@ -1,7 +1,7 @@
 namespace Web.Bff.Orders;
 
 /// <summary>What <c>bff.Orders.Repricing</c> holds: an <c>OrderRepriced</c>'s amounts beside its total, and its lines
-/// (ADR-415).</summary>
+/// (ADR-416).</summary>
 /// <remarks>The read lays the amounts over the placement's <see cref="StoredBreakdown"/>, whose charges and tax
 /// treatment stand: the event says neither, and it may arrive first.</remarks>
 public sealed record StoredRepricing(

@@ -253,7 +253,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced` (nothing publishes it yet, [ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)), `OrderPriceHoldExtended`, `OrderPriceProposed`, `OrderPriceProposalClosed` (nothing publishes these three yet, [ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)), `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentAttemptEnded` (nothing consumes it yet, ADR-413), `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced` (nothing publishes it yet, [ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)), `OrderPriceHoldExtended`, `OrderPriceProposed`, `OrderPriceProposalClosed` (nothing publishes these three yet, [ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)), `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentAttemptEnded` (nothing consumes it yet, ADR-413), `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `PaymentAttemptEnded`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `OrderPlaced`, `OrderRepriced`, `OrderAmended`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `EndPaymentAttempt`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -1241,7 +1241,7 @@ and neither do the three events of a proposal
 nor does `OrderRepriced`, whose `RepricedLine` is a record of its own and names its line by id
 ([ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)),
 nor do the three events of a held price, one of which has a `ProposedPrice` for each line whose price changed
-([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 `RegularPurchasesRunningOut` is about no order: it names a reminder, the
 customer and their `ErasedUnder`, and no product
 ([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
@@ -1462,7 +1462,7 @@ An unpaid order's price is held until the `PriceHeldUntil` of its `OrderPlaced`,
 while the price stands. `OrderPriceProposed` puts a changed one to the buyer, `OrderPriceProposalClosed` says how that
 ended, and `OrderRepriced` brings the prices the order then has. `Web.Bff` consumes the four on `bff-amendment-events`,
 and Ordering publishes none of them yet
-([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,
@@ -2028,7 +2028,7 @@ picking service did not find
 are all `out_of_stock`, and an authorisation declined and one that timed out
 are both `declined`. An order that ended because its buyer declined a new price,
 or never answered it, is `cancelled`, since no card was refused
-([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 A payment provider's own decline reasons never travel —
 they are its codes and an open set (ADR-049) — so they stop at the service that
 owns them.
@@ -2066,7 +2066,7 @@ that arrives as `OrderCancelled`.
   distinction the table above exists to draw, and a delivered order's own
   status. The timestamp is the first refund's and the amount their sum. A
   refund that names an `EndedAttempt` is none of the order's and changes neither
-  ([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+  ([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 - **`cancellable`**, a hint as §10.7 words it. Only the order service knows:
   the rule is `Order.Cancel`'s, and during the window between a despatch
   reaching the saga and reaching this queue the hint reads `true` while the
@@ -2137,11 +2137,11 @@ It never carries the action's value: the client reads that from Payments'
 action read, and compares `expiresAt` with its own clock, since the row does
 not move when the action lapses. It is the order's first payment's alone, and of
 that the live attempt's: once the order is re-priced, an earlier attempt's is
-gone ([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+gone ([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 
 **An unpaid order's price is held until `priceHeldUntil`, and a new one that
 waits on the buyer is there as `priceProposal`**
-([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 Each is null once the order has an authorisation or is no longer `placed`, and
 for an order with no hold or no open question; the list carries neither. A
 `priceProposal` is `proposalId`, `heldTotal` and `total`, what the order comes

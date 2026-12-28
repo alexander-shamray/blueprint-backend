@@ -13,7 +13,7 @@ public static class CancellationOutcome
                 CancelReasons.OutOfStock or CancelReasons.StockTimeout => BuyerStatuses.OutOfStock,
                 CancelReasons.PaymentDeclined or CancelReasons.PaymentTimeout => BuyerStatuses.Declined,
 
-                // The buyer's own answer or silence, and no card was refused (ADR-415).
+                // The buyer's own answer or silence, and no card was refused (ADR-416).
                 CancelReasons.PriceDeclined or CancelReasons.PriceUnanswered => BuyerStatuses.Cancelled,
 
                 // customer_request, and any code outside CancelReasons: the member that claims least (E.6.10).

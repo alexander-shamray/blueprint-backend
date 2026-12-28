@@ -63,7 +63,7 @@ public sealed class OrderProjection(
                 TaxRate decimal(38, 10) '$.TaxRate') AS l;
         """;
 
-    /// <summary>ADR-415: the last re-pricing's prices, on the lines of an order no amendment has replaced.</summary>
+    /// <summary>ADR-416: the last re-pricing's prices, on the lines of an order no amendment has replaced.</summary>
     private const string RepriceLinesSql =
         """
         UPDATE l
@@ -98,7 +98,7 @@ public sealed class OrderProjection(
         """;
 
     /// <summary>A placement's or a confirmation's parts go with its total. A re-pricing that came first wrote a total
-    /// and kept no parts, so there the parts still land, and the read lays its amounts over them (ADR-415).</summary>
+    /// and kept no parts, so there the parts still land, and the read lays its amounts over them (ADR-416).</summary>
     private const string BreakdownSql =
         """
         CASE
@@ -427,7 +427,7 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>ADR-415: a hold that goes on, which moves nothing but its deadline.</summary>
+    /// <summary>ADR-416: a hold that goes on, which moves nothing but its deadline.</summary>
     private const string HoldExtendedSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target
@@ -444,7 +444,7 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>ADR-415: a higher attempt's prices. An amendment's total and lines stand over them, whichever came
+    /// <summary>ADR-416: a higher attempt's prices. An amendment's total and lines stand over them, whichever came
     /// first; the most to be charged does not, since no amendment says it (ADR-315).</summary>
     private const string RepricedSql =
         $"""
@@ -491,7 +491,7 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>ADR-415: what was proposed, once. <c>AsOf</c> moves only where the read shows it as open.</summary>
+    /// <summary>ADR-416: what was proposed, once. <c>AsOf</c> moves only where the read shows it as open.</summary>
     private const string PriceProposedSql =
         $"""
         SET XACT_ABORT ON;
@@ -538,7 +538,7 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>ADR-415: that a price proposal ended. Its re-pricing may have ended it already, and moved
+    /// <summary>ADR-416: that a price proposal ended. Its re-pricing may have ended it already, and moved
     /// <c>AsOf</c> as it did.</summary>
     private const string PriceProposalClosedSql =
         $"""
@@ -612,7 +612,7 @@ public sealed class OrderProjection(
         """;
 
     /// <summary>The one action an attempt asks for, over an earlier attempt's and never over a later one's or a later
-    /// price (ADR-415).</summary>
+    /// price (ADR-416).</summary>
     /// <remarks>An action with no attempt beside it is the version before's, which knew only the first (ADR-248).
     /// </remarks>
     private const string ActionRequiredSql =

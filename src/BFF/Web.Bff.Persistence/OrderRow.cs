@@ -25,12 +25,12 @@ public sealed class OrderRow
     /// <summary>Until when an unpaid order keeps its prices, the latest it was told; null without a hold.</summary>
     public DateTimeOffset? PriceHeldUntil { get; private set; }
 
-    /// <summary>The payment attempt the order's prices are for, which only a higher one's re-pricing moves (ADR-415).
+    /// <summary>The payment attempt the order's prices are for, which only a higher one's re-pricing moves (ADR-416).
     /// </summary>
     public int PricedAttempt { get; private set; }
 
     /// <summary>The last re-pricing's amounts and line prices, as JSON; null while the placement's stand.</summary>
-    /// <remarks>Kept because it may arrive before the lines it prices and the charges it leaves as they were (ADR-415).
+    /// <remarks>Kept because it may arrive before the lines it prices and the charges it leaves as they were (ADR-416).
     /// </remarks>
     public string? Repricing { get; private set; }
 

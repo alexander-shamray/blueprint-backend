@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Web.Bff.Persistence.Migrations;
 
 /// <summary>An order keeps until when its price is held, its last re-pricing and each price put to its buyer, and its
-/// payment action the attempt that asked for it (ADR-415).</summary>
+/// payment action the attempt that asked for it (ADR-416).</summary>
 /// <remarks>Additive, each new column nullable or defaulted, so the version before reads and writes the table as it did
 /// (§7.4).</remarks>
 public partial class AddOrderPriceHold : Migration

@@ -102,11 +102,11 @@ public sealed record ProposalFacts(
     IReadOnlyList<ProposalLine> Lines,
     ProposalPayment? Payment);
 
-/// <summary>One line whose unit price the proposal would change (ADR-415).</summary>
+/// <summary>One line whose unit price the proposal would change (ADR-416).</summary>
 public sealed record ProposedPriceFacts(Guid LineId, Guid ProductId, Money HeldUnitPrice, Money UnitPrice);
 
 /// <summary>A new price waiting on the buyer once the held one lapsed, apart from an amendment's
-/// <see cref="ProposalFacts"/>: an unanswered one cancels the order (ADR-415).</summary>
+/// <see cref="ProposalFacts"/>: an unanswered one cancels the order (ADR-416).</summary>
 /// <param name="HeldAuthorisation">The most they may be charged today; <c>Authorisation</c>, if they accept.</param>
 /// <param name="Lines">Empty where only a discount, a charge or a tax moved the total.</param>
 public sealed record PriceProposalFacts(

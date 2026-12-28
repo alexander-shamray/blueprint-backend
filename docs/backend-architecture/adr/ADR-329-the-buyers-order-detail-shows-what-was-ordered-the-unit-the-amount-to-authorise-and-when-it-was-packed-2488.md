@@ -62,7 +62,7 @@ the buyer nothing new.
 the detail also carries `breakdown`, and each line its `discount`, `tax` and
 `taxRate`, none of which the list carries.
 
-**Amended by [ADR-415](ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
+**Amended by [ADR-416](ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
 `OrderRepriced` carries the authorisation amount too, and a later attempt's replaces the placement's.
 
 ---

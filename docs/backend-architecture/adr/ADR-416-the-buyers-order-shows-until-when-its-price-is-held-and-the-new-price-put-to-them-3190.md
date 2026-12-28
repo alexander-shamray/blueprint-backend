@@ -1,4 +1,4 @@
-# ADR-415 — The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-324, ADR-329, ADR-341 and ADR-413
+# ADR-416 — The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-324, ADR-329, ADR-341 and ADR-413
 
 **Decision.** Ordering's contracts say how long an unpaid order's price is held, and put a new price to its buyer once
 the hold has lapsed. The BFF shows both on the order's detail and event stream, and Payments says which refund returns

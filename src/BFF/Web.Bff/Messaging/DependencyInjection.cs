@@ -33,7 +33,7 @@ public static class DependencyInjection
     /// <summary>ADR-329's packings, on an endpoint no earlier release listens on, as the renames are.</summary>
     public const string PackingsQueue = "bff-packing-events";
 
-    /// <summary>ADR-335's proposals, on an endpoint no earlier release listens on, as the packings are, and ADR-415's
+    /// <summary>ADR-335's proposals, on an endpoint no earlier release listens on, as the packings are, and ADR-416's
     /// prices.</summary>
     /// <remarks>The release before listens here and would skip a price, so none is published until this one is on every
     /// replica (ADR-026).</remarks>

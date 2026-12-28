@@ -98,7 +98,7 @@ under which a channel with no read by key was started again at every check, and
 [ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md),
 whose `Sequence` numbered the first payment and its supplements alone.
 
-**Amended by [ADR-415](ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
+**Amended by [ADR-416](ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
 both refund events carry an optional `EndedAttempt`, and the BFF leaves the order as it was on such a refund.
 
 ---

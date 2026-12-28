@@ -124,7 +124,7 @@ public sealed class OrderReader(IDbConnectionFactory connections)
             ON p.ProductId = l.ProductId
         OUTER APPLY ({LocalisedName}) n;
 
-        -- A re-pricing for the proposal's attempt is its acceptance, applied before its own end arrives (ADR-415).
+        -- A re-pricing for the proposal's attempt is its acceptance, applied before its own end arrives (ADR-416).
         SELECT TOP (1) pp.ProposalId, pp.Currency, pp.HeldTotalAmount, pp.TotalAmount, pp.HeldAuthorisationAmount,
             pp.AuthorisationAmount, pp.ExpiresAt, pp.Lines
         FROM bff.OrderPriceProposals pp
