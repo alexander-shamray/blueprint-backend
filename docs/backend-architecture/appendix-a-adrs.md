@@ -429,6 +429,8 @@ decision looks wrong.
 | **ADR-420** | [An unpaid order's held price is compared with the current one, and a higher one is its customer's to accept (#3193), amending ADR-335 and ADR-345](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md) |
 | **ADR-421** | [A telephone code signs in no holder of a role, and a number has a day's allowance of typed codes (#3014), amending ADR-303](adr/ADR-421-a-telephone-code-signs-in-no-holder-of-a-role-and-a-number-has-a-days-allowance-of-typed-codes-3014-amending-adr-303.md) |
 | **ADR-422** | [A prune whose earlier runs hold no backlog warns, and fails only where a read was refused (#3217), amending ADR-414](adr/ADR-422-a-prune-whose-earlier-runs-hold-no-backlog-warns-and-fails-only-where-a-read-was-refused-3217-amending-adr-414.md) |
+| **ADR-423** | [A sale closed by hand is settled by a read that began after the close, by the platform's clock too (#3014), amending ADR-370](adr/ADR-423-a-sale-closed-by-hand-is-settled-by-a-read-that-began-after-the-close-3014.md) |
+| **ADR-424** | [A fridge scan's frame uploads in a place of its own, and takes a reading place once it has arrived (#3014), amending ADR-369](adr/ADR-424-a-fridge-scans-frame-uploads-in-a-place-of-its-own-3014.md) |
 
 ---
 
