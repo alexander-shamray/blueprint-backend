@@ -12,5 +12,8 @@ internal sealed class PaymentOrderRow
     public DateTimeOffset? CancelledAt { get; set; }
     public int? Revision { get; set; }
     public DateTimeOffset? DispatchedAt { get; set; }
+    public int Attempt { get; set; } = 1;
+    public int? EndedAttempt { get; set; }
+    public DateTimeOffset? AttemptEndedAt { get; set; }
     public string ErasedUnder { get; set; } = "[]";
 }

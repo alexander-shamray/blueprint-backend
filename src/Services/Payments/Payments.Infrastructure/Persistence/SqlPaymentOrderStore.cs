@@ -12,13 +12,14 @@ namespace Payments.Infrastructure.Persistence;
 internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrderStore
 {
     // HOLDLOCK: two first writes meet on the key-range lock, so the loser updates rather than failing its insert.
-    // An amendment that came first keeps its total, which a placement is older than (ADR-322).
+    // A placement is older than an amendment (ADR-322) and than a repricing, so what either wrote first stands.
     private const string PlacedSql =
         """
         UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         SET CustomerId = @CustomerId,
-            TotalAmount = CASE WHEN Revision IS NULL THEN @TotalAmount ELSE TotalAmount END,
-            AuthorisationAmount = @AuthorisationAmount, Currency = @Currency, PlacedAt = @PlacedAt,
+            TotalAmount = CASE WHEN Revision IS NULL AND Attempt = 1 THEN @TotalAmount ELSE TotalAmount END,
+            AuthorisationAmount = CASE WHEN Attempt = 1 THEN @AuthorisationAmount ELSE AuthorisationAmount END,
+            Currency = @Currency, PlacedAt = @PlacedAt,
             ErasedUnder = @ErasedUnder
         WHERE OrderId = @OrderId;
 
@@ -66,11 +67,38 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
             VALUES (@OrderId, @TotalAmount, @Currency, @Revision);
         """;
 
+    // Only a later attempt writes. An amendment is of a confirmed order, so its total is newer than any repricing.
+    private const string RepricedSql =
+        """
+        UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
+        SET TotalAmount = CASE WHEN Revision IS NULL THEN @TotalAmount ELSE TotalAmount END,
+            AuthorisationAmount = @AuthorisationAmount, Currency = @Currency, Attempt = @Attempt
+        WHERE OrderId = @OrderId
+            AND Attempt < @Attempt;
+
+        IF @@ROWCOUNT = 0 AND NOT EXISTS (SELECT 1 FROM payments.PaymentOrders WHERE OrderId = @OrderId)
+            INSERT INTO payments.PaymentOrders (OrderId, TotalAmount, AuthorisationAmount, Currency, Attempt)
+            VALUES (@OrderId, @TotalAmount, @AuthorisationAmount, @Currency, @Attempt);
+        """;
+
+    // The highest attempt ended stands, at its first instant. Each CASE reads the row as it was before the update.
+    private const string AttemptEndedSql =
+        """
+        UPDATE payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
+        SET EndedAttempt = CASE WHEN EndedAttempt >= @Attempt THEN EndedAttempt ELSE @Attempt END,
+            AttemptEndedAt = CASE WHEN EndedAttempt >= @Attempt THEN AttemptEndedAt ELSE @EndedAt END
+        WHERE OrderId = @OrderId;
+
+        IF @@ROWCOUNT = 0
+            INSERT INTO payments.PaymentOrders (OrderId, EndedAttempt, AttemptEndedAt)
+            VALUES (@OrderId, @Attempt, @EndedAt);
+        """;
+
     // HOLDLOCK locks the key range when the row is absent, so a first insert waits behind this read.
     private const string LockSql =
         """
         SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt, Revision,
-            DispatchedAt
+            DispatchedAt, Attempt, EndedAttempt, AttemptEndedAt
         FROM payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE OrderId = @OrderId;
 
@@ -161,7 +189,10 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         DateTimeOffset? PlacedAt,
         DateTimeOffset? CancelledAt,
         int? Revision,
-        DateTimeOffset? DispatchedAt);
+        DateTimeOffset? DispatchedAt,
+        int Attempt,
+        int? EndedAttempt,
+        DateTimeOffset? AttemptEndedAt);
 
     public async Task RecordPlacedAsync(
         OrderId id,
@@ -233,6 +264,43 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 cancellationToken: ct));
     }
 
+    public async Task RecordRepricedAsync(
+        OrderId id,
+        int attempt,
+        decimal total,
+        decimal authorisationAmount,
+        string currency,
+        CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                RepricedSql,
+                new
+                {
+                    OrderId = id.Value,
+                    Attempt = attempt,
+                    TotalAmount = total,
+                    AuthorisationAmount = authorisationAmount,
+                    Currency = currency
+                },
+                transaction,
+                cancellationToken: ct));
+    }
+
+    public async Task RecordAttemptEndedAsync(OrderId id, int attempt, DateTimeOffset endedAt, CancellationToken ct)
+    {
+        (DbConnection connection, DbTransaction transaction) = Current();
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                AttemptEndedSql,
+                new { OrderId = id.Value, Attempt = attempt, EndedAt = endedAt },
+                transaction,
+                cancellationToken: ct));
+    }
+
     public async Task RecordSupplementAsync(
         PaymentIntentId payment,
         decimal amount,
@@ -299,7 +367,10 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 row.Revision,
                 row.DispatchedAt)
             {
-                Supplements = supplements
+                Supplements = supplements,
+                Attempt = row.Attempt,
+                EndedAttempt = row.EndedAttempt,
+                AttemptEndedAt = row.AttemptEndedAt
             };
     }
 

@@ -197,6 +197,148 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
         record.IsPlaced.ShouldBeTrue();
     }
 
+    private Task<int> Place(OrderId order, Guid customer, decimal total, decimal authorisation) =>
+        InTransaction(s =>
+            s.RecordPlacedAsync(
+                order,
+                customer,
+                total,
+                authorisation,
+                "EUR",
+                Placed,
+                [],
+                TestContext.Current.CancellationToken));
+
+    private Task<int> Reprice(OrderId order, int attempt, decimal total, decimal authorisation) =>
+        InTransaction(s =>
+            s.RecordRepricedAsync(
+                order,
+                attempt,
+                total,
+                authorisation,
+                "EUR",
+                TestContext.Current.CancellationToken));
+
+    private async Task<PaymentOrderRecord> Read(OrderId order)
+    {
+        PaymentOrderRecord? record = await InTransaction(s =>
+            s.LockAsync(order, TestContext.Current.CancellationToken));
+
+        return record.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_repricing_replaces_both_amounts_and_the_attempt()
+    {
+        OrderId order = OrderId.New();
+        await Place(order, Guid.CreateVersion7(), 40m, 45m);
+
+        await Reprice(order, 2, 50m, 56m);
+        PaymentOrderRecord record = await Read(order);
+
+        record.TotalAmount.ShouldBe(50m);
+        record.AuthorisationAmount.ShouldBe(56m);
+        record.Attempt.ShouldBe(2);
+        record.IsPlaced.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_repricing_already_passed_changes_nothing()
+    {
+        OrderId order = OrderId.New();
+        await Reprice(order, 3, 60m, 66m);
+
+        await Reprice(order, 2, 50m, 56m);
+        PaymentOrderRecord record = await Read(order);
+
+        record.TotalAmount.ShouldBe(60m);
+        record.AuthorisationAmount.ShouldBe(66m);
+        record.Attempt.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task A_placement_after_its_repricing_keeps_the_new_amounts()
+    {
+        OrderId order = OrderId.New();
+        Guid customer = Guid.CreateVersion7();
+        await Reprice(order, 2, 50m, 56m);
+
+        await Place(order, customer, 40m, 45m);
+        PaymentOrderRecord record = await Read(order);
+
+        record.TotalAmount.ShouldBe(50m);
+        record.AuthorisationAmount.ShouldBe(56m);
+        record.Attempt.ShouldBe(2);
+        record.CustomerId.ShouldBe(customer);
+        record.PlacedAt.ShouldBe(Placed);
+    }
+
+    [Fact]
+    public async Task A_repricing_that_arrives_after_an_amendment_keeps_the_amended_total()
+    {
+        // §9.4 orders nothing between two deliveries, and only a confirmed order is amended: the repricing is older.
+        OrderId order = OrderId.New();
+        await InTransaction(s =>
+            s.RecordAmendedAsync(order, 1, 48m, "EUR", TestContext.Current.CancellationToken));
+
+        await Reprice(order, 2, 50m, 56m);
+        PaymentOrderRecord record = await Read(order);
+
+        record.TotalAmount.ShouldBe(48m);
+        record.AuthorisationAmount.ShouldBe(56m);
+        record.Attempt.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task An_amendment_after_a_repricing_keeps_what_the_repricing_held()
+    {
+        OrderId order = OrderId.New();
+        await Place(order, Guid.CreateVersion7(), 40m, 45m);
+        await Reprice(order, 2, 50m, 56m);
+
+        await InTransaction(s =>
+            s.RecordAmendedAsync(order, 1, 48m, "EUR", TestContext.Current.CancellationToken));
+        await Place(order, Guid.CreateVersion7(), 40m, 45m);
+        PaymentOrderRecord record = await Read(order);
+
+        record.TotalAmount.ShouldBe(48m);
+        record.AuthorisationAmount.ShouldBe(56m);
+    }
+
+    [Fact]
+    public async Task The_highest_ended_attempt_stands()
+    {
+        OrderId order = OrderId.New();
+
+        await InTransaction(s =>
+            s.RecordAttemptEndedAsync(order, 2, Cancelled, TestContext.Current.CancellationToken));
+        await InTransaction(s =>
+            s.RecordAttemptEndedAsync(order, 1, Cancelled.AddHours(1), TestContext.Current.CancellationToken));
+        await InTransaction(s =>
+            s.RecordAttemptEndedAsync(order, 2, Cancelled.AddHours(2), TestContext.Current.CancellationToken));
+        PaymentOrderRecord record = await Read(order);
+
+        record.EndedAttempt.ShouldBe(2);
+        record.AttemptEndedAt.ShouldBe(Cancelled);
+        record.Attempt.ShouldBe(1, "an end opens no attempt");
+        record.IsPlaced.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_row_of_the_shape_before_is_on_its_first_attempt()
+    {
+        OrderId order = OrderId.New();
+        await fixture.ExecuteAsync(
+            "INSERT INTO payments.PaymentOrders (OrderId, TotalAmount, Currency) VALUES ({0}, 40, 'EUR')",
+            order.Value);
+
+        PaymentOrderRecord record = await Read(order);
+
+        record.Attempt.ShouldBe(1);
+        record.EndedAttempt.ShouldBeNull();
+        record.AttemptEndedAt.ShouldBeNull();
+    }
+
     [Fact]
     public async Task A_cancellation_with_no_placement_is_a_tombstone_that_is_not_placed()
     {

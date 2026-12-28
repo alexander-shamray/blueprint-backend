@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Contracts.Payments.V1;
 using Common.Domain;
+using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Refunds.Events;
 
@@ -28,7 +29,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         [typeof(PaymentRefundedDomainEvent)] = e => ToContract((PaymentRefundedDomainEvent)e),
         [typeof(PaymentRefundFailedDomainEvent)] = e => ToContract((PaymentRefundFailedDomainEvent)e),
         [typeof(PaymentReportedAfterCancellationDomainEvent)] =
-            e => ToContract((PaymentReportedAfterCancellationDomainEvent)e)
+            e => ToContract((PaymentReportedAfterCancellationDomainEvent)e),
+        [typeof(PaymentAttemptEndedDomainEvent)] = e => ToContract((PaymentAttemptEndedDomainEvent)e)
     };
 
     public IReadOnlyList<object> Map(IReadOnlyList<IDomainEvent> domainEvents)
@@ -99,7 +101,17 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         Kind = e.Kind,
         ExpiresAt = e.ExpiresAt,
-        Sequence = Optional(e.Sequence)
+        Sequence = Optional(e.Sequence),
+        Attempt = e.Sequence < 0 ? new PaymentIntentId(e.OrderId, e.Sequence).Attempt : null
+    };
+
+    private static PaymentAttemptEnded ToContract(PaymentAttemptEndedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Attempt = e.Attempt
     };
 
     private static PaymentCaptured ToContract(PaymentCapturedDomainEvent e) => new()
@@ -169,5 +181,6 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Sequence = Optional(e.Sequence)
     };
 
-    private static int? Optional(int sequence) => sequence == 0 ? null : sequence;
+    // A supplement's alone: below zero is a later attempt, which no contract numbers so (ADR-372).
+    private static int? Optional(int sequence) => sequence > 0 ? sequence : null;
 }

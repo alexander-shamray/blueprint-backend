@@ -450,6 +450,14 @@ namespace Payments.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("Attempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTimeOffset?>("AttemptEndedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<decimal?>("AuthorisationAmount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
@@ -468,6 +476,9 @@ namespace Payments.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("DispatchedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int?>("EndedAttempt")
+                        .HasColumnType("int");
 
                     b.Property<string>("ErasedUnder")
                         .IsRequired()

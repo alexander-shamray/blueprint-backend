@@ -25,6 +25,19 @@ public interface IPaymentOrderStore
     /// <summary>Replaces the total with an amendment's, at its revision; the caller holds the lock (ADR-322).</summary>
     Task RecordAmendedAsync(OrderId id, int revision, decimal total, string currency, CancellationToken ct);
 
+    /// <summary>Replaces both amounts with a later attempt's, and never an earlier one's; the caller holds the lock.
+    /// </summary>
+    Task RecordRepricedAsync(
+        OrderId id,
+        int attempt,
+        decimal total,
+        decimal authorisationAmount,
+        string currency,
+        CancellationToken ct);
+
+    /// <summary>Records the highest attempt ended and its first instant; the caller holds the lock.</summary>
+    Task RecordAttemptEndedAsync(OrderId id, int attempt, DateTimeOffset endedAt, CancellationToken ct);
+
     /// <summary>Records what a customer agreed to pay above what is held; the caller locks first (ADR-372).</summary>
     Task RecordSupplementAsync(PaymentIntentId payment, decimal amount, string currency, CancellationToken ct);
 

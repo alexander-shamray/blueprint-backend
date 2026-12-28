@@ -61,7 +61,16 @@ internal sealed class PaymentsContracts : ContractContext
             OrderId = Order,
             Kind = "redirect",
             ExpiresAt = Occurred.AddMinutes(15),
-            Sequence = 2
+            Sequence = 2,
+            Attempt = 3
+        },
+        [typeof(PaymentAttemptEnded)] = () => new PaymentAttemptEnded
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Attempt = 2
         },
         [typeof(PaymentReportedAfterCancellation)] = () => new PaymentReportedAfterCancellation
         {
@@ -115,7 +124,8 @@ internal sealed class PaymentsContracts : ContractContext
             Reason = "insufficient_funds"
         },
         [typeof(AuthoriseSupplementaryPayment)] = () => new AuthoriseSupplementaryPayment(Order, 2, 12.40m, "EUR"),
-        [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR"),
+        [typeof(AuthorisePayment)] = () => new AuthorisePayment(Order, 999.98m, "EUR") { Attempt = 2 },
+        [typeof(EndPaymentAttempt)] = () => new EndPaymentAttempt(Order, 2),
         [typeof(CapturePayment)] = () => new CapturePayment(Order, 990.00m, "EUR"),
         [typeof(RefundPayment)] = () => new RefundPayment(Order, Refund, 120.50m, "EUR", "goods_returned")
         {
@@ -150,7 +160,11 @@ internal sealed class PaymentsContracts : ContractContext
         "Common.Contracts.Payments.V1.PaymentCaptureFailed.Sequence",
         "Common.Contracts.Payments.V1.PaymentRefunded.Sequence",
         "Common.Contracts.Payments.V1.PaymentRefundFailed.Sequence",
-        "Common.Contracts.Payments.V1.RefundPayment.Sequence"
+        "Common.Contracts.Payments.V1.RefundPayment.Sequence",
+
+        // Absent means the order's first attempt, which was its only one before a repricing.
+        "Common.Contracts.Payments.V1.AuthorisePayment.Attempt",
+        "Common.Contracts.Payments.V1.PaymentActionRequired.Attempt"
     ];
 
     public override Type[] CommandRoots =>
@@ -158,6 +172,7 @@ internal sealed class PaymentsContracts : ContractContext
         typeof(AuthorisePayment),
         typeof(AuthoriseSupplementaryPayment),
         typeof(CapturePayment),
+        typeof(EndPaymentAttempt),
         typeof(RefundPayment)
     ];
 
@@ -168,6 +183,9 @@ internal sealed class PaymentsContracts : ContractContext
         (typeof(AuthorisePayment), "OrderId"),
         (typeof(AuthorisePayment), "Amount"),      // instruction, not authority
         (typeof(AuthorisePayment), "Currency"),    // the same
+        (typeof(AuthorisePayment), "Attempt"),     // which payment, never whose
+        (typeof(EndPaymentAttempt), "OrderId"),
+        (typeof(EndPaymentAttempt), "Attempt"),    // which payment, never whose
         (typeof(AuthoriseSupplementaryPayment), "OrderId"),
         (typeof(AuthoriseSupplementaryPayment), "Sequence"),   // which payment, never whose
         (typeof(AuthoriseSupplementaryPayment), "Amount"),     // instruction, not authority

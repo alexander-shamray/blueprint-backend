@@ -34,13 +34,27 @@ public sealed record PaymentOrderRecord(
 
     public IReadOnlyList<PaymentSupplement> Supplements { get; init; } = [];
 
+    /// <summary>The attempt at the first payment that the record's amounts are for.</summary>
+    public int Attempt { get; init; } = 1;
+
+    /// <summary>The highest attempt ended, and when; null while none has.</summary>
+    public int? EndedAttempt { get; init; }
+
+    public DateTimeOffset? AttemptEndedAt { get; init; }
+
+    /// <summary>The first payment, named by <see cref="PaymentIntentId.First"/> of attempt 1, is the current
+    /// attempt's; any other payment is itself.</summary>
+    public PaymentIntentId Current(PaymentIntentId payment) =>
+        payment.Sequence == 0 ? PaymentIntentId.First(OrderId, Attempt) : payment;
+
     public PaymentSupplement? SupplementOf(PaymentIntentId payment) =>
         payment.IsSupplement ? Supplements.FirstOrDefault(s => s.Sequence == payment.Sequence) : null;
 
-    /// <summary>Why a payment is no longer wanted, one of <see cref="DeclineReasons"/>: its order was cancelled, or
-    /// its proposal closed unapplied; null while it is wanted (ADR-372).</summary>
+    /// <summary>Why a payment is no longer wanted, one of <see cref="DeclineReasons"/>: its order was cancelled, its
+    /// attempt ended or its proposal closed unapplied; null while it is wanted (ADR-372).</summary>
     public string? EndedBecause(PaymentIntentId payment) =>
         IsCancelled ? DeclineReasons.OrderCancelled
+        : !payment.IsSupplement && payment.Attempt <= EndedAttempt ? DeclineReasons.Repriced
         : SupplementOf(payment)?.ClosedAt is not null ? DeclineReasons.ProposalClosed
         : null;
 

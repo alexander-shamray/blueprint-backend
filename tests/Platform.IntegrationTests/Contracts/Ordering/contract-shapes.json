@@ -202,6 +202,22 @@
     "TaxAmount": "System.Decimal?",
     "TotalAmount": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.OrderRepriced": {
+    "Attempt": "required System.Int32",
+    "AuthorisationAmount": "required System.Decimal",
+    "ChargesAmount": "required System.Decimal",
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "DiscountAmount": "required System.Decimal",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.RepricedLine>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "PriceHeldUntil": "required System.DateTimeOffset",
+    "SubtotalAmount": "required System.Decimal",
+    "TaxAmount": "required System.Decimal",
+    "TotalAmount": "required System.Decimal"
+  },
   "Common.Contracts.Ordering.V2.PackedBatch": {
     "Code": "required System.String",
     "Quantity": "required System.Decimal"
@@ -279,5 +295,12 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "ReminderId": "required System.Guid"
+  },
+  "Common.Contracts.Ordering.V2.RepricedLine": {
+    "DiscountAmount": "required System.Decimal",
+    "LineId": "required System.Guid",
+    "ProductId": "required System.Guid",
+    "TaxAmount": "required System.Decimal",
+    "UnitPrice": "required System.Decimal"
   }
 }

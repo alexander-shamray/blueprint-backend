@@ -404,6 +404,18 @@ public class RecordOrderCancelledHandlerTests
         public Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the cancellation path.");
 
+        public Task RecordRepricedAsync(
+            OrderId id,
+            int attempt,
+            decimal total,
+            decimal authorisationAmount,
+            string currency,
+            CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the cancellation path.");
+
+        public Task RecordAttemptEndedAsync(OrderId id, int attempt, DateTimeOffset endedAt, CancellationToken ct) =>
+            throw new NotSupportedException("Not exercised on the cancellation path.");
+
         public Task RecordSupplementAsync(
             PaymentIntentId payment,
             decimal amount,

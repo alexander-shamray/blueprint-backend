@@ -1,6 +1,7 @@
 {
   "Common.Contracts.Payments.V1.AuthorisePayment": {
     "Amount": "required System.Decimal",
+    "Attempt": "System.Int32?",
     "Currency": "required System.String",
     "OrderId": "required System.Guid"
   },
@@ -15,7 +16,12 @@
     "Currency": "required System.String",
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Payments.V1.EndPaymentAttempt": {
+    "Attempt": "required System.Int32",
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Payments.V1.PaymentActionRequired": {
+    "Attempt": "System.Int32?",
     "CorrelationId": "required System.Guid",
     "ExpiresAt": "required System.DateTimeOffset",
     "Kind": "required System.String",
@@ -23,6 +29,13 @@
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
     "Sequence": "System.Int32?"
+  },
+  "Common.Contracts.Payments.V1.PaymentAttemptEnded": {
+    "Attempt": "required System.Int32",
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid"
   },
   "Common.Contracts.Payments.V1.PaymentAuthorised": {
     "Amount": "required System.Decimal",

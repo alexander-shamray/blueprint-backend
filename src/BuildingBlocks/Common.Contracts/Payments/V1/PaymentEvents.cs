@@ -102,6 +102,24 @@ public sealed record PaymentActionRequired : IIntegrationEvent
 
     /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
     public int? Sequence { get; init; }
+
+    /// <summary>Which attempt at the order's first payment waits; absent for attempt 1.</summary>
+    public int? Attempt { get; init; }
+}
+
+/// <summary>An ended attempt is settled: nothing of it is held, and none can be taken without going back.</summary>
+public sealed record PaymentAttemptEnded : IIntegrationEvent
+{
+    public required Guid MessageId { get; init; }
+
+    public required Guid CorrelationId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+
+    public required Guid OrderId { get; init; }
+
+    /// <summary>As <see cref="EndPaymentAttempt.Attempt"/>, which it answers.</summary>
+    public required int Attempt { get; init; }
 }
 
 /// <summary>A provider reported a payment that its order's cancellation (ADR-241), or its proposal's end (ADR-372),
