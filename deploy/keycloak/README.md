@@ -43,9 +43,9 @@ does, pins the origin from the same Environment variable, and the suite asserts
 the three calls are there, in order, in both files.
 
 ```bash
-py -3.12 -m unittest discover -s deploy/keycloak
-py -3.12 deploy/keycloak/realm_check.py inputs
-py -3.12 deploy/keycloak/realm_check.py check --kind local
+py -3.14 -m unittest discover -s deploy/keycloak
+py -3.14 deploy/keycloak/realm_check.py inputs
+py -3.14 deploy/keycloak/realm_check.py check --kind local
 ```
 
 ## What it asserts

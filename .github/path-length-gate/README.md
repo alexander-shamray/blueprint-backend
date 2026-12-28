@@ -45,6 +45,6 @@ Its suite, then the gate, in the fast job of the target's CI workflow.
 Locally:
 
 ```bash
-py -3.12 -m unittest discover -s .github/path-length-gate
-py -3.12 .github/path-length-gate/path_length_gate.py
+py -3.14 -m unittest discover -s .github/path-length-gate
+py -3.14 .github/path-length-gate/path_length_gate.py
 ```

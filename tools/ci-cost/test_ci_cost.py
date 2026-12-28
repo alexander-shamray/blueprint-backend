@@ -1,6 +1,6 @@
 """The measurement's suite, over a fake Actions API.
 
-    cd tools/ci-cost && python -m unittest
+    cd tools/ci-cost && py -3.14 -m unittest
 """
 
 import contextlib

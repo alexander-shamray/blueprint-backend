@@ -232,7 +232,7 @@ What an agent does instead of touring the corpus:
 5. Run the smallest suite that can fail for this class.
    `docs/testing.md` has the invocations; `dotnet test Platform.slnx
    --filter "Category!=Integration"` needs no daemon.
-6. After a Catalog change, run the scaffold's unit tests with `py -3.12` —
+6. After a Catalog change, run the scaffold's unit tests with `py -3.14` —
    a file added or removed is what forces `tools/new-service` to change —
    and after a change touching `tests/Catalog.*`, the four-command dogfood
    in `docs/repo-map.md` as well.

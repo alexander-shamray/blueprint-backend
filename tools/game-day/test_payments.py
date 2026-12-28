@@ -1,6 +1,6 @@
 """The Payments scenarios against the runbooks, the rules and the sources they quote. No Docker.
 
-    cd tools/game-day && py -3.12 -m unittest test_payments
+    cd tools/game-day && py -3.14 -m unittest test_payments
 """
 
 import re

@@ -254,7 +254,7 @@ is the only place the table lives.
 
 `docs/testing.md` keeps what cannot be read from `Platform.slnx` or the
 workflows: which five projects need Docker and why a skip is refused, the
-Python 3.12 floor, how to run a gate on its own outside CI, the coverage
+Python version, how to run a gate on its own outside CI, the coverage
 filter. The suite enumeration and per-suite invocations are replaced by a
 sentence saying where they live. `docs/repo-map.md` keeps the shape arguments
 and loses the history of how each entry got that shape.

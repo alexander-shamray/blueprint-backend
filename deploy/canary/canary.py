@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """§15.5's rollout as one command line; the modules behind it are README's Layout.
 
-Usage: py -3.12 deploy/canary/canary.py check | plan | analyse
+Usage: py -3.14 deploy/canary/canary.py check | plan | analyse
 """
 
 from __future__ import annotations

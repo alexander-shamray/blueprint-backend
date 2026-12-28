@@ -1,6 +1,6 @@
 """The Compose broker keeps a fixed hostname and its data volume, or a recreated container starts empty (§14.1).
 
-    py -3.12 -m unittest discover -s deploy/compose/images
+    py -3.14 -m unittest discover -s deploy/compose/images
 """
 
 from __future__ import annotations

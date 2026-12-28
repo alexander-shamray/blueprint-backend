@@ -5,7 +5,7 @@ The reporter gates nothing, but it merges, and every failure below moves the
 printed number without raising. A coverage figure that is wrong but plausible
 is worse than none, because it is the one people read.
 
-    py -3.12 -m unittest discover -s .github/coverage
+    py -3.14 -m unittest discover -s .github/coverage
 """
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 """--cause and --restore against a stack that remembers: every scenario, apart, leaves the stack as it found it.
 No Docker.
 
-    cd tools/game-day && py -3.12 -m unittest test_standalone
+    cd tools/game-day && py -3.14 -m unittest test_standalone
 """
 
 import contextlib

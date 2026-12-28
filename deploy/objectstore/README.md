@@ -11,8 +11,8 @@ store is held to it by `ProductImageStoreTests`, and this is the same question
 put to a store this repository does not run.
 
 ```bash
-py -3.12 -m unittest discover -s deploy/objectstore
-py -3.12 deploy/objectstore/store_check.py check     # needs the variables below
+py -3.14 -m unittest discover -s deploy/objectstore
+py -3.14 deploy/objectstore/store_check.py check     # needs the variables below
 ```
 
 ## What it asserts
@@ -74,8 +74,8 @@ every variable and secret above, bar the optional addressing one, in your
 shell's environment; `apply` sets the repository variable itself, last. Then:
 
 ```bash
-py -3.12 deploy/objectstore/provision.py check    # what is still missing
-py -3.12 deploy/objectstore/provision.py apply    # sets it, the opt-in last
+py -3.14 deploy/objectstore/provision.py check    # what is still missing
+py -3.14 deploy/objectstore/provision.py apply    # sets it, the opt-in last
 ```
 
 Create the monitor first and use its ping URL as `OBJECT_STORE_HEARTBEAT_URL`:

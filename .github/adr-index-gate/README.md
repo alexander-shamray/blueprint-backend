@@ -71,7 +71,7 @@ fetch reads `main`'s ADR file names, so it refuses the number collision that
 merge commit would show, though not a row `main` alone would get wrong:
 
 ```bash
-py -3.12 -m unittest discover -s .github/adr-index-gate
-py -3.12 .github/adr-index-gate/adr_index_gate.py --base origin/main
-py -3.12 .github/adr-index-gate/adr_index_gate.py --write
+py -3.14 -m unittest discover -s .github/adr-index-gate
+py -3.14 .github/adr-index-gate/adr_index_gate.py --base origin/main
+py -3.14 .github/adr-index-gate/adr_index_gate.py --write
 ```

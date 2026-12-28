@@ -73,7 +73,7 @@ are.
    file you name, so name all of yours at once:
 
    ```bash
-   py -3.12 deploy/compose/rabbitmq/check_permissions.py <your-file>.json
+   py -3.14 deploy/compose/rabbitmq/check_permissions.py <your-file>.json
    ```
 
    It refuses a part granted by halves, a platform event the platform does not

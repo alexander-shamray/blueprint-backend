@@ -1,6 +1,6 @@
 """The Keycloak hands, the settle window and the refused-read scenarios against doubles. No Docker.
 
-    cd tools/game-day && py -3.12 -m unittest
+    cd tools/game-day && py -3.14 -m unittest
 """
 
 import json

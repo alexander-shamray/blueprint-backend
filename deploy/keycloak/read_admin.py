@@ -2,7 +2,7 @@
 """Fetch a deployed realm through Keycloak's admin API and write it in an export's shape.
 
 `realm_check.py` decides, so one predicate judges this and §14.1's export alike
-(deploy/keycloak/README.md): `py -3.12 deploy/keycloak/read_admin.py --out realm.json`."""
+(deploy/keycloak/README.md): `py -3.14 deploy/keycloak/read_admin.py --out realm.json`."""
 
 from __future__ import annotations
 

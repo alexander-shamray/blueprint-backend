@@ -1,5 +1,5 @@
 """Cause a runbook's alert on the Compose stack and check the runbook's first step.
-Usage: py -3.12 tools/game-day/game_day.py outbox-broker (or --list, or --matrix all for CI's plan); add --cause to
+Usage: py -3.14 tools/game-day/game_day.py outbox-broker (or --list, or --matrix all for CI's plan); add --cause to
 cause and leave, and --restore to put the stack back. The stack must be up; README.md owns the rest.
 """
 

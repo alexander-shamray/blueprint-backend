@@ -19,7 +19,7 @@ record of its day, per the contract's §2, and none is kept current.
 | Changes measured | the issues tagged as the effort's optimizations: #1435 edit-target-guard's Windows and macOS legs, #1436 `realm.yml`'s schedule, #1437 the `labeled`/`unlabeled` triggers, #1438 a self-hosted runner, #1461 `ci.yml`'s sub-minute checks gating its long jobs |
 | Left out of Window B | #1436, closed as not planned: a scheduled `realm.yml` run bills nothing while `REALM_CHECK_SCHEDULED` is unset, so the change saves no minute; #1438, whose adopt-or-not decision is priced from this comparison's scenarios, so Window B cannot wait for it |
 | Decision informed | #1439, repository visibility and the GitHub plan |
-| Command | `py -3.12 tools/ci-cost/ci_cost.py --window A=<first>:<last> --window B=<first>:<last>` |
+| Command | `py -3.14 tools/ci-cost/ci_cost.py --window A=<first>:<last> --window B=<first>:<last>` |
 | Latency | not priced here: `--latency` reports how long a pull request waits, and the README owns what it measures |
 
 **The repository is public, and a public repository pays nothing for

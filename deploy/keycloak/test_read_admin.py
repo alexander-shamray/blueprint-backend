@@ -12,7 +12,7 @@ The GETs themselves are still untested and still untestable here, exactly as
 they are one tree over: a fake `urlopen` proves that this file can parse what a
 fake wrote.
 
-    py -3.12 -m unittest discover -s deploy/keycloak
+    py -3.14 -m unittest discover -s deploy/keycloak
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """The third-party images Dependabot can see are the ones the Compose stack runs.
 
-    py -3.12 -m unittest discover -s deploy/compose/images
+    py -3.14 -m unittest discover -s deploy/compose/images
 """
 
 from __future__ import annotations

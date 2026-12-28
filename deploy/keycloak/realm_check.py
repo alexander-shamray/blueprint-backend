@@ -16,8 +16,8 @@ terms. The lifetime is read out of `AuthenticationExtensions`'s
 `AccessTokenLifetime` (ADR-040) rather than restated. Stdlib only, on the
 licence gate's terms.
 
-    py -3.12 deploy/keycloak/realm_check.py check --realm deploy/compose/keycloak/realm-export.json --kind local
-    py -3.12 deploy/keycloak/realm_check.py inputs
+    py -3.14 deploy/keycloak/realm_check.py check --realm deploy/compose/keycloak/realm-export.json --kind local
+    py -3.14 deploy/keycloak/realm_check.py inputs
 """
 
 from __future__ import annotations

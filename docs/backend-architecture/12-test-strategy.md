@@ -2236,7 +2236,7 @@ dotnet test Platform.slnx --filter 'FullyQualifiedName!~ArchitectureTests&Catego
 dotnet test Platform.slnx --filter "Category=Integration" \
     --ignore-exit-code 8 --coverlet --coverlet-output-format cobertura \
     --results-directory ./TestResults/integration
-py -3.12 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/integration
+py -3.14 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/integration
 ```
 
 **Both flags around the collector are load-bearing.** Without

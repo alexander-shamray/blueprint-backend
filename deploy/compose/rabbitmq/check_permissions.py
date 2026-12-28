@@ -30,7 +30,7 @@ architecture gate is keyed on a predicate rather than a name.
 Stdlib only, on the licence gate's terms: no restore, no dependencies, no
 broker. It reads text.
 
-    py -3.12 deploy/compose/rabbitmq/check_permissions.py
+    py -3.14 deploy/compose/rabbitmq/check_permissions.py
 """
 
 from __future__ import annotations

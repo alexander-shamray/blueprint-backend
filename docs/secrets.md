@@ -544,7 +544,7 @@ requests stop, which is the only way a schedule GitHub shed or suspended is
 heard ([ADR-114](backend-architecture/adr/ADR-114-the-object-store-check-sends-a-heartbeat-and-is-provisioned-by-a-script-995-996.md)). It is a secret, never
 in a message, and `https` or loopback alone. The optional Environment variable
 `OBJECT_STORE_ADDRESSING` is `virtual` for a store reachable only by a
-virtual-hosted name, and `path` when unset. `py -3.12
+virtual-hosted name, and `path` when unset. `py -3.14
 deploy/objectstore/provision.py check` lists what the Environment lacks and
 `apply` sets it from the same names in the caller's environment, the opt-in
 last; it refuses an Environment that admits more than `main`.

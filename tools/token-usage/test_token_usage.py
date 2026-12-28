@@ -1,6 +1,6 @@
 """The report's suite, over transcripts written to a temporary directory.
 
-    cd tools/token-usage && python -m unittest
+    cd tools/token-usage && py -3.14 -m unittest
 """
 
 import contextlib

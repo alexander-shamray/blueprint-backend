@@ -1,6 +1,6 @@
 """The suite budget's suite, over throwaway modules and the review helpers' real directory.
 
-    cd tools/suite-budget && py -3.12 -m unittest
+    cd tools/suite-budget && py -3.14 -m unittest
 """
 
 import contextlib

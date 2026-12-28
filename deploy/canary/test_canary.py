@@ -1,7 +1,7 @@
 """The suites are the whole of the canary's assurance: no cluster has run one.
 
 This file holds the whole-plan and layering cases; each other `test_*.py`
-holds its module's: py -3.12 -m unittest discover -s deploy/canary
+holds its module's: py -3.14 -m unittest discover -s deploy/canary
 """
 
 from __future__ import annotations

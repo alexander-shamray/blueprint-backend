@@ -89,7 +89,7 @@ docs/style-guide.md          the prose, C# and SQL dialect both artefacts
 docs/testing.md              what a checkout needs that §12, Platform.slnx
                              and the workflows cannot say — which tests need
                              Docker and why they are never skipped, the
-                             Python floor, a gate run on its own, the
+                             Python version, a gate run on its own, the
                              coverage filter. §12 keeps the strategy and
                              wins any disagreement
 docs/secrets.md              how a secret reaches a pod and how each kind is
@@ -828,7 +828,7 @@ The script names exact text inside `src/Services/Catalog` and `tests/Catalog.*`
 and every anchor must match exactly once. It also classifies **every** file
 under those roots as template or slice and refuses to run on one it has never
 seen — so a new file in Catalog is a decision the scaffold forces. If
-`py -3.12 -m unittest` in `tools/new-service` goes red after a Catalog change,
+`py -3.14 -m unittest` in `tools/new-service` goes red after a Catalog change,
 reconcile the script in the same change.
 
 **One class of breakage is silent, and only compiling the output catches it.**

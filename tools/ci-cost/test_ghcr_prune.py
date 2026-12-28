@@ -1,6 +1,6 @@
 """The prune's suite: what it keeps is the subject, over a fake registry and a fake REST API.
 
-    cd tools/ci-cost && python -m unittest
+    cd tools/ci-cost && py -3.14 -m unittest
 """
 
 import contextlib

@@ -70,6 +70,6 @@ for the service's own trees go too, and a comment above one stays and appears
 in the list of mentions. The block ends at the first blank line after its
 entries, so an entry added by hand below that stays.
 
-Stdlib only, Python 3.12. `cd tools/remove-service && py -3.12 -m unittest`
+Stdlib only. `cd tools/remove-service && py -3.14 -m unittest`
 runs the suite, which copies the template and the shared files into a temporary
 directory and never edits the checkout.

@@ -5,10 +5,10 @@ comparison this directory measures for; this file records what a developer
 needs at the keyboard.
 
 ```bash
-py -3.12 tools/ci-cost/ci_cost.py                                   # the last 14 full days, as window A
-py -3.12 tools/ci-cost/ci_cost.py --window A=2026-10-10:2026-10-23 --window B=2026-11-10:2026-11-23
-py -3.12 tools/ci-cost/ci_cost.py --plan Pro --json                 # priced against another allowance
-py -3.12 tools/ci-cost/ci_cost.py --repo owner/name                 # another repository than origin's
+py -3.14 tools/ci-cost/ci_cost.py                                   # the last 14 full days, as window A
+py -3.14 tools/ci-cost/ci_cost.py --window A=2026-10-10:2026-10-23 --window B=2026-11-10:2026-11-23
+py -3.14 tools/ci-cost/ci_cost.py --plan Pro --json                 # priced against another allowance
+py -3.14 tools/ci-cost/ci_cost.py --repo owner/name                 # another repository than origin's
 ```
 
 It reads the Actions REST API through `gh api`, so it works against a public
@@ -52,9 +52,9 @@ request waits, which is what a speed change is measured by. It runs before
 and after each one, over the same window:
 
 ```bash
-py -3.12 tools/ci-cost/ci_cost.py --latency                         # origin's last 30 full days
-py -3.12 tools/ci-cost/ci_cost.py --latency --repo owner/a --repo owner/b --window A=2026-10-13:2026-11-12
-py -3.12 tools/ci-cost/ci_cost.py --latency --day 2026-11-10 --cap 20 --cap 40 --cap 60 --json
+py -3.14 tools/ci-cost/ci_cost.py --latency                         # origin's last 30 full days
+py -3.14 tools/ci-cost/ci_cost.py --latency --repo owner/a --repo owner/b --window A=2026-10-13:2026-11-12
+py -3.14 tools/ci-cost/ci_cost.py --latency --day 2026-11-10 --cap 20 --cap 40 --cap 60 --json
 ```
 
 A `--window`, or the default, prints four tables per repository and window;
@@ -99,7 +99,7 @@ tag on what a rollout verified. Without `--delete` it
 only reports, so this reads the registry and changes nothing:
 
 ```bash
-py -3.12 tools/ci-cost/ghcr_prune.py
+py -3.14 tools/ci-cost/ghcr_prune.py
 ```
 
 A `--delete` run that leaves more than the next one can delete reads an earlier
@@ -118,11 +118,11 @@ nothing else, and exits 1
 when it finds one:
 
 ```bash
-py -3.12 tools/ci-cost/ghcr_prune.py --unmatrixed
+py -3.14 tools/ci-cost/ghcr_prune.py --unmatrixed
 ```
 
 Stdlib only, and the suite answers from a fake API:
 
 ```bash
-cd tools/ci-cost && py -3.12 -m unittest
+cd tools/ci-cost && py -3.14 -m unittest
 ```

@@ -59,7 +59,7 @@ GATEWAY_OVERLAY="--set ingress.trustedNetworks=$CIDR $NETPOL_OVERLAY"
 PLATFORM_OVERLAY="--set gateway.ingress.trustedNetworks=$CIDR"
 
 # Every case below is a deployable's descriptor's (deploy/canary/README.md),
-# read through canary.py. PYTHON is word-split, so PYTHON="py -3.12" works,
+# read through canary.py. PYTHON is word-split, so PYTHON="py -3.14" works,
 # and the carriage returns a Windows interpreter writes are dropped.
 PYTHON="${PYTHON:-python3}"
 CASES="$OUT/cases.txt"

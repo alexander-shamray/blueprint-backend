@@ -19,8 +19,8 @@ What is asserted, and by what, is the whole of the next two sections.
 ## What runs
 
 ```bash
-py -3.12 -m unittest discover -s deploy/canary   # the arithmetic and the verdict
-py -3.12 deploy/canary/canary.py check           # the plan against this repository
+py -3.14 -m unittest discover -s deploy/canary   # the arithmetic and the verdict
+py -3.14 deploy/canary/canary.py check           # the plan against this repository
 ```
 
 Stdlib Python, no dependencies, no SDK, no `helm`, no Docker — the licence

@@ -9,7 +9,7 @@ block reads the map this repository actually ships, because a gate whose
 tests only ever see a fixture map has not been observed looking at the file
 CI hands it.
 
-    py -3.12 -m unittest discover -s .github/locality-gate
+    py -3.14 -m unittest discover -s .github/locality-gate
 """
 
 from __future__ import annotations
