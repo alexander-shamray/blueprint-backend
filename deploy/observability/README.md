@@ -64,6 +64,13 @@ inputs.
 | 8 | Every service with a Domain project hosts §9.4's dispatcher and one with none hosts none; every service hosting it publishes its gauges or is on a declared exemption |
 | 9 | §13.6's and §13.9's tables name exactly the runbooks on disk, both ways |
 | 10 | The published image copies the loaded rule file and the dashboards, and nothing else |
+| 11 | Every label a loaded rule or a panel groups by, joins on or matches is one the metric is written with, and every value matched is one the code records |
+
+**Check 11 reads the labels and their values from the C# and copies neither.** An instrument kept in a field
+carries the labels its own `Add` and `Record` calls name. An observable gauge is written by a callback the scan
+cannot follow, so it is held to its file's literals, and a label a neighbouring gauge in that file carries passes.
+`LABEL_VALUES` says where each compared value is written, `OPEN_LABELS` names the labels whose values no source
+here decides, and an exporter's labels stand beside its metric in `EXTERNAL_METRICS`.
 
 **Check 9 is checks 1 and 2 aimed at the chapter instead of the rule files.**
 Those two pair `alerts/*.yaml` with `docs/runbooks` and never open
