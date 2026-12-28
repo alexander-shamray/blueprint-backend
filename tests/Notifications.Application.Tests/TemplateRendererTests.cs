@@ -258,6 +258,8 @@ public class TemplateRendererTests
     [InlineData(CancelReasons.PaymentDeclined, "The payment for it was not accepted.")]
     [InlineData(CancelReasons.PaymentTimeout, "We did not receive confirmation of the payment in time.")]
     [InlineData(CancelReasons.CustomerRequest, "It was cancelled at your request.")]
+    [InlineData(CancelReasons.PriceDeclined, "The price of it changed, and the new price was not agreed.")]
+    [InlineData(CancelReasons.PriceUnanswered, "The price of it changed, and no answer came in time.")]
     [InlineData("fraud_suspected", "We were unable to complete it.")]
     [InlineData(null, "We were unable to complete it.")]
     public void A_cancellation_says_why_from_its_map_and_an_unknown_code_says_so_generically(

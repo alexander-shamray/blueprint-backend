@@ -238,6 +238,8 @@ public class TemplateSetTests
                     CancelReasons.PaymentDeclined,
                     CancelReasons.PaymentTimeout,
                     CancelReasons.CustomerRequest,
+                    CancelReasons.PriceDeclined,
+                    CancelReasons.PriceUnanswered,
                     TemplateSet.OtherReason
                 ],
                 ignoreOrder: true);
@@ -377,7 +379,9 @@ public class TemplateSetTests
         Should.Throw<TemplateSetException>(() => TemplateSet.Parse(files)).Refusals.ShouldBe(
         [
             "Templates/order-cancelled.v1.en.reasons.txt: 'fraud' is not a CancelReasons code or '*'.",
-            "Templates/order-cancelled.v1.en.reasons.txt: 'customer_request' has no phrase."
+            "Templates/order-cancelled.v1.en.reasons.txt: 'customer_request' has no phrase.",
+            "Templates/order-cancelled.v1.en.reasons.txt: 'price_declined' has no phrase.",
+            "Templates/order-cancelled.v1.en.reasons.txt: 'price_unanswered' has no phrase."
         ]);
     }
 

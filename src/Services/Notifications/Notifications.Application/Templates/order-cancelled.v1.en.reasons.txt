@@ -3,4 +3,6 @@ stock_timeout: We could not reserve the items in it in time.
 payment_declined: The payment for it was not accepted.
 payment_timeout: We did not receive confirmation of the payment in time.
 customer_request: It was cancelled at your request.
+price_declined: The price of it changed, and the new price was not agreed.
+price_unanswered: The price of it changed, and no answer came in time.
 *: We were unable to complete it.
