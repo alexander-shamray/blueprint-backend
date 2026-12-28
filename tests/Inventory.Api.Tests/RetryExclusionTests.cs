@@ -18,7 +18,7 @@ public sealed class RetryExclusionTests(ServiceFixture fixture) : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task A_malformed_reserve_faults_exactly_once_inside_the_first_retry_interval()
+    public async Task A_malformed_reserve_faults_exactly_once_without_climbing_the_retry_ladder()
     {
         IBus bus = fixture.Factory.Services.GetRequiredService<IBus>();
         var observer = new FaultCountingObserver();
@@ -33,21 +33,24 @@ public sealed class RetryExclusionTests(ServiceFixture fixture) : IAsyncLifetime
             c => c.MessageId = messageId,
             TestContext.Current.CancellationToken);
 
-        // The window below opens at the attempt, not the send, which a loaded runner can leave queued.
+        // The deadline below opens at the attempt, not the send, which a loaded runner can leave queued.
         await Task.WhenAny(
             entered,
             Task.Delay(ReservationTestSupport.DeliveryBudget, TestContext.Current.CancellationToken));
         entered.IsCompletedSuccessfully.ShouldBeTrue(
             $"no consumer was entered for {messageId} within {ReservationTestSupport.DeliveryBudget}, " +
-            "so the interval below would be timing a delivery nothing has looked at");
+            "so the deadline below would be timing a delivery nothing has looked at");
 
-        // Past the ladder's first wait by a jitter margin; a message still on the ladder has not faulted by then.
+        // Bounded by a deadline the whole ladder outlasts, so a message climbing it times out here, not a slow runner.
+        await ReservationTestSupport.Eventually(
+            () => Task.FromResult(observer.FaultsFor(messageId)),
+            expected: 1,
+            because: "Messaging/DependencyInjection.cs's r.Ignore<ContractMappingException>() faults it at once, " +
+                "where RetryPolicy.Standard's ladder would still be climbing");
+
+        // A message the broker delivered again at once would fault a second time within this wait.
         await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
-        observer.FaultsFor(messageId).ShouldBe(
-            1,
-            "the fault would not have landed yet if Messaging/DependencyInjection.cs's " +
-            "r.Ignore<ContractMappingException>() were removed — RetryPolicy.Standard's ladder " +
-            "would still be waiting out RetryPolicy.MinInterval before its first retry");
+        observer.FaultsFor(messageId).ShouldBe(1, "the fault is the message's last");
     }
 }
