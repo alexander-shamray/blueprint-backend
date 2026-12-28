@@ -56,6 +56,17 @@ public sealed partial class HostTableTests
     }
 
     [Fact]
+    public void One_host_named_without_an_index_is_refused_rather_than_run_as_all_of_them()
+    {
+        IConfiguration scalar = new ConfigurationBuilder()
+            .AddInMemoryCollection([new("Composite:Run", HostTable.All[0].Key)])
+            .Build();
+
+        Should.Throw<InvalidOperationException>(() => CompositeHost.Named(scalar))
+            .Message.ShouldContain("Composite__Run__0");
+    }
+
+    [Fact]
     public void Every_row_is_named_for_a_service_a_compose_unit_declares()
     {
         string[] units =
