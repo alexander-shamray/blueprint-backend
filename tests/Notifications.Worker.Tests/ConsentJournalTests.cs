@@ -121,6 +121,31 @@ public sealed class ConsentJournalTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Each_append_reads_the_newest_of_many_entries_and_takes_the_position_after_it()
+    {
+        Guid subject = Guid.CreateVersion7();
+        Guid? version = null;
+
+        for (int i = 0; i < 12; i++)
+        {
+            PreferenceWrite written = await SetAsync(subject, i % 2 == 0, version);
+            written.Outcome.ShouldBe(ConsentAppendOutcome.Appended);
+            version = written.State.Version;
+        }
+
+        (await SetAsync(Guid.CreateVersion7(), true, null)).Outcome.ShouldBe(ConsentAppendOutcome.Appended);
+
+        int highest = await fixture.ScalarAsync<int>(
+            "SELECT Value = CAST(MAX(Position) AS int) FROM notifications.ConsentEntries WHERE SubjectId = {0}",
+            subject);
+        int positions = await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(DISTINCT Position) FROM notifications.ConsentEntries WHERE SubjectId = {0}",
+            subject);
+        highest.ShouldBe(positions, "one position each, none skipped");
+        (await ReadAsync(subject)).Version.ShouldBe(version);
+    }
+
+    [Fact]
     public async Task A_first_write_for_a_pair_that_has_an_entry_lost_the_race()
     {
         Guid subject = Guid.CreateVersion7();
