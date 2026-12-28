@@ -4,6 +4,7 @@ using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Processes;
 using Ordering.Application.Orders;
 using Ordering.Infrastructure.Pricing;
+using Ordering.Infrastructure.Projections;
 using Microsoft.Extensions.Hosting;
 
 namespace Ordering.Infrastructure.Observability;
@@ -22,6 +23,7 @@ public sealed class MetricsInitialiser : IHostedService
         RequestMetrics requests,
         OrderMetrics orders,
         PricingMetrics pricing,
+        PriceCopyMetrics priceCopy,
         ProcessMetrics processes)
     {
         ArgumentNullException.ThrowIfNull(outbox);
@@ -29,6 +31,7 @@ public sealed class MetricsInitialiser : IHostedService
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(orders);
         ArgumentNullException.ThrowIfNull(pricing);
+        ArgumentNullException.ThrowIfNull(priceCopy);
         ArgumentNullException.ThrowIfNull(processes);
     }
 

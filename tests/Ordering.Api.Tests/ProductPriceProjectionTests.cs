@@ -1,12 +1,16 @@
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
+using Common.TestSupport;
 using Ordering.Application.Orders;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Projections;
 using Ordering.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
 using Shouldly;
 using Xunit;
 
@@ -441,6 +445,128 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
             "the guard makes the newest event the winner whatever order the eight ran in");
     }
 
+    [Fact]
+    public async Task A_changed_price_records_how_late_it_landed()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Published));
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(PriceOf(product, 12m, "EUR", Later), Later.AddSeconds(90));
+
+        Lags(recorded).ShouldBe([90d]);
+    }
+
+    [Fact]
+    public async Task The_same_event_again_records_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Published));
+        PriceChanged change = PriceOf(product, 12m, "EUR", Later);
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(change, Later.AddSeconds(5));
+        await HandleAtAsync(change, Later.AddSeconds(400));
+
+        Lags(recorded).ShouldBe([5d]);
+    }
+
+    [Fact]
+    public async Task A_stale_change_records_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Later));
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(PriceOf(product, 12m, "EUR", Published), Later);
+
+        Lags(recorded).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_first_price_records_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(PriceOf(product, 12m, "EUR", Published), Later);
+
+        (await AmountAsync(product)).ShouldBe(12m);
+        Lags(recorded).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_republished_price_that_did_not_move_records_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 12m, "EUR", Published));
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(PriceOf(product, 12m, "EUR", Later), Later.AddDays(3));
+
+        (await UpdatedAtAsync(product)).ShouldBe(Later);
+        Lags(recorded).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_publication_records_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Published));
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(Publish(product, 12m, "EUR", Later), Later.AddSeconds(90));
+
+        (await AmountAsync(product)).ShouldBe(12m);
+        Lags(recorded).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_currency_in_lower_case_is_the_same_row()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Published));
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(PriceOf(product, 12m, "eur", Later), Later.AddSeconds(90));
+
+        (await RowCountAsync(product)).ShouldBe(1);
+        (await AmountAsync(product)).ShouldBe(12m);
+        Lags(recorded).ShouldBe([90d]);
+    }
+
+    [Fact]
+    public async Task A_write_that_fails_records_nothing()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Published));
+        PriceChanged change = PriceOf(product, 12m, "EUR", Later);
+        IDbConnectionFactory down = Substitute.For<IDbConnectionFactory>();
+        down.Create().Returns(_ => throw new InvalidOperationException("The database is down."));
+
+        using RecordedMeasurements recorded = Record();
+        await Should.ThrowAsync<InvalidOperationException>(() => HandleAtAsync(change, Later.AddSeconds(30), down));
+
+        Lags(recorded).ShouldBeEmpty();
+
+        // The retry is measured once, at the instant it landed.
+        await HandleAtAsync(change, Later.AddSeconds(150));
+
+        Lags(recorded).ShouldBe([150d]);
+    }
+
+    [Fact]
+    public async Task A_clock_ahead_of_ours_records_zero()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 10m, "EUR", Published));
+
+        using RecordedMeasurements recorded = Record();
+        await HandleAtAsync(PriceOf(product, 12m, "EUR", Later), Later.AddSeconds(-3));
+
+        Lags(recorded).ShouldBe([0d]);
+    }
+
     private static ProductPublished Publish(Guid product, decimal amount, string currency, DateTimeOffset at) =>
         new()
         {
@@ -503,6 +629,33 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
             .GetServices<IIntegrationEventHandler<TEvent>>()
             .Single(h => h is ProductPriceProjection)
             .HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The host's own instrument, so a projection that records on another meter fails here.</summary>
+    private RecordedMeasurements Record() =>
+        new(fixture.Factory.Services.GetRequiredService<IMeterFactory>(), PriceCopyMetrics.MeterName);
+
+    private static double[] Lags(RecordedMeasurements recorded) =>
+        [.. recorded.For("pricing.copy.lag").Select(m => m.Value)];
+
+    /// <summary>The host's projection with a clock the test holds, and with other connections where a case needs
+    /// them.</summary>
+    private async Task HandleAtAsync<TEvent>(
+        TEvent integrationEvent,
+        DateTimeOffset now,
+        IDbConnectionFactory? connections = null)
+        where TEvent : class
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        object[] given = connections is null
+            ? [new FakeTimeProvider(now)]
+            : [new FakeTimeProvider(now), connections];
+
+        object projection = ActivatorUtilities.CreateInstance<ProductPriceProjection>(scope.ServiceProvider, given);
+
+        await ((IIntegrationEventHandler<TEvent>)projection).HandleAsync(
+            integrationEvent,
+            TestContext.Current.CancellationToken);
     }
 
     /// <summary>The real §6.4 port over the row the projection wrote, so the table's two halves meet.</summary>

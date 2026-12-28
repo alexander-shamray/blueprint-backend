@@ -1961,6 +1961,9 @@ bound. `ProductPublished` and `PriceChanged` run one upsert:
 
 ```sql
 SET XACT_ABORT ON;
+
+DECLARE @Written TABLE (Previous decimal(19, 4) NULL, Amount decimal(19, 4) NOT NULL);
+
 BEGIN TRANSACTION;
 
 DECLARE @IsAvailable bit =
@@ -1982,10 +1985,22 @@ WHEN NOT MATCHED THEN
     INSERT (ProductId, Currency, Amount, IsAvailable, UpdatedAt)
     VALUES (@ProductId, @Currency, @Amount, @IsAvailable, @OccurredAt)
 WHEN MATCHED AND target.UpdatedAt < @OccurredAt THEN
-    UPDATE SET Amount = @Amount, IsAvailable = @IsAvailable, UpdatedAt = @OccurredAt;
+    UPDATE SET Amount = @Amount, IsAvailable = @IsAvailable, UpdatedAt = @OccurredAt
+OUTPUT deleted.Amount, inserted.Amount INTO @Written (Previous, Amount);
 
 COMMIT;
+
+SELECT AmountChanged = CAST(
+    CASE
+        WHEN EXISTS (SELECT 1 FROM @Written WHERE Previous <> Amount)
+        THEN 1
+        ELSE 0
+    END AS bit);
 ```
+
+The last statement says whether an amount already there changed, and
+`PriceChanged`'s handler records the event's age where it did
+([§13.3](13-observability.md#133-domain-metrics)).
 
 `WITH (HOLDLOCK)` on the `MERGE` is not decoration. A bare `MERGE` takes no
 range lock over the key it failed to find, so two deliveries for one
