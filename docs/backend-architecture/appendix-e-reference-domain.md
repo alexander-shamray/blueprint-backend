@@ -1448,8 +1448,8 @@ An order's first payment may be attempted again while it is unpaid, at a new amo
 `PaymentAttemptEnded` once nothing of it is held. The next attempt's amounts come in `OrderRepriced`, on
 `payments-amendment-events`, and `AuthorisePayment` then names the attempt it asks for, which waits for both. An attempt
 that was paid is kept, and `PaymentAuthorised` is the answer. An ended one publishes no decline, and money found for it
-later goes back without the review a cancelled order's raises. Nothing sends the command or publishes `OrderRepriced`
-yet
+later goes back without the review a cancelled order's raises. A later attempt due on delivery has `-a` and its number
+after the order's id in its reference. Nothing sends the command or publishes `OrderRepriced` yet
 ([ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and

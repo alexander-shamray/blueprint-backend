@@ -419,7 +419,7 @@ decision looks wrong.
 | **ADR-410** | [Ordering bounds the amount held by what a capture kept (#3112), amending ADR-398](adr/ADR-410-ordering-bounds-the-amount-held-by-what-a-capture-kept-3112-amending-adr-398.md) |
 | **ADR-411** | [A packing names the supplements paid for its order, and a sale receipt waits for the capture of each (#3114), amending ADR-354 and ADR-399](adr/ADR-411-a-packing-names-the-supplements-paid-for-its-order-and-a-sale-receipt-waits-for-each-capture-3114.md) |
 | **ADR-412** | [An alert asks for a second failure and counts a new series at its value, and its cases run in CI (#3083, #3084, #3089), amending ADR-409](adr/ADR-412-an-alert-asks-for-a-second-failure-and-counts-a-new-series-at-its-value-and-its-cases-run-in-ci-3083.md) |
-| **ADR-413** | [An order's unpaid payment may be ended and attempted again at a new amount, amending ADR-235, ADR-241, ADR-253, ADR-255 and ADR-372](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md) |
+| **ADR-413** | [An order's unpaid payment may be ended and attempted again at a new amount, amending ADR-235, ADR-241, ADR-252, ADR-253, ADR-255 and ADR-372](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md) |
 
 ---
 
