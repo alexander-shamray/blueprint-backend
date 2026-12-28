@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""Run a workload's declared queries against Prometheus and write the result.
+"""Run a workload's declared queries against Prometheus and write the result, interpreting nothing: no series is
+`null`, never a zero, and `canary.py analyse` reads `null` as a rollback (§13.6).
 
-The one file here that talks to anything, so that `canary.py` can decide with
-a suite. It never interprets: no series is `null`, never a zero, and
-`analyse` reads `null` as a rollback (§13.6). Stdlib `urllib` only.
-
-    py -3.14 deploy/canary/read_prometheus.py --workload catalog-api --window 10m --out readings.json
-"""
+    py -3.14 deploy/canary/read_prometheus.py --workload catalog-api --window 10m --out readings.json"""
 
 from __future__ import annotations
 

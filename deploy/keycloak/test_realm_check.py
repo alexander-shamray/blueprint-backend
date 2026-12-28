@@ -1,22 +1,8 @@
 #!/usr/bin/env python3
-"""Every check in the realm gate, driven against a realm built to fail it.
+"""Every check in the realm gate, against a realm built to fail it, with one positive control on the fixture. Three
+cases ask what the gate was looking at instead: the lifetime's source, the paths it reads, a realm with no clients.
 
-Run against this repository the gate passes, which proves nothing about what it
-would catch — so every case below is a negative one, with a single positive
-control at the top to establish that the fixture the negatives are derived from
-is itself clean. Without that control a gate that failed on everything would
-look perfect here.
-
-Three of the cases have a different subject from the rest. They do not ask what
-the gate found; they ask **what it was looking at** — that the lifetime is
-still read out of a file that still declares it, that a path this gate reads is
-covered by something the workflow triggers on, and that a realm with no clients
-is refused rather than passed. That is the failure this repository repeats most
-and the only defence against it is a test whose subject is the gate's own
-subject.
-
-    py -3.14 -m unittest discover -s deploy/keycloak
-"""
+    py -3.14 -m unittest discover -s deploy/keycloak"""
 
 from __future__ import annotations
 

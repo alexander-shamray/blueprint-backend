@@ -1,24 +1,8 @@
 #!/usr/bin/env python3
-"""Every realm this platform is pointed at holds §11's token obligations.
+"""Every realm this platform is pointed at holds §11's token obligations (README.md). `--kind` has no default: the
+password grant's obligation inverts on it, so a guess would pass a production realm on the local realm's terms.
 
-§11.3 states the access-token lifetime, ADR-033 composes the revocation bound
-out of it and the host's clock skew, and ADR-034 issues the browser no
-refresh token. The lifetime and the refresh-token rule are realm settings,
-and every chart points at a deployed realm no file in this
-repository holds — so the obligations are asserted against §14.1's Compose
-export in CI and against a live realm at deploy time by one predicate, because
-an export and the admin API's `RealmRepresentation` are the same document.
-`read_admin.py` fetches; this file decides. The realm kind is an argument with
-no default, because one obligation inverts on it: §11.2's password grant is on
-in the Compose realm and off in a deployed one, and a check that guessed which
-realm it was looking at would pass a production realm on the local realm's
-terms. The lifetime is read out of `AuthenticationExtensions`'s
-`AccessTokenLifetime` (ADR-040) rather than restated. Stdlib only, on the
-licence gate's terms.
-
-    py -3.14 deploy/keycloak/realm_check.py check --realm deploy/compose/keycloak/realm-export.json --kind local
-    py -3.14 deploy/keycloak/realm_check.py inputs
-"""
+    py -3.14 deploy/keycloak/realm_check.py inputs | check --kind local [--realm <export>.json]"""
 
 from __future__ import annotations
 

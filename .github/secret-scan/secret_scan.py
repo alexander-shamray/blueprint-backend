@@ -1,32 +1,7 @@
 #!/usr/bin/env python3
-"""Fail the build on a credential written into the working tree.
+"""Fail the build on a credential written into the working tree (§15.1); README.md owns what it claims and does not.
 
-Section 15.1 puts "SCA + secret scan" at the head of the pipeline and argues the
-position: neither half needs a build, and a scan downstream of one is a scan
-that a build failure skips. This is the secret half, on the licence gate's
-terms — stdlib Python over text, no restore, no SDK, no network — so it runs
-in the same job, ahead of everything.
-
-What this does not do, stated here rather than inferred from a green run:
-
-  * It reads the working tree, not history. A credential committed and then
-    deleted is still in the pack and still compromised; `docs/secrets.md`
-    states what applies then: rotate first, and rewrite history second.
-  * It is a pattern scanner, not an entropy oracle. It recognises shapes: a PEM
-    block, a provider's key prefix, a password inside a connection string, a
-    credential-shaped name assigned a literal. A high-entropy string under a
-    name nobody predicted passes. Section 13.4's redactor draws the same line,
-    because an entropy test flags an id as readily as a secret, and a gate
-    that cries wolf gets turned off.
-  * It knows nothing about whether a value is live. `not-a-real-password` and a
-    production password are the same shape, which is why the accepted ones are
-    enumerated under allowed/ rather than guessed at by the patterns.
-
-So the honest claim is narrow: a credential of a recognised shape cannot reach
-`main` through a pull request without somebody writing down why it is there.
-
-    py -3.14 .github/secret-scan/secret_scan.py
-"""
+    py -3.14 .github/secret-scan/secret_scan.py"""
 
 from __future__ import annotations
 

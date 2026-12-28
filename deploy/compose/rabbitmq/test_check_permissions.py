@@ -1,23 +1,8 @@
 #!/usr/bin/env python3
-"""The broker permission gate's own suite.
+"""The broker permission gate's suite. Each case mutates a parsed copy of the real `definitions.json`, since a fixture
+would be a second specification, and must go red.
 
-**Every case here is a mutation, and that is the point.** A gate observed only
-green is one nobody has established is looking at anything — this repository's
-most-repeated failure — and this one guards an authorisation boundary
-(ADR-036), so the cases that matter are the ones where it must go RED.
-
-The mutations are the ones that were run by hand while building it, plus the
-one Copilot found on PR #160 that none of them covered. Pinning them is the
-difference between a negative somebody performed once and a negative the build
-performs.
-
-**It mutates a parsed copy of the real `definitions.json` rather than a
-fixture.** A hand-written double is a second specification, and a gate tested
-against one agrees with itself: the file this asserts on is the file that
-ships, so a permission genuinely removed from the real broker fails here too.
-
-    py -3.14 -m unittest discover -s deploy/compose/rabbitmq
-"""
+    py -3.14 -m unittest discover -s deploy/compose/rabbitmq"""
 
 from __future__ import annotations
 

@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
-"""Negative cases for the locality gate.
+"""Negative cases for the locality gate; the last block reads the map this repository ships, not a fixture.
 
-Running the gate against a pull request whose diff sits inside its declared
-set passes, which says nothing about what it would catch. Every test below is
-a defect the gate has to find, a malformed input it has to refuse rather than
-judge, or a well-formed input it must not invent a finding for. The last
-block reads the map this repository actually ships, because a gate whose
-tests only ever see a fixture map has not been observed looking at the file
-CI hands it.
-
-    py -3.14 -m unittest discover -s .github/locality-gate
-"""
+    py -3.14 -m unittest discover -s .github/locality-gate"""
 
 from __future__ import annotations
 

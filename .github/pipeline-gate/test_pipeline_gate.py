@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""What the gates would catch, which running them against this repository does not say.
+"""What the gates would catch. Some cases hold no defect: their subject is the parser, whose empty pattern list, matrix
+or stage would pass every other check over an inventory it never read.
 
-Most checks here are negative cases, because a gate only ever observed green
-has not been shown to look at anything; the positive controls say what a clean
-input looks like.
-
-Some tests have no defect in them at all. Their subject is the gate's own
-parser: an empty pattern list, an empty matrix, an empty stage, each a state in
-which every other check passes over an inventory it never read.
-
-    py -3.14 -m unittest discover -s .github/pipeline-gate
-"""
+    py -3.14 -m unittest discover -s .github/pipeline-gate"""
 from __future__ import annotations
 
 import re
