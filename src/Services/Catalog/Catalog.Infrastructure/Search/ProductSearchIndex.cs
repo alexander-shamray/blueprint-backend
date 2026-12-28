@@ -75,6 +75,10 @@ public sealed class ProductSearchIndex(ILogger<ProductSearchIndex> log) : IDispo
         List<(Guid Id, Held? Held)> spelled =
             [.. changes.Select(c => (c.Product.Id, c.Searchable ? TrySpell(c) : null))];
 
+        // A writer waiting for one slow search holds back every search after it, so a read of nothing takes no lock.
+        if (spelled.Count == 0)
+            return;
+
         _lock.EnterWriteLock();
         try
         {
