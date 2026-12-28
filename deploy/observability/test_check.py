@@ -416,5 +416,104 @@ class CorrelationDashboardTests(unittest.TestCase):
         self.assertEqual(check.correlation_scope_key(), "CorrelationId")
 
 
+class LabelTests(unittest.TestCase):
+    """Check 11, over one source file with a counter, a histogram and a gauge."""
+
+    SOURCE = '''
+        private readonly Counter<long> _ended;
+        _ended = meter.CreateCounter<long>("jobs.ended", unit: "{job}");
+        _wait = meter.CreateHistogram<double>("jobs.wait", unit: "s");
+        meter.CreateObservableGauge("jobs.open", () => Read("lane"), unit: "{job}");
+        public const string Done = "done";
+        public const string Lost = "lost";
+        // public const string Ghost = "ghost";
+        public void Ended(string how) => _ended.Add(1, new KeyValuePair<string, object?>("outcome", how));
+        public void Waited(double s) => _wait.Record(s, new KeyValuePair<string, object?>("job.kind", "x"));
+    '''
+
+    VALUES = {("jobs_ended", "outcome"): [("Metrics.cs", check.CONSTANTS)]}
+
+    def tree(self) -> pathlib.Path:
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "src").mkdir()
+        (root / "src" / "Metrics.cs").write_text(self.SOURCE, encoding="utf-8")
+        (root / "dashboards").mkdir()
+        return root
+
+    def failures(self, *expressions: str, panel: str = "", values: dict | None = None) -> list[str]:
+        """What check_labels says of these rules and one panel, less the stale-entry line when nothing matches."""
+        root = self.tree()
+        (root / "dashboards" / "one.json").write_text(
+            json.dumps({"panels": [{"type": "row", "panels": [{"targets": [{"expr": panel}]}]}]}),
+            encoding="utf-8")
+        with (
+            mock.patch.object(check, "ROOT", root),
+            mock.patch.object(check, "OBSERVABILITY", root),
+            mock.patch.object(check, "LABEL_VALUES", self.VALUES if values is None else values),
+            mock.patch.object(check, "failures", []) as failures,
+        ):
+            check.check_labels([{"alert": "Rule", "expr": expression} for expression in expressions])
+            return [f for f in failures if values is not None or not f.startswith("LABEL_VALUES: no rule")]
+
+    def test_what_the_code_writes_passes(self) -> None:
+        self.assertEqual(
+            [],
+            self.failures(
+                'sum by (service_name, outcome) (increase(jobs_ended_total{outcome=~"done|lost"}[5m])) > 0',
+                'sum(rate(jobs_ended_total{outcome!="done"}[5m])) by (outcome)',
+                "histogram_quantile(0.9, sum by (service_name, job_kind, le) (rate(jobs_wait_seconds_bucket[5m])))",
+                "max by (lane) (jobs_open) > 0",
+                'label_replace(max by (queue) (rabbitmq_queue_messages{queue=~".+_(a|b)"}), "team", "$1", "queue", "(.+)")'
+                " * on (team) group_left (team) vector(1)"))
+
+    def test_a_label_the_metric_is_not_written_with_is_refused(self) -> None:
+        for expression in (
+            "sum by (service_name, reason) (increase(jobs_ended_total[5m])) > 0",
+            "sum(increase(jobs_ended_total[5m])) by (reason) > 0",
+            'sum(increase(jobs_ended_total{reason="x"}[5m])) > 0',
+            "jobs_open and on (reason) jobs_ended_total",
+            'label_replace(jobs_open, "team", "$1", "reason", "(.+)")'
+        ):
+            with self.subTest(expression=expression):
+                found = self.failures(expression)
+
+                self.assertEqual(1, len(found), found)
+                self.assertIn("`reason`", found[0])
+
+    def test_a_label_is_read_from_its_own_instrument_and_not_a_neighbour_in_the_file(self) -> None:
+        self.assertIn("`outcome`", self.failures("sum by (outcome) (jobs_wait_seconds_count)")[0])
+        self.assertIn("`le`", self.failures("sum by (le) (jobs_wait_seconds_count)")[0])
+
+    def test_a_label_is_read_from_the_aggregation_it_groups_and_not_the_rest_of_the_rule(self) -> None:
+        found = self.failures("sum by (outcome) (jobs_wait_seconds_count) > sum by (outcome) (jobs_ended_total)")
+
+        self.assertEqual(1, len(found), found)
+
+    def test_a_value_nothing_records_is_refused_each_alternative_on_its_own(self) -> None:
+        for value in ("gone", "ghost", "done|gone"):
+            with self.subTest(value=value):
+                found = self.failures(f'jobs_ended_total{{outcome=~"{value}"}} > 0')
+
+                self.assertEqual(1, len(found), found)
+                self.assertIn("a value nothing records", found[0])
+
+    def test_a_panel_inside_a_collapsed_row_is_judged_and_its_variable_is_not(self) -> None:
+        self.assertEqual([], self.failures(panel='jobs_ended_total{service_name=~"$service", outcome=~"$outcome"}'))
+        self.assertIn("one.json", self.failures(panel='jobs_ended_total{outcome="gone"}')[0])
+
+    def test_a_value_with_no_source_declared_is_refused(self) -> None:
+        self.assertIn("LABEL_VALUES does not find", self.failures('jobs_open{lane="Local"} > 0')[0])
+
+    def test_a_selector_with_no_metric_is_refused(self) -> None:
+        self.assertIn("no metric name", self.failures('{outcome="done"} > 0')[0])
+
+    def test_an_entry_that_lost_its_source_or_its_reader_is_refused(self) -> None:
+        lost = {("jobs_ended", "outcome"): [("Metrics.cs", r'enum "([^"]+)"')]}
+
+        self.assertIn("lost its source", self.failures("jobs_open", values=lost)[0])
+        self.assertIn("Remove the entry", self.failures("jobs_open", values=self.VALUES)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

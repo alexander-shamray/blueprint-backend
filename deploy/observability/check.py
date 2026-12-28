@@ -37,6 +37,7 @@ runs before anything is built.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
@@ -111,22 +112,89 @@ SHARED_RUNBOOKS = {
 # solution's own instruments — a name plus a suffix that kind never exports is
 # still a typo, wherever it is published from.
 EXTERNAL_METRICS = {
-    "http_server_request_duration_seconds": ("Histogram", "ASP.NET Core instrumentation, enabled in §13.2"),
+    "http_server_request_duration_seconds": (
+        "Histogram",
+        "ASP.NET Core instrumentation, enabled in §13.2; Common.Web's RequestMetricTags adds the last two labels",
+        {"service_name", "http_route", "http_response_status_code", "http_response_streamed", "rpc_grpc_status_code"}),
     "rabbitmq_queue_messages": (
         "Gauge",
         "the broker's rabbitmq_prometheus plugin, per-object, scraped "
         "by §14.1's collector; §13.6's error-queue, skipped-queue "
-        "and queue-backlog alerts read it"),
-    "rabbitmq_queue_consumers": ("Gauge", "the same plugin, per-object — how many consumers a queue has"),
-    "kube_deployment_spec_replicas": ("Gauge", "kube-state-metrics — zero on a release ADR-104 suspends"),
+        "and queue-backlog alerts read it",
+        {"queue"}),
+    "rabbitmq_queue_consumers": ("Gauge", "the same plugin, per-object — how many consumers a queue has", {"queue"}),
+    "kube_deployment_spec_replicas": (
+        "Gauge",
+        "kube-state-metrics — zero on a release ADR-104 suspends",
+        {"namespace", "deployment"}),
     "kube_job_failed": (
         "Gauge",
         "kube-state-metrics — the Job's Failed CONDITION, which is "
         "retries exhausted. `kube_job_status_failed` counts failed "
-        "pods and goes above zero mid-retry under `backoffLimit: 2`"),
-    "kube_job_created": ("Gauge", "kube-state-metrics — which migration Job of a workload is the newest"),
-    "kube_job_status_start_time": ("Gauge", "kube-state-metrics — the stuck half of §13.6's migration alert"),
-    "kube_job_status_completion_time": ("Gauge", "kube-state-metrics — present once a Job has succeeded"),
+        "pods and goes above zero mid-retry under `backoffLimit: 2`",
+        {"namespace", "job_name", "condition"}),
+    "kube_job_created": (
+        "Gauge",
+        "kube-state-metrics — which migration Job of a workload is the newest",
+        {"namespace", "job_name"}),
+    "kube_job_status_start_time": (
+        "Gauge",
+        "kube-state-metrics — the stuck half of §13.6's migration alert",
+        {"namespace", "job_name"}),
+    "kube_job_status_completion_time": (
+        "Gauge",
+        "kube-state-metrics — present once a Job has succeeded",
+        {"namespace", "job_name"}),
+}
+
+# An external metric's labels stand third in its entry above, since no C# here writes them for check 11 to find.
+
+# Labels whose values come from outside this source, a route, a queue or a host's name, so a matcher over one is
+# held to the label alone, as is a bucket's `le`. Every other label compared needs its values in LABEL_VALUES.
+OPEN_LABELS = {
+    "service_name",
+    "queue",
+    "http_route",
+    "http_response_status_code",
+    "rpc_grpc_status_code",
+    "request",
+    "job_name",
+    "condition",
+    "deployment",
+    "le",
+}
+
+CONSTANTS = r'const string \w+ = "([^"]+)"'
+
+# (instrument, label) to the (file under src, pattern) pairs that find every value the code records there. The
+# values are read and never copied, so a renamed constant fails the rule that still matches the old spelling.
+LABEL_VALUES = {
+    ("http_server_request_duration_seconds", "http_response_streamed"): [
+        ("BuildingBlocks/Common.Web/RequestMetricTags.cs", r'\(Streamed, "([^"]+)"\)')],
+    ("outbox_oldest_age", "lane"): [
+        ("BuildingBlocks/Common.Application/OutboxLane.cs", r"^\s+(\w+),?\s*$")],
+    ("outbox_delivery_duration", "outcome"): [
+        (
+            "BuildingBlocks/Common.Infrastructure.Messaging/Outbox/OutboxDispatcher.cs",
+            r'OutboxDelivered\(\w+, "([^"]+)"')],
+    ("receipts_ended", "outcome"): [
+        ("Services/Receipts/Receipts.Infrastructure/Fiscal/FiscalMetrics.cs", r'ReceiptState\.\w+ => "([^"]+)"')],
+    ("payments_reconciliation", "outcome"): [
+        ("Services/Payments/Payments.Application/Reconciliation/ReconciliationOutcomes.cs", CONSTANTS),
+        (
+            "Services/Payments/Payments.Infrastructure/Reconciliation/ReconciliationWorker.cs",
+            r'const string Fault = "([^"]+)"')],
+    ("payments_notifications", "outcome"): [
+        (
+            "Services/Payments/Payments.Api/Endpoints/NotificationMetrics.cs",
+            r'const string (?!MeterName|UnknownChannel)\w+ = "([^"]+)"')],
+    # The other channels are configuration's, and the rules exclude this one alone.
+    ("payments_notifications", "channel"): [
+        (
+            "Services/Payments/Payments.Api/Endpoints/NotificationMetrics.cs",
+            r'const string UnknownChannel = "([^"]+)"')],
+    ("payments_captures", "outcome"): [
+        ("Services/Payments/Payments.Application/Intents/TakeCapture/TakeCaptureCommand.cs", CONSTANTS)],
 }
 
 # The cache row has no predicate here: it is owed an instrument, and a host calling `AddRedisConnections`
@@ -449,13 +517,21 @@ def exported_series(name: str, kind: str, unit: str) -> set[str]:
     return {base}                        # Gauge, UpDownCounter
 
 
+@functools.lru_cache(maxsize=1)
+def instrument_sources(root: Path) -> list[tuple[Path, str]]:
+    """Each C# file under src that calls an instrument's constructor, comments blanked."""
+    return [
+        (source, text)
+        for source in (root / "src").rglob("*.cs")
+        if "/obj/" not in source.as_posix() and "/bin/" not in source.as_posix()
+        and "Create" in (raw := read(source)) and INSTRUMENT_CALL.search(text := strip_comments(raw))
+    ]
+
+
 def declared_instruments() -> set[str]:
     """Every series this solution's own instruments export."""
     names: set[str] = set()
-    for source in (ROOT / "src").rglob("*.cs"):
-        if "/obj/" in source.as_posix() or "/bin/" in source.as_posix():
-            continue
-        text = strip_comments(read(source))
+    for source, text in instrument_sources(ROOT):
         matches = list(INSTRUMENT.finditer(text))
         matched = {match.start() for match in matches}
         unread = sum(1 for call in INSTRUMENT_CALL.finditer(text) if call.start() not in matched)
@@ -498,7 +574,7 @@ def declared_instruments() -> set[str]:
 def external_series() -> set[str]:
     return {
         series
-        for name, (kind, _) in EXTERNAL_METRICS.items()
+        for name, (kind, *_) in EXTERNAL_METRICS.items()
         for series in exported_series(name, kind, "")
     }
 
@@ -631,6 +707,10 @@ def main() -> int:
     #    silent alert, one artefact over.
     check_dashboards(instruments)
 
+    # 11. Every label those rules and panels group by or match is one the metric is
+    #     written with, and every value matched is one the code records.
+    check_labels(loaded)
+
     # 8. Every service hosting the outbox dispatcher publishes outbox gauges,
     #    or is on a declared exemption with a reason. Checks 4 and 5 are about
     #    metric NAMES and cannot see a service missing from a series.
@@ -699,6 +779,134 @@ def check_dashboards(instruments: set[str]) -> None:
         check_variables(path.name, variables, instruments)
         if "correlation_id" in {v.get("name") for v in variables}:
             check_correlation_queries(path.name, compared)
+
+
+# ----------------------------------------------------------------- labels --
+
+SELECTOR = re.compile(r"(\w*)\s*\{([^}]*)\}")
+MATCHER = re.compile(r'(\w+)\s*(?:=~|!~|!=|=)\s*"([^"]*)"')
+GROUPING = re.compile(r"\b(by|without|on|ignoring|group_left|group_right)\s*\(([^)]*)\)")
+RELABELLED = re.compile(r',\s*"(\w+)"\s*,\s*"[^"]*"\s*,\s*"(\w+)"\s*,\s*"[^"]*"\s*\)')
+LABEL_LITERAL = re.compile(r'"(\w+(?:\.\w+)*)"')
+SERIES_SUFFIX = r"(?:_seconds|_bytes|_ratio)?(?:_bucket|_count|_sum|_total)?"
+
+
+def series_labels() -> dict[str, set[str]]:
+    """Every published series to the labels it may carry.
+
+    An instrument kept in a field carries the literals its own `Add` or `Record` statements name. An observable one
+    is written by a callback this cannot follow, so it carries every literal of its file: the wider reading.
+    """
+    found: dict[str, set[str]] = {}
+    for _, text in instrument_sources(ROOT):
+        for match in INSTRUMENT.finditer(text):
+            name, unit = match.group(3), re.search(r'unit:\s*"([^"]*)"', match.group(4) or "")
+            field = re.search(r"(\w+)\s*=\s*\w+\.$", text[:match.start()])
+            written = text if match.group(1) or field is None else " ".join(
+                re.findall(rf"\b{field.group(1)}\.(?:Add|Record)\(.*?;", text, re.S))
+            labels = {literal.replace(".", "_") for literal in LABEL_LITERAL.findall(written)} | {"service_name"}
+            for series in exported_series(name, match.group(2), unit.group(1) if unit else ""):
+                found[series] = labels
+    for name, (kind, _, labels) in EXTERNAL_METRICS.items():
+        found |= {series: labels for series in exported_series(name, kind, "")}
+    return {series: labels | {"le"} if series.endswith("_bucket") else labels for series, labels in found.items()}
+
+
+def label_values() -> dict[tuple[str, str], set[str]]:
+    """LABEL_VALUES with each pattern run; one that finds nothing is a failure, never an empty set of values."""
+    found: dict[tuple[str, str], set[str]] = {}
+    for key, places in LABEL_VALUES.items():
+        found[key] = set()
+        for path, pattern in places:
+            source = ROOT / "src" / path
+            values = re.findall(pattern, strip_comments(read(source)), re.M) if source.exists() else []
+            if not values:
+                fail(f"LABEL_VALUES: {path} gives `{key[1]}` of {key[0]} no value; the pattern has lost its source")
+            found[key].update(values)
+    return found
+
+
+def aggregated(expression: str, start: int, end: int) -> str:
+    """What the aggregation whose `by (…)` spans start to end reads: the parentheses after it, or before it."""
+    # Same length, so an offset holds: a parenthesis inside a string closes nothing.
+    text = STRING.sub(lambda match: " " * len(match.group(0)), expression)
+    after = len(text) - len(text[end:].lstrip())
+    step, at = (1, after) if text[after:after + 1] == "(" else (-1, len(text[:start].rstrip()) - 1)
+    depth, i = 0, at
+    while 0 <= i < len(text):
+        depth += (text[i] == "(") - (text[i] == ")")
+        if depth == 0:
+            break
+        i += step
+    return expression[min(at, i):max(at, i) + 1]
+
+
+def label_problems(
+    expression: str,
+    labels: dict[str, set[str]],
+    values: dict[tuple[str, str], set[str]],
+    used: set[tuple[str, str]]
+) -> list[str]:
+    """What check 11 finds in one expression; `used` gains each LABEL_VALUES entry a matcher was judged by."""
+    problems = []
+    # A panel's `$variable` stands for whatever was picked, so nothing is asked of it.
+    for metric, matchers in SELECTOR.findall(expression):
+        if not metric:
+            problems.append(f"selects `{{{matchers}}}` with no metric name before it, which this gate cannot judge")
+            continue
+        for label, compared in MATCHER.findall(matchers):
+            if label not in labels.get(metric, {label}):
+                problems.append(f"matches `{label}` on `{metric}`, which is not written with it")
+                continue
+            if label in OPEN_LABELS or "$" in compared or not compared:
+                continue
+            key = next((k for k in values if k[1] == label and re.fullmatch(k[0] + SERIES_SUFFIX, metric)), None)
+            if key is None:
+                problems.append(f"compares `{label}` of `{metric}`, whose values LABEL_VALUES does not find")
+                continue
+            used.add(key)
+            for one in compared.split("|"):
+                if not any(re.fullmatch(one, value) for value in values[key]):
+                    problems.append(f"matches `{label}` of `{metric}` with `{one}`, a value nothing records")
+
+    relabelled = {target for target, _ in RELABELLED.findall(expression)}
+    read_from = [(source, expression) for _, source in RELABELLED.findall(expression)]
+    for match in GROUPING.finditer(expression):
+        aggregation = match.group(1) in ("by", "without")
+        scope = aggregated(expression, *match.span()) if aggregation else expression
+        read_from += [(label.strip(), scope) for label in match.group(2).split(",") if label.strip()]
+    for label, scope in read_from:
+        metrics = metrics_in(scope)
+        # A name nothing publishes is checks 4 and 6's finding, not a label's.
+        if label not in relabelled and not any(label in labels.get(metric, {label}) for metric in metrics):
+            problems.append(f"reads `{label}`, which none of {', '.join(sorted(metrics)) or 'nothing'} is written with")
+    return problems
+
+
+def check_labels(loaded: list[dict[str, object]]) -> None:
+    """Every label and value a loaded rule or a panel reads, against what the code writes.
+
+    Grouping by a label the metric lacks, or matching a value nothing records, is as silent as an unpublished name.
+    """
+    labels, values = series_labels(), label_values()
+    used: set[tuple[str, str]] = set()
+    expressions = [(str(rule["alert"]), str(rule["expr"])) for rule in loaded]
+    for path in sorted((OBSERVABILITY / "dashboards").glob("*.json")):
+        try:
+            panels = panels_in(json.loads(read(path)).get("panels", []))
+        except json.JSONDecodeError:
+            continue                     # check 6 has said so
+        expressions += [
+            (path.name, target.get("expr", ""))
+            for panel in panels
+            for target in panel.get("targets", [])
+            if data_source_type(target.get("datasource") or panel.get("datasource")) == "prometheus"
+        ]
+    for where, expression in expressions:
+        for problem in label_problems(expression, labels, values, used):
+            fail(f"{where}: {problem} (check 11)")
+    for metric, label in sorted(LABEL_VALUES.keys() - used):
+        fail(f"LABEL_VALUES: no rule or panel compares `{label}` of {metric}. Remove the entry")
 
 
 def metrics_in_variable(query: str) -> set[str] | None:
