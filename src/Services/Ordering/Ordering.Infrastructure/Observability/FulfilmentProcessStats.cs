@@ -54,6 +54,10 @@ internal sealed class FulfilmentProcessStats(
         // now says nothing of the orders already waiting.
         [nameof(OrderFulfilmentSaga.AwaitingPayment)] =
             Longer(timeouts.Value.PaymentTimeoutDelay, hold.Current.OverallLimit) + Margin,
+        [nameof(OrderFulfilmentSaga.EndingPayment)] = timeouts.Value.PaymentEndTimeoutDelay + Margin,
+        // The order's limit, then the wait for its own word on it.
+        [nameof(OrderFulfilmentSaga.AwaitingPrice)] =
+            hold.Current.OverallLimit + timeouts.Value.PaymentTimeoutDelay + Margin,
         [nameof(OrderFulfilmentSaga.AwaitingConfirmation)] = timeouts.Value.ConfirmationTimeoutDelay + Margin,
         [nameof(OrderFulfilmentSaga.Confirmed)] = timeouts.Value.DespatchTimeoutDelay + Margin,
         // Two timers may be armed here, and the instance rests until the later one (ADR-025).

@@ -19,6 +19,10 @@ internal static class SagaContracts
 
     internal const decimal Total = 129.98m;
 
+    internal const decimal RepricedTotal = 139.98m;
+
+    internal const decimal RepricedAuthorisation = 141.2375m;
+
     internal const string Currency = "EUR";
 
     /// <summary>At a quantity no integer could carry, so a line the saga maps keeps its fraction (ADR-282).</summary>
@@ -137,6 +141,57 @@ internal static class SagaContracts
         OrderId = orderId,
         Attempt = attempt
     };
+
+    internal static PaymentAttemptEnded PaymentAttemptEnded(Guid orderId, int attempt = 1) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = orderId,
+        OccurredAt = Occurred,
+        OrderId = orderId,
+        Attempt = attempt
+    };
+
+    internal static OrderPriceProposed OrderPriceProposed(
+        Guid orderId,
+        DateTimeOffset expiresAt,
+        int attempt = 2) => new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = Occurred,
+            OrderId = orderId,
+            ProposalId = Guid.CreateVersion7(),
+            Attempt = attempt,
+            HeldTotalAmount = Total,
+            TotalAmount = Total + 10m,
+            HeldAuthorisationAmount = Total,
+            AuthorisationAmount = Total + 10m,
+            Currency = Currency,
+            ExpiresAt = expiresAt,
+            Lines = [new ProposedPrice(Guid.CreateVersion7(), Product, 83.184m, 91.184m)]
+        };
+
+    /// <summary>An authorisation amount finer than a cent, which the saga must hand on as it came.</summary>
+    internal static OrderRepriced OrderRepriced(
+        Guid orderId,
+        DateTimeOffset heldUntil,
+        int attempt = 2) => new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = Occurred,
+            OrderId = orderId,
+            Attempt = attempt,
+            TotalAmount = RepricedTotal,
+            AuthorisationAmount = RepricedAuthorisation,
+            SubtotalAmount = RepricedTotal,
+            DiscountAmount = 0m,
+            ChargesAmount = 0m,
+            TaxAmount = 0m,
+            Currency = Currency,
+            PriceHeldUntil = heldUntil,
+            Lines = [new RepricedLine(Guid.CreateVersion7(), Product, 91.184m, 0m, 0m)]
+        };
 
     internal static ShipmentDispatched ShipmentDispatched(Guid orderId, string tracking) => new()
     {

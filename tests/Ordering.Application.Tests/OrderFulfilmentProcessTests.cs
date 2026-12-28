@@ -24,6 +24,8 @@ public class OrderFulfilmentProcessTests
 
     [Theory]
     [InlineData("AwaitingStock", "stock_reservation")]
+    [InlineData("EndingPayment", "payment_end")]
+    [InlineData("AwaitingPrice", "new_price")]
     [InlineData("AwaitingConfirmation", "order_confirmation")]
     [InlineData("Confirmed", "despatch")]
     public void A_state_with_one_wait_names_it(string state, string expected) =>
@@ -39,6 +41,9 @@ public class OrderFulfilmentProcessTests
             .ShouldBe(["payment_verdict", "order_cancellation"]);
         Waits("AwaitingPayment", verdict: false, cancelled: true).ShouldBe(["order_cancellation"]);
         Waits("AwaitingPayment", verdict: true).ShouldBe(["payment_verdict"]);
+        Waits("EndingPayment", verdict: true, cancelled: true).ShouldBe(["payment_end", "order_cancellation"]);
+        Waits("EndingPayment", verdict: false, cancelled: true).ShouldBe(["order_cancellation"]);
+        Waits("AwaitingPrice", cancelled: true).ShouldBe(["order_cancellation"]);
     }
 
     [Fact]
