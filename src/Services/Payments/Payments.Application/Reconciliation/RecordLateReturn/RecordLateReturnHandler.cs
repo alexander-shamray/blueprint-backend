@@ -95,8 +95,8 @@ public sealed class RecordLateReturnHandler(
 
         // Guarded by the row's status: a notification may have settled it first, and one event is raised.
         if (late.Status == ProviderRefund.Succeeded)
-            refund.Succeed(intent.Channel, now);
+            refund.Succeed(intent.Channel, now, intent.EndedAttempt);
         else if (late.Status == ProviderRefund.Failed)
-            refund.Fail(refusal ?? RefundVerdict.FailedLater, now);
+            refund.Fail(refusal ?? RefundVerdict.FailedLater, now, intent.EndedAttempt);
     }
 }

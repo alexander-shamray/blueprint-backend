@@ -62,6 +62,20 @@ public class PaymentAttemptTests
     }
 
     [Fact]
+    public void Only_an_attempt_that_ended_for_a_new_price_is_named_as_ended()
+    {
+        PaymentIntent live = Open(PaymentIntentId.First(_order, 2));
+        live.EndedAttempt.ShouldBeNull();
+
+        PaymentIntent cancelled = Waiting();
+        cancelled.Cancel(Now);
+        cancelled.EndedAttempt.ShouldBeNull("the order was cancelled, so no attempt follows");
+
+        live.EndAttempt(Now, settled: false).ShouldBeTrue();
+        live.EndedAttempt.ShouldBe(2);
+    }
+
+    [Fact]
     public void An_attempt_ended_while_its_provider_is_asked_says_nothing_until_that_is_settled()
     {
         PaymentIntent intent = Open();

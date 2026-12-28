@@ -58,6 +58,10 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     public bool IsEndedAttempt =>
         Status == PaymentIntentStatus.Cancelled && DeclineReason == DeclineReasons.Repriced;
 
+    /// <summary>The attempt that ended, which a return of its money names; null for every other payment.</summary>
+    /// <remarks>ADR-415: read from the payment, since a refund's reason is not always the end of its attempt.</remarks>
+    public int? EndedAttempt => IsEndedAttempt ? Id.Attempt : null;
+
     /// <summary>When an ended attempt was said to have ended, which is done once; null while it is not.</summary>
     public DateTimeOffset? EndSaidAt { get; private set; }
 

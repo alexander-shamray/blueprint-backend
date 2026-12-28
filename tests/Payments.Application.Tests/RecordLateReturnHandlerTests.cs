@@ -120,6 +120,37 @@ public class RecordLateReturnHandlerTests
         intent.OwesReturn.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    public async Task Late_money_of_an_ended_attempt_names_the_attempt_it_was_taken_for(int attempt, bool returned)
+    {
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New(), attempt),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-5));
+        PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
+        intent.RequireAction(Reference, action, Now.AddMinutes(-5));
+        intent.EndAttempt(Now.AddMinutes(-1), settled: true).ShouldBeTrue();
+        intent.ReportPaidAfterCancellation(Now).ShouldBeTrue();
+        _intents.Seed(intent);
+
+        await Record(
+            intent,
+            returned ? null : "refund_window_closed",
+            refund: new LateRefund(42.10m, "EUR", returned ? ProviderRefund.Succeeded : ProviderRefund.Failed));
+
+        object raised = _refunds.Added.ShouldHaveSingleItem().DomainEvents.ShouldHaveSingleItem();
+        int? named = raised is PaymentRefundedDomainEvent refunded
+            ? refunded.EndedAttempt
+            : raised.ShouldBeOfType<PaymentRefundFailedDomainEvent>().EndedAttempt;
+        named.ShouldBe(attempt);
+    }
+
     [Fact]
     public async Task A_payment_that_owes_no_return_is_left_as_it_is()
     {

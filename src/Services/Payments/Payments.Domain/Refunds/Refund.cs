@@ -144,7 +144,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
     /// <summary>The money went back; said once, whoever reports it, with this refund's id and amount.</summary>
     /// <param name="channel">Its payment's, which the intent keeps and this row does not.</param>
-    public bool Succeed(string channel, DateTimeOffset now)
+    /// <param name="endedAttempt">Its payment's <see cref="PaymentIntent.EndedAttempt"/>.</param>
+    public bool Succeed(string channel, DateTimeOffset now, int? endedAttempt = null)
     {
         if (Status != RefundStatus.Accepted)
             return false;
@@ -162,12 +163,14 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
                 Currency,
                 now,
                 _lines.Count == 0 ? null : [.. _lines],
-                Sequence));
+                Sequence,
+                endedAttempt));
         return true;
     }
 
     /// <summary>The provider refused it for good, which is for a person (ADR-258).</summary>
-    public bool Fail(string reason, DateTimeOffset now)
+    /// <param name="endedAttempt">Its payment's <see cref="PaymentIntent.EndedAttempt"/>.</param>
+    public bool Fail(string reason, DateTimeOffset now, int? endedAttempt = null)
     {
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainException("A failed refund needs a reason.");
@@ -179,7 +182,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         SettledAt = now;
         Answered();
         FailureReason = reason;
-        Raise(new PaymentRefundFailedDomainEvent(Order, Id, reason, now, Sequence));
+        Raise(new PaymentRefundFailedDomainEvent(Order, Id, reason, now, Sequence, endedAttempt));
         return true;
     }
 

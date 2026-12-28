@@ -75,6 +75,45 @@ public class RefundVerdictTests
         intent.DomainEvents.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(ProviderNotification.RefundSucceeded)]
+    [InlineData(ProviderNotification.RefundFailed)]
+    public void A_refund_settled_later_names_the_attempt_only_where_its_payment_had_ended(string kind)
+    {
+        PaymentIntent ended = PaymentIntent.Open(PaymentIntentId.First(_order), 42.10m, "EUR", "default", Now);
+        ended.EndAttempt(Now, settled: false).ShouldBeTrue();
+        PaymentIntent live = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order, 2),
+            42.10m,
+            "EUR",
+            "default",
+            "psp_1",
+            Now);
+        live.Capture(42.10m, Now).ShouldBeTrue();
+
+        // The sender's own reason is free text, so it proves nothing about the payment.
+        Named(ended, kind).ShouldBe(1);
+        Named(live, kind).ShouldBeNull();
+    }
+
+    private static int? Named(PaymentIntent intent, string kind)
+    {
+        Refund refund = Refund.Requested(
+            RefundId.New(),
+            intent.Id,
+            "psp_1",
+            10m,
+            "EUR",
+            DeclineReasons.Repriced,
+            Now);
+        Apply(intent, [refund], refund.Id.Value, kind).ShouldBe(NotificationOutcomes.Applied);
+
+        object raised = refund.DomainEvents.ShouldHaveSingleItem();
+        return raised is PaymentRefundedDomainEvent refunded
+            ? refunded.EndedAttempt
+            : raised.ShouldBeOfType<PaymentRefundFailedDomainEvent>().EndedAttempt;
+    }
+
     [Fact]
     public void A_refund_reported_failed_is_a_report_for_a_person_under_the_one_reason_a_report_can_give()
     {

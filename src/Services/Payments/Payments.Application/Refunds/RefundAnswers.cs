@@ -16,11 +16,11 @@ public static class RefundAnswers
         switch (answer)
         {
             case RefundResult.Succeeded:
-                refund.Succeed(intent.Channel, now);
+                refund.Succeed(intent.Channel, now, intent.EndedAttempt);
                 break;
 
             case RefundResult.Declined declined:
-                refund.Fail(declined.Reason, now);
+                refund.Fail(declined.Reason, now, intent.EndedAttempt);
                 break;
 
             // ADR-271: accepted too, with no check owed, since the channel has nobody to ask.

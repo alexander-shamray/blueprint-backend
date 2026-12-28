@@ -106,7 +106,13 @@ public class ApplyStartResultHandlerTests
 
         _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
         _provider.Voids.ShouldBeEmpty();
-        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Status.ShouldBe(RefundStatus.Succeeded);
+        row.Reason.ShouldBe(DeclineReasons.OneStepUnsupported);
+        row.DomainEvents
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<PaymentRefundedDomainEvent>()
+            .EndedAttempt.ShouldBe(1, "the reason of a one-step return does not say that the attempt had ended");
         ShouldSayTheEndOnce(intent);
     }
 
