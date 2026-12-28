@@ -55,7 +55,12 @@ hold a count set by hand, which counts towards no level until it is enabled.
 location, not its stock with no batch alone: it replaces the coded batches an
 import left there before the location became `Local`
 ([ADR-321](ADR-321-a-location-is-enabled-and-disabled-its-stock-source-changes-only-while-nothing-there-is-open-2497.md)),
-which no import would ever lower again.
+which no import would ever lower again. And an upgrade across this decision's
+migration, `KeepStockPerLocationAndBatch`, needs downtime: it drops
+`StockItems.Reserved` in the release that stops using it, against
+[§7.4](../07-persistence.md)'s one release per step, so a replica of the release
+before fails on every reservation once the migration has run. Stop Inventory's
+hosts, migrate, then start the new release.
 
 ---
 
