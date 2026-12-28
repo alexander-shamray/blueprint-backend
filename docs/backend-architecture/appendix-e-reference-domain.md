@@ -1880,7 +1880,7 @@ Payments, Receipts and the BFF, and Privacy owns the request; the diagram in
 | Shipping | `DeliveryAddresses` rows deleted (ADR-052), `Shipments.ErasedUnder` emptied (ADR-103), bar an order placed under the request ([ADR-140](adr/ADR-140-shippings-erasure-keeps-an-order-placed-under-its-request-1275-amending-adr-052.md)) | `shipping` |
 | Payments | `PaymentOrders.CustomerId` anonymised and `PaymentOrders.ErasedUnder` emptied, bar an order placed under the request ([ADR-141](adr/ADR-141-payments-keeps-the-erasure-requests-an-order-was-placed-under-and-its-erasure-spares-that-order-1322-amending-adr-092.md)) | `payments` |
 | Receipts | `Orders.CustomerId` anonymised and `Orders.ErasedUnder` emptied, bar an order placed under the request; the receipts are kept ([ADR-366](adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)) | `receipts` |
-| The BFF | order ids recorded, the subject's `bff.Orders` rows and saved addresses deleted, bar one placed or saved under the request (ADR-098, ADR-099, ADR-107, ADR-135) | `bff` |
+| The BFF | order ids recorded, the subject's `bff.Orders` rows and saved addresses deleted, bar one placed or saved under the request (ADR-098, ADR-099, ADR-107, ADR-135); an order whose event carries the empty customer id, as Ordering had anonymised it, is erased the same way | `bff` |
 
 `PersonalDataDeleteRequested`, `PersonalDataDeleteCompleted` and
 `PersonalDataDeleteClosed` are all in `Common.Contracts.Privacy.V1`. Privacy

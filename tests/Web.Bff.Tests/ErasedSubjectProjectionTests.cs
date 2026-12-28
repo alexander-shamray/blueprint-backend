@@ -81,6 +81,30 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
         (await fixture.OrderAsync(order)).ShouldBeNull("the second request names the order the first did not");
     }
 
+    [Theory]
+    [InlineData("Placed")]
+    [InlineData("Confirmed")]
+    [InlineData("Cancelled")]
+    public async Task An_event_carrying_the_empty_customer_erases_the_order_whoever_the_row_names(string name)
+    {
+        // Ordering publishes it after anonymising the order (ADR-098), and no erasure here ever names that customer.
+        Guid order = Guid.CreateVersion7();
+        Guid unseen = Guid.CreateVersion7();
+        Guid bystandersOrder = Guid.CreateVersion7();
+        await ApplyAsync("Placed", order, _subject);
+        await ApplyAsync("Placed", bystandersOrder, _bystander);
+
+        await ApplyAsync(name, order, Guid.Empty);
+        await ApplyAsync(name, unseen, Guid.Empty);
+        await ApplyAsync("Dispatched", order, _subject);
+        await ApplyAsync("Dispatched", unseen, _subject);
+
+        (await fixture.OrderAsync(order)).ShouldBeNull("the row went, and no later event brings it back");
+        (await fixture.LinesAsync(order)).ShouldBeEmpty();
+        (await fixture.OrderAsync(unseen)).ShouldBeNull("an order nobody owns is one no customer can read");
+        (await fixture.OrderAsync(bystandersOrder)).ShouldNotBeNull().CustomerId.ShouldBe(_bystander);
+    }
+
     [Fact]
     public async Task An_erasure_committing_between_the_write_and_the_check_still_ends_with_no_row()
     {
