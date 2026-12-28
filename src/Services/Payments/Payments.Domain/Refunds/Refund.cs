@@ -39,6 +39,9 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
     public DateTimeOffset RequestedAt { get; private set; }
 
+    /// <summary>The operator who asked for it; null where the bus or this service did.</summary>
+    public Guid? RequestedBy { get; private set; }
+
     /// <summary>When it succeeded or failed; null until its provider says which.</summary>
     public DateTimeOffset? SettledAt { get; private set; }
 
@@ -104,7 +107,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
         string reason,
         DateTimeOffset now,
         IReadOnlyList<RefundLine>? lines = null,
-        bool awaitsAnswer = false)
+        bool awaitsAnswer = false,
+        Guid? requestedBy = null)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new DomainException("A refund names the provider's payment.");
@@ -128,6 +132,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
             Currency = currency,
             Reason = reason,
             RequestedAt = now,
+            RequestedBy = requestedBy,
             AwaitsAnswer = awaitsAnswer
         };
         refund._lines.AddRange(lines ?? []);

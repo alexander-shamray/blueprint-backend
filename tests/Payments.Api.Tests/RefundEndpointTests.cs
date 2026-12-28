@@ -332,10 +332,26 @@ public sealed class RefundEndpointTests(ServiceFixture fixture) : IAsyncLifetime
         (await StagedAsync(nameof(PaymentRefunded))).Count.ShouldBe(1);
     }
 
-    private HttpClient Admin()
+    [Fact]
+    public async Task A_refund_keeps_the_operator_who_asked_first()
+    {
+        Guid order = await SeedCapturedAsync("psp_r_operator");
+        Guid caller = Guid.CreateVersion7();
+        RefundPaymentRequest request = new(Guid.CreateVersion7(), 10m, "EUR", "goodwill");
+        using HttpClient client = Admin(caller);
+        using HttpClient other = Admin();
+
+        await RefundedAsync(client, order, request);
+        await RefundedAsync(other, order, request);
+
+        (await fixture.ScalarAsync<Guid>("SELECT Value = RequestedBy FROM payments.Refunds WHERE OrderId = {0}", order))
+            .ShouldBe(caller);
+    }
+
+    private HttpClient Admin(Guid? caller = null)
     {
         HttpClient client = fixture.Factory.CreateClient();
-        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, (caller ?? Guid.CreateVersion7()).ToString());
         client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, PaymentsPermissions.Admin);
 
         return client;

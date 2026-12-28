@@ -23,18 +23,18 @@ public sealed class RefundPaymentHandler(
     : ICommandHandler<RefundPaymentCommand, Result>
 {
     // §13.4's Information line for a business event, compiled once (CA1848, ADR-019); never the payer.
-    private static readonly Action<ILogger, Guid, Guid, RefundStatus, Exception?> Asked =
-        LoggerMessage.Define<Guid, Guid, RefundStatus>(
+    private static readonly Action<ILogger, Guid, Guid, Guid?, RefundStatus, Exception?> Asked =
+        LoggerMessage.Define<Guid, Guid, Guid?, RefundStatus>(
             LogLevel.Information,
             new EventId(1, nameof(Asked)),
-            "Refund {RefundId} of the payment for order {OrderId} is {Status}.");
+            "Refund {RefundId} of the payment for order {OrderId}, asked for by {RequestedBy}, is {Status}.");
 
     // An error: money someone decided to return is not going back, which is for a person (ADR-258).
-    private static readonly Action<ILogger, Guid, Guid, string, Exception?> Refused =
-        LoggerMessage.Define<Guid, Guid, string>(
+    private static readonly Action<ILogger, Guid, Guid, Guid?, string, Exception?> Refused =
+        LoggerMessage.Define<Guid, Guid, Guid?, string>(
             LogLevel.Error,
             new EventId(2, nameof(Refused)),
-            "Refund {RefundId} of the payment for order {OrderId} was refused: {Reason}.");
+            "Refund {RefundId} of the payment for order {OrderId}, asked for by {RequestedBy}, was refused: {Reason}.");
 
     public async Task<Result> HandleAsync(RefundPaymentCommand command, CancellationToken ct)
     {
@@ -89,7 +89,8 @@ public sealed class RefundPaymentHandler(
             intent.Currency,
             command.Reason,
             now,
-            command.Lines);
+            command.Lines,
+            requestedBy: command.RequestedBy);
 
         RefundResult answer = await provider.RefundAsync(
             new RefundRequest(id.Value, reference, amount, intent.Currency, command.Reason),
@@ -99,9 +100,9 @@ public sealed class RefundPaymentHandler(
         RefundAnswers.Record(refund, answer, intent, now);
 
         if (refund.Status == RefundStatus.Failed)
-            Refused(log, id.Value, order.Value, refund.FailureReason!, null);
+            Refused(log, id.Value, order.Value, refund.RequestedBy, refund.FailureReason!, null);
         else
-            Asked(log, id.Value, order.Value, refund.Status, null);
+            Asked(log, id.Value, order.Value, refund.RequestedBy, refund.Status, null);
 
         return Result.Success();
     }

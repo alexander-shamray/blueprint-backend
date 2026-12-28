@@ -417,6 +417,9 @@ namespace Payments.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset(7)")
                         .HasColumnName("VoidedAt");
 
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Sequence")
                         .HasColumnType("int")
                         .HasDefaultValue(0);

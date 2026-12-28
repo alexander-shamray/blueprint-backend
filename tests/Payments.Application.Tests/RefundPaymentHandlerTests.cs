@@ -72,6 +72,7 @@ public class RefundPaymentHandlerTests
         _provider.CapabilityReads.ShouldBe(0, "a refund of everything taken asks no channel what it can do");
 
         Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.RequestedBy.ShouldBeNull("the bus names nobody");
         row.Id.ShouldBe(new RefundId(_refund));
         row.Order.ShouldBe(_order);
         row.Kind.ShouldBe(RefundKind.Refund);
