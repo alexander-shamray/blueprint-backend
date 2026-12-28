@@ -17,7 +17,8 @@ public static class Replay
     /// <summary>ADR-329's queue for the packings, held to the host's the same way.</summary>
     public const string PackingsQueue = "bff-packing-events";
 
-    /// <summary>ADR-335's queue for the proposals and their ends, held to the host's the same way.</summary>
+    /// <summary>ADR-335's queue for the proposals and their ends, and for ADR-416's held price, held to the
+    /// host's the same way.</summary>
     public const string AmendmentsQueue = "bff-amendment-events";
 
     /// <summary>ADR-366's queue for the issued receipts, held to the host's the same way.</summary>
