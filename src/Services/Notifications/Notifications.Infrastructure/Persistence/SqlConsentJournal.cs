@@ -17,8 +17,8 @@ namespace Notifications.Infrastructure.Persistence;
 /// </remarks>
 internal sealed class SqlConsentJournal(NotificationsDbContext db, IDbConnectionFactory connections) : IConsentJournal
 {
-    // The pair's newest is its highest position, which the append assigns under the lock: never a chain link, which
-    // the retention pass may delete, nor a time, which two API replicas' clocks need not agree on (ADR-120).
+    // The pair's newest, its current value (ADR-120), is its highest position, which the append assigns under the lock:
+    // never a chain link, which the retention pass may delete, nor a time, as two API replicas' clocks may disagree.
     private const string Newest =
         """
         NOT EXISTS (SELECT 1 FROM notifications.ConsentEntries h
@@ -48,24 +48,21 @@ internal sealed class SqlConsentJournal(NotificationsDbContext db, IDbConnection
 
     private const string AppendSql =
         $"""
-        -- Every entry of the pair's range, so the lock covers the range and not only the row the newest is.
-        DECLARE @Pair TABLE (EntryId uniqueidentifier NOT NULL, OptedIn bit NOT NULL,
+        -- The newest alone, by a seek from the range's end: HOLDLOCK holds that end, where the next entry would go,
+        -- and an empty pair's whole range. The index is named, as a scan of another would hold other subjects' rows.
+        DECLARE @Newest TABLE (EntryId uniqueidentifier NOT NULL, OptedIn bit NOT NULL,
             WrittenAt datetimeoffset(7) NOT NULL, Client varchar(255) NOT NULL, Supersedes uniqueidentifier NULL,
             Position int NOT NULL);
-        INSERT @Pair
-        SELECT e.EntryId, e.OptedIn, e.WrittenAt, e.Client, e.SupersedesEntryId, e.Position
-        FROM notifications.ConsentEntries e WITH (UPDLOCK, HOLDLOCK)
+        INSERT @Newest
+        SELECT TOP (1) e.EntryId, e.OptedIn, e.WrittenAt, e.Client, e.SupersedesEntryId, e.Position
+        FROM notifications.ConsentEntries e WITH (UPDLOCK, HOLDLOCK, INDEX(IX_ConsentEntries_SubjectPair))
         WHERE e.SubjectId = @SubjectId
             AND e.Topic = @Topic
-            AND e.Channel = @Channel;
-
-        DECLARE @Newest TABLE (EntryId uniqueidentifier NOT NULL, OptedIn bit NOT NULL,
-            WrittenAt datetimeoffset(7) NOT NULL, Client varchar(255) NOT NULL, Supersedes uniqueidentifier NULL);
-        INSERT @Newest
-        SELECT TOP (1) EntryId, OptedIn, WrittenAt, Client, Supersedes FROM @Pair ORDER BY Position DESC;
+            AND e.Channel = @Channel
+        ORDER BY e.Position DESC;
 
         DECLARE @NewestId uniqueidentifier = (SELECT EntryId FROM @Newest);
-        DECLARE @Position int = ISNULL((SELECT MAX(Position) FROM @Pair), 0) + 1;
+        DECLARE @Position int = ISNULL((SELECT Position FROM @Newest), 0) + 1;
 
         -- Only while the entry read is still the newest, which also means it still holds the caller's subject.
         IF (@ReadVersion IS NULL AND @NewestId IS NULL) OR @NewestId = @ReadVersion
