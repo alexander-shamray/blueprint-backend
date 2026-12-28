@@ -1041,6 +1041,7 @@ public sealed class PlaceOrderHandler(
     IPersonalDataErasureRepository erasures,
     ICartRepository carts,
     ICurrentUser currentUser,
+    IPriceHoldRules hold,
     TimeProvider clock)
     : ICommandHandler<PlaceOrderCommand, Result<Guid>>
 {
@@ -1066,7 +1067,8 @@ public sealed class PlaceOrderHandler(
             command.ShippingAddress.ToDomain(),
             erasedUnder,
             placedAt,
-            substitution);
+            substitution,
+            hold.Current);
         if (placed.IsFailure)
             return Result.Failure<Guid>(placed.Error);
 

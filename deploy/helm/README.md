@@ -10,7 +10,6 @@ produce — and an environment can be stood up whole.
 ```
 common/            the library chart: every template, once
 catalog/           ┐
-ordering/          │
 inventory/         │ Chart.yaml + values.yaml + one-line templates that include
 payments/          │ the library's. The values ARE the per-service decisions.
 shipping/          │ A chart whose host registers a capability unconditionally
@@ -27,6 +26,8 @@ payments-worker/   the same on the payments chart's schema, a worker with no
 web-bff-assistant/ the same over web-bff's image and schema, one replica under
                    Recreate with the model provider on, rolled in place and
                    never up the canary ladder (ADR-153)
+ordering/          the same, plus price-hold.yaml, the rules on how long a price
+                   is held, which it reads while it runs (ADR-417)
 gateway/           the same, plus templates only this chart carries:
                    edge-config.yaml, the two keys no service has (§15.3),
                    own-routes.yaml, the routes a deployment adds (ADR-280),

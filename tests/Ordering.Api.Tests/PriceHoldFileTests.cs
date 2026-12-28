@@ -21,7 +21,7 @@ public sealed class PriceHoldFileTests : IDisposable
         """;
 
     private const string Changed =
-        """{ "Ordering": { "PriceHold": { "Enabled": true, "DefaultWindow": "00:25:00" } } }""";
+        """{ "Ordering": { "PriceHold": { "Enabled": true, "DefaultWindow": "00:25:00", "Rules": [] } } }""";
 
     private readonly string _directory = Directory.CreateTempSubdirectory("price-hold-").FullName;
 
@@ -174,8 +174,10 @@ public sealed class PriceHoldFileTests : IDisposable
         public ConcurrentQueue<string> Errors { get; } = new();
 
         public ILogger CreateLogger(string categoryName) =>
-            new Log(this, categoryName.Contains("SwitchFile", StringComparison.Ordinal)
-                || categoryName.Contains("PriceHold", StringComparison.Ordinal));
+            new Log(
+                this,
+                categoryName.Contains("SwitchFile", StringComparison.Ordinal)
+                    || categoryName.Contains("PriceHold", StringComparison.Ordinal));
 
         public void Dispose()
         {

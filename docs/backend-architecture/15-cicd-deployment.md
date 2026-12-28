@@ -1073,8 +1073,12 @@ password into `helm get values` and into every diff of the repository.
 rolls.** Changing a ConfigMap changes nothing a running pod reads — the
 environment was bound at start — so without an annotation that moves with the
 values, `helm upgrade` reports success and every pod carries on serving what it
-started with. The hash covers three things — **the whole of `.Values`**, the
-ConfigMap the common template renders, and the body of every entry a chart
+started with. The hash covers three things — **the whole of `.Values`**, less
+the values rendered into a file a running pod follows
+([ADR-113](adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md),
+[ADR-119](adr/ADR-119-an-operator-switches-a-gateway-route-from-a-file-that-reloads-and-the-gateway-chart-renders-it-1022.md),
+[ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)),
+the ConfigMap the common template renders, and the body of every entry a chart
 declares in `extraConfigMaps` — and the last two are there because values
 alone miss what the *templates* do. Hashing `.Values` covers what the operator
 changes; hashing the renders covers what a chart bump changes with no values
@@ -1665,7 +1669,7 @@ namespace read access.
 | Kind | Source | Example |
 |---|---|---|
 | Non-secret config | ConfigMap → environment variables | Log level, timeouts |
-| Operator switches | ConfigMap → a mounted file that reloads | Receive endpoints and worker loops switched off ([ADR-113](adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md)) |
+| Operator switches | ConfigMap → a mounted file that reloads | Receive endpoints and worker loops switched off ([ADR-113](adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md)), and a service's rules on how long a price is held ([ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)) |
 | Secrets | External Secrets Operator → Kubernetes Secret | Connection strings, client secrets |
 | Per-environment | Helm values file | Replica counts, resource sizing |
 

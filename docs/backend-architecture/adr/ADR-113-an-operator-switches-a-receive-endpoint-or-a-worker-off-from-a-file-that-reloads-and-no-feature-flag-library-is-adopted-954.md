@@ -79,6 +79,12 @@ a reload that meets a file which does not parse keeps the switches last read,
 logs an error and is reported Degraded, where it had left nothing off. This
 record is otherwise unchanged.
 
+**Amended by
+[ADR-417](ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)**:
+a chart that is not suspendable may mount a file that reloads, and
+Ordering's mounts the rules on how long a price is held. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

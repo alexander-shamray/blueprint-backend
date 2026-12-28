@@ -46,13 +46,16 @@ spec:
         {{- /* Without `switches`: the switch exists so that throwing it rolls
         nothing (ADR-113), and a value in this sum would roll every pod. Its
         refusal for a chart that is not suspendable still runs. `routeSwitch`
-        is left out for the same reason (ADR-119). */}}
+        and `priceHold` are left out for the same reason (ADR-119, ADR-417). */}}
         {{- $_ := include "commerce.switches" . }}
         {{- /* Only the gateway chart renders the ConfigMap this mounts. */}}
         {{- if and .Values.routeSwitch (ne .Chart.Name "gateway") }}
         {{- fail (printf "routeSwitch is set on the %s chart, and only the gateway chart renders the ConfigMap it mounts: the pod would wait for it forever (ADR-119)." .Chart.Name) }}
         {{- end }}
-        checksum/values: {{ printf "%s%s%s" (toYaml (omit .Values "switches" "routeSwitch")) (include "commerce.configmap" .) $extra | sha256sum }}
+        {{- if and .Values.priceHold (ne .Chart.Name "ordering") }}
+        {{- fail (printf "priceHold is set on the %s chart, and only the ordering chart renders the ConfigMap it mounts: the pod would wait for it forever (ADR-417)." .Chart.Name) }}
+        {{- end }}
+        checksum/values: {{ printf "%s%s%s" (toYaml (omit .Values "switches" "routeSwitch" "priceHold")) (include "commerce.configmap" .) $extra | sha256sum }}
         {{- /* ADR-224: the name and track this pod's telemetry is filed under, which the deployed collector
         writes over the resource attributes the sender reports, so a pod cannot report another's series. The
         semantic conventions' own keys, which k8sattributes reads with otel_annotations on; ADR-224 says what else
@@ -89,6 +92,11 @@ spec:
         - name: route-switch
           configMap:
             name: {{ include "commerce.instanceName" . }}-route-switch
+        {{- end }}
+        {{- if .Values.priceHold }}
+        - name: price-hold
+          configMap:
+            name: {{ include "commerce.instanceName" . }}-price-hold
         {{- end }}
       {{- /* Across nodes and zones (§15.3), counted per track and per revision so
       that neither the canary nor a rollout's surge is held back by the other
@@ -137,6 +145,12 @@ spec:
             RouteSwitchFile.DefaultPath inside it (ADR-119). */}}
             - name: route-switch
               mountPath: /etc/commerce/routes
+              readOnly: true
+            {{- end }}
+            {{- if .Values.priceHold }}
+            {{- /* A directory for the reason above (ADR-417). */}}
+            - name: price-hold
+              mountPath: /etc/commerce/price-hold
               readOnly: true
             {{- end }}
           ports:

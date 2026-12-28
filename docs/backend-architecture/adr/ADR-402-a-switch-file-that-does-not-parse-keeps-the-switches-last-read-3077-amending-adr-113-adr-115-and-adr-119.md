@@ -33,6 +33,12 @@ says: reported, and bound as none. A file that exists and cannot be opened
 fails before it is parsed; it empties nothing and is not reported. ADR-113,
 ADR-115 and ADR-119 are otherwise unchanged.
 
+**Amended by
+[ADR-417](ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)**:
+Ordering's file of price rules also keeps what was last read where its
+values are out of bounds or the file is removed. This record is otherwise
+unchanged for the switches.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

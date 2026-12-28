@@ -398,7 +398,9 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
         TaxAmount = l.Tax?.Amount.Amount,
         LocationId = l.Location?.Value
     })],
-    ErasedUnder = e.ErasedUnder
+    ErasedUnder = e.ErasedUnder,
+    PriceHeldUntil = e.PriceHeldUntil,
+    PriceLimit = e.PriceLimit
 };
 ```
 

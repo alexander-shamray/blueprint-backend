@@ -47,6 +47,12 @@ the pins.
 the last sentence of the Consequences; the validator is held once in
 `Common.Infrastructure`.
 
+**Amended by
+[ADR-417](ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)**:
+`StockTimeoutDelay` must also be under the least time a price is held,
+`PriceHoldRules.MinimumWindow`, or the host refuses to start. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

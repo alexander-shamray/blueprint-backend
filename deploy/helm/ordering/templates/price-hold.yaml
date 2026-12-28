@@ -1,0 +1,66 @@
+{{- /* ADR-417's price rules: `priceHold` as the file PriceHoldFile reads, in a ConfigMap the pod mounts and Ordering
+follows. Shape alone is checked here, a misspelt key included, since the host leaves one it does not know unread. The
+bounds are PriceHoldOptionsValidator's: a running pod keeps the rules before a file outside them and logs it, and one
+that starts on such a file does not start. */}}
+{{- $hold := .Values.priceHold }}
+{{- if not (kindIs "map" $hold) }}
+{{- fail "priceHold is not a map (ADR-417)." }}
+{{- end }}
+{{- range $key, $_ := $hold }}
+{{- if not (has $key (list "enabled" "defaultWindow" "consentTimeout" "overallLimit" "rules")) }}
+{{- fail (printf "priceHold.%s is no price hold setting, and the host would leave it unread (ADR-417)." $key) }}
+{{- end }}
+{{- end }}
+{{- if not (kindIs "bool" $hold.enabled) }}
+{{- fail "priceHold.enabled is neither true nor false (ADR-417)." }}
+{{- end }}
+{{- $file := dict "Enabled" $hold.enabled }}
+{{- range $key, $name := dict "defaultWindow" "DefaultWindow" "consentTimeout" "ConsentTimeout" "overallLimit" "OverallLimit" }}
+{{- $path := printf "priceHold.%s" $key }}
+{{- $_ := set $file $name (include "commerce.timeSpan" (list (get $hold $key) $path (printf "%s is blank (ADR-417)." $path) "Ordering binds it (ADR-417).")) }}
+{{- end }}
+{{- if not (kindIs "slice" ($hold.rules | default list)) }}
+{{- fail "priceHold.rules is not a list of rules (ADR-417)." }}
+{{- end }}
+{{- $rules := list }}
+{{- range $i, $rule := $hold.rules | default list }}
+{{- $path := printf "priceHold.rules[%d]" $i }}
+{{- if not (kindIs "map" $rule) }}
+{{- fail (printf "%s is not a rule: a currency, a measure, from, below or both, and a window (ADR-417)." $path) }}
+{{- end }}
+{{- range $key, $_ := $rule }}
+{{- if not (has $key (list "currency" "measure" "from" "below" "window")) }}
+{{- fail (printf "%s.%s is no part of a rule, and the host would leave it unread (ADR-417)." $path $key) }}
+{{- end }}
+{{- end }}
+{{- if not (regexMatch "^[A-Z]{3}$" (toString $rule.currency)) }}
+{{- fail (printf "%s.currency is not three upper-case letters (ADR-417)." $path) }}
+{{- end }}
+{{- if not (has (toString $rule.measure) (list "UnitPrice" "OrderTotal")) }}
+{{- fail (printf "%s.measure is neither UnitPrice nor OrderTotal (ADR-417)." $path) }}
+{{- end }}
+{{- $item := dict "Currency" $rule.currency "Measure" $rule.measure }}
+{{- range $key, $name := dict "from" "From" "below" "Below" }}
+{{- if and (hasKey $rule $key) (not (kindIs "invalid" (get $rule $key))) }}
+{{- $_ := set $item $name (include "commerce.amount" (list (get $rule $key) (printf "%s.%s" $path $key))) }}
+{{- end }}
+{{- end }}
+{{- if not (or (hasKey $item "From") (hasKey $item "Below")) }}
+{{- fail (printf "%s states neither from nor below, and defaultWindow is the window for every price (ADR-417)." $path) }}
+{{- end }}
+{{- $_ := set $item "Window" (include "commerce.timeSpan" (list $rule.window (printf "%s.window" $path) (printf "%s.window is blank (ADR-417)." $path) "Ordering binds it (ADR-417).")) }}
+{{- $rules = append $rules $item }}
+{{- end }}
+{{- if $rules }}
+{{- $_ := set $file "Rules" $rules }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- /* Per instance, like the config, so the canary release owns its own. */}}
+  name: {{ include "commerce.instanceName" . }}-price-hold
+  labels:
+    {{- include "commerce.labels" . | nindent 4 }}
+data:
+  {{- /* The path is commerce.config's Ordering__PriceHold__File. */}}
+  price-hold.json: {{ dict "Ordering" (dict "PriceHold" $file) | toJson | quote }}
