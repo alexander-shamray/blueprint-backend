@@ -12,7 +12,8 @@
 The BFF's order projection
 ([ADR-051](../backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md))
 has a row for an order it has heard about from Payments, Shipping or Receipts,
-or from an `OrderAmended`, an `OrderPacked` or a proposed amendment's event,
+or from an `OrderAmended`, an `OrderPacked`, a proposed amendment's event or a
+held price's, an `OrderRepriced` among them,
 none of which it takes a customer from, and no event from Ordering has told it
 whose order it is. A row
 with no owner is returned by neither order route
@@ -88,7 +89,8 @@ ORDER BY FirstSeenAt;
 `FirstSeenAt` is the BFF's clock when the row was created, which is what the
 gauge measures from. The non-null columns say which events have arrived, a
 `Revision` being an `OrderAmended`'s, and where all are null a
-`PaymentActionRequired`, a `PaymentCaptured` or a proposal's event made the row;
+`PaymentActionRequired`, a `PaymentCaptured`, a proposal's event or a held
+price's made the row;
 none of them can say whose order it is.
 
 ## Where the Ordering event is
@@ -183,7 +185,7 @@ WHERE MessageId = @MessageId;
 
 Safe for the buyer: no route returns the row. An `OrderAmended` may have left
 it lines, and a proposal's event a row of its own, and they go with it, as
-`bff.OrderLines` and `bff.OrderProposals` cascade.
+`bff.OrderLines`, `bff.OrderProposals` and `bff.OrderPriceProposals` cascade.
 
 **Weigh what it costs the projection before deleting.** If an Ordering event
 for the order ever does arrive, the projection inserts the row again with what

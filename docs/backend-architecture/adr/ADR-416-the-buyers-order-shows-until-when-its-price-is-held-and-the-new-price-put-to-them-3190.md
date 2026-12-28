@@ -1,4 +1,4 @@
-# ADR-416 — The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-324, ADR-329, ADR-341 and ADR-413
+# ADR-416 — The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-258, ADR-324, ADR-329, ADR-341 and ADR-413
 
 **Decision.** Ordering's contracts say how long an unpaid order's price is held, and put a new price to its buyer once
 the hold has lapsed. The BFF shows both on the order's detail and event stream, and Payments says which refund returns
@@ -16,7 +16,7 @@ an ended attempt's money.
 3. **Two sources of one price.** A re-pricing ranks by its attempt, and an equal or lower one changes nothing. An
    amendment's total and lines stand over any re-pricing's, whichever arrived first. The authorisation amount and
    the payment action follow the highest attempt even then, since no amendment says them. The deadline has no rank but
-   its own instant, as rule 2 says.
+   its own instant, as rule 2 says. This amends §10.7's rule, which knew a revision alone.
 4. **A re-pricing's amounts are kept beside the placement's**, and the read lays them over its breakdown. The charge
    lines and the tax treatment stay the placement's.
 5. **The payment action is the live attempt's.** A later attempt's replaces an earlier one's, and a re-pricing clears
@@ -39,6 +39,7 @@ not its attempt had ended, and an operator writes the reason of a refund they as
 
 A re-pricing written over the stored breakdown was rejected. It names no charge line, and it may arrive before the
 placement that does.
+
 **Consequences.** Nothing publishes the three new events yet, nor `OrderRepriced`, and `PriceHeldUntil` and
 `PriceLimit` are absent until Ordering holds a price. The BFF of this release has to be on every pod before Ordering
 publishes any of them: one of the release before moves them to its queue's skipped messages, and the order shows the old
@@ -58,6 +59,8 @@ no `PaymentCaptured` for a payment that ended before its money came. The refund 
 **Amends**
 [ADR-248](ADR-248-a-payment-that-waits-on-its-customer-is-published-and-the-buyers-order-detail-carries-what-it-asks.md),
 whose order had one action for good,
+[ADR-258](ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md),
+under which the BFF kept and summed every refund,
 [ADR-324](ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md),
 under which only a higher revision replaced the total,
 [ADR-329](ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md),

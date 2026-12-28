@@ -174,6 +174,10 @@ the ids given here by an order's id are its first payment's. A supplement's void
 draws its own, its other refunds take an HMAC under its secret, and
 `RefundPayment` may name the payment it returns.
 
+**Amended by [ADR-416](ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
+the BFF neither keeps nor sums a refund that names an `EndedAttempt`, so such a late payment's return does not mark the
+order refunded.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
