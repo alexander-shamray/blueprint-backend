@@ -59,14 +59,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public Money Total => Breakdown().Total();
 
     /// <summary>What it came to as it was placed, which no amendment moves.</summary>
-    private Money OrderedTotal => OrderBreakdown
-        .Of(
-            _currency,
-            PricesIncludeTax,
-            _lines.Select(l =>
-                (l.UnitPrice * l.OrderedQuantity, l.DiscountOn(l.UnitPrice * l.OrderedQuantity), l.Tax)),
-            _charges)
-        .Total();
+    private Money OrderedTotal => TotalAt(line => line.OrderedQuantity, line => line.UnitPrice);
 
     // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is the
     // sum at each line's bound, which no amendment moves (ADR-319); stored, since lines may follow it (ADR-315).
@@ -153,6 +146,21 @@ public sealed class Order : AggregateRoot<OrderId>
 
     private OrderBreakdown Breakdown() => new(Subtotal, TaxTotal, PricesIncludeTax, DiscountTotal, ChargesTotal);
 
+    /// <summary>What the order comes to with each line at that quantity and that price.</summary>
+    private Money TotalAt(Func<OrderLine, decimal> quantity, Func<OrderLine, Money> unitPrice) =>
+        OrderBreakdown
+            .Of(
+                _currency,
+                PricesIncludeTax,
+                _lines.Select(line =>
+                {
+                    Money price = unitPrice(line);
+                    Money amount = price * quantity(line);
+                    return (amount, line.DiscountOn(amount, price), line.Tax);
+                }),
+                _charges)
+            .Total();
+
     private Money Sum(Func<OrderLine, Money> amount) =>
         _lines.Aggregate(Money.Zero(_currency), (sum, line) => sum + amount(line));
 
@@ -229,14 +237,7 @@ public sealed class Order : AggregateRoot<OrderId>
         foreach (OrderCharge charge in order._charges)
             charge.ApplyTax(pricesIncludeTax);
 
-        order._authorisationAmount = OrderBreakdown
-            .Of(
-                normalised,
-                pricesIncludeTax,
-                order._lines.Select(l => (l.UpperAmount, l.DiscountOn(l.UpperAmount), l.Tax)),
-                order._charges)
-            .Total()
-            .Amount;
+        order._authorisationAmount = order.TotalAt(line => line.UpperBound, line => line.UnitPrice).Amount;
 
         if (hold is { Enabled: true })
             order.HoldPrices(hold, now);
@@ -269,6 +270,35 @@ public sealed class Order : AggregateRoot<OrderId>
         PriceWindow = window;
         PriceHeldUntil = now + window;
         PriceLimit = now + hold.OverallLimit;
+    }
+
+    /// <summary>What the order would come to at <paramref name="prices"/>, which changes nothing: its quantities, tax
+    /// rates, charges and discounts are the ones it was placed with.</summary>
+    /// <param name="prices">The current ones in the order's currency; a line with none, or with one by another unit,
+    /// keeps the price it holds.</param>
+    /// <param name="pricesIncludeTax">Whether they do; under another rule than the order's none is comparable.</param>
+    public PriceComparison Compare(IReadOnlyDictionary<ProductId, CurrentPrice> prices, bool pricesIncludeTax)
+    {
+        Dictionary<OrderLineId, Money> current = _lines.ToDictionary(
+            line => line.Id,
+            line => pricesIncludeTax == PricesIncludeTax
+                && prices.TryGetValue(line.ProductId, out CurrentPrice? price)
+                && price.Unit == line.Unit
+                    ? Money.Of(price.UnitPrice, _currency)
+                    : line.UnitPrice);
+
+        Money total = TotalAt(line => line.Quantity, line => current[line.Id]);
+        Money authorisation = TotalAt(line => line.UpperBound, line => current[line.Id]);
+
+        return new PriceComparison(
+            [
+                .. _lines
+                    .Where(line => current[line.Id] != line.UnitPrice)
+                    .Select(line => (line.Id, line.UnitPrice.Amount, current[line.Id].Amount))
+            ],
+            total,
+            authorisation,
+            total.Amount > Total.Amount || authorisation.Amount > AuthorisationAmount.Amount);
     }
 
     private void AddLine(OrderItem item)
