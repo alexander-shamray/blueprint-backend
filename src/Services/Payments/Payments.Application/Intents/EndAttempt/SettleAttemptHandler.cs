@@ -35,7 +35,7 @@ public sealed class SettleAttemptHandler(
 
         if (intent is null)
         {
-            intents.Add(NeverOpened(payment, record, now));
+            intents.Add(await NeverOpenedAsync(payment, record, now, ct));
         }
         else if (intent.Status != PaymentIntentStatus.Pending)
         {
@@ -64,7 +64,11 @@ public sealed class SettleAttemptHandler(
     }
 
     /// <summary>The end that overtook its attempt's opening, kept so that the late command opens nothing.</summary>
-    private PaymentIntent NeverOpened(PaymentIntentId payment, PaymentOrderRecord? record, DateTimeOffset now)
+    private async Task<PaymentIntent> NeverOpenedAsync(
+        PaymentIntentId payment,
+        PaymentOrderRecord? record,
+        DateTimeOffset now,
+        CancellationToken ct)
     {
         // A later attempt's amount comes on another queue, so its end waits for it as it does for the order (§3.2).
         if (record is not { IsPlaced: true, AmountToAuthorise: { } amount, Currency: { } currency } ||
@@ -72,6 +76,10 @@ public sealed class SettleAttemptHandler(
         {
             throw new PaymentOrderNotYetKnownException($"The end of {payment} waits for its order and its amount.");
         }
+
+        // Said now, it would let the next attempt open beside an earlier one still live (ADR-413).
+        if (!await PreviousAttempt.IsSettledAsync(intents, payment, ct))
+            throw new PaymentOrderNotYetKnownException($"The end of {payment} waits for the attempt before it.");
 
         return PaymentIntent.NeverOpened(payment, amount, currency, channels.Default, now);
     }

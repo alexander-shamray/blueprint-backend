@@ -355,6 +355,44 @@ public class EndPaymentAttemptHandlerTests
     }
 
     [Theory]
+    [InlineData("pending")]
+    [InlineData("authorised")]
+    [InlineData("missing")]
+    [InlineData("ended and not said")]
+    public async Task The_end_of_an_attempt_never_opened_waits_until_the_one_before_has_ended(string before)
+    {
+        if (before != "missing")
+        {
+            PaymentIntent first = Pending(referenced: before != "ended and not said");
+            if (before == "authorised")
+                first.Authorise("psp_1", Now).ShouldBeTrue();
+            else if (before == "ended and not said")
+                first.EndAttempt(Now, settled: false).ShouldBeTrue();
+        }
+
+        _orders.Record = _orders.Record! with { Attempt = 2, TotalAmount = 50m, AuthorisationAmount = 56m };
+
+        await Should.ThrowAsync<PaymentOrderNotYetKnownException>(() => EndAsync(attempt: 2));
+
+        _intents.Added.ShouldBeEmpty();
+        _orders.Record.EndedAttempt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_end_of_an_attempt_never_opened_is_said_once_the_one_before_is_settled()
+    {
+        Pending().EndAttempt(Now, settled: true).ShouldBeTrue();
+        _orders.Record = _orders.Record! with { Attempt = 2, TotalAmount = 50m, AuthorisationAmount = 56m };
+
+        await EndAsync(attempt: 2);
+
+        PaymentIntent never = _intents.Added.ShouldHaveSingleItem();
+        never.Id.ShouldBe(PaymentIntentId.First(_order, 2));
+        never.Amount.ShouldBe(56m);
+        ShouldHaveEnded(never);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task An_end_told_again_says_nothing_more(bool opened)
