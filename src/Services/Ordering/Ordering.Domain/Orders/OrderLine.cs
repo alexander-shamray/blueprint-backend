@@ -186,8 +186,19 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// <summary>The line's discount at another <paramref name="amount"/>, in proportion to what was ordered.</summary>
     /// <remarks>From what was granted and never from the last rescaling, so amendments do not add their roundings up
     /// (ADR-339).</remarks>
-    internal Money DiscountOn(Money amount) =>
-        Discounts.Count == 0 ? Money.Zero(UnitPrice.Currency) : ProRata.Of(Granted, amount, OrderedAmount);
+    internal Money DiscountOn(Money amount) => DiscountOn(amount, UnitPrice);
+
+    /// <summary>The same with the line at <paramref name="unitPrice"/>, which <paramref name="amount"/> is at.</summary>
+    /// <remarks>At most what was ordered then costs; the grant itself stays, so a price that rises again finds it
+    /// whole.</remarks>
+    internal Money DiscountOn(Money amount, Money unitPrice)
+    {
+        Money ordered = unitPrice * OrderedQuantity;
+        if (Discounts.Count == 0 || ordered.Amount == 0)
+            return Money.Zero(UnitPrice.Currency);
+
+        return ProRata.Of(Granted.Amount < ordered.Amount ? Granted : ordered, amount, ordered);
+    }
 
     /// <summary>Recomputes the discount from what was granted, and <see cref="TaxAmount"/> on what is left at the rate
     /// the line keeps, once its quantity is settled.</summary>
