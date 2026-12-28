@@ -36,7 +36,7 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     public string CancelReason { get; set; } = null!;
 
     /// <summary>A verdict is owed; a timeout ends the wait, not this obligation.</summary>
-    /// <remarks>Stored: <c>Compensating</c> is reached five ways and cannot derive it (§9.6, ADR-025).</remarks>
+    /// <remarks>Stored: <c>Compensating</c> is reached several ways and cannot derive it (§9.6, ADR-025).</remarks>
     public bool PaymentVerdictOutstanding { get; set; }
 
     /// <summary>The stock half has come to rest, released or given up on.</summary>

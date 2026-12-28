@@ -127,6 +127,14 @@ token columns start working the day it lands, with no change to the state
 machine, its schedules or the tests. Which is the same property that let the
 choice be made on cost.
 
+**Amended by
+[ADR-425](ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)**:
+a wait may be armed more than once, so an order whose price is held leaves one
+message **per arming** and not one per wait. The token-id columns are read back:
+MassTransit discards a scheduled message whose token is not the stored one. The
+payment timer's message also carries the instant it was armed for. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

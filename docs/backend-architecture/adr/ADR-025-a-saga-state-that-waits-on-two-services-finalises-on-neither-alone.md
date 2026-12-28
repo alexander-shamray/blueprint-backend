@@ -114,6 +114,14 @@ added without being argued — it caught nothing here, because the join was
 written deliberately, but it is what a later state waiting on two things would
 run into first.
 
+**Amended by
+[ADR-425](ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)**:
+where the order's price is held, the wait armed with `AuthorisePayment` runs to the
+hold's end, a cancellation arms it again for `PaymentTimeoutDelay`, and
+`OrderPricesMoved` is one more way into `Compensating`. The longest hold is then
+that delay from entering the state, and not thirty minutes from
+`AuthorisePayment`. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

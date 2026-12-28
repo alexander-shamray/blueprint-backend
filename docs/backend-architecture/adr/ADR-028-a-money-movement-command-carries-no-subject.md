@@ -262,6 +262,12 @@ Four probe types in the test assembly supply the shape and are driven through
 the same closure, which is why that closure takes its type universe as an
 argument rather than reading a field.
 
+**Amended by
+[ADR-425](ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)**:
+the redelivery window reaches `PaymentTimeoutDelay` and not a held price's wait,
+so such an order, once its hold is extended, pages before its wait ends. This
+record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

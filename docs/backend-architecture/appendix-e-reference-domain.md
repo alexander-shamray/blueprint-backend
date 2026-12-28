@@ -74,7 +74,8 @@ graph LR
 
 - The saga has a fourth round trip the map does not draw, because both of its
   ends are Ordering: `ConfirmOrder` out to the aggregate and `OrderConfirmed`
-  back. It is asynchronous on exactly the terms of the edges drawn, and the
+  back. `CheckHeldPrices` and the order's answer are a fifth, for a held price.
+  Each is asynchronous on exactly the terms of the edges drawn, and the
   Consumes cell of §3.2's table records it.
 - ADR-052's reads are of another kind and are undrawn because the map draws
   messages: a Shipping worker reads a delivery address from Ordering over
@@ -253,7 +254,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced`, `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed`, `OrderPriceProposalClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `OrderPricesMoved` (its own, which the saga does not read yet, #3195), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentAttemptEnded` (nothing consumes it yet, [ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)), `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview`, `CheckHeldPrices`, `RepriceOrder`, `ExpirePriceWait` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced`, `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed`, `OrderPriceProposalClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `OrderPriceHoldExtended` and `OrderPricesMoved` (its own — what the saga hears of a held price), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentAttemptEnded` (nothing consumes it yet, [ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)), `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview`, `CheckHeldPrices`, `RepriceOrder`, `ExpirePriceWait` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `PaymentAttemptEnded`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `OrderPlaced`, `OrderRepriced`, `OrderAmended`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `EndPaymentAttempt`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -582,7 +583,8 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddProcessStats(sp =>
             new FulfilmentProcessStats(
                 new SqlConnectionFactory(metricsConnectionString),
-                sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>()));
+                sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>(),
+                sp.GetRequiredService<IPriceHoldRules>()));
 
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();
@@ -1138,7 +1140,10 @@ the lifecycle events, `OrderPlacedDomainEvent`,
 `OrderConfirmedDomainEvent`, `OrderPackedDomainEvent`,
 `OrderAmendedDomainEvent`, `OrderShippedDomainEvent` and
 `OrderCancelledDomainEvent`, records [§13.3](13-observability.md)'s counters
-of them, and gives Ordering's `projection.lag` its first writer. Not built: the
+of them, and gives Ordering's `projection.lag` its first writer. The counters of
+a held price are `PriceHoldMetricsProjection`'s, from `OrderConfirmedDomainEvent`,
+`OrderPriceHoldExtendedDomainEvent`, `OrderRepricedDomainEvent`,
+`OrderPriceProposalClosedDomainEvent` and `OrderCancelledDomainEvent`. Not built: the
 thumbnail in `ordering.Products`, the `ProductPublished` handler that writes it,
 and the history query at either level.
 
@@ -1304,10 +1309,10 @@ Each queue name is held once, as a constant, in the owning service's
 
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
-go to the first, `AuthorisePayment` to the second, and the four Ordering
+go to the first, `AuthorisePayment` to the second, and the five Ordering
 commands the saga sends to its own service to the third. That one also takes
-`CheckHeldPrices`, `RepriceOrder` and `ExpirePriceWait`, which are the saga's to
-send and which nothing sends yet
+`RepriceOrder` and `ExpirePriceWait`, which are the saga's to send and which
+nothing sends yet
 ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 `MarkOrderPacked`,
 `AmendOrder` and `CancelUnfilledOrder` come from a picking service and never
@@ -1366,7 +1371,10 @@ queue, and ends on `ShipmentDispatched` with `MarkOrderShipped`.
 ([ADR-315](adr/ADR-315-an-order-carries-the-amount-to-authorise-and-the-amount-held-beside-its-total-and-payments-holds-the-bound-2487-amending-adr-282.md)). Its waits are
 on Inventory (`StockTimeout`), Payments (`PaymentTimeout`), Ordering itself
 (`ConfirmationTimeout`), Shipping's despatch (`DespatchTimeout`) and a
-`ReleaseStock` it sent (`ReleaseTimeout`).
+`ReleaseStock` it sent (`ReleaseTimeout`). Where the order's price is held, the
+wait on Payments runs to the end of the hold, and the saga then sends
+`CheckHeldPrices` to Ordering's own queue
+([ADR-425](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)).
 
 Two services owe `Compensating` an answer, Inventory for the reservation and
 Payments for the verdict, which is why it joins on both
@@ -1486,12 +1494,17 @@ ended, and `OrderRepriced` brings the prices the order then has. `Web.Bff` consu
 ([ADR-418](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)).
 
 Three commands make `Order` decide what becomes of the price: `CheckHeldPrices` once the deadline has passed, which
-extends the hold or publishes `OrderPricesMoved`; `RepriceOrder` once the payment at the old price has ended, which
+extends the hold, cancels the order as a payment timeout where its limit leaves no time to, or publishes
+`OrderPricesMoved`; `RepriceOrder` once the payment at the old price has ended, which
 applies the current prices or proposes them; and `ExpirePriceWait` once nobody has answered in time. Each is a no-op for
-an order that is paid or has no hold, and for any attempt but the order's own, or for `RepriceOrder` the one after it.
-Nothing sends them yet, so nothing acts on a deadline that
-has passed
+an order that is paid or has no hold, and for any attempt but the order's own, or for `RepriceOrder` the one after it
 ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
+
+The saga sends the first of them when the hold ends. `OrderPriceHoldExtended` moves its wait to the new deadline, and it
+sends `AuthorisePayment` again for the attempt under way, which Payments acknowledges and does not start twice.
+`OrderPricesMoved`, or no answer, ends the order as a payment timeout does. Nothing sends the other two yet, so no order
+is re-priced and no new price is put to a customer
+([ADR-425](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,

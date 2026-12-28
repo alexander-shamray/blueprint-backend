@@ -2195,9 +2195,9 @@ stateDiagram-v2
 
     AwaitingPayment --> AwaitingConfirmation : PaymentAuthorised (no cancellation observed) → ConfirmOrder
     AwaitingPayment --> Compensating : PaymentDeclined → ReleaseStock
-    AwaitingPayment --> Compensating : PaymentTimeout (no price held, or a check unanswered) → ReleaseStock
-    AwaitingPayment --> AwaitingPayment : PaymentTimeout (price held) → CheckHeldPrices
-    AwaitingPayment --> AwaitingPayment : OrderPriceHoldExtended → AuthorisePayment, the wait moved on
+    AwaitingPayment --> Compensating : PaymentTimeout (no price held, a check unanswered, or a cancellation observed) → ReleaseStock
+    AwaitingPayment --> AwaitingPayment : PaymentTimeout (price held, no cancellation observed) → CheckHeldPrices
+    AwaitingPayment --> AwaitingPayment : OrderPriceHoldExtended (no cancellation observed) → AuthorisePayment, the wait moved on
     AwaitingPayment --> Compensating : OrderPricesMoved → ReleaseStock
     AwaitingPayment --> Compensating : OrderCancelled → ReleaseStock
     AwaitingPayment --> AwaitingPayment : StockReleased → cancellation recorded
@@ -2236,7 +2236,7 @@ would multiply inside the drawing:
 |---|---|---|
 | `StockTimeout` | `StockTimeoutDelay` | The stock service answering `ReserveStock` |
 | `PaymentTimeout` | `PaymentTimeoutDelay` | The payment service returning a verdict — longer, because a PSP retry is normal. Where the order's price is held to a time, the wait runs to that time instead, and the delay bounds the answer to `CheckHeldPrices` |
-| `ConfirmationTimeout` | `ConfirmationTimeoutDelay` | The saga's own service acknowledging its own `ConfirmOrder` — the one wait whose far end is this same service |
+| `ConfirmationTimeout` | `ConfirmationTimeoutDelay` | The saga's own service acknowledging its own `ConfirmOrder` — the one wait whose far end is always this same service |
 | `ReleaseTimeout` | `ReleaseTimeoutDelay` | A `ReleaseStock` this saga sent while compensating |
 | `DespatchTimeout` | `DespatchTimeoutDelay` | Despatch, once the order is confirmed — days, because the far end is a warehouse |
 
@@ -2249,18 +2249,21 @@ by hand
 carries `PriceHeldUntil`, and the timer is armed for what is left to it when the
 stock is reserved; an order with none waits `PaymentTimeoutDelay`, as every order
 did. At that instant the saga asks its own service whether the prices still stand,
-since only the order knows them
+since only the order knows them, unless a cancellation was observed, which ends the
+wait instead
 ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 `OrderPriceHoldExtended` moves the wait to a later instant and sends
 `AuthorisePayment` again, which the payment service acknowledges without starting
 anything; `OrderPricesMoved`, or no answer inside `PaymentTimeoutDelay`, ends the
-wait as a timeout does. None of these waits outlasts `PriceLimit`, which the order
-fixes when it is placed.
+wait as a timeout does. An order whose limit leaves no time to extend cancels
+itself, and the saga takes that `OrderCancelled` as any other. None of these waits
+outlasts `PriceLimit`, which the order fixes when it is placed
+([ADR-425](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)).
 
-**Each expiry carries the instant it was armed for**, `ArmedFor`, and one that is
-not the instance's `PaymentWaitEndsAt` changes nothing. The scheduler recalls
-nothing, so every timer an extension replaced still arrives. MassTransit discards
-it by its token, as *Saga state* below says; the instant is the second guard, for
+**Each expiry of the payment wait carries the instant it was armed for**,
+`ArmedFor`, and one that is not the instance's `PaymentWaitEndsAt` changes
+nothing. The scheduler recalls nothing, so every timer an extension replaced still
+arrives. MassTransit discards it by its token, as *Saga state* below says; the instant is the second guard, for
 a message sent again by hand with no token. An expiry with no `ArmedFor` was armed
 for an order whose price is held to no time, or by an older release.
 
@@ -2513,7 +2516,7 @@ are sent
 by this saga to itself, carry no envelope, and no peer may bind them. One
 record per wait rather than one carrying a discriminator, because MassTransit
 correlates a schedule by message *type*. The confirmation wait is the only one
-whose far end is this same service, so its delay is set by two of this
+whose far end is always this same service, so its delay is set by two of this
 repository's own mechanisms rather than by a peer: §9.8's retry envelope on
 `ordering-commands` is a floor it must clear, because a wait inside it fires
 while the command is still legitimately being retried, and §9.4's dispatcher
@@ -2612,6 +2615,8 @@ Initially(
             ctx.Saga.AuthorisationAmount = ctx.Message.AuthorisationAmount;
             ctx.Saga.Currency = ctx.Message.Currency;
             ctx.Saga.StartedAt = ctx.Message.OccurredAt;
+            ctx.Saga.PriceHeldUntil = ctx.Message.PriceHeldUntil;
+            ctx.Saga.PriceLimit = ctx.Message.PriceLimit;
         })
         .Schedule(StockTimeout, ctx => new StockReservationExpired(ctx.Saga.OrderId))
         // Send, not Publish — these are commands with one owner.
@@ -2681,7 +2686,8 @@ states that can be holding an instance when it does — `AwaitingStock`,
 `AwaitingPayment`, `AwaitingConfirmation` and `Confirmed` — record it as
 `CancellationObserved` rather than discarding it, and every forward
 transition in them reads the flag: `StockReserved` withholds the
-authorisation, `PaymentAuthorised` escalates instead of confirming,
+authorisation, `PaymentAuthorised` escalates instead of confirming, a held
+price's expiry compensates instead of asking and its extension is ignored,
 `OrderConfirmed` raises `cancelled_after_confirmation` on the way through,
 and both despatch branches raise the row beside the `MarkOrderShipped` they
 still send. That is
@@ -2698,7 +2704,8 @@ accepts `customer_request` alone
 but an event recorded before that rule can carry any code, and a literal here
 would overwrite what the aggregate reported. The
 decline and timeout branches keep their literals because those transitions
-*are* the decline and the timeout.
+*are* the decline and the timeout. A held price that moved takes the timeout's
+([ADR-425](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md)).
 
 > **Commands are sent; events are published.** §9.1 defines an integration event
 > as a published fact with any number of interested consumers, and `Publish` is
@@ -2878,7 +2885,7 @@ decline and timeout branches keep their literals because those transitions
 > | `AwaitingPayment` | Stock held, **authorisation already sent** | The decline branch's compensation, recording `OrderCancelled.Reason` — this does not stop the charge |
 > | `AwaitingConfirmation` | The card is authorised, and **nothing downstream has been told** — `ConfirmOrder` is in flight, so no `OrderConfirmed` has been published and the shipping service has nothing to prepare | `AwaitingPayment`'s compensation unchanged, one state later: release, wait, cancel. It escalates nothing, because the payment service voids off `OrderCancelled` itself and there is no despatch to stop. **What it cannot see is whether the aggregate confirmed a moment before the customer cancelled** — that is caught in `Compensating` below, on the confirmation's arrival |
 > | `Confirmed` | The card is authorised **and the shipping service has been told** | Escalate — `cancelled_after_confirmation`, because a despatch may still be moving — and finalise. A second `OrderConfirmed` is absorbed here rather than faulted: it is either §9.5's unrecorded redelivery or a rollout handing this replica an instance the previous release advanced |
-> | `Compensating` | A cancellation is already the outcome — but the money, the reservation and the **confirmation** may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway; `When(PaymentAuthorised)` escalates `payment_authorised_during_compensation`; `When(OrderConfirmed)` escalates `cancelled_after_confirmation`; `When(PaymentDeclined)` and `When(PaymentTimeout.Received)` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
+> | `Compensating` | A cancellation is already the outcome — but the money, the reservation and the **confirmation** may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended` and `OrderPricesMoved`, since the wait the prices were compared for is over; `When(PaymentAuthorised)` escalates `payment_authorised_during_compensation`; `When(OrderConfirmed)` escalates `cancelled_after_confirmation`; `When(PaymentDeclined)` and `When(PaymentTimeout.Received)` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
 >
 > **Every row above is what happens when the cancellation ARRIVES, and the
 > harder case is the interval before it does.** Each of those transitions
@@ -3314,7 +3321,7 @@ offer itself to the next transition that wants a customer. `ordering.Orders`
 still owns the value, bound from the principal at the endpoint (§11.4).
 
 **The three flags cannot be derived from the state, which is why they are
-stored.** `Compensating` is reached five ways and whether a verdict is owed
+stored.** `Compensating` is reached several ways and whether a verdict is owed
 differs by route; `StockReleaseSettled` is set by `StockReleased` and by
 `ReleaseTimeout` alike, and `ReleaseTimeoutTokenId` is not a substitute,
 because `Unschedule` clears it on one settled route and leaves it standing on
@@ -3463,7 +3470,7 @@ projection of events, so the two are separate sources and can differ.
 |---|---|
 | `stock_reservation` | `StockReserved` or `StockReservationFailed` |
 | `payment_verdict` | `PaymentAuthorised` or `PaymentDeclined` |
-| `price_check` | `OrderPriceHoldExtended` or `OrderPricesMoved`, this service's own, beside `payment_verdict` while the held price is compared |
+| `price_check` | `OrderPriceHoldExtended` or `OrderPricesMoved`, or `OrderCancelled` where the order's limit leaves no time, this service's own, beside `payment_verdict` while the held price is compared |
 | `order_confirmation` | `OrderConfirmed`, this service's own |
 | `despatch` | `ShipmentDispatched` |
 | `stock_release` | `StockReleased` |
@@ -3498,7 +3505,7 @@ saga's state by the time the saga takes to consume the same event:
 
 | Saga `currentState` | Buyer status at rest | Ahead of the saga, until it consumes the event |
 |---|---|---|
-| `AwaitingStock`, `AwaitingPayment` | `placed` | `cancelled`, on a customer's `OrderCancelled` |
+| `AwaitingStock`, `AwaitingPayment` | `placed` | `cancelled`, on a customer's `OrderCancelled`; `declined` from `AwaitingPayment`, on the order's own where a held price reached its limit |
 | `AwaitingConfirmation` | `placed` | `confirmed` on `OrderConfirmed`; `dispatched` on `ShipmentDispatched`; `cancelled` on a customer's `OrderCancelled`, `out_of_stock` on a picking service's |
 | `Confirmed` | `confirmed` | `dispatched` on `ShipmentDispatched`; `cancelled` on a customer's `OrderCancelled`, `out_of_stock` on a picking service's |
 | `Compensating` | `placed` or `confirmed` | `cancelled`, `out_of_stock` or `declined` by `cancelReason` as [E.6.10](appendix-e-reference-domain.md#e610-the-buyers-order-read) maps it, once the `OrderCancelled` is projected |
