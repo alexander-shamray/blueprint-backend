@@ -169,7 +169,7 @@ older than the edit.
 
 ## How to close it
 
-The alert clears half an hour after the last late change, **whether or not the cause is gone**: a shop that changes no
-price for half an hour records nothing. Close it when the cause is found and a price changed since then arrived in time.
+The alert clears once the last half hour holds fewer than two late changes, **whether or not the cause is gone**: a shop
+that changes no price for half an hour records nothing. Close it when the cause is found and a price changed since then arrived in time.
 The table under *Telling a slow delivery from a repair* shows such a change, and *Where on Ordering's side* its
 `HandledAt`. With no change to look at, change the price of a product nobody buys.
