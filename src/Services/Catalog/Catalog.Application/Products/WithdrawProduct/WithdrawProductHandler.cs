@@ -9,6 +9,10 @@ public sealed class WithdrawProductHandler(IProductRepository products, ICurrent
 {
     public async Task<Result> HandleAsync(WithdrawProductCommand command, CancellationToken ct)
     {
+        // Before the load, as an identify does: a barcode it adds after the load would keep its seller on a withdrawn
+        // product (ADR-283).
+        await products.LockAsync(new ProductId(command.ProductId), ct);
+
         Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
         if (loaded.IsFailure)
             return Result.Failure(loaded.Error);

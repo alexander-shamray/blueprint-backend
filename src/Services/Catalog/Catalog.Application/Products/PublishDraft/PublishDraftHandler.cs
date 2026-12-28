@@ -9,6 +9,10 @@ public sealed class PublishDraftHandler(IProductRepository products, ICurrentUse
 {
     public async Task<Result> HandleAsync(PublishDraftCommand command, CancellationToken ct)
     {
+        // Before the load, as an identify does: its barcodes can change with the draft's row version unchecked, and the
+        // publication would announce the set it loaded (ADR-283).
+        await products.LockAsync(new ProductId(command.ProductId), ct);
+
         Result<Product> loaded = await ProductOwnership.WritableAsync(products, currentUser, command.ProductId, ct);
         if (loaded.IsFailure)
             return Result.Failure(loaded.Error);
