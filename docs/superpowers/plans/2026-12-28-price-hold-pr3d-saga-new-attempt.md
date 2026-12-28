@@ -46,8 +46,9 @@ ADR-413*, and then ADR-413.
   for the new timers' tokens; `deploy/compose/rabbitmq/definitions.json`
 - Test: `tests/Ordering.Application.Tests/OrderFulfilmentSagaRepricingTests.cs`, `OrderFulfilmentSagaDefinitionTests.cs`
 
-**Interfaces, produced:** states `EndingPayment` and `AwaitingPrice`; schedules `PaymentEndTimeout` and `PriceTimeout`;
-`OrderFulfilmentTimeouts.PaymentEndTimeoutDelay`, 15 minutes, cut to what is left to `PriceLimit` and never below one.
+**Interfaces, produced:** states `EndingPayment` and `AwaitingPrice`; schedules `PaymentEndTimeout` and
+`PriceTimeout`; `OrderFulfilmentTimeouts.PaymentEndTimeoutDelay`, 15 minutes, cut to what is left to `PriceLimit` and
+never below one. Each new timer has its token and its stored instant as columns.
 
 - [ ] **Step 1: Write the failing tests.**
 
