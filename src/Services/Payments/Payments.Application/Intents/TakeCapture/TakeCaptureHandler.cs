@@ -139,9 +139,15 @@ public sealed class TakeCaptureHandler(
             return Ended(CaptureOutcome.Declined);
         }
 
-        // Saved with the capture, whose event says how much of it is going back (ADR-399).
+        // Saved with the capture, whose event says how much of it is going back (ADR-399). All of it is no part.
         bool saved = taking > amount &&
-            await SaveReturnAsync(intent, record?.Revision ?? 0, taking - amount, can!.PartialRefund, now, ct);
+            await SaveReturnAsync(
+                intent,
+                record?.Revision ?? 0,
+                taking - amount,
+                can!.PartialRefund || amount == 0m,
+                now,
+                ct);
 
         if (intent.Capture(taking, now, saved ? taking - amount : 0m))
             Captured(log, order.Value, intent.Reference!, null);
