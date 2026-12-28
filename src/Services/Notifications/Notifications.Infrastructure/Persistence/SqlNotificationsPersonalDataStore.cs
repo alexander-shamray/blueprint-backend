@@ -179,6 +179,10 @@ internal sealed class SqlNotificationsPersonalDataStore(NotificationsDbContext d
             AND CustomerId = @SubjectId;
         """;
 
+    // Whole on every pass, as the contact is: a count names no act to keep (ADR-426).
+    private const string DeleteDeviceAllowanceSql =
+        "DELETE FROM notifications.DeviceAllowances WHERE SubjectId = @SubjectId;";
+
     // Guarded by the subject, so a registration that lands after the erasure is a new row of the subject's own act,
     // and the kept sequence refuses a retry of one made before it (ADR-117, ADR-118). One written under the request
     // is such a row, so a reissue keeps it (ADR-138).
@@ -217,6 +221,9 @@ internal sealed class SqlNotificationsPersonalDataStore(NotificationsDbContext d
 
     public Task<int> DeleteContactAsync(Guid subjectId, CancellationToken ct) =>
         ExecuteAsync(DeleteContactSql, subjectId, ct);
+
+    public Task<int> DeleteDeviceAllowanceAsync(Guid subjectId, CancellationToken ct) =>
+        ExecuteAsync(DeleteDeviceAllowanceSql, subjectId, ct);
 
     public Task<int> DeleteWaitingOrderNoticesAsync(Guid subjectId, Guid orderId, CancellationToken ct) =>
         ExecuteAsync(DeleteWaitingOrderSql, new { SubjectId = subjectId, OrderId = orderId }, ct);

@@ -27,6 +27,9 @@ public interface INotificationsPersonalDataStore
     /// <summary>Deletes the subject's mailbox and language (ADR-052).</summary>
     Task<int> DeleteContactAsync(Guid subjectId, CancellationToken ct);
 
+    /// <summary>Deletes the subject's count of new installations (ADR-426).</summary>
+    Task<int> DeleteDeviceAllowanceAsync(Guid subjectId, CancellationToken ct);
+
     /// <summary>Deletes the notices still waiting on one of the subject's orders.</summary>
     Task<int> DeleteWaitingOrderNoticesAsync(Guid subjectId, Guid orderId, CancellationToken ct);
 

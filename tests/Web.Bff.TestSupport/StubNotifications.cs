@@ -76,7 +76,7 @@ public sealed class StubNotifications : IAsyncLifetime
     }
 
     /// <summary>The outcomes devices.proto names, and the unset one no reply may send.</summary>
-    public enum Outcome { Unspecified, Applied, Repeated, Stale, Refused }
+    public enum Outcome { Unspecified, Applied, Repeated, Stale, Refused, Limited }
 
     /// <summary>One reply; a null sequence answers with the request's own.</summary>
     public sealed record Answer(Outcome Outcome, long? Sequence = null);
@@ -255,6 +255,7 @@ public sealed class StubNotifications : IAsyncLifetime
                         Outcome.Repeated => DeviceReply.Types.Outcome.Repeated,
                         Outcome.Stale => DeviceReply.Types.Outcome.Stale,
                         Outcome.Refused => DeviceReply.Types.Outcome.Refused,
+                        Outcome.Limited => DeviceReply.Types.Outcome.Limited,
                         _ => DeviceReply.Types.Outcome.Unspecified
                     },
                     Sequence = answer.Sequence ?? sequence

@@ -54,10 +54,13 @@ message DeviceReply {
     // Nothing changed: the row is held under another key, so the app mints
     // a new installation id and key and registers under them.
     REFUSED = 4;
+    // Nothing changed: the installation is new, and its subject has
+    // registered as many new ones as a day allows (ADR-426).
+    LIMITED = 5;
   }
 
   Outcome outcome = 1;
   // The request's own sequence, unless STALE, when it is the row's, or
-  // REFUSED, when it is 0.
+  // REFUSED or LIMITED, when it is 0.
   int64 sequence = 2;
 }

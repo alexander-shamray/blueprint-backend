@@ -59,6 +59,7 @@ internal sealed class DevicesService(IDispatcher dispatcher, ICurrentUser user) 
                 DeviceWriteOutcome.Applied => DeviceReply.Types.Outcome.Applied,
                 DeviceWriteOutcome.Repeated => DeviceReply.Types.Outcome.Repeated,
                 DeviceWriteOutcome.Refused => DeviceReply.Types.Outcome.Refused,
+                DeviceWriteOutcome.Limited => DeviceReply.Types.Outcome.Limited,
                 _ => DeviceReply.Types.Outcome.Stale
             },
             Sequence = write.Sequence

@@ -48,6 +48,18 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     private Task<DeviceWrite> SignOutAsync(Guid? subject, Guid installation, long sequence) =>
         SendAsync(new SignOutDeviceCommand(subject, installation, sequence));
 
+    private Task<int> InstallationsCountedAsync(Guid subject) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = COALESCE(SUM(Installations), 0) FROM notifications.DeviceAllowances WHERE SubjectId = {0}",
+            subject);
+
+    // Spends the subject's allowance but for `left`, without a registration for each installation.
+    private Task SpendAllowanceAsync(Guid subject, int left) =>
+        fixture.ExecuteAsync(
+            "UPDATE notifications.DeviceAllowances SET Installations = {0} WHERE SubjectId = {1}",
+            new DeviceTokenOptions().MaxNewInstallations - left,
+            subject);
+
     private Task<string?> TokenAsync(Guid installation) =>
         fixture.ScalarAsync<string?>(
             "SELECT Value = Token FROM notifications.DeviceInstallations WHERE InstallationId = {0}",
@@ -225,6 +237,81 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_client_that_signs_each_new_installation_out_is_still_refused_past_the_days_allowance()
+    {
+        Guid subject = Guid.CreateVersion7();
+        int allowed = new DeviceTokenOptions().MaxNewInstallations;
+        for (int i = 0; i < allowed; i++)
+        {
+            Guid added = Guid.CreateVersion7();
+            (await RegisterAsync(subject, added, "token-a", 1)).Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+            await SignOutAsync(subject, added, 2);
+        }
+
+        (await RegisterAsync(subject, Guid.CreateVersion7(), "token-a", 1))
+            .ShouldBe(new DeviceWrite(DeviceWriteOutcome.Limited, 0), "no live row counts against the cap here");
+
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM notifications.DeviceInstallations"))
+            .ShouldBe(allowed, "the refusal writes no row");
+        (await RegisterAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), "token-b", 1))
+            .Outcome.ShouldBe(DeviceWriteOutcome.Applied, "the allowance is each subject's own");
+    }
+
+    [Fact]
+    public async Task A_refused_installation_leaves_the_token_where_it_was_and_a_known_one_still_registers()
+    {
+        Guid subject = Guid.CreateVersion7();
+        Guid known = Guid.CreateVersion7();
+        await RegisterAsync(subject, known, "token-a", 1);
+        await SpendAllowanceAsync(subject, left: 0);
+
+        (await RegisterAsync(subject, Guid.CreateVersion7(), "token-a", 1))
+            .Outcome.ShouldBe(DeviceWriteOutcome.Limited);
+        (await TokenAsync(known)).ShouldBe("token-a", "refused before the token is taken from its row");
+
+        (await RegisterAsync(subject, known, "token-b", 2))
+            .Outcome.ShouldBe(DeviceWriteOutcome.Applied, "an app's start and a rotation add no row");
+    }
+
+    [Fact]
+    public async Task An_allowance_starts_again_once_its_window_has_run()
+    {
+        Guid subject = Guid.CreateVersion7();
+        await RegisterAsync(subject, Guid.CreateVersion7(), "token-a", 1);
+        await SpendAllowanceAsync(subject, left: 0);
+        await AgeAllowanceAsync(subject);
+
+        (await RegisterAsync(subject, Guid.CreateVersion7(), "token-b", 1))
+            .Outcome.ShouldBe(DeviceWriteOutcome.Applied);
+
+        (await InstallationsCountedAsync(subject)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_retention_pass_deletes_an_allowance_whose_window_has_run_and_keeps_a_running_one()
+    {
+        Guid ended = Guid.CreateVersion7();
+        Guid running = Guid.CreateVersion7();
+        await RegisterAsync(ended, Guid.CreateVersion7(), "token-a", 1);
+        await RegisterAsync(running, Guid.CreateVersion7(), "token-b", 1);
+        await AgeAllowanceAsync(ended);
+
+        await fixture.PurgeNotificationsRetentionAsync();
+
+        (await InstallationsCountedAsync(ended)).ShouldBe(0);
+        (await InstallationsCountedAsync(running)).ShouldBe(1);
+    }
+
+    private Task AgeAllowanceAsync(Guid subject) =>
+        fixture.ExecuteAsync(
+            """
+            UPDATE notifications.DeviceAllowances
+            SET WindowStartedAt = DATEADD(hour, -25, WindowStartedAt)
+            WHERE SubjectId = {0}
+            """,
+            subject);
+
+    [Fact]
     public async Task A_sign_out_clears_the_row_to_its_id_and_sequence_and_its_repeat_is_answered_as_it_was()
     {
         Guid subject = Guid.CreateVersion7();
@@ -328,8 +415,10 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
                 new ErasePersonalDataCommand(Guid.CreateVersion7(), subject),
                 TestContext.Current.CancellationToken);
 
-            erased.Value.ShouldBe(1);
+            erased.Value.ShouldBe(2, "the device row and the count of new installations (ADR-426)");
         }
+
+        (await InstallationsCountedAsync(subject)).ShouldBe(0);
 
         (await TokenAsync(installation)).ShouldBeNull();
         (await SubjectAsync(installation)).ShouldBeNull();
@@ -351,7 +440,7 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
             "SELECT Value = ErasedUnder FROM notifications.DeviceInstallations WHERE InstallationId = {0}",
             installation)).ShouldBe($"[\"{request}\"]", "registered under the request it read");
 
-        (await EraseAsync(request, subject)).ShouldBe(0);
+        (await EraseAsync(request, subject)).ShouldBe(1, "the count alone, which names no act to keep (ADR-426)");
         (await TokenAsync(installation)).ShouldBe("token-a", "the subject's own act after the request (ADR-138)");
 
         (await EraseAsync(Guid.CreateVersion7(), subject)).ShouldBe(1);
