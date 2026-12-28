@@ -70,7 +70,16 @@ public sealed class CompositeHost : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        string[] asked = configuration.GetSection(RunSection).Get<string[]>() ?? [];
+        IConfigurationSection run = configuration.GetSection(RunSection);
+
+        if (!string.IsNullOrEmpty(run.Value))
+        {
+            throw new InvalidOperationException(
+                $"'{RunSection}' is one value and not a list, which binds to no entry and would run every host. " +
+                "Give each name an index of its own, from Composite__Run__0 (ADR-226).");
+        }
+
+        string[] asked = run.Get<string[]>() ?? [];
         string[] known = [.. HostTable.All.Select(row => row.Key)];
         string[] unknown = [.. asked.Except(known, StringComparer.Ordinal)];
 
