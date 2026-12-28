@@ -4,6 +4,7 @@ using MassTransit;
 using MassTransit.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -408,10 +409,93 @@ public class OperatorSwitchTests
         await Until(() => endpoints.IsStopped(running));
         Volatile.Read(ref stops).ShouldBe(1);
 
-        // A whole sweep, which reaches the deferred queue only after the running one; a declaration starts before
-        // the sweep moves on, so a second one would be counted by now.
+        // A whole sweep, which has started every declaration it makes by the time it returns, so a second one would
+        // be counted by now.
         await endpoints.ApplyAllAsync().WaitAsync(Budget, TestContext.Current.CancellationToken);
         Volatile.Read(ref attempts).ShouldBe(1, "a declaration already running is not started a second time");
+    }
+
+    [Fact]
+    public async Task A_queue_whose_stop_waits_for_its_deliveries_holds_no_other_queues_stop()
+    {
+        const string slow = "switch-slow";
+        const string quick = "switch-quick";
+        MutableSource source = new();
+        OperatorSwitches switches = SwitchesOver(source, out ServiceProvider provider);
+        using ServiceProvider _ = provider;
+        using ReceiveEndpointSwitch endpoints = new(switches);
+        TaskCompletionSource draining = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The slow one is known first, so a sweep taking them in turn would wait on it.
+        await endpoints.Ready(Endpoint(slow, draining.Task));
+        await endpoints.Ready(Endpoint(quick, Task.CompletedTask));
+
+        source.Set(slow, quick);
+
+        await Until(() => endpoints.IsStopped(quick));
+        endpoints.IsStopped(slow).ShouldBeFalse("its deliveries are still running");
+        draining.SetResult();
+        await Until(() => endpoints.IsStopped(slow));
+    }
+
+    [Fact]
+    public async Task A_host_with_no_bus_logs_the_names_now_off_and_the_one_nothing_declares()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        MutableSource source = new();
+        IConfiguration configuration = new ConfigurationBuilder().Add(source).Build();
+        CapturedLines log = new();
+        ServiceCollection services = new();
+        services.AddLogging(logging => logging.AddProvider(log));
+        services.AddOperatorSwitches(configuration);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        IHostedService[] hosted = [.. provider.GetServices<IHostedService>()];
+
+        foreach (IHostedService service in hosted)
+            await service.StartAsync(ct);
+        source.Set("no-such-loop");
+
+        log.Lines.ShouldContain(line => line.Contains("now off: [no-such-loop]", StringComparison.Ordinal));
+        log.Lines.ShouldContain(line => line.Contains("names no-such-loop, which", StringComparison.Ordinal));
+
+        foreach (IHostedService service in hosted)
+            await service.StopAsync(ct);
+        int before = log.Lines.Count;
+        source.Set();
+        log.Lines.Count.ShouldBe(before, "a stopped host reports nothing");
+    }
+
+    private static ReceiveEndpointReady Endpoint(string queue, Task stopped)
+    {
+        IReceiveEndpoint endpoint = Substitute.For<IReceiveEndpoint>();
+        endpoint.Stop(Arg.Any<CancellationToken>()).Returns(stopped);
+        ReceiveEndpointReady ready = Substitute.For<ReceiveEndpointReady>();
+        ready.InputAddress.Returns(new Uri($"loopback://localhost/{queue}"));
+        ready.ReceiveEndpoint.Returns(endpoint);
+        return ready;
+    }
+
+    private sealed class CapturedLines : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) => Lines.Enqueue(formatter(state, exception));
+
+        public void Dispose()
+        {
+        }
     }
 
     private static async Task<BusHandle> Hang(CancellationToken cancellationToken)
