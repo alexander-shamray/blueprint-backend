@@ -132,7 +132,8 @@ public static class DependencyInjection
         services.AddProcessStats(sp =>
             new FulfilmentProcessStats(
                 new SqlConnectionFactory(metricsConnectionString),
-                sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>()));
+                sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>(),
+                sp.GetRequiredService<IPriceHoldRules>()));
 
         // Constructs the metrics singletons at start, before the bus, so they exist for the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();

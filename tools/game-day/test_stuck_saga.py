@@ -23,13 +23,15 @@ def minutes(source, name):
 
 
 def limits():
-    """Each state's limit in minutes, from the saga's delays and the margin the gauge adds to them."""
+    """Each state's limit in minutes, from the saga's delays, the longest a price is held and the gauge's margin."""
     saga = (ORDERING / "Messaging" / "OrderFulfilmentSaga.cs").read_text(encoding="utf-8")
     stats = (ORDERING / "Observability" / "FulfilmentProcessStats.cs").read_text(encoding="utf-8")
+    rules = (ORDERING.parent / "Ordering.Domain" / "Orders" / "PriceHoldRules.cs").read_text(encoding="utf-8")
+    held = int(re.search(r"PriceHoldRules Off .*FromMinutes\((\d+)\)\);", rules, re.DOTALL).group(1))
     margin = minutes(stats, "Margin")
     return {
         "AwaitingStock": minutes(saga, "StockTimeoutDelay") + margin,
-        "AwaitingPayment": minutes(saga, "PaymentTimeoutDelay") + margin,
+        "AwaitingPayment": max(minutes(saga, "PaymentTimeoutDelay"), held) + margin,
         "AwaitingConfirmation": minutes(saga, "ConfirmationTimeoutDelay") + margin,
         "Confirmed": minutes(saga, "DespatchTimeoutDelay") + margin,
         "Compensating": max(minutes(saga, "ReleaseTimeoutDelay"), minutes(saga, "PaymentTimeoutDelay")) + margin,

@@ -62,7 +62,7 @@ page assumed it was:
 | `stock_not_released` | **Finalised on the release timeout only if Payments owed nothing.** That exit sends `CancelOrder`, raises this row, and then finalises conditionally, so an order cancelled while an authorisation was in flight keeps its instance until the verdict lands or the payment wait expires ([#124](https://github.com/alexander-shamray/blueprint-backend/issues/124)). Query the state table |
 | `not_confirmed` | Finalised, on the ten-minute confirmation timeout |
 | `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. Query the state table; the procedures differ at step 2 |
-| `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the fifteen-minute payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
+| `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
 | `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch, which asked for the capture (ADR-257) or sent out a parcel to be paid for on delivery (ADR-271) |
 | `refund_failed` | **None raised it.** Payments reported the refund that failed and Ordering wrote the row off that event; the order may be delivered, cancelled or neither, and no instance need exist (ADR-258) |
@@ -76,8 +76,9 @@ either.** It waits an hour past the state's own timer, and every wait
 minutes on the stock half, fifteen on a payment verdict it is still owed — so by
 the time such a row alerts the instance is normally long gone. **The same
 arithmetic covers the `AwaitingPayment` raising #143 added**, which holds an
-instance outside `Compensating` altogether: its backstop is the fifteen-minute
-`PaymentTimeout`, so it too is minutes against this alert's hour. The two alerts
+instance outside `Compensating` altogether: its backstop is the `PaymentTimeout`,
+fifteen minutes, or what is left of a held price's wait, which ends within
+`PriceHoldRules.OverallLimit` of the placing and so by about this alert's hour. The two alerts
 coincide only when the wait that is holding the instance outlived its own
 timeout, and then they are the same incident.
 
@@ -425,7 +426,7 @@ branches #143 added, arriving at *Inventory* and coming back as the
 cancelling the order. `payment_authorised_during_compensation` does not:
 it is raised when an authorisation arrives while a cancellation is under
 way — which the saga reaches by compensating on a cancellation, a decline
-**or** a fifteen-minute payment timeout, and, since #143, by observing a
+**or** a payment timeout, and, since #143, by observing a
 cancellation in `AwaitingPayment` without compensating at all. A slow PSP that
 authorises after the timeout produces that row with nobody having cancelled
 anything; the #143 raising is at the other end, and cannot happen without a
@@ -647,7 +648,7 @@ customer's `OrderCancelled` directly — and what the row records is the
 
 **Compensation started one of several ways and the row does not say which**: a
 customer cancellation in `AwaitingStock`, in `AwaitingPayment` or in
-`AwaitingConfirmation`, a declined payment, or the fifteen-minute payment
+`AwaitingConfirmation`, a declined payment, or the payment
 timeout — or, on the #143 raising, it had not started at all. The timeout is
 the one worth ruling out first, because it means Payments answered late rather
 than a customer changing their mind. The `AwaitingConfirmation` door is the
@@ -684,10 +685,11 @@ settled — the authorisation is what raised this row, and the branch cleared
 out. Do not go looking for a payment response: it already arrived. What was
 withheld is the `ConfirmOrder`, and what has not happened is the saga
 consuming its own copy of the `OrderCancelled` Inventory already acted on.
-The fifteen-minute `PaymentTimeout` armed when `AuthorisePayment` went out is
-what ends that wait — it compensates exactly as it would have. Minutes again,
-against an alert measured in hours, so the ordinary case is still a finalised
-saga. **So step 2 is a branch, not an
+The `PaymentTimeout` armed when `AuthorisePayment` went out, or when a held
+price was last extended, is what ends that wait — it compensates exactly as it
+would have. It runs fifteen minutes, or to the end of the hold, which is no
+later than this alert's hour on the shipped limit, so the ordinary case is still
+a finalised saga. **So step 2 is a branch, not an
 instruction, and `CurrentState` is half of it**:
 
 2. **Look for the instance**, by `CorrelationId = OrderId` in the saga state
@@ -837,14 +839,17 @@ instruction, and `CurrentState` is half of it**:
      refund duplicates that on the same terms as the branch above.
 3. **A live instance at this age has already missed a timeout — do not
    wait for it again.** This row alerts at one hour, and every wait that can
-   be holding the instance is far shorter: ten minutes on `Compensating`'s
+   be holding the instance is shorter: ten minutes on `Compensating`'s
    stock half, fifteen on a payment verdict, and fifteen on the
-   `PaymentTimeout` still armed behind the `AwaitingPayment` raising. So an
-   instance still here means a timeout never arrived, which is a scheduler
+   `PaymentTimeout` still armed behind the `AwaitingPayment` raising. The one
+   exception is an instance in `AwaitingPayment`, or just out of it, whose
+   `PaymentWaitEndsAt` is under a quarter of an hour ago: its price was held and
+   its timer has only now ended, so read it once more in fifteen minutes. Any
+   other instance still here means a timeout never arrived, which is a scheduler
    incident rather than a slow peer: [`stuck-saga.md`](stuck-saga.md) is the
-   procedure, and **`StuckProcess` fires too, or is minutes from it** — its
-   limit is an hour past the timer that was lost, and that timer was armed
-   before or with this row.
+   procedure, and **`StuckProcess` fires too, or soon will** — its limit is an
+   hour past the longest timer of the state, and the lost timer was armed before
+   or with this row.
 
    **This step used to reason from `ReleaseTimeout` alone, and that is no
    longer sufficient anywhere but here.** Since #124 `Compensating` also
@@ -1350,8 +1355,8 @@ extra ingredient is a race rather than a fault.
 **`payment_authorised_during_compensation` follows BOTH rules, and this section
 used to file it with the customer-driven one.** It is raised when an
 authorisation lands while the saga is compensating, and compensation starts on
-a customer cancelling, on a declined payment, or on the **fifteen-minute
-payment timeout**. That last one is an upstream fault wearing a customer-shaped
+a customer cancelling, on a declined payment, or on the **payment
+timeout**. That last one is an upstream fault wearing a customer-shaped
 code — a PSP slower than the timeout that then authorises anyway. So a spike
 here is a Payments latency signal until the orders say otherwise, and the cheap
 discriminator is whether the orders carry a customer cancellation at all.

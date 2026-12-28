@@ -3,6 +3,7 @@ using Common.Application;
 using Common.Infrastructure.Processes;
 using Dapper;
 using Microsoft.Extensions.Options;
+using Ordering.Application.Orders;
 using Ordering.Application.Orders.GetSagaState;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Persistence;
@@ -13,7 +14,8 @@ namespace Ordering.Infrastructure.Observability;
 /// <remarks>It throws, and <see cref="ProcessMetrics"/> contains that into an absent series (§13.6).</remarks>
 internal sealed class FulfilmentProcessStats(
     IDbConnectionFactory connections,
-    IOptions<OrderFulfilmentTimeouts> timeouts) : IProcessStats
+    IOptions<OrderFulfilmentTimeouts> timeouts,
+    IPriceHoldRules hold) : IProcessStats
 {
     /// <summary>How long past the timer that should have ended a state an instance in it is stuck (ADR-277).</summary>
     /// <remarks>Longer than the waits before <c>Confirmed</c> add up to, which <see cref="OldestSql"/>'s second
@@ -44,17 +46,19 @@ internal sealed class FulfilmentProcessStats(
 
     public string Process => OrderFulfilmentProcess.Name;
 
-    public IReadOnlyDictionary<string, TimeSpan> Limits { get; } = new Dictionary<string, TimeSpan>
+    /// <summary>Read afresh each time, since an operator may move a hold's limit as the host runs.</summary>
+    public IReadOnlyDictionary<string, TimeSpan> Limits => new Dictionary<string, TimeSpan>
     {
         [nameof(OrderFulfilmentSaga.AwaitingStock)] = timeouts.Value.StockTimeoutDelay + Margin,
-        [nameof(OrderFulfilmentSaga.AwaitingPayment)] = timeouts.Value.PaymentTimeoutDelay + Margin,
+        // An extension stays in the state, so the age counts a held price's whole wait; and whether prices are held
+        // now says nothing of the orders already waiting.
+        [nameof(OrderFulfilmentSaga.AwaitingPayment)] =
+            Longer(timeouts.Value.PaymentTimeoutDelay, hold.Current.OverallLimit) + Margin,
         [nameof(OrderFulfilmentSaga.AwaitingConfirmation)] = timeouts.Value.ConfirmationTimeoutDelay + Margin,
         [nameof(OrderFulfilmentSaga.Confirmed)] = timeouts.Value.DespatchTimeoutDelay + Margin,
         // Two timers may be armed here, and the instance rests until the later one (ADR-025).
         [nameof(OrderFulfilmentSaga.Compensating)] =
-            (timeouts.Value.ReleaseTimeoutDelay > timeouts.Value.PaymentTimeoutDelay
-                ? timeouts.Value.ReleaseTimeoutDelay
-                : timeouts.Value.PaymentTimeoutDelay) + Margin
+            Longer(timeouts.Value.ReleaseTimeoutDelay, timeouts.Value.PaymentTimeoutDelay) + Margin
     };
 
     public double OldestAgeSeconds(string state)
@@ -67,4 +71,6 @@ internal sealed class FulfilmentProcessStats(
             new { State = new DbString { Value = state, IsAnsi = true, Length = 64 } },
             commandTimeout: CommandTimeoutSeconds) ?? 0;
     }
+
+    private static TimeSpan Longer(TimeSpan one, TimeSpan other) => one > other ? one : other;
 }

@@ -273,9 +273,10 @@ public class OrderPriceHoldTests
         Order order = AnUnpaidOrder();
         PriceProposal proposal = Proposed(order);
 
-        order.DeclinePrice(proposal.Id, Now);
+        order.DeclinePrice(proposal.Id, Now.AddMinutes(1));
 
         proposal.State.ShouldBe(ProposalState.Declined);
+        order.DomainEvents.OfType<OrderPriceProposalClosedDomainEvent>().Single().ProposedAt.ShouldBe(Now);
         ShouldBeCancelled(order, CancellationReason.PriceDeclined);
         order.DomainEvents.Select(e => e.GetType()).ShouldBe(
             [typeof(OrderPriceProposalClosedDomainEvent), typeof(OrderCancelledDomainEvent)]);
@@ -339,6 +340,20 @@ public class OrderPriceHoldTests
         order.ExpirePriceWait(1, Now);
 
         ShouldBeCancelled(order, CancellationReason.PaymentTimeout);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void How_an_unpaid_order_ends_says_whether_its_price_was_held(bool held)
+    {
+        Order paid = AnUnpaidOrder(held);
+        paid.ConfirmPayment(PaymentReference.Of("pay-1"), Now);
+        paid.DomainEvents.OfType<OrderConfirmedDomainEvent>().Single().PriceHeld.ShouldBe(held);
+
+        Order lapsed = AnUnpaidOrder(held);
+        lapsed.Cancel(CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, Now);
+        lapsed.DomainEvents.OfType<OrderCancelledDomainEvent>().Single().PriceHeld.ShouldBe(held);
     }
 
     [Fact]

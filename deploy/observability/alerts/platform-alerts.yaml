@@ -736,12 +736,12 @@ groups:
           histogram_quantile(
             1,
             sum by (service_name, channel, le) (delta(payments_reconciliation_pending_age_seconds_bucket[30m]))
-          ) > 3600
+          ) > 7200
         labels:
           severity: ticket
           owner: service
         annotations:
-          summary: "A payment pending for over an hour on channel {{ $labels.channel }}"
+          summary: "A payment pending for over two hours on channel {{ $labels.channel }}"
           description: >-
             The reconciliation loop asked a provider about a payment that had
             been pending longer than any wait an order has for one, and the

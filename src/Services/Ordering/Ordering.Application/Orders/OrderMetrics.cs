@@ -19,6 +19,27 @@ public sealed class OrderMetrics
     /// <summary>An amendment put to the customer (ADR-335).</summary>
     public const string Proposed = "proposed";
 
+    /// <summary>A payment confirmed on an order whose price was held to a time.</summary>
+    public const string HoldPaid = "paid";
+
+    /// <summary>The prices were still the current ones at the hold's end, so it went on.</summary>
+    public const string HoldExtended = "extended";
+
+    /// <summary>The order took the current prices with nobody asked, since it costs no more at them.</summary>
+    public const string HoldLowered = "lowered";
+
+    /// <summary>The customer agreed to a higher price.</summary>
+    public const string HoldAccepted = "accepted";
+
+    /// <summary>The customer refused a higher price.</summary>
+    public const string HoldDeclined = "declined";
+
+    /// <summary>The customer gave no answer about a higher price.</summary>
+    public const string HoldUnanswered = "unanswered";
+
+    /// <summary>The order ended unpaid.</summary>
+    public const string HoldLimitReached = "limit_reached";
+
     /// <summary>Around one, where most amendments of a weighed order fall.</summary>
     private static readonly InstrumentAdvice<double> RatioBuckets = new()
     {
@@ -42,6 +63,8 @@ public sealed class OrderMetrics
     private readonly Histogram<double> _consentSeconds;
     private readonly Counter<long> _supplements;
     private readonly Counter<long> _claimsLapsed;
+    private readonly Counter<long> _priceHolds;
+    private readonly Histogram<double> _priceAnswerSeconds;
 
     public OrderMetrics(IMeterFactory factory)
     {
@@ -91,6 +114,16 @@ public sealed class OrderMetrics
             "orders.packing.claims_lapsed",
             unit: "{claim}",
             description: "Packing claims found lapsed as the order was taken again.");
+        _priceHolds = meter.CreateCounter<long>(
+            "orders.price_holds",
+            unit: "{hold}",
+            description: "Holds of an unpaid order's price that ended or went on, by how.");
+        _priceAnswerSeconds = meter.CreateHistogram<double>(
+            "orders.price_answer.duration",
+            unit: "s",
+            description: "A higher price put to the customer, to their yes or no.",
+            tags: null,
+            advice: ConsentBuckets);
     }
 
     public void Placed(Money total)
@@ -134,4 +167,11 @@ public sealed class OrderMetrics
     }
 
     public void ClaimLapsed() => _claimsLapsed.Add(1);
+
+    /// <param name="outcome">One of the <c>Hold</c> codes above.</param>
+    public void PriceHoldEnded(string outcome) =>
+        _priceHolds.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void PriceAnswered(TimeSpan proposedToAnswered) =>
+        _priceAnswerSeconds.Record(proposedToAnswered.TotalSeconds);
 }

@@ -473,7 +473,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 ErasedUnder,
                 now,
                 Breakdown(),
-                SnapshotCharges()));
+                SnapshotCharges(),
+                PriceHeldUntil is not null));
     }
 
     // Holds a confirmed order for one packer, who may take it again to keep it (ADR-330).
@@ -722,7 +723,15 @@ public sealed class Order : AggregateRoot<OrderId>
 
         Status = OrderStatus.Cancelled;
         ReleasePacking();
-        Raise(new OrderCancelledDomainEvent(Id, CustomerId, reason, origin, ErasedUnder, now));
+        Raise(
+            new OrderCancelledDomainEvent(
+                Id,
+                CustomerId,
+                reason,
+                origin,
+                ErasedUnder,
+                now,
+                PriceHeldUntil is not null));
     }
 
     private void EnsureStatus(OrderStatus expected)
@@ -874,6 +883,8 @@ public sealed record OrderPlacedDomainEvent(
     DateTimeOffset? PriceHeldUntil = null,
     DateTimeOffset? PriceLimit = null) : IDomainEvent;
 
+// PriceHeld, here and on the cancellation, says whether the price was held to a
+// time, which the counters of §13.3 ask; false on an older row.
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -884,7 +895,8 @@ public sealed record OrderConfirmedDomainEvent(
     IReadOnlyList<Guid> ErasedUnder,
     DateTimeOffset OccurredAt,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    bool PriceHeld = false) : IDomainEvent;
 
 // The revision defaulted: a row older than it was packed unamended. A row older
 // than the customer names none (ADR-366), nor does one older than the supplements
@@ -973,7 +985,8 @@ public sealed record OrderPriceProposalClosedDomainEvent(
     OrderId OrderId,
     ProposalId ProposalId,
     ProposalState Outcome,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    DateTimeOffset? ProposedAt = null) : IDomainEvent;
 
 // ProposalId is what the customer accepted, or null where nobody was asked.
 public sealed record OrderRepricedDomainEvent(
@@ -1010,7 +1023,8 @@ public sealed record OrderCancelledDomainEvent(
     CancellationReason Reason,
     CancellationOrigin Origin,
     IReadOnlyList<Guid> ErasedUnder,
-    DateTimeOffset OccurredAt) : IDomainEvent;
+    DateTimeOffset OccurredAt,
+    bool PriceHeld = false) : IDomainEvent;
 ```
 
 Every one names the identifier `OrderId`, not `Id`. The projection in §6.6 reads

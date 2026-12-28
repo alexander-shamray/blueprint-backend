@@ -1,5 +1,5 @@
 """docs/runbooks/payment-pending.md. Alert: PaymentPendingOverdue, no `for:`.
-Cause:      Forced through SQL: a Pending intent two hours old the simulator reads as pending; the organic route is 1h.
+Cause:      Forced through SQL: a Pending intent three hours old the simulator reads as pending; the organic route is 2h.
 First step: the runbook's query as written, which must list the planted payment with no cancellation recorded.
 Restore:    delete that intent by its OrderId and nothing wider, then wait out the rule's 30m window.
 """
@@ -20,7 +20,7 @@ SETTLE = harness.Deadline(signal_seconds=30 * 60)
 ORDER_ID = "6a3e0000-0000-4000-8000-0000000000a1"
 DATABASE = "Payments"
 # Past ReconciliationMetrics.Overdue, which test_payments.py reads from the source.
-AGE_HOURS = 2
+AGE_HOURS = 3
 
 # A reference the simulator's get-pending-display mapping reads as pending for ever, due for its check at once.
 _PLANT = f"""
@@ -53,7 +53,7 @@ LEFT JOIN payments.PaymentSupplements s
     ON s.OrderId = i.OrderId
     AND s.Sequence = i.Sequence
 WHERE i.Status = 'Pending'
-    AND i.CreatedAt < DATEADD(hour, -1, SYSDATETIMEOFFSET())
+    AND i.CreatedAt < DATEADD(hour, -2, SYSDATETIMEOFFSET())
 ORDER BY i.CreatedAt;
 """
 

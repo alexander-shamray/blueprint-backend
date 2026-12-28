@@ -45,7 +45,7 @@ FROM ordering.OrderFulfilmentStates s
 INNER JOIN (
     VALUES
         ('AwaitingStock', 65),
-        ('AwaitingPayment', 75),
+        ('AwaitingPayment', 120),
         ('AwaitingConfirmation', 70),
         ('Confirmed', 4380),
         ('Compensating', 75)
