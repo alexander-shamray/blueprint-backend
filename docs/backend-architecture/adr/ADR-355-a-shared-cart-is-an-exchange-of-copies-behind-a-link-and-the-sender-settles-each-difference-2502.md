@@ -93,6 +93,11 @@ No chart renders `Ordering:SharedCart:Window`, on
 [ADR-343](ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)'s
 terms.
 
+**Note, 2026-12-28.** Whether a copy has changed since its last return is judged
+by the differences it brings back, which the row keeps as that return had them.
+The cart's own instant, compared before, moves with an address, a code or a
+currency too, and brought back what the sender had settled.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
