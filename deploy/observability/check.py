@@ -841,6 +841,25 @@ def aggregated(expression: str, start: int, end: int) -> str:
     return expression[min(at, i):max(at, i) + 1]
 
 
+def joined(expression: str, match: re.Match[str]) -> list[str]:
+    """The operands a join's label is asked of: both for `on`, and the one side `group_left` or `group_right` copies."""
+    text = STRING.sub(lambda string: " " * len(string.group(0)), expression)
+    depth = [0]
+    for character in text:
+        depth.append(depth[-1] + (character == "(") - (character == ")"))
+    level = depth[match.start()]
+    first = next((i for i in range(match.start(), 0, -1) if depth[i] < level), 0)
+    last = next((i for i in range(match.end(), len(text)) if depth[i] < level), len(text))
+    joins = [
+        join.span() for join in GROUPING.finditer(expression, first, last)
+        if join.group(1) in ("on", "ignoring") and depth[join.start()] == level
+    ]
+    # In a chain the first operand is the one whose series, and so whose labels, are left to join.
+    left = expression[first:min([match.start()] + [start for start, _ in joins])]
+    right = expression[match.end():min([last] + [start for start, _ in joins if start >= match.end()])]
+    return {"on": [left, right], "group_left": [right], "group_right": [left]}[match.group(1)]
+
+
 def label_problems(
     expression: str,
     labels: dict[str, set[str]],
@@ -869,15 +888,19 @@ def label_problems(
                 if not any(re.fullmatch(one, value) for value in values[key]):
                     problems.append(f"matches `{label}` of `{metric}` with `{one}`, a value nothing records")
 
-    relabelled = {target for target, _ in RELABELLED.findall(expression)}
     read_from = [(source, expression) for _, source in RELABELLED.findall(expression)]
     for match in GROUPING.finditer(expression):
-        aggregation = match.group(1) in ("by", "without")
-        scope = aggregated(expression, *match.span()) if aggregation else expression
-        read_from += [(label.strip(), scope) for label in match.group(2).split(",") if label.strip()]
+        if match.group(1) in ("by", "without"):
+            scopes = [aggregated(expression, *match.span())]
+        elif match.group(1) == "ignoring":
+            scopes = [expression]        # a label one side alone carries is why it is ignored
+        else:
+            scopes = [operand for operand in joined(expression, match) if metrics_in(operand)]
+        read_from += [(name.strip(), scope) for name in match.group(2).split(",") if name.strip() for scope in scopes]
     for label, scope in read_from:
         metrics = metrics_in(scope)
         # A name nothing publishes is checks 4 and 6's finding, not a label's.
+        relabelled = {target for target, _ in RELABELLED.findall(scope)}
         if label not in relabelled and not any(label in labels.get(metric, {label}) for metric in metrics):
             problems.append(f"reads `{label}`, which none of {', '.join(sorted(metrics)) or 'nothing'} is written with")
     return problems
