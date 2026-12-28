@@ -44,6 +44,18 @@ internal sealed class SqlNotificationsPersonalDataStore(NotificationsDbContext d
         FROM notifications.OrderRecords WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
         WHERE OrderId IN (SELECT OrderId FROM @Orders);
 
+        DECLARE @Notices TABLE (NotificationId uniqueidentifier NOT NULL PRIMARY KEY);
+        INSERT INTO @Notices
+        SELECT NotificationId FROM notifications.NotificationLog
+        WHERE CustomerId = @SubjectId OR OrderId IN (SELECT OrderId FROM @Orders);
+
+        -- Whatever its status, by key: a text its provider failed goes from Accepted back to Pending, and one that did
+        -- so after the delete and before the anonymising would be met by neither.
+        DECLARE @HeldNotices int = (
+            SELECT COUNT(*)
+            FROM notifications.NotificationLog WITH (UPDLOCK, INDEX(PK_NotificationLog), FORCESEEK)
+            WHERE NotificationId IN (SELECT NotificationId FROM @Notices));
+
         SET NOCOUNT OFF;
         DELETE n
         FROM notifications.NotificationLog AS n
@@ -114,6 +126,17 @@ internal sealed class SqlNotificationsPersonalDataStore(NotificationsDbContext d
             SELECT COUNT(*) FROM notifications.OrderRecords WITH (UPDLOCK, HOLDLOCK, FORCESEEK)
             WHERE CustomerId = @SubjectId);
         DECLARE @Held int = (SELECT COUNT(*) FROM notifications.OrderRecords WITH (UPDLOCK) WHERE OrderId = @OrderId);
+
+        DECLARE @Notices TABLE (NotificationId uniqueidentifier NOT NULL PRIMARY KEY);
+        INSERT INTO @Notices
+        SELECT NotificationId FROM notifications.NotificationLog WHERE OrderId = @OrderId;
+
+        -- Whatever its status, as the erasure's first statement holds them.
+        DECLARE @HeldNotices int = (
+            SELECT COUNT(*)
+            FROM notifications.NotificationLog WITH (UPDLOCK, INDEX(PK_NotificationLog), FORCESEEK)
+            WHERE NotificationId IN (SELECT NotificationId FROM @Notices));
+
         SET NOCOUNT OFF;
         DELETE FROM notifications.NotificationLog
         WHERE Status = 'Pending'
