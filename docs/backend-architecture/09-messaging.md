@@ -97,7 +97,7 @@ public sealed record ConfirmedCharge(
 `ReserveStock` draws its lines from — has the same shape with its own
 `PlacedLine` and `PlacedCharge`, an `AuthorisationAmount`
 ([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md))
-and, where its price is held, until when
+and, where its price is held, until when and the latest any wait of it may run to
 ([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)),
 and every other contract of the reference domain
 ([Appendix E.5.1](appendix-e-reference-domain.md#e51-the-contracts)) repeats

@@ -1319,8 +1319,10 @@ whatever arrived later.** Its status is the highest-ranked member it has
 absorbed, not the latest, because §9.4 orders nothing between consumers: an
 event arriving before one it follows is ordinary, and so is a redelivery.
 Ranking is what makes both harmless. A fact its publisher revises is replaced
-only by a higher revision, a rank the publisher mints
-([ADR-324](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md)).
+only by one of a higher rank the publisher mints: a revision
+([ADR-324](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md))
+or a payment attempt, and a deadline that only moves later by a later one
+([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 §6.6 ranks its summary's status for the same reason. Its
 `UpdatedAt < @OccurredAt` guard over a price cannot be copied here: one
 product's timestamps are minted in order by their publisher, while these are

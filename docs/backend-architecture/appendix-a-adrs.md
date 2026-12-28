@@ -422,7 +422,7 @@ decision looks wrong.
 | **ADR-413** | [An order's unpaid payment may be ended and attempted again at a new amount, amending ADR-235, ADR-241, ADR-252, ADR-253, ADR-255 and ADR-372](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md) |
 | **ADR-414** | [A prune behind its cap fails only where its backlog has grown over two days (#3186), amending ADR-391](adr/ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md) |
 | **ADR-415** | [A changed price records how late it reached Ordering](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md) |
-| **ADR-416** | [The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-324, ADR-329, ADR-341 and ADR-413](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md) |
+| **ADR-416** | [The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-258, ADR-324, ADR-329, ADR-341 and ADR-413](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md) |
 
 ---
 
