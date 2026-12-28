@@ -4,7 +4,7 @@ using Ordering.Domain.Orders;
 namespace Ordering.Application.Orders;
 
 /// <summary>An unpaid order beside the prices of now.</summary>
-/// <remarks>Never the external pricing service's, whose reservation ends only by a commit or a release (ADR-347).
+/// <remarks>Never the external pricing service's: it prices charges and discounts, which stay as placed (ADR-420).
 /// </remarks>
 internal static class HeldPrices
 {

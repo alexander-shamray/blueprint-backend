@@ -4,7 +4,7 @@ using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.AnswerPriceProposal;
 
-/// <summary>Takes the answer from the order's own customer and from nobody else (ADR-335).</summary>
+/// <summary>Takes the answer from the order's own customer and from nobody else (ADR-420).</summary>
 public sealed class AnswerPriceProposalHandler(IOrderRepository orders, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<AnswerPriceProposalCommand, Result>
 {

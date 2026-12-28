@@ -1754,7 +1754,8 @@ that are Catalog's:
 ```sql
 -- Only the three columns every event carries are NOT NULL. The rest arrive
 -- with OrderPlaced, but for Revision and an amended total, which arrive with
--- OrderAmended, and §9.4 does not guarantee that OrderPlaced is claimed
+-- OrderAmended, and PricedAttempt and a new price's, which arrive with
+-- OrderRepriced, and §9.4 does not guarantee that OrderPlaced is claimed
 -- first: a status event that beats it inserts a row identified only by id,
 -- status and time. PlacedAt IS NULL is what marks such a row incomplete.
 CREATE TABLE ordering.OrderSummaries
@@ -1789,6 +1790,9 @@ CREATE TABLE ordering.OrderSummaries
     -- The last amendment's revision, NULL until one (ADR-319): the guard that
     -- keeps a stale revision, or a late placement, off TotalAmount.
     Revision          INT              NULL,
+    -- The payment attempt the total is for, NULL until the unpaid order is
+    -- priced again (ADR-420): the same guard, below any revision.
+    PricedAttempt     INT              NULL,
 
     -- Counted-once flags (§13.3). A business counter is not idempotent, so the
     -- fact that it fired is state like any other.
@@ -2208,7 +2212,10 @@ WHEN NOT MATCHED THEN
 WHEN MATCHED AND target.PlacedAt IS NULL THEN
     UPDATE SET
         CustomerId  = source.CustomerId,
-        TotalAmount = CASE WHEN target.Revision IS NULL THEN @Total ELSE target.TotalAmount END,
+        TotalAmount = CASE
+            WHEN target.Revision IS NULL AND target.PricedAttempt IS NULL THEN @Total
+            ELSE target.TotalAmount
+        END,
         Currency    = @Currency,
         LineCount   = @LineCount,
         Products    = @Products,
@@ -2220,7 +2227,7 @@ WHEN MATCHED AND target.PlacedAt IS NULL THEN
 receives, and stamps both the placement and the row's last change.
 
 The matched branch is guarded by `PlacedAt IS NULL`, not by `UpdatedAt`: the
-row exists because a status event or an amendment arrived first, and the
+row exists because a status event, an amendment or a new price arrived first, and the
 descriptive columns have never been written. Matching on that condition fires
 exactly once — a redelivery finds `PlacedAt` set and does nothing, which is
 what keeps the counter below honest. The descriptive facts describe the order
@@ -2229,7 +2236,9 @@ as it was placed, so a product an amendment adds
 moves neither `LineCount` nor `Products`. They are immutable and always safe
 to write, but for the total, which yields to a revision an amendment already
 wrote
-([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md));
+([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md))
+and to a new price
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md));
 `Status` is not written at all, because something later already set it.
 `Products` is written as a bare `Guid` array of the lines' product ids, and only
 ids: what the screen shows beside each one is the
@@ -2300,6 +2309,24 @@ WHEN MATCHED AND (target.Revision IS NULL OR target.Revision < @Revision) THEN
 The guard is on the branch, unlike the status's: an amendment writes nothing
 but the total and its revision, so a stale one has nothing else to record.
 
+An unpaid order's new price replaces the total too, ranked by the payment
+attempt it is for ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
+Only a paid order is amended and nothing re-prices one that is paid, so an
+amendment's total stands whichever of the two arrives first:
+
+```sql
+MERGE ordering.OrderSummaries WITH (HOLDLOCK) AS target
+USING (SELECT OrderId = @OrderId) AS source
+    ON target.OrderId = source.OrderId
+WHEN NOT MATCHED THEN
+    INSERT (OrderId, Status, UpdatedAt, TotalAmount, PricedAttempt)
+    VALUES (@OrderId, @Status, @OccurredAt, @Total, @Attempt)
+WHEN MATCHED AND (target.PricedAttempt IS NULL OR target.PricedAttempt < @Attempt) THEN
+    UPDATE SET
+        TotalAmount   = CASE WHEN target.Revision IS NULL THEN @Total ELSE target.TotalAmount END,
+        PricedAttempt = @Attempt;
+```
+
 Every write then calls `RecordPendingFactsAsync`, which records every business
 fact the row now supports and has not yet been counted for — after each write,
 because any write can be the one that completes a pair. The placement does not
@@ -2356,8 +2383,8 @@ WHERE ProductId IN @Taxed;
 
 `PlacedAt` is the first claim's predicate, but `TotalAmount` and `Currency`
 are what come back — non-null only because the placement `MERGE` writes all
-three in one statement, or an amendment that outran it wrote the total first,
-which the placement then counts at the amended total
+three in one statement, or an amendment or a new price that outran it wrote
+the total first, which the placement then counts at that total
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md)). They stay in one statement: a split that set
 `PlacedAt` earlier would hand the claim a NULL decimal, and `PlacedFact`'s
 non-nullable `TotalAmount` has nowhere to put it. The cancellation claim takes
@@ -2365,8 +2392,8 @@ non-nullable `TotalAmount` has nowhere to put it. The cancellation claim takes
 cancellation must never be counted before the placement it belongs to.
 Delivery order is not guaranteed on the lane (§9.4), and `cancelled` exceeding
 `placed` is a state the write model cannot reach — a reconciliation that finds
-it should be finding a real defect. The total the row holds, the amended one
-where an amendment outran the placement, reaches the metric through
+it should be finding a real defect. The total the row holds, the later one
+where an amendment or a new price outran the placement, reaches the metric through
 `Money.Of`, not `new Money`, because the constructor is private (§5.3); the
 column only ever holds `Money`'s own three letters, so `CHAR(3)` returns it
 unpadded.

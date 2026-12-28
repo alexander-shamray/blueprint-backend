@@ -1134,9 +1134,10 @@ The trigger is the customer order history screen, which needs product names and
 images that live in Catalog. The escalation is Ordering's and its lifecycle
 half is built: `OrderSummaryProjection` keeps `ordering.OrderSummaries` from
 the lifecycle events, `OrderPlacedDomainEvent`,
-`OrderStockConfirmedDomainEvent`, `OrderConfirmedDomainEvent`,
-`OrderPackedDomainEvent`, `OrderAmendedDomainEvent`, `OrderShippedDomainEvent`
-and `OrderCancelledDomainEvent`, records [§13.3](13-observability.md)'s counters
+`OrderStockConfirmedDomainEvent`, `OrderRepricedDomainEvent`,
+`OrderConfirmedDomainEvent`, `OrderPackedDomainEvent`,
+`OrderAmendedDomainEvent`, `OrderShippedDomainEvent` and
+`OrderCancelledDomainEvent`, records [§13.3](13-observability.md)'s counters
 of them, and gives Ordering's `projection.lag` its first writer. Not built: the
 thumbnail in `ordering.Products`, the `ProductPublished` handler that writes it,
 and the history query at either level.
@@ -1304,7 +1305,11 @@ Each queue name is held once, as a constant, in the owning service's
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
 go to the first, `AuthorisePayment` to the second, and the four Ordering
-commands the saga sends to its own service to the third. `MarkOrderPacked`,
+commands the saga sends to its own service to the third. That one also takes
+`CheckHeldPrices`, `RepriceOrder` and `ExpirePriceWait`, which are the saga's to
+send and which nothing sends yet
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
+`MarkOrderPacked`,
 `AmendOrder` and `CancelUnfilledOrder` come from a picking service and never
 from the saga, on `ordering-picking-commands`, which takes nothing else because
 an account outside the platform may be granted it
@@ -1468,17 +1473,24 @@ An order's first payment may be attempted again while it is unpaid, at a new amo
 `payments-amendment-events`, and `AuthorisePayment` then names the attempt it asks for, which waits for both. An attempt
 that was paid is kept, and `PaymentAuthorised` is the answer. An ended one publishes no decline, and money found for it
 later goes back without the review a cancelled order's raises. A later attempt due on delivery has `-a` and its number
-after the order's id in its reference. Nothing sends the command or publishes `OrderRepriced` yet
+after the order's id in its reference. Nothing sends the command yet, nor `RepriceOrder`, which `OrderRepriced` answers
 ([ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)).
 The refund that returns such money names the attempt in `EndedAttempt`, on `PaymentRefunded` and `PaymentRefundFailed`.
 
 An unpaid order's price is held until the `PriceHeldUntil` of its `OrderPlaced`, which `OrderPriceHoldExtended` moves
 while the price stands. `OrderPriceProposed` puts a changed one to the buyer, `OrderPriceProposalClosed` says how that
-ended, and `OrderRepriced` brings the prices the order then has. `Web.Bff` consumes the four on `bff-amendment-events`,
-and Ordering publishes none of them yet
+ended, and `OrderRepriced` brings the prices the order then has. `Web.Bff` consumes the four on `bff-amendment-events`
 ([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
-`OrderPlaced` states no `PriceHeldUntil` unless the hold is on, and nothing acts on one that has passed
+`OrderPlaced` states no `PriceHeldUntil` unless the hold is on
 ([ADR-418](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)).
+
+Three commands make `Order` decide what becomes of the price: `CheckHeldPrices` once the deadline has passed, which
+extends the hold or publishes `OrderPricesMoved`; `RepriceOrder` once the payment at the old price has ended, which
+applies the current prices or proposes them; and `ExpirePriceWait` once nobody has answered in time. Each is a no-op for
+an order that is paid or has no hold, and for any attempt but the order's own, or for `RepriceOrder` the one after it.
+Nothing sends them yet, so nothing acts on a deadline that
+has passed
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,
@@ -2164,10 +2176,15 @@ for an order with no hold or no open question; the list carries neither. A
 to now and what it would, `heldAuthorisation` and `authorisation`, the most the
 buyer may be charged at each, `expiresAt`, and `lines`, each line whose unit
 price would change and no other: `lineId`, `productId`, `heldUnitPrice` and
-`unitPrice`. `lines` is empty where only a discount, a charge or a tax moved.
-It is no `proposal`: that one changes what a confirmed order holds, and this
-one what an unpaid order costs. A client hides it at `expiresAt`, as it does a
-`proposal`. Once the order is re-priced its total, its lines' prices and its
+`unitPrice`. It is no `proposal`: that one changes what a confirmed order holds, and this
+one what an unpaid order costs. The buyer answers it as they do a `proposal`,
+with the same statuses and errors, at
+`POST /api/v1/orders/{id}/price-proposals/{proposalId}/accept` or `/decline`.
+A decline cancels the order, and at `expiresAt` or later is refused with
+`order.proposal_closed` as an acceptance is
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
+A client hides it at `expiresAt`, as it does a `proposal`. Once the order is
+re-priced its total, its lines' prices and its
 `breakdown` are the new ones, but for the `charges`, `pricesIncludeTax` and
 each line's `taxRate`, which stay those it was placed with.
 
@@ -3841,7 +3858,8 @@ rates, `Ordering:Pricing` what delivery costs, how a tip is taxed and who prices
 what stands beside the goods,
 `Ordering:Fulfilment` the packing step and its claim,
 `Ordering:Amendment` the consent window and whether a supplement may be asked
-for, `Ordering:Cart` how long an abandoned
+for, `Ordering:PriceHold` how long a price is held and how long a customer has
+to answer a higher one, `Ordering:Cart` how long an abandoned
 cart of each kind is kept, `Ordering:SharedCart` how long an exchange of one
 may take and `Saga` §9.6's waits,
 `Payments:Reconciliation` the pace of the provider checks and the overdue
@@ -3898,7 +3916,7 @@ and no chart gains them. The host refuses to start without a required one.
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), and then to pay for one they accepted ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__SupplementaryPayments` | Config | no chart renders it | — **Ordering only**; whether an amendment above the amount held is put to the customer with a payment to make, off by default in `OrderAmendmentOptions`, and switched on once every Payments, Ordering and `Web.Bff` replica runs its release ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)) |
-| `Ordering__PriceHold__File` | Config | ConfigMap, the path the chart mounts Helm `priceHold` at | — **Ordering only**; the file `Ordering:PriceHold` is read from while the host runs, `Enabled`, `DefaultWindow`, `Rules`, `ConsentTimeout` and `OverallLimit`, off by default in `PriceHoldRules`; the host refuses to start on rules outside their bounds or on a rule from any other source, and a reload that brings such a file keeps the rules last read ([ADR-418](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)) |
+| `Ordering__PriceHold__File` | Config | ConfigMap, the path the chart mounts Helm `priceHold` at | — **Ordering only**; the file `Ordering:PriceHold` is read from while the host runs, `Enabled`, `DefaultWindow`, `Rules`, `ConsentTimeout`, read as a new price is put to a customer, and `OverallLimit`, off by default in `PriceHoldRules`; the host refuses to start on rules outside their bounds or on a rule from any other source, and a reload that brings such a file keeps the rules last read ([ADR-418](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)) |
 | `Ordering__Cart__AbandonedAfter`, `__VisitorAbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a customer's cart and a visitor's are kept after their last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md), [ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__SharedCart__Window` | Config | no chart renders it | — **Ordering only**; how long the link to a shared cart works and is then said to have expired, and how long a returned copy waits ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), defaulting in `SharedCartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__RegularPurchases__Window`, `__MinPurchaseDays`, `__RunningOutAhead` | Config | no chart renders it | — **Ordering only**; how far back orders are read for what a customer buys regularly and how long it is kept, on how many days a product is bought to count, and how long before its estimate it is running out ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)), defaulting in `RegularPurchaseOptions`, and the host refuses to start on one outside its bounds |

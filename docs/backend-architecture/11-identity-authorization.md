@@ -812,7 +812,9 @@ private static readonly FrozenDictionary<string, CancellationReason> ByCode =
         [CancelReasons.StockTimeout] = CancellationReason.StockTimeout,
         [CancelReasons.PaymentDeclined] = CancellationReason.PaymentDeclined,
         [CancelReasons.PaymentTimeout] = CancellationReason.PaymentTimeout,
-        [CancelReasons.CustomerRequest] = CancellationReason.CustomerRequest
+        [CancelReasons.CustomerRequest] = CancellationReason.CustomerRequest,
+        [CancelReasons.PriceDeclined] = CancellationReason.PriceDeclined,
+        [CancelReasons.PriceUnanswered] = CancellationReason.PriceUnanswered
     }.ToFrozenDictionary();
 
 public static bool TryParse(string? code, out CancellationReason reason) =>
@@ -912,6 +914,8 @@ service sends each off the queue, and holds no claim.
 cancellation's ownership check and leaves out its staff override: staff may
 cancel an order for a customer, and may not accept a change of it for them
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)).
+`AnswerPriceProposalHandler` does the same for a new price on an unpaid order
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 
 Where the second path is a *different operation* rather than the same one from
 elsewhere, prefer a second command type over a second origin — the trusted path

@@ -158,6 +158,7 @@ public sealed class Order : AggregateRoot<OrderId>
     private readonly List<OrderLine> _lines = [];
     private readonly List<OrderCharge> _charges = [];
     private readonly List<AmendmentProposal> _proposals = [];
+    private readonly List<PriceProposal> _priceProposals = [];
 
     public CustomerId CustomerId { get; private set; }
     public OrderStatus Status { get; private set; }
@@ -181,6 +182,11 @@ public sealed class Order : AggregateRoot<OrderId>
     // The one the order stands still for: open, or accepted and waiting for its payment (ADR-379).
     public AmendmentProposal? PendingProposal =>
         _proposals.SingleOrDefault(p => p.State is ProposalState.Open or ProposalState.AwaitingPayment);
+
+    // Every new price the customer of the unpaid order was asked about, at most one of them open (ADR-420).
+    public IReadOnlyList<PriceProposal> PriceProposals => _priceProposals.AsReadOnly();
+    public PriceProposal? OpenPriceProposal =>
+        _priceProposals.SingleOrDefault(p => p.State is ProposalState.Open);
 
     // Whether a line's tax is part of its price, as the deployment's table said
     // when the order was placed (ADR-337).
@@ -449,6 +455,8 @@ public sealed class Order : AggregateRoot<OrderId>
     public void ConfirmPayment(PaymentReference reference, DateTimeOffset now, decimal? heldAmount = null)
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
+        if (OpenPriceProposal is not null)
+            throw new DomainException("A new price is waiting for the customer's answer.");
         _heldAmount = (heldAmount is { } held ? Money.Of(held, _currency) : AuthorisationAmount).Amount;
         Status = OrderStatus.Confirmed;
         LowerHeld();   // A capture may have been reported already.
@@ -645,6 +653,13 @@ public sealed class Order : AggregateRoot<OrderId>
     // one, and each throws where there is none; ExpireProposal, the answer's
     // timer, changes nothing then.
 
+    // Compare says what an unpaid order would come to at the current prices and
+    // changes nothing. CheckHeldPrices holds unchanged prices for longer or says
+    // they moved; Reprice takes them, or puts them to the customer where the
+    // order would cost more; AcceptPrice, DeclinePrice and ExpirePriceWait end
+    // that question. Taking the current prices, changed or not, begins the next
+    // PaymentAttempt and nothing else does; none of them moves Revision (ADR-420).
+
     private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now, int? supplement = null)
     {
         if (changes.Count == 0)
@@ -701,6 +716,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
         if (PendingProposal is { } proposal)
             Close(proposal, ProposalState.Cancelled, now);
+        if (OpenPriceProposal is { } price)
+            Close(price, ProposalState.Cancelled, now);
 
         Status = OrderStatus.Cancelled;
         ReleasePacking();
@@ -925,6 +942,50 @@ public sealed record OrderAmendmentClosedDomainEvent(
     ProposalState Outcome,
     DateTimeOffset OccurredAt,
     int? SupplementSequence = null) : IDomainEvent;
+
+// The held prices are still the current ones, or are not; the order has not changed (ADR-420).
+public sealed record OrderPriceHoldExtendedDomainEvent(
+    OrderId OrderId,
+    int Attempt,
+    DateTimeOffset PriceHeldUntil,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+public sealed record OrderPricesMovedDomainEvent(
+    OrderId OrderId,
+    int Attempt,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+// Attempt is the one an acceptance starts.
+public sealed record OrderPriceProposedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    int Attempt,
+    Money HeldTotal,
+    Money Total,
+    Money HeldAuthorisationAmount,
+    Money AuthorisationAmount,
+    IReadOnlyList<ProposedPriceSnapshot> Lines,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+public sealed record OrderPriceProposalClosedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    ProposalState Outcome,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+// ProposalId is what the customer accepted, or null where nobody was asked.
+public sealed record OrderRepricedDomainEvent(
+    OrderId OrderId,
+    int Attempt,
+    Money Total,
+    Money AuthorisationAmount,
+    OrderBreakdown Breakdown,
+    IReadOnlyList<OrderLineSnapshot> Lines,
+    DateTimeOffset PriceHeldUntil,
+    Money PreviousTotal,
+    ProposalId? ProposalId,
+    DateTimeOffset OccurredAt) : IDomainEvent;
 
 public sealed record PackingClaimLapsedDomainEvent(
     OrderId OrderId,

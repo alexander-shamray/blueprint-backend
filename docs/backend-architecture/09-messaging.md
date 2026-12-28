@@ -362,6 +362,11 @@ private static readonly Dictionary<Type, Func<IDomainEvent, object>> Registry = 
     [typeof(OrderAmendmentProposedDomainEvent)] = e => ToContract((OrderAmendmentProposedDomainEvent)e),
     [typeof(OrderAmendmentAcceptedDomainEvent)] = e => ToContract((OrderAmendmentAcceptedDomainEvent)e),
     [typeof(OrderAmendmentClosedDomainEvent)] = e => ToContract((OrderAmendmentClosedDomainEvent)e),
+    [typeof(OrderPriceHoldExtendedDomainEvent)] = e => ToContract((OrderPriceHoldExtendedDomainEvent)e),
+    [typeof(OrderPricesMovedDomainEvent)] = e => ToContract((OrderPricesMovedDomainEvent)e),
+    [typeof(OrderPriceProposedDomainEvent)] = e => ToContract((OrderPriceProposedDomainEvent)e),
+    [typeof(OrderPriceProposalClosedDomainEvent)] = e => ToContract((OrderPriceProposalClosedDomainEvent)e),
+    [typeof(OrderRepricedDomainEvent)] = e => ToContract((OrderRepricedDomainEvent)e),
     [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e),
     [typeof(RegularPurchasesRunningOutDomainEvent)] = e => ToContract((RegularPurchasesRunningOutDomainEvent)e),
     // OrderStockConfirmedDomainEvent is deliberately absent — internal only.
@@ -2418,7 +2423,9 @@ public static class CancelReasons
 public static class CancelOrigins
 {
     public const string User = "user";           // §11.4's endpoint
-    public const string Workflow = "workflow";   // §9.6's saga, or a picking service (ADR-394)
+    // §9.6's saga, a picking service (ADR-394), or a held price's end, a
+    // customer's decline included (ADR-420).
+    public const string Workflow = "workflow";
 }
 
 // A string: PaymentReference is Ordering's value object, and the
@@ -2545,8 +2552,9 @@ private static Task NoInstanceForDespatch(ConsumeContext<ShipmentDispatched> con
         new MarkOrderShipped(context.Message.OrderId, context.Message.TrackingNumber));
 
 // An allow-list of two, because the other shape passes every spelling
-// nobody thought of: CancelOrigins.Workflow is the echo, or a picking
-// service's word after the saga raised its row (ADR-394), and a null Origin
+// nobody thought of: CancelOrigins.Workflow is the echo, a picking
+// service's word after the saga raised its row (ADR-394), or a held price's
+// end, which a live saga is waiting for (ADR-420), and a null Origin
 // is an instance publishing from before the field existed — permanent for
 // this contract version (§9.2). It throws what Fault() would have thrown,
 // so the error-queue entry reads identically to PaymentAuthorised's.
@@ -2754,6 +2762,9 @@ decline and timeout branches keep their literals because those transitions
 > picking service's, which has the echo's origin, is discarded with it: the
 > order was confirmed, so a saga that has ended left a review row behind
 > ([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
+> So is the end a held price brings, a customer's decline included: the order was
+> still waiting for its payment, so a saga that is gone had already ended it
+> ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 >
 > **`ShipmentDispatched` is neither discarded nor faulted: it is applied.** The
 > confirmation and despatch timeouts end the saga of an order that is still
@@ -2768,7 +2779,8 @@ decline and timeout branches keep their literals because those transitions
 > but an event recorded before that rule can pair a caller with a workflow
 > code. The reason is what somebody asserted.
 > `OrderCancelled.Origin` is a `CancelOrigins` code written as a literal, from
-> `CommandOrigin` in `CancelOrderHandler` or by `Order.CancelUnfilled` itself —
+> `CommandOrigin` in `CancelOrderHandler`, or by `Order` itself in
+> `CancelUnfilled` and where a held price ends the order —
 > never bound from a request, which is what keeps it from being a value a caller
 > can claim — and §9.2 makes a new
 > **optional** field additive, so it is not a V2. A customer's
@@ -3504,7 +3516,10 @@ reason
 
 The saga sends its own service four commands and the Accepts column of
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-lists those four, `MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder`,
+lists those four, the three of a held price, `CheckHeldPrices`, `RepriceOrder`
+and `ExpirePriceWait`, which nothing sends yet
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)),
+and `MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder`,
 which a picking service sends and the saga never does
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),
 [ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md),
