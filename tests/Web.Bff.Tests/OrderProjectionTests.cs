@@ -631,6 +631,20 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         row.AuthorisedAt.ShouldBeNull("a capture may arrive before the authorisation it followed");
     }
 
+    [Fact]
+    public async Task A_supplements_capture_is_not_the_orders_own_whichever_arrives_first()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At));
+
+        await ApplyAsync(OrderEvents.Captured(order, At.AddMinutes(2)) with { Amount = 5.25m, Sequence = 1 });
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().CapturedAmount.ShouldBeNull();
+
+        await ApplyAsync(OrderEvents.Captured(order, At.AddMinutes(1)));
+
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().CapturedAmount.ShouldBe(OrderEvents.Total);
+    }
+
     [Theory]
     [InlineData("Authorised")]
     [InlineData("Refunded")]
