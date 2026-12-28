@@ -52,6 +52,9 @@ public sealed class AmendmentProposal : Entity<ProposalId>
         ExpiresAt = expiresAt;
     }
 
+    /// <summary>Its lines as they are taken from now, the products and quantities the same (ADR-381).</summary>
+    internal void Relocate(IReadOnlyList<ProposedLine> lines) => Lines = lines;
+
     internal void Accept(DateTimeOffset now)
     {
         AcceptedAt = now;

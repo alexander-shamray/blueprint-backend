@@ -213,4 +213,49 @@ public class OrderLineMoveTests
         order.AcceptProposal(order.OpenProposal!.Id, Now, TimeSpan.FromMinutes(5));
         order.Lines[0].Location.ShouldBe(Near, "the proposal moves no line, so it does not take it there again");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_addition_still_asked_about_goes_back_with_the_line_it_was_to_be_taken_beside(bool replaces)
+    {
+        Order order = AnOrder(SubstitutionPolicy.Ask);
+        Move(order, Far);
+        OrderAddition milk = new(
+            ProductId.New(),
+            UnitsOfMeasure.Piece,
+            1m,
+            Money.Of(1m, "EUR"),
+            replaces ? order.Lines[0].Id : null);
+        order.Propose(
+            Guid.CreateVersion7(),
+            replaces ? [] : [(order.Lines[0].Id, 2m)],
+            Now,
+            TimeSpan.FromMinutes(5),
+            [milk],
+            true);
+
+        order.ReturnMoved(1, [(order.Lines[0].ProductId, Far, Near)], Now);
+        order.AcceptProposal(order.OpenProposal!.Id, Now, TimeSpan.FromMinutes(5));
+
+        order.Lines.Select(l => l.Location).ShouldBe([Near, Near]);
+    }
+
+    [Fact]
+    public void An_addition_stays_where_the_order_is_still_filled_from()
+    {
+        Order order = AnOrder(SubstitutionPolicy.Ask, withMilk: true);
+        order.Amend(
+            Guid.CreateVersion7(),
+            [],
+            Now,
+            moves: [(order.Lines[0].Id, Far), (order.Lines[1].Id, Far)]);
+        OrderAddition tea = new(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(1m, "EUR"), Location: Far);
+        order.Propose(Guid.CreateVersion7(), [(order.Lines[0].Id, 2m)], Now, TimeSpan.FromMinutes(5), [tea], true);
+
+        order.ReturnMoved(1, [(order.Lines[0].ProductId, Far, Near)], Now);
+        order.AcceptProposal(order.OpenProposal!.Id, Now, TimeSpan.FromMinutes(5));
+
+        order.Lines.Select(l => l.Location).ShouldBe([Near, Far, Far]);
+    }
 }
