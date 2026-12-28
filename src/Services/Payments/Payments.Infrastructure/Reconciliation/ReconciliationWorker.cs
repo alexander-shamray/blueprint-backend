@@ -114,7 +114,7 @@ public sealed class ReconciliationWorker(
 
                 // A pass that finds late money makes its own row due before it asks for the return, and may fault
                 // there. Only a cancelled payment has such money (ADR-255), so any fault on one backs off, whoever
-                // made it due: its provider is not answering.
+                // made it due.
                 bool paced = outcome is ReconciliationOutcomes.Returning or ReconciliationOutcomes.Unreturned ||
                     (cancelled && outcome == Fault);
                 await claims.ReleaseAsync(
