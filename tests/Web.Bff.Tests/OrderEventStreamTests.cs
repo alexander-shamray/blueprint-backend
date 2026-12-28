@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BffReplay;
 using Common.TestSupport;
 using Shouldly;
 using Web.Bff.Orders;
@@ -147,6 +148,24 @@ public sealed class OrderEventStreamTests(BffServiceFixture fixture) : IAsyncLif
         JsonElement next = DataOf(await NextOrderFrameAsync(reader));
 
         next.GetProperty("status").GetString().ShouldBe(BuyerStatuses.Confirmed);
+    }
+
+    [Fact]
+    public async Task A_price_put_to_the_buyer_reaches_the_open_stream_and_so_does_its_end()
+    {
+        Guid order = Guid.CreateVersion7();
+        await fixture.DeliverAsync(OrderEvents.Placed(order, _buyer, At));
+        using HttpClient client = As(_buyer);
+        using HttpResponseMessage response = await OpenAsync(client, order);
+        using StreamReader reader = new(await response.Content.ReadAsStreamAsync(Ct));
+        DataOf(await NextOrderFrameAsync(reader)).GetProperty("priceProposal").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        await fixture.DeliverAsync(OrderEvents.PriceProposed(order, At.AddSeconds(1)), Replay.AmendmentsQueue);
+        DataOf(await NextOrderFrameAsync(reader)).GetProperty("priceProposal").GetProperty("proposalId").GetGuid()
+            .ShouldBe(OrderEvents.PriceProposal);
+
+        await fixture.DeliverAsync(OrderEvents.PriceProposalClosed(order, At.AddSeconds(2)), Replay.AmendmentsQueue);
+        DataOf(await NextOrderFrameAsync(reader)).GetProperty("priceProposal").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]

@@ -47,6 +47,8 @@ public sealed record OrderReadRow
 
     public int? Revision { get; init; }
 
+    public DateTimeOffset? PriceHeldUntil { get; init; }
+
     /// <summary>A <see cref="StoredRepricing"/> as JSON, or null while the placement's prices stand.</summary>
     public string? Repricing { get; init; }
 
@@ -86,6 +88,27 @@ public sealed record OrderLineReadRow
     public decimal? TaxRate { get; init; }
 
     public string? ProductName { get; init; }
+}
+
+/// <summary>The open price proposal; its lines stay JSON, so one that changes no line's price still reads as a row
+/// (ADR-415).</summary>
+public sealed record OrderPriceProposalReadRow
+{
+    public Guid ProposalId { get; init; }
+
+    public required string Currency { get; init; }
+
+    public decimal HeldTotalAmount { get; init; }
+
+    public decimal TotalAmount { get; init; }
+
+    public decimal HeldAuthorisationAmount { get; init; }
+
+    public decimal AuthorisationAmount { get; init; }
+
+    public DateTimeOffset ExpiresAt { get; init; }
+
+    public required string Lines { get; init; }
 }
 
 /// <summary>One line a pending proposal would change, carrying the proposal's own facts beside it (ADR-335).</summary>
