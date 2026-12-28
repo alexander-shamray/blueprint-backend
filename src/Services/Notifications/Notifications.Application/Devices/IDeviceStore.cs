@@ -18,4 +18,10 @@ public interface IDeviceStore
 
     /// <summary>Clears the caller's row to its id and sequence, inside the unit of work's transaction.</summary>
     Task<DeviceWrite> SignOutAsync(SignOutDeviceCommand command, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>
+    /// Clears every live row of the subject as a sign-out does, keeping their sequences, inside the unit of work's
+    /// transaction (ADR-427).
+    /// </summary>
+    Task SignOutAllAsync(Guid subjectId, DateTimeOffset now, CancellationToken ct);
 }

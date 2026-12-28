@@ -153,6 +153,31 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_sign_out_of_every_device_is_one_call_under_the_callers_token_and_answers_204()
+    {
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response = await client.DeleteAsync("/v1/devices", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        StubNotifications.Call call = _notifications.Calls.ShouldHaveSingleItem();
+        call.Method.ShouldBe("SignOutAll");
+        call.Authorization.ShouldBe(CallerHeader);
+    }
+
+    [Fact]
+    public async Task An_anonymous_sign_out_of_every_device_is_a_401_and_no_call()
+    {
+        using HttpClient client = _factory.CreateClient();
+
+        using HttpResponseMessage response = await client.DeleteAsync("/v1/devices", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _notifications.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_sign_out_names_the_installation_and_its_sequence_and_answers_204()
     {
         using HttpClient client = Caller();

@@ -4,6 +4,7 @@ using Common.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.Application.Devices;
 using Notifications.Application.Devices.RegisterDevice;
+using Notifications.Application.Devices.SignOutAllDevices;
 using Notifications.Application.Devices.SignOutDevice;
 using Notifications.Application.Privacy.ErasePersonalData;
 using Notifications.TestSupport;
@@ -47,6 +48,17 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
 
     private Task<DeviceWrite> SignOutAsync(Guid? subject, Guid installation, long sequence) =>
         SendAsync(new SignOutDeviceCommand(subject, installation, sequence));
+
+    private async Task SignOutAllAsync(Guid? subject)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        Result signedOut = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(
+            new SignOutAllDevicesCommand(subject),
+            TestContext.Current.CancellationToken);
+
+        signedOut.IsSuccess.ShouldBeTrue();
+    }
 
     private Task<int> InstallationsCountedAsync(Guid subject) =>
         fixture.ScalarAsync<int>(
@@ -310,6 +322,42 @@ public sealed class DeviceRegistrationTests(ServiceFixture fixture) : IAsyncLife
             WHERE SubjectId = {0}
             """,
             subject);
+
+    [Fact]
+    public async Task Signing_every_device_out_clears_the_subjects_rows_alone_and_keeps_their_sequences()
+    {
+        Guid subject = Guid.CreateVersion7();
+        Guid other = Guid.CreateVersion7();
+        Guid phone = Guid.CreateVersion7();
+        Guid tablet = Guid.CreateVersion7();
+        Guid others = Guid.CreateVersion7();
+        await RegisterAsync(subject, phone, "token-a", 3);
+        await RegisterAsync(subject, tablet, "token-b", 5);
+        await RegisterAsync(other, others, "token-c", 1);
+
+        await SignOutAllAsync(subject);
+        await SignOutAllAsync(subject);
+
+        (await TokenAsync(phone)).ShouldBeNull();
+        (await SubjectAsync(phone)).ShouldBeNull();
+        (await TokenAsync(tablet)).ShouldBeNull();
+        (await TokenAsync(others)).ShouldBe("token-c");
+        (await RegisterAsync(subject, tablet, "token-b", 5))
+            .ShouldBe(new DeviceWrite(DeviceWriteOutcome.Stale, 5), "a retry from before it changes nothing");
+        (await RegisterAsync(subject, phone, "token-a", 4))
+            .Outcome.ShouldBe(DeviceWriteOutcome.Applied, "a device still signed in registers at its next start");
+    }
+
+    [Fact]
+    public async Task Signing_every_device_out_for_a_caller_whose_subject_is_not_a_guid_clears_nothing()
+    {
+        Guid installation = Guid.CreateVersion7();
+        await RegisterAsync(Guid.CreateVersion7(), installation, "token-a", 1);
+
+        await SignOutAllAsync(null);
+
+        (await TokenAsync(installation)).ShouldBe("token-a");
+    }
 
     [Fact]
     public async Task A_sign_out_clears_the_row_to_its_id_and_sequence_and_its_repeat_is_answered_as_it_was()

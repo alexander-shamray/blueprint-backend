@@ -1520,6 +1520,10 @@ subject's live one, is told no counter
 A route that is `Convergent` ([§8.5](08-caching-redis.md)) takes no idempotency
 key.
 
+**A contact outlives the session that registered it**, so one route,
+`DELETE /bff/v1/devices` in the reference domain, clears every row of the
+caller's, names none and so carries no counter
+([ADR-427](adr/ADR-427-a-customer-signs-every-device-out-at-once-and-a-registration-outlives-its-session-until-they-do-3014-amending-adr-117.md)).
 The rows a subject may add in a day are bounded, and one past the bound answers
 §10.5's 429 with a `code`
 ([ADR-426](adr/ADR-426-a-customer-adds-a-bounded-number-of-new-installations-a-day-3014-amending-adr-117.md)).

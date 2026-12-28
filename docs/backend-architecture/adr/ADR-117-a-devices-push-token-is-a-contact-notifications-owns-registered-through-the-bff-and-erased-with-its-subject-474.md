@@ -219,6 +219,9 @@ the installation id alone no longer moves its row to a subject.
 The cap bounds a subject's live rows and not a client that registers in a loop,
 which a day's allowance of new installations now does.
 
+**Amended by [ADR-427](ADR-427-a-customer-signs-every-device-out-at-once-and-a-registration-outlives-its-session-until-they-do-3014-amending-adr-117.md).**
+A third route clears every row of the caller's at once.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -74,6 +74,15 @@ range are what counsel needs; a second copy of the data is a second incident.
   ([ADR-033](backend-architecture/adr/ADR-033-revocation-is-bounded-by-the-token-lifetime-and-no-denylist-exists.md)).
   Disabling the client or the user in the realm stops new tokens; the ones
   already issued run out on their own.
+- **A push device registered with a stolen token outlives the token**, the
+  session and a password change, and goes on receiving the customer's notices
+  ([ADR-427](backend-architecture/adr/ADR-427-a-customer-signs-every-device-out-at-once-and-a-registration-outlives-its-session-until-they-do-3014-amending-adr-117.md)).
+  End the customer's sessions, wait until the tokens already issued have run
+  out, then have the customer sign in and call `DELETE /bff/v1/devices`, which
+  clears every device of theirs; called sooner, a holder of a live token
+  registers again. A customer whose account is disabled cannot call it, and the
+  registration then lasts until `DeviceTokenOptions.StaleAfter` ends it, so
+  record that in the incident.
 - **A processor's copy is the processor's to contain**, under its agreement
   with the adopter. Tell them through the channel that agreement names.
 

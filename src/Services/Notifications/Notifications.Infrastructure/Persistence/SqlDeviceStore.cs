@@ -169,6 +169,14 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
         SELECT Outcome = 'Applied', Sequence = @Sequence;
         """;
 
+    // Each kept sequence still refuses a retry from before it, and the window runs from here, as a sign-out's does.
+    private const string SignOutAllSql =
+        $"""
+        UPDATE notifications.DeviceInstallations WITH (UPDLOCK, HOLDLOCK)
+        SET {Cleared}, LastSeenAt = @Now
+        WHERE SubjectId = @SubjectId;
+        """;
+
     public Task<DeviceWrite> RegisterAsync(
         RegisterDeviceCommand command,
         IReadOnlyList<Guid> erasedUnder,
@@ -207,10 +215,22 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
             },
             ct);
 
+    public async Task SignOutAllAsync(Guid subjectId, DateTimeOffset now, CancellationToken ct)
+    {
+        DbTransaction transaction = Transaction();
+
+        await db.Database.GetDbConnection().ExecuteAsync(
+            new CommandDefinition(
+                SignOutAllSql,
+                new { SubjectId = subjectId, Now = now },
+                transaction,
+                cancellationToken: ct));
+    }
+
     // varchar at the column's width: an nvarchar parameter converts the column, and the unique key's seek with it.
     private static DbString Ansi(string value, int length) => new() { Value = value, IsAnsi = true, Length = length };
 
-    private async Task<DeviceWrite> DecideAsync(string sql, object parameters, CancellationToken ct)
+    private DbTransaction Transaction()
     {
         IDbContextTransaction? current = db.Database.CurrentTransaction;
 
@@ -221,10 +241,15 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
                 "A device row is written only inside the unit of work's transaction (§6.3).");
         }
 
-        DbConnection connection = db.Database.GetDbConnection();
+        return current.GetDbTransaction();
+    }
 
-        (string outcome, long sequence) = await connection.QuerySingleAsync<(string, long)>(
-            new CommandDefinition(sql, parameters, current.GetDbTransaction(), cancellationToken: ct));
+    private async Task<DeviceWrite> DecideAsync(string sql, object parameters, CancellationToken ct)
+    {
+        DbTransaction transaction = Transaction();
+
+        (string outcome, long sequence) = await db.Database.GetDbConnection().QuerySingleAsync<(string, long)>(
+            new CommandDefinition(sql, parameters, transaction, cancellationToken: ct));
 
         return new DeviceWrite(Enum.Parse<DeviceWriteOutcome>(outcome), sequence);
     }

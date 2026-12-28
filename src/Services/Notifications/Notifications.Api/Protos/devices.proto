@@ -8,8 +8,8 @@ package notifications.devices.v1;
 option csharp_namespace = "Notifications.Devices.V1";
 
 // ADR-117's registration, made by the BFF with the caller's own access token,
-// so the subject is the token's and no request names one. Both methods are
-// convergent: the installation's sequence orders them, and a stale one is
+// so the subject is the token's and no request names one. Register and SignOut
+// are convergent: the installation's sequence orders them, and a stale one is
 // answered with the row's sequence rather than refused as an error. A
 // registration that does not hold the installation's key is refused and told
 // no sequence (ADR-225).
@@ -19,6 +19,10 @@ service Devices {
 
   // An app's sign-out, naming the row by installation alone.
   rpc SignOut (SignOutRequest) returns (DeviceReply);
+
+  // The caller's sign-out of every device they registered, whichever
+  // installation asks. A repeat clears what was registered since (ADR-427).
+  rpc SignOutAll (SignOutAllRequest) returns (SignOutAllReply);
 }
 
 message RegisterRequest {
@@ -41,6 +45,13 @@ message RegisterRequest {
 message SignOutRequest {
   string installation_id = 1;
   int64 sequence = 2;
+}
+
+// Empty: the subject is the token's, and no row is named.
+message SignOutAllRequest {
+}
+
+message SignOutAllReply {
 }
 
 message DeviceReply {

@@ -219,6 +219,13 @@ public sealed class StubNotifications : IAsyncLifetime
         public override Task<DeviceReply> SignOut(SignOutRequest request, ServerCallContext context) =>
             Answer(context, nameof(SignOut), request.InstallationId, "", "", "", request.Sequence, "");
 
+        public override async Task<SignOutAllReply> SignOutAll(SignOutAllRequest request, ServerCallContext context)
+        {
+            await Answer(context, nameof(SignOutAll), "", "", "", "", 0, "");
+
+            return new SignOutAllReply();
+        }
+
         private Task<DeviceReply> Answer(
             ServerCallContext context,
             string method,

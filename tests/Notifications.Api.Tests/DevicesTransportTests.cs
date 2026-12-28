@@ -164,6 +164,24 @@ public sealed class DevicesTransportTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sign_out_of_every_device_takes_the_subject_of_the_callers_token()
+    {
+        DevicesGrpc.DevicesClient client = Client(_authenticated, out GrpcChannel channel);
+        using (channel)
+        {
+            RpcException refused = await Should.ThrowAsync<RpcException>(
+                () => client.SignOutAllAsync(
+                        new SignOutAllRequest(),
+                        [new(TestAuthHandler.UserHeader, Guid.Empty.ToString())],
+                        cancellationToken: TestContext.Current.CancellationToken)
+                    .ResponseAsync);
+
+            refused.StatusCode.ShouldBe(StatusCode.InvalidArgument);
+            refused.Status.Detail.ShouldContain("SubjectId");
+        }
+    }
+
+    [Fact]
     public async Task A_sign_out_by_an_empty_subject_is_an_invalid_argument()
     {
         DevicesGrpc.DevicesClient client = Client(_authenticated, out GrpcChannel channel);
