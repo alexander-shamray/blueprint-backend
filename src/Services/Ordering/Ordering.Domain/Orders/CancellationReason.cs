@@ -8,5 +8,11 @@ public enum CancellationReason
     StockTimeout,
     PaymentDeclined,
     PaymentTimeout,
-    CustomerRequest
+    CustomerRequest,
+
+    /// <summary>The customer declined a new price, or it was more than an order may come to.</summary>
+    PriceDeclined,
+
+    /// <summary>The customer was asked about a new price and did not answer in time.</summary>
+    PriceUnanswered
 }
