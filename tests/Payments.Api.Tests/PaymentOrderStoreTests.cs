@@ -219,6 +219,10 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
                 "EUR",
                 TestContext.Current.CancellationToken));
 
+    private Task<int> End(OrderId order, int attempt, DateTimeOffset endedAt) =>
+        InTransaction(s =>
+            s.RecordAttemptEndedAsync(order, attempt, endedAt, TestContext.Current.CancellationToken));
+
     private async Task<PaymentOrderRecord> Read(OrderId order)
     {
         PaymentOrderRecord? record = await InTransaction(s =>
@@ -322,6 +326,46 @@ public sealed class PaymentOrderStoreTests(ServiceFixture fixture) : IAsyncLifet
         record.AttemptEndedAt.ShouldBe(Cancelled);
         record.Attempt.ShouldBe(1, "an end opens no attempt");
         record.IsPlaced.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Each_attempts_end_is_recorded_beside_the_placement()
+    {
+        OrderId order = OrderId.New();
+        await Place(order, Guid.CreateVersion7(), 40m, 45m);
+
+        await End(order, 1, Cancelled);
+        PaymentOrderRecord first = await Read(order);
+        await End(order, 2, Cancelled.AddHours(1));
+        PaymentOrderRecord second = await Read(order);
+
+        first.EndedAttempt.ShouldBe(1);
+        first.AttemptEndedAt.ShouldBe(Cancelled);
+        second.EndedAttempt.ShouldBe(2);
+        second.AttemptEndedAt.ShouldBe(Cancelled.AddHours(1));
+        second.TotalAmount.ShouldBe(40m);
+        second.AuthorisationAmount.ShouldBe(45m);
+        second.PlacedAt.ShouldBe(Placed);
+    }
+
+    [Fact]
+    public async Task A_placement_that_arrives_last_keeps_all_that_came_before_it()
+    {
+        OrderId order = OrderId.New();
+        await InTransaction(s => s.RecordCancelledAsync(order, Cancelled, TestContext.Current.CancellationToken));
+        await End(order, 1, Cancelled.AddHours(1));
+        await Reprice(order, 2, 50m, 56m);
+
+        await Place(order, Guid.CreateVersion7(), 40m, 45m);
+        PaymentOrderRecord record = await Read(order);
+
+        record.TotalAmount.ShouldBe(50m);
+        record.AuthorisationAmount.ShouldBe(56m);
+        record.Attempt.ShouldBe(2);
+        record.EndedAttempt.ShouldBe(1);
+        record.AttemptEndedAt.ShouldBe(Cancelled.AddHours(1));
+        record.CancelledAt.ShouldBe(Cancelled);
+        record.PlacedAt.ShouldBe(Placed);
     }
 
     [Fact]
