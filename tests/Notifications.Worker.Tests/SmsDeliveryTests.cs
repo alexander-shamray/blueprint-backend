@@ -386,10 +386,9 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
     }
 
     [Fact]
-    public async Task An_erased_price_proposal_s_text_is_still_read()
+    public async Task An_erased_price_proposal_s_text_ends_sent_and_the_provider_is_not_asked()
     {
         Notification notice = await AcceptedProposalAsync();
-        AnswerRead(notice.NotificationId, 200, """{"status":"delivered"}""");
 
         await using (AsyncServiceScope scope = _host.Services.CreateAsyncScope())
         {
@@ -400,7 +399,8 @@ public sealed class SmsDeliveryTests(ServiceFixture fixture, SmsSimulator simula
 
         (await fixture.NotificationAsync(notice.NotificationId)).Parameters.ShouldBeEmpty();
         (await ReadPassAsync()).ShouldBe(new SendPass(1, 1));
-        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Delivered);
+        (await fixture.NotificationAsync(notice.NotificationId)).Status.ShouldBe(NotificationStatus.Sent);
+        simulator.Server.LogEntries.ShouldNotContain(e => e.RequestMessage!.Method == "GET");
     }
 
     [Fact]

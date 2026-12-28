@@ -193,7 +193,6 @@ public class SendRulesTests
         SendRules.HasExpired(due, Now - TimeSpan.FromTicks(1)).ShouldBeFalse();
         SendRules.HasExpired(due, Now).ShouldBeTrue();
         SendRules.AnswerBy(TemplateKeys.OrderPlaced, "not read").ShouldBeNull("its send reads them, and may back off");
-        SendRules.AnswerBy(TemplateKeys.OrderPriceProposed, "").ShouldBeNull("an erasure empties an accepted text's");
         SendRules.HasExpired(null, Now).ShouldBeFalse();
     }
 

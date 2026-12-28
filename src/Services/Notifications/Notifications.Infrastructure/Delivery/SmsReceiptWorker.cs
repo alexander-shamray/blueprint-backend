@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Notifications.Application.Delivery;
 using Notifications.Application.Preferences;
 using Notifications.Application.Records;
+using Notifications.Application.Rendering;
 using Notifications.Application.Sms;
 using Notifications.Infrastructure.Sms;
 
@@ -135,14 +136,8 @@ public sealed class SmsReceiptWorker(
         TimeSpan giveUpAge = sp.GetRequiredService<IOptions<DeliveryOptions>>().Value.GiveUpAge!.Value;
         DateTimeOffset now = sp.GetRequiredService<TimeProvider>().GetUtcNow();
 
-        // The instant the send named as expiresAt, which the document counts the reads' end from (ADR-417).
-        DateTimeOffset expiresAt = SendRules.GiveUpAt(
-            work.CreatedAt,
-            giveUpAge,
-            SendRules.AnswerBy(work.TemplateKey, work.Parameters));
-
         // Asked before the provider is, so a text whose provider went away still ends (ADR-294).
-        if (now >= expiresAt + ReadAfterExpiry)
+        if (ReadsEnded(work, now, giveUpAge))
         {
             bool ended = await CommitAsync(sp, work, (n, at) => n.MarkUnconfirmed(at), ct);
 
@@ -197,6 +192,18 @@ public sealed class SmsReceiptWorker(
             Outgrown(log, work.NotificationId, work.OrderId, null);
 
         return moved;
+    }
+
+    // An erasure empties the parameters, and with them the instant a proposal's provider was told: its reads end there,
+    // since the protocol document allows none past that instant (ADR-417).
+    private static bool ReadsEnded(ReceiptWork work, DateTimeOffset now, TimeSpan giveUpAge)
+    {
+        if (work is { TemplateKey: TemplateKeys.OrderPriceProposed, Parameters: "" })
+            return true;
+
+        DateTimeOffset? answerBy = SendRules.AnswerBy(work.TemplateKey, work.Parameters);
+
+        return now >= SendRules.GiveUpAt(work.CreatedAt, giveUpAge, answerBy) + ReadAfterExpiry;
     }
 
     // The type picks the line, never whether the row backs off.
