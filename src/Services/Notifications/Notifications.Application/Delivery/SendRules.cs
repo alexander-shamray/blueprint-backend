@@ -20,13 +20,10 @@ public static class SendRules
 
     /// <summary>When the answer a price proposal asks for is due; null for every other notice (ADR-417).</summary>
     /// <remarks>
-    /// The key is asked first, so no other row's parameters are read before its send needs them. An erasure empties an
-    /// accepted text's, which leaves it no time to answer by (ADR-294).
+    /// The key is asked first, so no other row's parameters are read before its send needs them (ADR-417).
     /// </remarks>
     public static DateTimeOffset? AnswerBy(string templateKey, string parameters) =>
-        templateKey == TemplateKeys.OrderPriceProposed && !string.IsNullOrEmpty(parameters)
-            ? ParametersFormat.Read(parameters).AnswerBy
-            : null;
+        templateKey == TemplateKeys.OrderPriceProposed ? ParametersFormat.Read(parameters).AnswerBy : null;
 
     /// <summary>Whether the time to answer has passed, when asking for one would mislead (ADR-417).</summary>
     public static bool HasExpired(DateTimeOffset? answerBy, DateTimeOffset now) => now >= answerBy;

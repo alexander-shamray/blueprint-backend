@@ -14,8 +14,9 @@
 4. **A proposal's notice ends when its answer is due.** One not sent by then ends `Undeliverable` with
    `NotificationReasons.Expired`, on every channel and on every claim, a resend's and a second provider's included. A
    push or SMS provider is told to drop the message at that instant where it comes before the give-up age, and an
-   accepted text's status reads end `readAfterExpiry` past the instant its provider was told. A row already past the
-   give-up age ends as given up, as any other does.
+   accepted text's status reads end `readAfterExpiry` past the instant its provider was told. An erasure empties the
+   instant with the row's other values, so an erased proposal's text ends `Sent` at its next pass, unread. A row already
+   past the give-up age ends as given up, as any other does.
 5. **A time in a text names its offset**, in the deployment's zone, as `{AnswerBy}` does.
 6. **A row's parameters take version 2 only where they use a member it added**, which are the previous total and the
    answer's time. Every other notice is still written as version 1.
