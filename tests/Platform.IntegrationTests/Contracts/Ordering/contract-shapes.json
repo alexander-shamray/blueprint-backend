@@ -64,6 +64,10 @@
   "Common.Contracts.Ordering.V2.CancelUnfilledOrder": {
     "OrderId": "required System.Guid"
   },
+  "Common.Contracts.Ordering.V2.CheckHeldPrices": {
+    "Attempt": "required System.Int32",
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Ordering.V2.ConfirmedCharge": {
     "Amount": "required System.Decimal",
     "DiscountAmount": "required System.Decimal",
@@ -83,6 +87,10 @@
     "TaxRate": "System.Decimal?",
     "Unit": "required System.String",
     "UnitPrice": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.ExpirePriceWait": {
+    "Attempt": "required System.Int32",
+    "OrderId": "required System.Guid"
   },
   "Common.Contracts.Ordering.V2.LineQuantity": {
     "LineId": "required System.Guid",
@@ -235,6 +243,13 @@
     "ProposalId": "required System.Guid",
     "TotalAmount": "required System.Decimal"
   },
+  "Common.Contracts.Ordering.V2.OrderPricesMoved": {
+    "Attempt": "required System.Int32",
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid"
+  },
   "Common.Contracts.Ordering.V2.OrderRepriced": {
     "Attempt": "required System.Int32",
     "AuthorisationAmount": "required System.Decimal",
@@ -336,6 +351,10 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "ReminderId": "required System.Guid"
+  },
+  "Common.Contracts.Ordering.V2.RepriceOrder": {
+    "Attempt": "required System.Int32",
+    "OrderId": "required System.Guid"
   },
   "Common.Contracts.Ordering.V2.RepricedLine": {
     "DiscountAmount": "required System.Decimal",

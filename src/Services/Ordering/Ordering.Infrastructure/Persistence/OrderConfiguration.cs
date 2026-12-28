@@ -242,5 +242,18 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Ignore(o => o.OpenProposal);
         builder.Ignore(o => o.PendingProposal);
+
+        builder
+            .HasMany(o => o.PriceProposals)
+            .WithOne()
+            .HasForeignKey(PriceProposalConfiguration.OrderKey)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder
+            .Navigation(o => o.PriceProposals)
+            .HasField("_priceProposals")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Ignore(o => o.OpenPriceProposal);
     }
 }

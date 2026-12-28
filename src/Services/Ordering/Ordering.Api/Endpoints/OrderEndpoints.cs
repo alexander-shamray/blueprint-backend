@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Web;
 using Ordering.Application.Orders;
+using Ordering.Application.Orders.AnswerPriceProposal;
 using Ordering.Application.Orders.AnswerProposal;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.GetOrders;
@@ -147,6 +148,8 @@ public static class OrderEndpoints
         // Behind orders:write, as placing is: what is accepted is bought. Whose order it is, the handler asks.
         MapAnswer(group, "accept", accept: true).WithName("AcceptProposal");
         MapAnswer(group, "decline", accept: false).WithName("DeclineProposal");
+        MapPriceAnswer(group, "accept", accept: true).WithName("AcceptPriceProposal");
+        MapPriceAnswer(group, "decline", accept: false).WithName("DeclinePriceProposal");
 
         // The saga's own word, not the buyer's: no customer is on the instance (ADR-028), so a staff permission
         // stands where an ownership check cannot, and no row is 404 for a finalised saga and an unknown order alike.
@@ -168,6 +171,23 @@ public static class OrderEndpoints
                 })
             .RequireAuthorization(OrderingPermissions.Write)
             // A proposal closes once, and the same answer given again finds it so (ADR-335).
+            .RetrySafe(RetrySafety.Convergent);
+
+    /// <summary>The same for a new price on an unpaid order, whose proposals are kept apart from an amendment's.
+    /// </summary>
+    private static RouteHandlerBuilder MapPriceAnswer(RouteGroupBuilder group, string answer, bool accept) =>
+        group
+            .MapPost(
+                "/{id:guid}/price-proposals/{proposalId:guid}/" + answer,
+                async (Guid id, Guid proposalId, IDispatcher dispatcher, CancellationToken ct) =>
+                {
+                    Result result = await dispatcher.SendAsync(
+                        new AnswerPriceProposalCommand(id, proposalId, accept),
+                        ct);
+
+                    return result.ToHttpResult();
+                })
+            .RequireAuthorization(OrderingPermissions.Write)
             .RetrySafe(RetrySafety.Convergent);
 }
 

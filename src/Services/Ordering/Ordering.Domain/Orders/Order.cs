@@ -414,7 +414,7 @@ public sealed class Order : AggregateRoot<OrderId>
 
     /// <summary>The customer's yes, which gives the order the prices they were shown, whatever is current by now.
     /// </summary>
-    /// <remarks>Said again it changes nothing.</remarks>
+    /// <remarks>Said again it changes nothing, as with <see cref="AcceptProposal"/>.</remarks>
     public void AcceptPrice(ProposalId id, DateTimeOffset now)
     {
         if (Unanswered(id, ProposalState.Accepted, now) is not { } proposal)
@@ -427,8 +427,8 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     /// <summary>The customer's no, which ends the order.</summary>
-    /// <remarks>Said again it changes nothing. The workflow's origin, since the customer answered a question of its
-    /// own and asked for nothing.</remarks>
+    /// <remarks>Said again it changes nothing. <see cref="CancellationOrigin.Workflow"/>, since the customer answered
+    /// a question of its own and asked for nothing.</remarks>
     public void DeclinePrice(ProposalId id, DateTimeOffset now)
     {
         if (Unanswered(id, ProposalState.Declined, now) is not { } proposal)

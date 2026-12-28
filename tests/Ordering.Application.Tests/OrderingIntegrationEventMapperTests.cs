@@ -524,6 +524,115 @@ public class OrderingIntegrationEventMapperTests
     }
 
     [Fact]
+    public void A_hold_that_ends_becomes_the_contract_of_what_was_found()
+    {
+        IReadOnlyList<object> mapped = Mapper().Map(
+        [
+            new OrderPriceHoldExtendedDomainEvent(Order, 1, Raised.AddMinutes(15), Raised),
+            new OrderPricesMovedDomainEvent(Order, 2, Raised)
+        ]);
+
+        OrderPriceHoldExtended extended = mapped[0].ShouldBeOfType<OrderPriceHoldExtended>();
+        (extended.OrderId, extended.CorrelationId, extended.OccurredAt).ShouldBe((Order.Value, Order.Value, Raised));
+        (extended.Attempt, extended.PriceHeldUntil).ShouldBe((1, Raised.AddMinutes(15)));
+        OrderPricesMoved moved = mapped[1].ShouldBeOfType<OrderPricesMoved>();
+        (moved.OrderId, moved.CorrelationId, moved.OccurredAt).ShouldBe((Order.Value, Order.Value, Raised));
+        moved.Attempt.ShouldBe(2);
+        moved.MessageId.ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
+    public void A_proposed_price_becomes_a_contract_with_both_prices_and_both_pairs_of_amounts()
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+
+        OrderPriceProposed contract = Mapper()
+            .Map(
+            [
+                new OrderPriceProposedDomainEvent(
+                    Order,
+                    proposal,
+                    2,
+                    Money.Of(100m, "EUR"),
+                    Money.Of(120m, "EUR"),
+                    Money.Of(110m, "EUR"),
+                    Money.Of(132m, "EUR"),
+                    [new(Line, Product, Money.Of(50m, "EUR"), Money.Of(60m, "EUR"))],
+                    Raised.AddMinutes(10),
+                    Raised)
+            ])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<OrderPriceProposed>();
+
+        (contract.OrderId, contract.CorrelationId, contract.OccurredAt).ShouldBe((Order.Value, Order.Value, Raised));
+        (contract.ProposalId, contract.Attempt, contract.Currency).ShouldBe((proposal.Value, 2, "EUR"));
+        (contract.HeldTotalAmount, contract.TotalAmount).ShouldBe((100m, 120m));
+        (contract.HeldAuthorisationAmount, contract.AuthorisationAmount).ShouldBe((110m, 132m));
+        contract.ExpiresAt.ShouldBe(Raised.AddMinutes(10));
+        contract.Lines.ShouldHaveSingleItem().ShouldBe(new ProposedPrice(Line.Value, Product.Value, 50m, 60m));
+    }
+
+    [Theory]
+    [InlineData(ProposalState.Accepted, PriceProposalOutcomes.Accepted)]
+    [InlineData(ProposalState.Declined, PriceProposalOutcomes.Declined)]
+    [InlineData(ProposalState.Expired, PriceProposalOutcomes.Unanswered)]
+    [InlineData(ProposalState.Cancelled, PriceProposalOutcomes.Cancelled)]
+    public void Every_ending_of_a_proposed_price_has_its_own_wire_code(ProposalState outcome, string code)
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+
+        OrderPriceProposalClosed contract = Mapper()
+            .Map([new OrderPriceProposalClosedDomainEvent(Order, proposal, outcome, Raised)])
+            .ShouldHaveSingleItem()
+            .ShouldBeOfType<OrderPriceProposalClosed>();
+
+        (contract.OrderId, contract.CorrelationId, contract.OccurredAt).ShouldBe((Order.Value, Order.Value, Raised));
+        (contract.ProposalId, contract.Outcome).ShouldBe((proposal.Value, code));
+    }
+
+    [Fact]
+    public void An_order_priced_again_becomes_a_contract_with_every_new_amount()
+    {
+        ProposalId proposal = new(Guid.CreateVersion7());
+        OrderRepricedDomainEvent repriced = new(
+            Order,
+            2,
+            Money.Of(123m, "EUR"),
+            Money.Of(135m, "EUR"),
+            new OrderBreakdown(
+                Money.Of(120m, "EUR"),
+                Money.Of(20m, "EUR"),
+                true,
+                Money.Of(2m, "EUR"),
+                Money.Of(5m, "EUR")),
+            [
+                new OrderLineSnapshot(
+                    Line,
+                    Product,
+                    2m,
+                    Money.Of(60m, "EUR"),
+                    Tax: new LineTax("standard", 20m, Money.Of(19m, "EUR")),
+                    Discount: Money.Of(2m, "EUR"))
+            ],
+            Raised.AddMinutes(15),
+            Money.Of(103m, "EUR"),
+            proposal,
+            Raised);
+
+        IReadOnlyList<object> mapped = Mapper().Map([repriced, repriced with { ProposalId = null }]);
+
+        OrderRepriced contract = mapped[0].ShouldBeOfType<OrderRepriced>();
+        (contract.OrderId, contract.CorrelationId, contract.OccurredAt).ShouldBe((Order.Value, Order.Value, Raised));
+        (contract.Attempt, contract.TotalAmount, contract.AuthorisationAmount).ShouldBe((2, 123m, 135m));
+        (contract.SubtotalAmount, contract.DiscountAmount, contract.ChargesAmount, contract.TaxAmount)
+            .ShouldBe((120m, 2m, 5m, 20m));
+        (contract.Currency, contract.PriceHeldUntil).ShouldBe(("EUR", Raised.AddMinutes(15)));
+        (contract.PreviousTotalAmount, contract.ProposalId).ShouldBe((103m, proposal.Value));
+        contract.Lines.ShouldHaveSingleItem().ShouldBe(new RepricedLine(Line.Value, Product.Value, 60m, 2m, 19m));
+        mapped[1].ShouldBeOfType<OrderRepriced>().ProposalId.ShouldBeNull("nobody was asked");
+    }
+
+    [Fact]
     public void Each_of_the_three_events_carries_the_requests_the_order_was_placed_under()
     {
         Guid[] requests = [Guid.CreateVersion7(), Guid.CreateVersion7()];

@@ -691,6 +691,164 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
             orderId)).ShouldBe(raised, "the conditional insert absorbs the repeat (§9.6)");
     }
 
+    [Fact]
+    [UnrecordedRedelivery(typeof(CheckHeldPrices))]
+    public async Task An_unchanged_price_is_held_for_longer_and_a_redelivered_check_leaves_the_order_waiting()
+    {
+        Guid orderId = await SeedUnpaidOrderAsync(current: 100m);
+        CheckHeldPrices check = new(orderId, 1);
+        Guid messageId = await SendAsync(check);
+        await Eventually(
+            () => PublishedAsync("OrderPriceHoldExtended"), expected: 1, because: "the first run must land");
+        (await HeldForAsync(orderId)).ShouldBeInRange(13, 15, "a whole window from the check, not from the placing");
+
+        await RedeliverUnrecordedAsync(check, messageId);
+
+        (await StatusAsync(orderId)).ShouldBe("AwaitingPayment");
+        (await AttemptAsync(orderId)).ShouldBe(1);
+        (await HeldForAsync(orderId)).ShouldBeInRange(13, 15, "the repeat compares again and adds no second window");
+    }
+
+    [Fact]
+    public async Task A_changed_price_is_said_and_changes_nothing()
+    {
+        Guid orderId = await SeedUnpaidOrderAsync(current: 80m);
+
+        await SendAsync(new CheckHeldPrices(orderId, 1));
+
+        await Eventually(() => PublishedAsync("OrderPricesMoved"), expected: 1, because: "80 is not the 100 held");
+        (await PublishedAsync("OrderPriceHoldExtended")).ShouldBe(0);
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = UnitPriceAmount FROM ordering.OrderLines WHERE OrderId = {0}",
+            orderId)).ShouldBe(100m);
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(RepriceOrder))]
+    public async Task A_lower_price_is_taken_once_however_often_the_command_arrives()
+    {
+        Guid orderId = await SeedUnpaidOrderAsync(current: 80m);
+        RepriceOrder reprice = new(orderId, 2);
+        Guid messageId = await SendAsync(reprice);
+        await Eventually(() => PublishedAsync("OrderRepriced"), expected: 1, because: "the first run must land");
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = UnitPriceAmount FROM ordering.OrderLines WHERE OrderId = {0}",
+            orderId)).ShouldBe(80m);
+
+        await RedeliverUnrecordedAsync(reprice, messageId);
+
+        (await AttemptAsync(orderId)).ShouldBe(2);
+        (await PublishedAsync("OrderRepriced")).ShouldBe(1, "attempt 2 has begun, so nothing is left to begin");
+    }
+
+    [Fact]
+    public async Task A_higher_price_is_put_to_the_customer_once_and_the_order_stands()
+    {
+        Guid orderId = await SeedUnpaidOrderAsync(current: 120m);
+        RepriceOrder reprice = new(orderId, 2);
+        Guid messageId = await SendAsync(reprice);
+        await Eventually(() => PublishedAsync("OrderPriceProposed"), expected: 1, because: "the first run must land");
+
+        await RedeliverUnrecordedAsync(reprice, messageId);
+
+        (await PublishedAsync("OrderPriceProposed")).ShouldBe(1, "the open proposal is the same question");
+        (await AttemptAsync(orderId)).ShouldBe(1, "it moves with the customer's yes");
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM ordering.OrderPriceProposals WHERE OrderId = {0} AND State = 'Open'",
+            orderId)).ShouldBe(1);
+    }
+
+    [Fact]
+    [UnrecordedRedelivery(typeof(ExpirePriceWait))]
+    public async Task The_end_of_an_unanswered_wait_cancels_the_order_once()
+    {
+        Guid orderId = await SeedUnpaidOrderAsync(current: 120m);
+        await SendAsync(new RepriceOrder(orderId, 2));
+        await Eventually(() => PublishedAsync("OrderPriceProposed"), expected: 1, because: "the arrange half");
+        ExpirePriceWait expire = new(orderId, 1);
+        Guid messageId = await SendAsync(expire);
+        await EventuallyStatus(orderId, "Cancelled", because: "the first run must land");
+
+        await RedeliverUnrecordedAsync(expire, messageId);
+
+        (await PublishedAsync("OrderPriceProposalClosed")).ShouldBe(1);
+        (await PublishedAsync("OrderCancelled")).ShouldBe(1);
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = State FROM ordering.OrderPriceProposals WHERE OrderId = {0}",
+            orderId)).ShouldBe("Expired");
+    }
+
+    [Fact]
+    public async Task The_end_of_a_wait_the_customer_answered_leaves_the_order_to_be_paid()
+    {
+        Guid orderId = await SeedUnpaidOrderAsync(current: 120m);
+        await SendAsync(new RepriceOrder(orderId, 2));
+        await Eventually(() => PublishedAsync("OrderPriceProposed"), expected: 1, because: "the arrange half");
+        await AcceptPriceAsync(orderId);
+
+        Guid messageId = await SendAsync(new ExpirePriceWait(orderId, 1));
+
+        await Eventually(
+            async () => (await InboxRowsAsync(messageId, MessagingRegistration.CommandsQueue)).Count,
+            expected: 1,
+            because: "the command is consumed, and finds attempt 2 begun");
+        (await StatusAsync(orderId)).ShouldBe("AwaitingPayment");
+        (await PublishedAsync("OrderCancelled")).ShouldBe(0);
+    }
+
+    /// <summary>An order for one lamp held at 100.00 until now, whose price is <paramref name="current"/>.</summary>
+    private async Task<Guid> SeedUnpaidOrderAsync(decimal current)
+    {
+        DateTimeOffset placed = DateTimeOffset.UtcNow.AddMinutes(-15);
+        ProductId lamp = ProductId.New();
+        await fixture.ExecuteAsync(
+            "INSERT INTO ordering.ProductPrices (ProductId, Currency, Amount, IsAvailable, UpdatedAt) " +
+            "VALUES ({0}, 'EUR', {1}, 1, {2})",
+            lamp.Value,
+            current,
+            placed);
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        OrderingDbContext db = scope.ServiceProvider.GetRequiredService<OrderingDbContext>();
+
+        Order order = Order.Place(
+            new CustomerId(Customer),
+            Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
+            [new(lamp, UnitsOfMeasure.Piece, 1m, Money.Of(100m, "EUR"), 0m)],
+            "EUR",
+            [],
+            placed,
+            hold: PriceHoldRules.Off with { Enabled = true });
+        order.ConfirmStock(placed);
+        order.ClearDomainEvents();
+        db.Orders.Add(order);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        return order.Id.Value;
+    }
+
+    private async Task AcceptPriceAsync(Guid orderId)
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        Order order = (await scope.ServiceProvider
+            .GetRequiredService<IOrderRepository>()
+            .GetAsync(new OrderId(orderId), TestContext.Current.CancellationToken))!;
+        order.AcceptPrice(order.OpenPriceProposal!.Id, DateTimeOffset.UtcNow);
+        order.ClearDomainEvents();
+        await scope.ServiceProvider
+            .GetRequiredService<OrderingDbContext>()
+            .SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private Task<int> AttemptAsync(Guid orderId) =>
+        fixture.ScalarAsync<int>("SELECT Value = PaymentAttempt FROM ordering.Orders WHERE Id = {0}", orderId);
+
+    /// <summary>In whole minutes from now.</summary>
+    private Task<int> HeldForAsync(Guid orderId) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = DATEDIFF(SECOND, SYSDATETIMEOFFSET(), PriceHeldUntil) / 60 " +
+            "FROM ordering.Orders WHERE Id = {0}",
+            orderId);
+
     /// <summary>Delivers <paramref name="command"/> again under its own id once its inbox row is gone: the
     /// redelivery a crash after the command's commit leaves to the handler (§9.5).</summary>
     private async Task RedeliverUnrecordedAsync<T>(T command, Guid messageId)
