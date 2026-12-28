@@ -52,6 +52,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     // instance in AwaitingConfirmation throws UnknownStateException, which draining or a clean cutover closes (§15.5).
     public Event<OrderConfirmed> OrderConfirmed { get; private set; } = null!;
 
+    // The order's answers to CheckHeldPrices; only the order knows its prices.
+    public Event<OrderPriceHoldExtended> OrderPriceHoldExtended { get; private set; } = null!;
+    public Event<OrderPricesMoved> OrderPricesMoved { get; private set; } = null!;
+
     // One schedule per wait (§9.6).
     public Schedule<OrderFulfilmentState, StockReservationExpired> StockTimeout { get; private set; } = null!;
     public Schedule<OrderFulfilmentState, PaymentAuthorisationExpired> PaymentTimeout { get; private set; } = null!;
@@ -101,6 +105,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
         Event(() => PaymentDeclined, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => StockReleased, x => x.CorrelateById(m => m.Message.OrderId));
         Event(() => OrderConfirmed, x => x.CorrelateById(m => m.Message.OrderId));
+        Event(() => OrderPriceHoldExtended, x => x.CorrelateById(m => m.Message.OrderId));
+        Event(() => OrderPricesMoved, x => x.CorrelateById(m => m.Message.OrderId));
 
         // Applied with no instance: two timeouts end the saga of an order that may yet be despatched (ADR-401).
         Event(
@@ -212,10 +218,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                             // is held (ADR-315).
                             .Send(
                                 PaymentsQueue,
-                                ctx => new AuthorisePayment(
-                                    ctx.Saga.OrderId,
-                                    ctx.Saga.AuthorisationAmount ?? ctx.Saga.Total,
-                                    ctx.Saga.Currency)),
+                                ctx => Authorise(ctx.Saga)),
                         saga => saga.PriceHeldUntil)
                         .TransitionTo(AwaitingPayment)),
 
@@ -280,8 +283,52 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                 .Schedule(ReleaseTimeout, ctx => new StockReleaseExpired(ctx.Saga.OrderId))
                 .TransitionTo(Compensating),
 
+            // A held price's end asks the order whether the price still stands; the next expiry bounds the answer,
+            // and ends the wait where none came (§9.6). One branch, since a filter on a second When would read what
+            // the first had written.
             When(PaymentTimeout.Received)
-                .If(IsArmedWait, PaymentTimedOut),
+                .If(
+                    IsArmedWait,
+                    expired => expired.IfElse(
+                        ctx => ctx.Saga is
+                        {
+                            PriceHeldUntil: not null,
+                            PriceCheckPending: false,
+                            CancellationObserved: false
+                        },
+                        ended => ArmPaymentWait(
+                            ended
+                                .Then(ctx => ctx.Saga.PriceCheckPending = true)
+                                .Send(
+                                    OrderingQueue,
+                                    ctx => new CheckHeldPrices(ctx.Saga.OrderId, ctx.Saga.PaymentAttempt)),
+                            PriceCheckEnd),
+                        PaymentTimedOut)),
+
+            // The price stands, so the wait moves on. Payments acknowledges a request it already has, and the
+            // customer who is paying notices nothing (ADR-413).
+            When(OrderPriceHoldExtended)
+                .If(
+                    ctx => !ctx.Saga.CancellationObserved &&
+                        ctx.Message.Attempt == ctx.Saga.PaymentAttempt &&
+                        ctx.Message.PriceHeldUntil > ctx.Saga.PriceHeldUntil,
+                    extended => ArmPaymentWait(
+                        extended
+                            .Then(ctx =>
+                            {
+                                ctx.Saga.PriceHeldUntil = ctx.Message.PriceHeldUntil;
+                                ctx.Saga.PriceCheckPending = false;
+                            })
+                            .Send(
+                                PaymentsQueue,
+                                ctx => Authorise(ctx.Saga) with { Attempt = ctx.Saga.PaymentAttempt }),
+                        saga => saga.PriceHeldUntil)),
+
+            // The price of the payment under way is no longer the shop's, so it is not waited for.
+            When(OrderPricesMoved)
+                .If(
+                    ctx => ctx.Saga.PriceCheckPending && ctx.Message.Attempt == ctx.Saga.PaymentAttempt,
+                    PaymentTimedOut),
 
             // Leaves PaymentTimeout armed: Payments still owes a verdict, and Compensating receives the expiry (§9.6).
             // A held price's timer may have most of an hour to run, so that wait is armed again at its usual length.
@@ -335,6 +382,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                                 ReviewReasons.CancelledAfterConfirmation)))
                 .Finalize(),
 
+            // A payment authorised while the prices were compared went on at the held one; the answer is late.
+            Ignore(OrderPriceHoldExtended),
+            Ignore(OrderPricesMoved),
+
             // The early release again (§9.6); recorded because ShipmentDispatched finalises here.
             When(StockReleased)
                 .Then(ctx => ctx.Saga.CancellationObserved = true));
@@ -377,6 +428,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
 
             // A second OrderConfirmed is §9.5's unrecorded redelivery or a rollout's copy, absorbed here only (§9.6).
             Ignore(OrderConfirmed),
+
+            // AwaitingConfirmation's late answers, later still.
+            Ignore(OrderPriceHoldExtended),
+            Ignore(OrderPricesMoved),
 
             // The early release; this state sends no release, so nothing here rests on ADR-024 (§9.6). Recorded
             // because ShipmentDispatched finalises here and its row needs the flag.
@@ -437,6 +492,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             Ignore(StockReserved),
             Ignore(StockReservationFailed),
 
+            // The wait the prices were compared for is over.
+            Ignore(OrderPriceHoldExtended),
+            Ignore(OrderPricesMoved),
+
             // A decline discharges the obligation, so it is recorded rather than ignored; no money moved, so no row.
             When(PaymentDeclined)
                 .Unschedule(PaymentTimeout)
@@ -483,6 +542,17 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     /// <summary>When a wait of the configured length ends; null where the order's price is held to no time.</summary>
     private DateTimeOffset? UsualWaitEnd(OrderFulfilmentState saga) =>
         saga.PriceHeldUntil is null ? null : _clock.GetUtcNow() + _paymentTimeoutDelay;
+
+    /// <summary>When the wait for an answer about the price ends, never past the order's limit.</summary>
+    private DateTimeOffset? PriceCheckEnd(OrderFulfilmentState saga)
+    {
+        DateTimeOffset usual = _clock.GetUtcNow() + _paymentTimeoutDelay;
+
+        return saga.PriceLimit < usual ? saga.PriceLimit : usual;
+    }
+
+    private static AuthorisePayment Authorise(OrderFulfilmentState saga) =>
+        new(saga.OrderId, saga.AuthorisationAmount ?? saga.Total, saga.Currency);
 
     /// <summary>Whether an expiry is the wait's own, and not one armed before it (§9.6).</summary>
     private static bool IsArmedWait(BehaviorContext<OrderFulfilmentState, PaymentAuthorisationExpired> context) =>

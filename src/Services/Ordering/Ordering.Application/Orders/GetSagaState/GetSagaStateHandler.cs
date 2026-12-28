@@ -21,7 +21,8 @@ public sealed class GetSagaStateHandler(IDbConnectionFactory connections)
                s.CancelReason,
                s.PaymentVerdictOutstanding,
                s.StockReleaseSettled,
-               s.CancellationObserved
+               s.CancellationObserved,
+               s.PriceCheckPending
         FROM ordering.OrderFulfilmentStates s
         WHERE s.CorrelationId = @OrderId;
         """;
@@ -44,7 +45,8 @@ public sealed class GetSagaStateHandler(IDbConnectionFactory connections)
                     row.CurrentState,
                     row.PaymentVerdictOutstanding,
                     row.StockReleaseSettled,
-                    row.CancellationObserved),
+                    row.CancellationObserved,
+                    row.PriceCheckPending),
                 row.CancelReason);
     }
 
@@ -56,5 +58,6 @@ public sealed class GetSagaStateHandler(IDbConnectionFactory connections)
         string? CancelReason,
         bool PaymentVerdictOutstanding,
         bool StockReleaseSettled,
-        bool CancellationObserved);
+        bool CancellationObserved,
+        bool PriceCheckPending);
 }

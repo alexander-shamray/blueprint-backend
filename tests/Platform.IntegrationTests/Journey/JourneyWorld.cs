@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.TestSupport;
+using Ordering.Domain.Orders;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
 using WireMock.RequestBuilders;
@@ -410,6 +411,44 @@ public abstract class JourneyWorld(Jurisdiction jurisdiction) : IAsyncLifetime
             world.Carrier.ResetMappings();
             world.Carrier.ReadStaticMappings(ShippingMappings.Directory());
         }
+    }
+
+    /// <summary>Ordering holding the price of each order placed until the returned scope is disposed.</summary>
+    public IDisposable HoldsPrices()
+    {
+        OrderingHost.Hold.Current = PriceHoldRules.Off with { Enabled = true };
+
+        return new HoldRestore(this);
+    }
+
+    private sealed class HoldRestore(JourneyWorld world) : IDisposable
+    {
+        public void Dispose() => world.OrderingHost.Hold.Current = PriceHoldRules.Off;
+    }
+
+    /// <summary>A product's price changed in Catalog, waited for until Ordering reads the new one.</summary>
+    public async Task ChangePriceAsync(Guid product, decimal amount)
+    {
+        // Only its seller may, and each product is published by one of its own.
+        Guid seller = await ScalarAsync<Guid>(
+            Catalog,
+            "SELECT SellerId FROM catalog.Products WHERE Id = @p0",
+            product);
+        using HttpClient catalog = ClientFor(CatalogHost, seller, "catalog:write");
+        HttpResponseMessage changed = await catalog.PutAsJsonAsync(
+            $"/v1/catalog/products/{product}/price",
+            new { commandId = Guid.CreateVersion7(), amount, currency = Jurisdiction.Currency },
+            TestContext.Current.CancellationToken);
+
+        changed.EnsureSuccessStatusCode();
+        await Convergence.UntilAsync(
+            () => AnyAsync(
+                Ordering,
+                "SELECT 1 FROM ordering.ProductPrices WHERE ProductId = @p0 AND Amount = @p1",
+                product,
+                amount),
+            Deadlines.Projected,
+            "the product's new price reaching Ordering");
     }
 
     /// <summary>A wait expiring, published by hand from Ordering's bus in ADR-021's delayed exchange's place.</summary>

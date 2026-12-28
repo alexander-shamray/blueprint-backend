@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Notifications.Infrastructure.Delivery;
 using Notifications.TestSupport;
+using Ordering.Application.Orders;
+using Ordering.Domain.Orders;
 using Ordering.TestSupport;
 using OrderingAuth = Ordering.TestSupport.TestAuthHandler;
 using Payments.Application.Provider;
@@ -63,10 +65,19 @@ internal sealed class JourneyOrderingFactory(
     OutboxGate gate)
     : OrderingApiFactory(sql, broker, cache, coordination)
 {
+    /// <summary>The shipped rules, which hold nothing, until a scenario states its own.</summary>
+    internal StatedHold Hold { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureServices(services => services.RunsOutboxBehind(gate));
+        builder.ConfigureTestServices(services => services.AddSingleton<IPriceHoldRules>(Hold));
+    }
+
+    internal sealed class StatedHold : IPriceHoldRules
+    {
+        public PriceHoldRules Current { get; set; } = PriceHoldRules.Off;
     }
 }
 

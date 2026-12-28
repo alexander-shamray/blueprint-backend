@@ -47,6 +47,14 @@ public sealed class SagaCoverageTests
         ("Confirmed", "OrderConfirmed"),
         ("Compensating", "OrderConfirmed"),
 
+        // The order's answer about its price, late because the payment was decided while the prices were compared.
+        ("AwaitingConfirmation", "OrderPriceHoldExtended"),
+        ("AwaitingConfirmation", "OrderPricesMoved"),
+        ("Confirmed", "OrderPriceHoldExtended"),
+        ("Confirmed", "OrderPricesMoved"),
+        ("Compensating", "OrderPriceHoldExtended"),
+        ("Compensating", "OrderPricesMoved"),
+
         // The second expiry of a wait that was armed twice: the first lapsing is driven, a second would be a clock.
         ("Compensating", "PaymentTimeout.Received")
     ];
