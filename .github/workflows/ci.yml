@@ -235,6 +235,12 @@ jobs:
         working-directory: .github/output-gate
         run: python -m unittest
 
+      # The declared-reference gate's suite, here on the output gate's terms:
+      # its gate reads a restore, and its suite writes the trees it judges.
+      - name: Test the declared-reference gate
+        working-directory: .github/declared-reference-gate
+        run: python -m unittest
+
       # The reader of every gate's workflow filter, and the workflow files it
       # reads, which this job sees on every pull request where the gates'
       # own workflows see only theirs (ADR-132).
@@ -493,6 +499,13 @@ jobs:
               exit 1
             fi
           done
+
+      # The declared half of the same rule. The builds above restored only what
+      # they reference, and the gate refuses a service no restore reached.
+      - name: No rendered project declares a reference §4.2 forbids
+        run: |
+          dotnet restore Platform.slnx
+          python .github/declared-reference-gate/declared_reference_gate.py
 
       # ADR-232's join, proved in ADR-226's second form: the composite host
       # compiled with a row for each mode. The test project, as above, whose
@@ -899,6 +912,7 @@ jobs:
             # `pipeline-gate code` holds to the tests.
             stage-inputs:
               - '.github/coverage/**'
+              - '.github/declared-reference-gate/**'
               - '.github/output-gate/**'
               - '.github/pipeline-gate/**'
               - '.github/workflows/ci.yml'
@@ -1000,6 +1014,13 @@ jobs:
           dotnet restore Platform.slnx
           -p:NuGetAuditAsError=${{ needs.changes.outputs.restore-audit == 'true' }}
         if: needs.changes.outputs.code != 'false'
+
+      # §4.2's table over what each service project declares, which the
+      # architecture gates below cannot see until code uses it. Ahead of the
+      # build, since the restore is all it reads.
+      - name: No service project declares a reference §4.2 forbids
+        if: needs.changes.outputs.code != 'false'
+        run: python .github/declared-reference-gate/declared_reference_gate.py
 
       - run: dotnet build Platform.slnx --no-restore -c Release
         if: needs.changes.outputs.code != 'false'

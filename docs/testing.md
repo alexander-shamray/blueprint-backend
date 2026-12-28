@@ -377,6 +377,17 @@ py -3.12 .github/output-gate/output_gate.py
 gate asserts, and why it needs both, is
 [its README](../.github/output-gate/README.md)'s.
 
+**The declared-reference gate needs a restore in front of it**, and its suite
+needs nothing:
+
+```bash
+py -3.12 -m unittest discover -s .github/declared-reference-gate
+dotnet restore Platform.slnx
+py -3.12 .github/declared-reference-gate/declared_reference_gate.py
+```
+
+What it refuses is [its README](../.github/declared-reference-gate/README.md)'s.
+
 **The licence gate's published half needs a restore in front of it**, and the
 rest of the gate needs nothing:
 
