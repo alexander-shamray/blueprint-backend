@@ -49,7 +49,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                 @Products,
                 @OccurredAt,
                 @OccurredAt)
-        -- PlacedAt IS NULL fires once: a redelivery finds it set and writes nothing.
+        -- PlacedAt IS NULL fires once: a redelivery finds it set and writes nothing. No status: the row's is a later
+        -- event's.
         WHEN MATCHED AND target.PlacedAt IS NULL THEN
             UPDATE SET
                 CustomerId  = source.CustomerId,
@@ -59,7 +60,6 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                 LineCount   = @LineCount,
                 Products    = @Products,
                 PlacedAt    = @OccurredAt,
-                Status      = CASE WHEN target.UpdatedAt < @OccurredAt THEN @Status ELSE target.Status END,
                 UpdatedAt   = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END;
         """;
 
@@ -72,17 +72,12 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         WHEN NOT MATCHED THEN
             INSERT (OrderId, Status, UpdatedAt, ConfirmedAt, CancelReason)
             VALUES (@OrderId, @Status, @OccurredAt, @ConfirmedAt, @CancelReason)
-        -- Status only moves forward; at one instant, @Supersedes names the status this one follows (ADR-314).
+        -- Status only moves forward, by the lifecycle and not by @OccurredAt, which each replica's clock stamps.
         -- ConfirmedAt and CancelReason happen once, so an older event still fills them:
         -- a Confirmed applied after its Shipped would otherwise never record the fulfilment duration.
         WHEN MATCHED THEN
             UPDATE SET
-                Status       = CASE
-                    WHEN target.UpdatedAt < @OccurredAt
-                        OR (target.UpdatedAt = @OccurredAt AND target.Status = @Supersedes)
-                    THEN @Status
-                    ELSE target.Status
-                END,
+                Status       = CASE WHEN target.Status IN @Earlier THEN @Status ELSE target.Status END,
                 UpdatedAt    = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END,
                 ConfirmedAt  = COALESCE(target.ConfirmedAt, @ConfirmedAt),
                 CancelReason = COALESCE(target.CancelReason, @CancelReason);
@@ -204,12 +199,7 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
             confirmedAt: domainEvent.OccurredAt);
 
     public Task HandleAsync(OrderPackedDomainEvent domainEvent, CancellationToken ct) =>
-        SetStatusAsync(
-            domainEvent.OrderId,
-            OrderStatus.Packed,
-            domainEvent.OccurredAt,
-            ct,
-            supersedes: OrderStatus.Confirmed);
+        SetStatusAsync(domainEvent.OrderId, OrderStatus.Packed, domainEvent.OccurredAt, ct);
 
     public async Task HandleAsync(OrderAmendedDomainEvent domainEvent, CancellationToken ct)
     {
@@ -230,14 +220,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         await RecordPendingFactsAsync(claims);
     }
 
-    // A despatch packs a Confirmed order in its own unit of work and instant (ADR-314).
     public Task HandleAsync(OrderShippedDomainEvent domainEvent, CancellationToken ct) =>
-        SetStatusAsync(
-            domainEvent.OrderId,
-            OrderStatus.Shipped,
-            domainEvent.OccurredAt,
-            ct,
-            supersedes: OrderStatus.Packed);
+        SetStatusAsync(domainEvent.OrderId, OrderStatus.Shipped, domainEvent.OccurredAt, ct);
 
     // The wire code, not the enum's name, so renaming a member cannot split the series (§13.3).
     public Task HandleAsync(OrderCancelledDomainEvent domainEvent, CancellationToken ct) =>
@@ -254,8 +238,7 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         DateTimeOffset occurredAt,
         CancellationToken ct,
         DateTimeOffset? confirmedAt = null,
-        string? cancelReason = null,
-        OrderStatus? supersedes = null)
+        string? cancelReason = null)
     {
         using IDbConnection connection = connections.Create();
         using SqlMapper.GridReader claims = await connection.QueryMultipleAsync(
@@ -265,10 +248,10 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                 {
                     OrderId = orderId.Value,
                     Status = status.ToString(),
+                    Earlier = Enum.GetValues<OrderStatus>().Where(s => s < status).Select(s => s.ToString()),
                     OccurredAt = occurredAt,
                     ConfirmedAt = confirmedAt,
-                    CancelReason = cancelReason,
-                    Supersedes = supersedes?.ToString()
+                    CancelReason = cancelReason
                 },
                 cancellationToken: ct));
 

@@ -1959,9 +1959,8 @@ reason.
 `placed` lowest and `delivered` highest, with the three `OrderCancelled` members
 sharing one rank because one event decides between them; `BuyerStatus.Of` is
 the order. `ShipmentDispatched` arriving before `OrderConfirmed` is ordinary
-rather than exotic. §6.6 buys the same property for `ordering.OrderSummaries`
-with `UpdatedAt < @OccurredAt`, which §10.7 says cannot be copied: four hosts
-mint these timestamps.
+rather than exotic. §6.6 ranks `ordering.OrderSummaries`' status too, and no
+comparison of timestamps would do here, as §10.7 says: four hosts mint them.
 
 A cancellation therefore outranks a despatch, and the case is real rather
 than defensive. `Order.Cancel` refuses once the order is `Shipped`, so an

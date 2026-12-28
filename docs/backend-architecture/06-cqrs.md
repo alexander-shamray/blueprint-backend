@@ -1757,7 +1757,8 @@ CREATE TABLE ordering.OrderSummaries
 (
     OrderId           UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
     Status            VARCHAR(32)      NOT NULL,
-    -- The watermark for Ordering's OWN lifecycle events, and nothing else.
+    -- The latest instant of the order's placement and status changes, all on
+    -- Ordering's OWN clock; an amendment of a row that exists leaves it.
     -- Catalog's stream does not touch this table; ordering.Products carries a
     -- watermark per product, which is what the callout after the projection
     -- says a second column here could never be.
@@ -1991,9 +1992,9 @@ violates the primary key. The endpoint (§9.8) sets no
 `ConcurrentMessageLimit`, so deliveries can overlap and that is ordinary
 rather than contrived — and its retry would absorb it, which is the argument
 for closing it here: a correctness property repaired by a retry policy stops
-holding the day somebody tunes the retry policy. The `MATCHED` branch is the
-same out-of-order guard as `OrderSummaries`', so a retried stale event cannot
-overwrite a newer price; it is strict where the withdrawal comparison is not,
+holding the day somebody tunes the retry policy. The `MATCHED` branch is an
+out-of-order guard, as `OrderSummaries`' ranked status is, so a retried stale
+event cannot overwrite a newer price; it is strict where the withdrawal comparison is not,
 and the callout above says why the two ties break differently.
 
 `ProductDiscontinued` runs the other statement:
@@ -2193,7 +2194,6 @@ WHEN MATCHED AND target.PlacedAt IS NULL THEN
         LineCount   = @LineCount,
         Products    = @Products,
         PlacedAt    = @OccurredAt,
-        Status      = CASE WHEN target.UpdatedAt < @OccurredAt THEN @Status ELSE target.Status END,
         UpdatedAt   = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END;
 ```
 
@@ -2211,9 +2211,9 @@ moves neither `LineCount` nor `Products`. They are immutable and always safe
 to write, but for the total, which yields to a revision an amendment already
 wrote
 ([ADR-319](adr/ADR-319-a-confirmed-order-is-amended-to-what-was-packed-within-its-bounds-and-the-amount-held-2488.md));
-`Status` is not, because something later already set it and this event is the
-older one. `Products` is written as a bare `Guid` array of the lines'
-product ids, and only ids: what the screen shows beside each one is the
+`Status` is not written at all, because something later already set it.
+`Products` is written as a bare `Guid` array of the lines' product ids, and only
+ids: what the screen shows beside each one is the
 product owner's fact about the product, resolved on read from
 `ordering.Products`, so nothing is left blank for a later event to fill
 ([ADR-027](adr/ADR-027-the-order-summary-stores-product-ids-and-resolves-the-name-locally.md)).
@@ -2233,12 +2233,7 @@ WHEN NOT MATCHED THEN
     VALUES (@OrderId, @Status, @OccurredAt, @ConfirmedAt, @CancelReason)
 WHEN MATCHED THEN
     UPDATE SET
-        Status       = CASE
-            WHEN target.UpdatedAt < @OccurredAt
-                OR (target.UpdatedAt = @OccurredAt AND target.Status = @Supersedes)
-            THEN @Status
-            ELSE target.Status
-        END,
+        Status       = CASE WHEN target.Status IN @Earlier THEN @Status ELSE target.Status END,
         UpdatedAt    = CASE WHEN target.UpdatedAt < @OccurredAt THEN @OccurredAt ELSE target.UpdatedAt END,
         ConfirmedAt  = COALESCE(target.ConfirmedAt, @ConfirmedAt),
         CancelReason = COALESCE(target.CancelReason, @CancelReason);
@@ -2252,12 +2247,13 @@ column, not on the branch: a redelivered `Confirmed` must not undo a `Shipped`
 that followed, but it must still write `ConfirmedAt`. Guarded on the branch, a
 `Confirmed` claimed after its `Shipped` would change nothing, and the
 fulfilment claim below would never fire for that order. `ConfirmedAt` and
-`CancelReason` each happen once, so the first value written stands. An equal
-instant moves nothing, but for two pairs that share one unit of work and one
-instant: a confirmation that packs the order, with the packing step off, and a
-despatch that packs a `Confirmed` one. `@Supersedes` names `Confirmed` for the
-packing and `Packed` for the despatch, so the later of each pair stands in
-either arrival order
+`CancelReason` each happen once, so the first value written stands. `@Earlier`
+is every status before `@Status` in the lifecycle, in `OrderStatus`'s own
+order, and not a comparison of instants: `@OccurredAt` is the clock of
+whichever replica wrote the event, and two replicas' clocks may differ by more
+than two transitions do. It also settles the pairs that share one unit of work
+and one instant: a confirmation that packs the order, with the packing step
+off, and a despatch that packs a `Confirmed` one
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md)).
 The cancellation's reason is its wire code, not the enum: a metric tag is a
 string either way, and `ToString()` on an enum makes its member names the
@@ -2408,17 +2404,16 @@ public async Task HandleAsync(ProductPublished e, CancellationToken ct)
 > **A watermark belongs to a sequence, not to a row, and that is what the
 > table split is really for.** Here, in the reference domain
 > ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)),
-> `UpdatedAt` on `OrderSummaries` is a position in
-> Ordering's own lifecycle sequence, stamped by the lifecycle events above
+> `UpdatedAt` on `OrderSummaries` is the latest instant of the order's
+> placement and status changes, stamped by the events above that carry them
 > from Ordering's clock. `ProductPublished` is Catalog's, stamped from
-> Catalog's, and holds no position in that sequence at all. Advancing one
-> column from both loses data in both directions, and needs no fault to do it —
-> clock skew between two services is sufficient. A publication stamped ahead of
-> Ordering's clock would push `UpdatedAt` into the future; the next
-> `OrderConfirmed` then fails `target.UpdatedAt < @OccurredAt`, its status is
-> held, and it is marked processed. The order keeps the status it already
-> had and never shows `Confirmed`, which is the outcome the status `MERGE`
-> above exists to prevent.
+> Catalog's, and holds no position in that sequence at all. Guarding a name on
+> the summary by that column would lose data, and needs no fault to do it —
+> clock skew between two services is sufficient. A confirmation stamped ahead
+> of Catalog's clock would push `UpdatedAt` into the future; the next
+> `ProductPublished` then fails `target.UpdatedAt < @OccurredAt`, its name is
+> held, and it is marked processed. The order shows the product's old name
+> until it is published again.
 >
 > **A second watermark column on the summary would not separate them either:
 > it would be one watermark for as many sequences as the order has
@@ -2436,7 +2431,7 @@ Three details that are easy to miss and expensive to discover later:
 
 - **The `MERGE` is idempotent.** Redelivery of `OrderPlacedDomainEvent` inserts
   nothing new.
-- **`UpdatedAt < @OccurredAt` guards against out-of-order delivery — of
+- **The status's rank guards against out-of-order delivery — of
   Ordering's lifecycle events, and of nothing else**, in the reference domain
   ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)).
   Messages can and do
@@ -2448,9 +2443,10 @@ Three details that are easy to miss and expensive to discover later:
   table at all, and is guarded by its own row's watermark in
   `ordering.Products`; the callout above is why that is a second table and not
   a second column.
-- **Every lifecycle statement here inserts when the row is absent.** Redelivery
-  and reordering are different problems, and the `UpdatedAt` guard only solves
-  the first. An event that arrives *early* matches nothing, and an `UPDATE`
+- **Every lifecycle statement here inserts when the row is absent.** An event
+  that arrives late and one that arrives before there is a row are different
+  problems, and the status's rank only solves the first. The *early* one
+  matches nothing, and an `UPDATE`
   would discard it in silence — no error, no retry, and a summary frozen at
   whatever state it reached. The `WHEN NOT MATCHED` branch is what lets §9.4
   keep saying ordering is not required. The `ProductPublished` handler takes

@@ -51,6 +51,10 @@ timeout to cover packing.
 [ADR-338](ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)**:
 `MarkOrderPacked` is accepted on `ordering-picking-commands`.
 
+**Note, 2026-12-28.** The summary orders every status by its place in the
+lifecycle, these two pairs among them, and no longer by the instants two
+replicas' clocks stamp ([§6.6](../06-cqrs.md)).
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

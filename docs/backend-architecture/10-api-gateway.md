@@ -1321,9 +1321,10 @@ event arriving before one it follows is ordinary, and so is a redelivery.
 Ranking is what makes both harmless. A fact its publisher revises is replaced
 only by a higher revision, a rank the publisher mints
 ([ADR-324](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md)).
-§6.6's `UpdatedAt < @OccurredAt` guard cannot be copied here: its timestamps
-are minted by one service's clock, while these are minted by several hosts,
-and a rank is monotonic without a clock. The projection exposes its staleness
+§6.6 ranks its summary's status for the same reason. Its
+`UpdatedAt < @OccurredAt` guard over a price cannot be copied here: one
+product's timestamps are minted in order by their publisher, while these are
+minted by several hosts, and a rank is monotonic without a clock. The projection exposes its staleness
 (§6.6) as `asOf`, its own clock at the last write: it says when the projection
 last learned something and **not** that nothing has happened since. A write
 that only keeps a fact no response returns leaves it where it was. Money is
