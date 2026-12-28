@@ -20,8 +20,8 @@ outbound half would depict the request/response topology ADR-002 and ADR-017
 exist to reject. The saga has a fourth round trip the map does not draw, because
 both of its ends are Ordering: `ConfirmOrder` out to the aggregate and
 `OrderConfirmed` back. A held price adds more of the same kind: `CheckHeldPrices`,
-`RepriceOrder` and `ExpirePriceWait` out, and the order's answer to each back. Each is asynchronous on exactly these terms, and the
-Consumes cell in [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table) is where it is recorded.
+`RepriceOrder` and `ExpirePriceWait` out, and the order's answer to each back. Each is
+asynchronous on exactly these terms, and the Consumes cell in [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table) is where it is recorded.
 
 Concretely, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)), ADR-052's reads are of another
 kind, and the map leaves them undrawn because it draws messages: a Shipping
