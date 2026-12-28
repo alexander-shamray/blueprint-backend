@@ -842,9 +842,10 @@ instruction, and `CurrentState` is half of it**:
    be holding the instance is shorter: ten minutes on `Compensating`'s
    stock half, fifteen on a payment verdict, and fifteen on the
    `PaymentTimeout` still armed behind the `AwaitingPayment` raising. The one
-   exception is an instance in `AwaitingPayment`, or just out of it, whose
-   `PaymentWaitEndsAt` is under a quarter of an hour ago: its price was held and
-   its timer has only now ended, so read it once more in fifteen minutes. Any
+   exception is an order whose price was held and whose timer has only now ended:
+   an instance in `AwaitingPayment` whose `PaymentWaitEndsAt` is under a quarter
+   of an hour ago, or one in `Compensating` whose `PaymentWaitEndsAt` is still
+   ahead. Read it once more in fifteen minutes. Any
    other instance still here means a timeout never arrived, which is a scheduler
    incident rather than a slow peer: [`stuck-saga.md`](stuck-saga.md) is the
    procedure, and **`StuckProcess` fires too, or soon will** — its limit is an
