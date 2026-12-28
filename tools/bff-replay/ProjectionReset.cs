@@ -31,6 +31,7 @@ public static class ProjectionReset
         DELETE FROM [{BffSchema.Name}].OrderLines;
         DELETE FROM [{BffSchema.Name}].OrderRefunds;
         DELETE FROM [{BffSchema.Name}].OrderProposals;
+        DELETE FROM [{BffSchema.Name}].OrderPriceProposals;
         DELETE FROM [{BffSchema.Name}].Orders;
         DELETE FROM {new InboxTable(BffSchema.Name).QualifiedName} WHERE Endpoint IN @Endpoints;
 

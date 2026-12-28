@@ -139,6 +139,62 @@ namespace Web.Bff.Persistence.Migrations
                     b.ToTable("OrderLines", "bff");
                 });
 
+            modelBuilder.Entity("Web.Bff.Persistence.OrderPriceProposalRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("Attempt")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("AuthorisationAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("HeldAuthorisationAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<decimal?>("HeldTotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("Lines")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset?>("ProposedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<decimal?>("TotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("OrderId", "ProposalId");
+
+                    b.ToTable("OrderPriceProposals", "bff", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderPriceProposals_Proposed", "([ProposedAt] IS NULL AND [ExpiresAt] IS NULL AND [Attempt] IS NULL AND [Currency] IS NULL AND [HeldTotalAmount] IS NULL AND [TotalAmount] IS NULL AND [HeldAuthorisationAmount] IS NULL AND [AuthorisationAmount] IS NULL AND [Lines] IS NULL) OR ([ProposedAt] IS NOT NULL AND [ExpiresAt] IS NOT NULL AND [Attempt] IS NOT NULL AND [Currency] IS NOT NULL AND [HeldTotalAmount] IS NOT NULL AND [TotalAmount] IS NOT NULL AND [HeldAuthorisationAmount] IS NOT NULL AND [AuthorisationAmount] IS NOT NULL AND [Lines] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Web.Bff.Persistence.OrderProposalRow", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -275,6 +331,9 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PackedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<int?>("PaymentActionAttempt")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset?>("PaymentActionExpiresAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -289,6 +348,14 @@ namespace Web.Bff.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PlacedAt")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<DateTimeOffset?>("PriceHeldUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<int>("PricedAttempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTimeOffset?>("ReceiptIssuedAt")
                         .HasColumnType("datetimeoffset(7)");
 
@@ -298,6 +365,10 @@ namespace Web.Bff.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("RefundedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Repricing")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("Revision")
                         .HasColumnType("int");
@@ -472,6 +543,15 @@ namespace Web.Bff.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Web.Bff.Persistence.OrderLineRow", b =>
+                {
+                    b.HasOne("Web.Bff.Persistence.OrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Web.Bff.Persistence.OrderPriceProposalRow", b =>
                 {
                     b.HasOne("Web.Bff.Persistence.OrderRow", null)
                         .WithMany()

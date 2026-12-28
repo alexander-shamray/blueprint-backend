@@ -28,6 +28,10 @@ public sealed class OrderProjection(
       IIntegrationEventHandler<OrderAmendmentProposed>,
       IIntegrationEventHandler<OrderAmendmentAccepted>,
       IIntegrationEventHandler<OrderAmendmentClosed>,
+      IIntegrationEventHandler<OrderPriceHoldExtended>,
+      IIntegrationEventHandler<OrderPriceProposed>,
+      IIntegrationEventHandler<OrderPriceProposalClosed>,
+      IIntegrationEventHandler<OrderRepriced>,
       IIntegrationEventHandler<OrderCancelled>,
       IIntegrationEventHandler<PaymentAuthorised>,
       IIntegrationEventHandler<PaymentActionRequired>,
@@ -59,6 +63,28 @@ public sealed class OrderProjection(
                 TaxRate decimal(38, 10) '$.TaxRate') AS l;
         """;
 
+    /// <summary>ADR-415: the last re-pricing's prices, on the lines of an order no amendment has replaced.</summary>
+    private const string RepriceLinesSql =
+        """
+        UPDATE l
+        SET
+            UnitPrice      = r.UnitPrice,
+            DiscountAmount = r.DiscountAmount,
+            TaxAmount      = r.TaxAmount
+        FROM bff.OrderLines l
+        INNER JOIN bff.Orders o
+            ON o.OrderId = l.OrderId
+            AND o.Revision IS NULL
+        CROSS APPLY OPENJSON(o.Repricing, '$.Lines')
+            WITH (
+                LineId uniqueidentifier '$.LineId',
+                UnitPrice decimal(38, 10) '$.UnitPrice',
+                DiscountAmount decimal(38, 10) '$.DiscountAmount',
+                TaxAmount decimal(38, 10) '$.TaxAmount') AS r
+        WHERE l.OrderId = @OrderId
+            AND l.LineId = r.LineId;
+        """;
+
     /// <summary>A placement's or a confirmation's lines, inserted only where none are held yet.</summary>
     private const string LinesSql =
         $"""
@@ -66,7 +92,30 @@ public sealed class OrderProjection(
         IF NOT EXISTS (SELECT 1 FROM bff.OrderLines WITH (UPDLOCK, HOLDLOCK) WHERE OrderId = @OrderId)
         BEGIN
             {InsertLinesSql}
+
+            {RepriceLinesSql}
         END;
+        """;
+
+    /// <summary>A placement's or a confirmation's parts go with its total. A re-pricing that came first wrote a total
+    /// and kept no parts, so there the parts still land, and the read lays its amounts over them (ADR-415).</summary>
+    private const string BreakdownSql =
+        """
+        CASE
+                    WHEN target.TotalAmount IS NULL THEN @Breakdown
+                    WHEN target.Repricing IS NOT NULL AND target.Revision IS NULL
+                        THEN COALESCE(target.Breakdown, @Breakdown)
+                    ELSE target.Breakdown
+                END
+        """;
+
+    /// <summary>The later of the two deadlines, since each event that carries one may arrive last.</summary>
+    private const string LatestHoldSql =
+        """
+        CASE
+                    WHEN @PriceHeldUntil IS NULL OR target.PriceHeldUntil > @PriceHeldUntil THEN target.PriceHeldUntil
+                    ELSE @PriceHeldUntil
+                END
         """;
 
     /// <summary>The owner as the row now holds it, read after the commit for the mismatch check.</summary>
@@ -143,11 +192,11 @@ public sealed class OrderProjection(
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
             INSERT (
-                OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, Breakdown, AuthorisationAmount, PlacedAt,
-                FirstSeenAt, AsOf)
+                OrderId, CustomerId, ErasedUnder, Currency, TotalAmount, Breakdown, AuthorisationAmount,
+                PriceHeldUntil, PlacedAt, FirstSeenAt, AsOf)
             VALUES (
                 @OrderId, @CustomerId, @ErasedUnder, @Currency, @TotalAmount, @Breakdown, @AuthorisationAmount,
-                @OccurredAt, @Now, @Now)
+                @PriceHeldUntil, @OccurredAt, @Now, @Now)
         WHEN MATCHED AND target.PlacedAt IS NULL THEN
             UPDATE SET
                 ErasedUnder         =
@@ -155,9 +204,10 @@ public sealed class OrderProjection(
                 CustomerId          = COALESCE(target.CustomerId, @CustomerId),
                 Currency            = COALESCE(target.Currency, @Currency),
                 TotalAmount         = COALESCE(target.TotalAmount, @TotalAmount),
-                Breakdown           =
-                    CASE WHEN target.TotalAmount IS NULL THEN @Breakdown ELSE target.Breakdown END,
-                AuthorisationAmount = @AuthorisationAmount,
+                Breakdown           = {BreakdownSql},
+                AuthorisationAmount =
+                    CASE WHEN target.PricedAttempt > 1 THEN target.AuthorisationAmount ELSE @AuthorisationAmount END,
+                PriceHeldUntil      = {LatestHoldSql},
                 PlacedAt            = @OccurredAt,
                 AsOf                = @Now;
 
@@ -187,7 +237,7 @@ public sealed class OrderProjection(
                 CustomerId  = COALESCE(target.CustomerId, @CustomerId),
                 Currency    = COALESCE(target.Currency, @Currency),
                 TotalAmount = COALESCE(target.TotalAmount, @TotalAmount),
-                Breakdown   = CASE WHEN target.TotalAmount IS NULL THEN @Breakdown ELSE target.Breakdown END,
+                Breakdown   = {BreakdownSql},
                 ConfirmedAt = @OccurredAt,
                 AsOf        = @Now;
 
@@ -377,6 +427,153 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
+    /// <summary>ADR-415: a hold that goes on, which moves nothing but its deadline.</summary>
+    private const string HoldExtendedSql =
+        $"""
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, PriceHeldUntil, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @PriceHeldUntil, @Now, @Now)
+        WHEN MATCHED AND (target.PriceHeldUntil IS NULL OR target.PriceHeldUntil < @PriceHeldUntil) THEN
+            UPDATE SET
+                PriceHeldUntil = @PriceHeldUntil,
+                AsOf           = @Now;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>ADR-415: a higher attempt's prices. An amendment's total and lines stand over them, whichever came
+    /// first; the most to be charged does not, since no amendment says it (ADR-315).</summary>
+    private const string RepricedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (
+                OrderId, Currency, TotalAmount, AuthorisationAmount, PriceHeldUntil, PricedAttempt, Repricing,
+                FirstSeenAt, AsOf)
+            VALUES (
+                @OrderId, @Currency, @TotalAmount, @AuthorisationAmount, @PriceHeldUntil, @Attempt, @Repricing,
+                @Now, @Now)
+        WHEN MATCHED AND target.PricedAttempt < @Attempt THEN
+            -- The action of an attempt before this one pays a price the order no longer has.
+            UPDATE SET
+                Currency               = CASE WHEN target.Revision IS NULL THEN @Currency ELSE target.Currency END,
+                TotalAmount            =
+                    CASE WHEN target.Revision IS NULL THEN @TotalAmount ELSE target.TotalAmount END,
+                AuthorisationAmount    = @AuthorisationAmount,
+                PriceHeldUntil         = {LatestHoldSql},
+                PricedAttempt          = @Attempt,
+                Repricing              = @Repricing,
+                PaymentActionKind      =
+                    CASE WHEN COALESCE(target.PaymentActionAttempt, 1) >= @Attempt THEN target.PaymentActionKind END,
+                PaymentActionExpiresAt =
+                    CASE
+                        WHEN COALESCE(target.PaymentActionAttempt, 1) >= @Attempt THEN target.PaymentActionExpiresAt
+                    END,
+                PaymentActionAttempt   =
+                    CASE WHEN target.PaymentActionAttempt >= @Attempt THEN target.PaymentActionAttempt END,
+                AsOf                   = @Now;
+
+        IF @@ROWCOUNT > 0
+        BEGIN
+            {RepriceLinesSql}
+        END;
+
+        COMMIT;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>ADR-415: what was proposed, once. <c>AsOf</c> moves only where the read shows it as open.</summary>
+    private const string PriceProposedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        {OrderRowSql}
+
+        MERGE bff.OrderPriceProposals WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId, ProposalId = @ProposalId) AS source
+            ON target.OrderId = source.OrderId
+            AND target.ProposalId = source.ProposalId
+        WHEN NOT MATCHED THEN
+            INSERT (
+                OrderId, ProposalId, Attempt, Currency, HeldTotalAmount, TotalAmount, HeldAuthorisationAmount,
+                AuthorisationAmount, Lines, ProposedAt, ExpiresAt)
+            VALUES (
+                @OrderId, @ProposalId, @Attempt, @Currency, @HeldTotalAmount, @TotalAmount, @HeldAuthorisationAmount,
+                @AuthorisationAmount, @Lines, @OccurredAt, @ExpiresAt)
+        WHEN MATCHED AND target.ProposedAt IS NULL THEN
+            UPDATE SET
+                Attempt                 = @Attempt,
+                Currency                = @Currency,
+                HeldTotalAmount         = @HeldTotalAmount,
+                TotalAmount             = @TotalAmount,
+                HeldAuthorisationAmount = @HeldAuthorisationAmount,
+                AuthorisationAmount     = @AuthorisationAmount,
+                Lines                   = @Lines,
+                ProposedAt              = @OccurredAt,
+                ExpiresAt               = @ExpiresAt;
+
+        IF @@ROWCOUNT > 0
+            UPDATE o
+            SET AsOf = @Now
+            FROM bff.Orders o
+            INNER JOIN bff.OrderPriceProposals p
+                ON p.OrderId = o.OrderId
+                AND p.ProposalId = @ProposalId
+            WHERE o.OrderId = @OrderId
+                AND p.ClosedAt IS NULL
+                AND p.Attempt > o.PricedAttempt;
+
+        COMMIT;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
+    /// <summary>ADR-415: that a price proposal ended. Its re-pricing may have ended it already, and moved
+    /// <c>AsOf</c> as it did.</summary>
+    private const string PriceProposalClosedSql =
+        $"""
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        {OrderRowSql}
+
+        MERGE bff.OrderPriceProposals WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId, ProposalId = @ProposalId) AS source
+            ON target.OrderId = source.OrderId
+            AND target.ProposalId = source.ProposalId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, ProposalId, ClosedAt, Outcome)
+            VALUES (@OrderId, @ProposalId, @OccurredAt, @Outcome)
+        WHEN MATCHED AND target.ClosedAt IS NULL THEN
+            UPDATE SET
+                ClosedAt = @OccurredAt,
+                Outcome  = @Outcome;
+
+        IF @@ROWCOUNT > 0
+            UPDATE o
+            SET AsOf = @Now
+            FROM bff.Orders o
+            INNER JOIN bff.OrderPriceProposals p
+                ON p.OrderId = o.OrderId
+                AND p.ProposalId = @ProposalId
+            WHERE o.OrderId = @OrderId
+                AND p.Attempt > o.PricedAttempt;
+
+        COMMIT;
+
+        {DeleteOwnerlessErasedSql}
+        """;
+
     private const string CancelledSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target
@@ -414,19 +611,24 @@ public sealed class OrderProjection(
         {DeleteOwnerlessErasedSql}
         """;
 
-    /// <summary>The first action a payment asks for, which is the only one: Payments records one per intent.</summary>
+    /// <summary>The one action an attempt asks for, over an earlier attempt's and never over a later one's or a later
+    /// price (ADR-415).</summary>
+    /// <remarks>An action with no attempt beside it is the version before's, which knew only the first (ADR-248).</remarks>
     private const string ActionRequiredSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target
         USING (SELECT OrderId = @OrderId) AS source
             ON target.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
-            INSERT (OrderId, PaymentActionKind, PaymentActionExpiresAt, FirstSeenAt, AsOf)
-            VALUES (@OrderId, @Kind, @ExpiresAt, @Now, @Now)
-        WHEN MATCHED AND target.PaymentActionKind IS NULL THEN
+            INSERT (OrderId, PaymentActionKind, PaymentActionExpiresAt, PaymentActionAttempt, FirstSeenAt, AsOf)
+            VALUES (@OrderId, @Kind, @ExpiresAt, @Attempt, @Now, @Now)
+        WHEN MATCHED
+            AND @Attempt >= target.PricedAttempt
+            AND (target.PaymentActionKind IS NULL OR COALESCE(target.PaymentActionAttempt, 1) < @Attempt) THEN
             UPDATE SET
                 PaymentActionKind      = @Kind,
                 PaymentActionExpiresAt = @ExpiresAt,
+                PaymentActionAttempt   = @Attempt,
                 AsOf                   = @Now;
 
         {DeleteOwnerlessErasedSql}
@@ -581,7 +783,8 @@ public sealed class OrderProjection(
             nameof(OrderPlaced),
             integrationEvent.ErasedUnder,
             integrationEvent.OccurredAt,
-            ct);
+            ct,
+            integrationEvent.PriceHeldUntil);
 
     public Task HandleAsync(OrderConfirmed integrationEvent, CancellationToken ct) =>
         LinedAsync(
@@ -691,6 +894,88 @@ public sealed class OrderProjection(
             integrationEvent.OccurredAt,
             ct);
 
+    public Task HandleAsync(OrderPriceHoldExtended integrationEvent, CancellationToken ct) =>
+        WriteAsync(
+            HoldExtendedSql,
+            new { integrationEvent.OrderId, integrationEvent.PriceHeldUntil, Now = clock.GetUtcNow() },
+            ct);
+
+    public Task HandleAsync(OrderRepriced integrationEvent, CancellationToken ct)
+    {
+        // As an amendment's: a total whose currency cannot be stored is a number nobody can render.
+        if (CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId) is not { } currency)
+            return Task.CompletedTask;
+
+        return WriteAsync(
+            RepricedSql,
+            new
+            {
+                integrationEvent.OrderId,
+                integrationEvent.Attempt,
+                Currency = currency,
+                integrationEvent.TotalAmount,
+                integrationEvent.AuthorisationAmount,
+                integrationEvent.PriceHeldUntil,
+                Repricing = JsonSerializer.Serialize(
+                    new StoredRepricing(
+                        integrationEvent.SubtotalAmount,
+                        integrationEvent.DiscountAmount,
+                        integrationEvent.ChargesAmount,
+                        integrationEvent.TaxAmount,
+                        [
+                            .. integrationEvent.Lines.Select(l =>
+                                new StoredRepricedLine(l.LineId, l.UnitPrice, l.DiscountAmount, l.TaxAmount))
+                        ])),
+                Now = clock.GetUtcNow()
+            },
+            ct);
+    }
+
+    public Task HandleAsync(OrderPriceProposed integrationEvent, CancellationToken ct)
+    {
+        // As an amendment's: a total whose currency cannot be stored is a number nobody can render.
+        if (CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId) is not { } currency)
+            return Task.CompletedTask;
+
+        return WriteAsync(
+            PriceProposedSql,
+            new
+            {
+                integrationEvent.OrderId,
+                integrationEvent.ProposalId,
+                integrationEvent.Attempt,
+                Currency = currency,
+                integrationEvent.HeldTotalAmount,
+                integrationEvent.TotalAmount,
+                integrationEvent.HeldAuthorisationAmount,
+                integrationEvent.AuthorisationAmount,
+                Lines = JsonSerializer.Serialize(
+                    integrationEvent.Lines.Select(l =>
+                        new StoredProposedPrice(l.LineId, l.ProductId, l.HeldUnitPrice, l.UnitPrice))),
+                integrationEvent.OccurredAt,
+                integrationEvent.ExpiresAt,
+                Now = clock.GetUtcNow()
+            },
+            ct);
+    }
+
+    public Task HandleAsync(OrderPriceProposalClosed integrationEvent, CancellationToken ct) =>
+        WriteAsync(
+            PriceProposalClosedSql,
+            new
+            {
+                integrationEvent.OrderId,
+                integrationEvent.ProposalId,
+                integrationEvent.OccurredAt,
+                Outcome = Fitting(
+                    integrationEvent.Outcome,
+                    ProjectionLimits.PriceOutcomeMaxLength,
+                    "Outcome",
+                    integrationEvent.OrderId),
+                Now = clock.GetUtcNow()
+            },
+            ct);
+
     public Task HandleAsync(OrderCancelled integrationEvent, CancellationToken ct) =>
         AttributeAsync(
             CancelledSql,
@@ -746,6 +1031,7 @@ public sealed class OrderProjection(
                 integrationEvent.OrderId,
                 integrationEvent.Kind,
                 integrationEvent.ExpiresAt,
+                Attempt = integrationEvent.Attempt ?? 1,
                 Now = clock.GetUtcNow()
             },
             ct);
@@ -768,6 +1054,10 @@ public sealed class OrderProjection(
 
     public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct)
     {
+        // Money of an attempt that was replaced: the order's own payment is another, and nothing of it went back.
+        if (integrationEvent.EndedAttempt is not null)
+            return Task.CompletedTask;
+
         // As PaymentAsync refuses it: an amount whose currency cannot be stored is a number nobody can render.
         if (CurrencyOf(integrationEvent.Currency, integrationEvent.OrderId) is not { } currency)
             return Task.CompletedTask;
@@ -831,7 +1121,8 @@ public sealed class OrderProjection(
         string contract,
         IReadOnlyList<Guid>? erasedUnder,
         DateTimeOffset occurredAt,
-        CancellationToken ct)
+        CancellationToken ct,
+        DateTimeOffset? priceHeldUntil = null)
     {
         // CK_Orders_Total holds the pair together, so a currency that cannot be stored takes its amounts with it.
         string? currency = CurrencyOf(eventCurrency, orderId);
@@ -851,6 +1142,7 @@ public sealed class OrderProjection(
                 TotalAmount = currency is null ? (decimal?)null : totalAmount,
                 Breakdown = currency is null ? null : breakdown,
                 AuthorisationAmount = currency is null ? null : authorisationAmount,
+                PriceHeldUntil = priceHeldUntil,
                 OccurredAt = occurredAt,
                 Now = clock.GetUtcNow(),
                 Lines = LinesJson(lines, contract, orderId)

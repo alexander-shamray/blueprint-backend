@@ -25,6 +25,9 @@ public static class ProjectionLimits
     /// <summary>Room for the longest of <see cref="CancelOutcomes"/>' members.</summary>
     public const int CancelOutcomeMaxLength = 16;
 
+    /// <summary>Room for a <c>PriceProposalOutcomes</c> code, and for a longer one the open set may gain.</summary>
+    public const int PriceOutcomeMaxLength = 32;
+
     /// <summary><c>PaymentAction.MaxKindLength</c>'s value, copied for the tracking number's reason.</summary>
     public const int PaymentActionKindMaxLength = 16;
 }

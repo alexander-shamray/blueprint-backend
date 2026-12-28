@@ -155,6 +155,74 @@ internal static class OrderEvents
             Outcome = "expired"
         };
 
+    /// <summary>The one price proposal these events are about, whose id is unique within its order.</summary>
+    public static readonly Guid PriceProposal = Guid.Parse("0192f1b0-0000-7000-8000-00000000c3c3");
+
+    public static OrderPriceHoldExtended PriceHoldExtended(Guid order, DateTimeOffset at, DateTimeOffset until) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            Attempt = 1,
+            PriceHeldUntil = until
+        };
+
+    /// <summary>The lamps at five more each, for the buyer to agree to.</summary>
+    public static OrderPriceProposed PriceProposed(Guid order, DateTimeOffset at) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            ProposalId = PriceProposal,
+            Attempt = 2,
+            HeldTotalAmount = 59.47m,
+            TotalAmount = 73.47m,
+            HeldAuthorisationAmount = AuthorisationAmount,
+            AuthorisationAmount = 80m,
+            Currency = Currency,
+            ExpiresAt = at.AddMinutes(5),
+            Lines = [new ProposedPrice(LampLine, Lamp, 19.99m, 24.99m)]
+        };
+
+    public static OrderPriceProposalClosed PriceProposalClosed(
+        Guid order,
+        DateTimeOffset at,
+        string outcome = PriceProposalOutcomes.Accepted) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            ProposalId = PriceProposal,
+            Outcome = outcome
+        };
+
+    /// <summary><see cref="PlacedInParts"/> at what <see cref="PriceProposed"/> proposed.</summary>
+    public static OrderRepriced Repriced(Guid order, DateTimeOffset at, int attempt = 2) =>
+        new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = order,
+            OccurredAt = at,
+            OrderId = order,
+            Attempt = attempt,
+            TotalAmount = 73.47m,
+            AuthorisationAmount = 80m,
+            SubtotalAmount = 74.97m,
+            DiscountAmount = 6m,
+            ChargesAmount = 4.50m,
+            TaxAmount = 12.25m,
+            Currency = Currency,
+            PriceHeldUntil = at.AddMinutes(30),
+            Lines = [new RepricedLine(LampLine, Lamp, 24.99m, 6m, 11.50m)],
+            ProposalId = PriceProposal
+        };
+
     public static OrderCancelled Cancelled(
         Guid order,
         Guid customer,

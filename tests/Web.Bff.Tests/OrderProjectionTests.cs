@@ -265,6 +265,10 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
     [InlineData("Confirmed")]
     [InlineData("Amended")]
     [InlineData("Packed")]
+    [InlineData("PriceHoldExtended")]
+    [InlineData("PriceProposed")]
+    [InlineData("PriceProposalClosed")]
+    [InlineData("Repriced")]
     [InlineData("Cancelled")]
     [InlineData("Authorised")]
     [InlineData("ActionRequired")]
@@ -279,7 +283,8 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         await EventAsync(name, order);
         ProjectedOrder first = (await fixture.OrderAsync(order)).ShouldNotBeNull();
 
-        await EventAsync(name, order, TimeSpan.FromHours(1));
+        // A later deadline is a new fact, so the same extension is what comes twice.
+        await EventAsync(name, order, name == "PriceHoldExtended" ? default : TimeSpan.FromHours(1));
 
         (await fixture.OrderAsync(order)).ShouldBe(first, "a set column is never written again, AsOf included");
     }
@@ -314,6 +319,16 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
                 pairs.Add(other, attributing);
         }
 
+        // Apart from the rest, since a re-pricing meets each of these at another column.
+        string[] prices = ["PriceHoldExtended", "PriceProposed", "PriceProposalClosed", "Repriced"];
+        string[] met = ["PlacedInParts", "Confirmed", "Amended", "Cancelled", "ActionRequired", "Refunded"];
+
+        for (int i = 0; i < prices.Length; i++)
+        {
+            foreach (string other in met.Concat(prices.Skip(i + 1)))
+                pairs.Add(prices[i], other);
+        }
+
         return pairs;
     }
 
@@ -334,7 +349,236 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         ProjectedOrder other = (await fixture.OrderAsync(backwards)).ShouldNotBeNull();
         other.Facts().ShouldBe(one.Facts());
         (await fixture.LinesAsync(backwards)).ShouldBe(await fixture.LinesAsync(forwards));
+        (await PriceProposalsAsync(backwards)).ShouldBe(await PriceProposalsAsync(forwards));
     }
+
+    [Fact]
+    public async Task Every_arrival_order_of_a_repriced_and_amended_order_gives_one_row()
+    {
+        // Three writers of the total, the lines and the most to be charged, which no pair puts together.
+        string[] events = ["PlacedInParts", "Repriced", "Amended", "Confirmed"];
+        Guid expected = Guid.CreateVersion7();
+        foreach (string name in events)
+            await EventAsync(name, expected);
+        ProjectedOrder row = (await fixture.OrderAsync(expected)).ShouldNotBeNull();
+        row.TotalAmount.ShouldBe(39.98m);
+        row.AuthorisationAmount.ShouldBe(80m, "an amendment moves no authorisation (ADR-315), and a new price does");
+
+        foreach (string[] order in Orders(events))
+        {
+            Guid id = Guid.CreateVersion7();
+            foreach (string name in order)
+                await EventAsync(name, id);
+
+            string arrival = string.Join(", ", order);
+            (await fixture.OrderAsync(id)).ShouldNotBeNull().Facts().ShouldBe(row.Facts(), arrival);
+            (await fixture.LinesAsync(id)).ShouldBe(await fixture.LinesAsync(expected), arrival);
+        }
+    }
+
+    private static IEnumerable<string[]> Orders(string[] names) =>
+        names.Length == 1
+            ? [names]
+            : names.SelectMany(first =>
+                Orders([.. names.Where(name => name != first)]).Select(rest => (string[])[first, .. rest]));
+
+    private Task<string> PriceProposalsAsync(Guid order) =>
+        fixture.ScalarAsync<string>(
+            """
+            SELECT Value = COALESCE(STRING_AGG(CONCAT_WS('|', ProposalId, Attempt, Currency, HeldTotalAmount,
+                TotalAmount, HeldAuthorisationAmount, AuthorisationAmount, Lines, ProposedAt, ExpiresAt, ClosedAt,
+                Outcome), ';'), '')
+            FROM bff.OrderPriceProposals
+            WHERE OrderId = {0}
+            """,
+            order);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_repricing_replaces_the_totals_the_breakdown_and_the_line_prices(bool placedFirst)
+    {
+        Guid order = Guid.CreateVersion7();
+        await EventAsync(placedFirst ? "PlacedInParts" : "Repriced", order);
+        DateTimeOffset before = (await fixture.OrderAsync(order)).ShouldNotBeNull().AsOf;
+
+        await EventAsync(placedFirst ? "Repriced" : "PlacedInParts", order);
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        row.AsOf.ShouldBeGreaterThan(before);
+        row.Revision.ShouldBeNull("a re-pricing is no amendment");
+        ProjectedLine line = (await fixture.LinesAsync(order)).ShouldHaveSingleItem();
+        (line.UnitPrice, line.DiscountAmount, line.TaxAmount).ShouldBe((24.99m, 6m, 11.50m));
+        (line.Quantity, line.TaxRate).ShouldBe((3m, 0.2m), "the event says neither, so the placement's stand");
+
+        OrderDetail detail = await DetailAsync(order);
+        detail.Total.ShouldBe(Gbp(73.47m));
+        detail.AuthorisationAmount.ShouldBe(Gbp(80m));
+        BreakdownFacts parts = detail.Breakdown.ShouldNotBeNull();
+        (parts.Subtotal, parts.Discount, parts.ChargesTotal, parts.Tax)
+            .ShouldBe((Gbp(74.97m), Gbp(6m), Gbp(4.50m), Gbp(12.25m)));
+        parts.PricesIncludeTax.ShouldBeTrue();
+        parts.Charges.ShouldHaveSingleItem().Amount.ShouldBe(Gbp(4.50m));
+    }
+
+    [Fact]
+    public async Task A_repricing_before_its_placement_is_applied_when_the_lines_arrive()
+    {
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("Repriced", order);
+        (await fixture.LinesAsync(order)).ShouldBeEmpty("the event names no quantity, so it has no line to write");
+
+        await EventAsync("Confirmed", order);
+
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().UnitPrice.ShouldBe(24.99m);
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().TotalAmount.ShouldBe(73.47m);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_amendment_wins_over_a_repricing_whichever_comes_first(bool amendedFirst)
+    {
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("PlacedInParts", order);
+
+        await EventAsync(amendedFirst ? "Amended" : "Repriced", order);
+        await EventAsync(amendedFirst ? "Repriced" : "Amended", order);
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        (row.TotalAmount, row.Revision).ShouldBe((39.98m, 1));
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().UnitPrice.ShouldBe(19.99m);
+        (await DetailAsync(order)).Breakdown.ShouldBeNull("the amendment's publisher did not say");
+    }
+
+    [Fact]
+    public async Task A_lower_attempt_changes_nothing()
+    {
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("PlacedInParts", order);
+        await ApplyAsync(OrderEvents.Repriced(order, At.AddMinutes(9), attempt: 3));
+        ProjectedOrder third = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+
+        await ApplyAsync(OrderEvents.Repriced(order, At.AddMinutes(5)) with
+        {
+            TotalAmount = 1m,
+            Lines = [new RepricedLine(OrderEvents.LampLine, OrderEvents.Lamp, 1m, 0m, 0m)]
+        });
+
+        (await fixture.OrderAsync(order)).ShouldBe(third);
+        (await fixture.LinesAsync(order)).ShouldHaveSingleItem().UnitPrice.ShouldBe(24.99m);
+    }
+
+    [Fact]
+    public async Task The_later_deadline_stands()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.PriceHoldExtended(order, At, At.AddMinutes(40)));
+        await ApplyAsync(OrderEvents.PriceHoldExtended(order, At, At.AddMinutes(20)));
+        await ApplyAsync(OrderEvents.Placed(order, _customer, At) with { PriceHeldUntil = At.AddMinutes(10) });
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().PriceHeldUntil.ShouldBe(At.AddMinutes(40));
+
+        await ApplyAsync(OrderEvents.Repriced(order, At.AddMinutes(30)));
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().PriceHeldUntil.ShouldBe(At.AddMinutes(60));
+
+        Guid unheld = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.PriceHoldExtended(unheld, At, At.AddMinutes(40)));
+        await ApplyAsync(OrderEvents.Placed(unheld, _customer, At));
+        (await fixture.OrderAsync(unheld)).ShouldNotBeNull().PriceHeldUntil.ShouldBe(
+            At.AddMinutes(40),
+            "a placement that says no deadline takes none away");
+    }
+
+    [Fact]
+    public async Task A_refund_of_an_ended_attempt_is_not_the_orders()
+    {
+        Guid order = Guid.CreateVersion7();
+        await EventAsync("PlacedInParts", order);
+        ProjectedOrder placed = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+
+        await ApplyAsync(OrderEvents.Refunded(order, At, Guid.CreateVersion7()) with { EndedAttempt = 1 });
+
+        (await fixture.OrderAsync(order)).ShouldBe(placed, "the buyer still owes the attempt that is live");
+        (await RefundRowsAsync(order)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task The_action_of_the_newest_attempt_stands_and_a_repricing_clears_an_older_ones()
+    {
+        Guid order = Guid.CreateVersion7();
+        await ApplyAsync(OrderEvents.ActionRequired(order, At));
+        await ApplyAsync(OrderEvents.Repriced(order, At.AddMinutes(1)));
+        ProjectedOrder cleared = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        cleared.PaymentActionKind.ShouldBeNull("the link pays for a price the order no longer has");
+
+        await ApplyAsync(OrderEvents.ActionRequired(order, At));
+        (await fixture.OrderAsync(order)).ShouldBe(cleared, "a late copy brings no dead link back");
+
+        await ApplyAsync(OrderEvents.ActionRequired(order, At.AddMinutes(2), "display") with { Attempt = 2 });
+        ProjectedOrder second = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        (second.PaymentActionKind, second.PaymentActionAttempt).ShouldBe(("display", 2));
+        second.AsOf.ShouldBeGreaterThan(cleared.AsOf);
+    }
+
+    [Fact]
+    public async Task An_action_of_a_later_attempt_replaces_the_one_before_it_though_no_new_price_has_arrived()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        // As the version before writes one: with no attempt, since it knew only the first.
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO bff.Orders (OrderId, PaymentActionKind, PaymentActionExpiresAt, FirstSeenAt, AsOf)
+            VALUES ({0}, 'redirect', {1}, {1}, {1});
+            """,
+            order,
+            At);
+
+        await ApplyAsync(OrderEvents.ActionRequired(order, At.AddMinutes(2), "display") with { Attempt = 2 });
+        await ApplyAsync(OrderEvents.ActionRequired(order, At.AddMinutes(3)));
+
+        ProjectedOrder row = (await fixture.OrderAsync(order)).ShouldNotBeNull();
+        (row.PaymentActionKind, row.PaymentActionAttempt).ShouldBe(("display", 2));
+        row.PaymentActionExpiresAt.ShouldBe(At.AddMinutes(17));
+
+        await ApplyAsync(OrderEvents.Repriced(order, At.AddMinutes(1)));
+        (await fixture.OrderAsync(order)).ShouldNotBeNull().PaymentActionKind.ShouldBe("display", "it is that price's");
+    }
+
+    [Fact]
+    public async Task A_repricing_whose_currency_cannot_be_stored_writes_nothing()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await ApplyAsync(OrderEvents.Repriced(order, At) with { Currency = "POUNDS" });
+        await ApplyAsync(OrderEvents.PriceProposed(order, At) with { Currency = "POUNDS" });
+
+        (await fixture.OrderAsync(order)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task An_outcome_wider_than_its_column_is_dropped_and_the_end_kept()
+    {
+        Guid order = Guid.CreateVersion7();
+
+        await ApplyAsync(
+            OrderEvents.PriceProposalClosed(order, At, new string('z', ProjectionLimits.PriceOutcomeMaxLength + 1)));
+
+        (await fixture.ScalarAsync<int>(
+            """
+            SELECT Value = COUNT(*)
+            FROM bff.OrderPriceProposals
+            WHERE OrderId = {0} AND ClosedAt IS NOT NULL AND Outcome IS NULL
+            """,
+            order)).ShouldBe(1);
+    }
+
+    private async Task<OrderDetail> DetailAsync(Guid order) =>
+        (await fixture.Factory.Services
+            .GetRequiredService<OrderReader>()
+            .FindAsync(_customer, order, locale: null, TestContext.Current.CancellationToken)).Value;
+
+    private static Money Gbp(decimal amount) => new(amount, OrderEvents.Currency);
 
     [Fact]
     public async Task A_cancellation_first_keeps_its_member_when_the_placement_lands()
@@ -915,6 +1159,13 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         return name switch
         {
             "Placed" => ApplyAsync(OrderEvents.Placed(order, _customer, at)),
+            "PlacedInParts" => ApplyAsync(
+                OrderEvents.PlacedInParts(order, _customer, at) with { PriceHeldUntil = at.AddMinutes(10) }),
+            "PriceHoldExtended" => ApplyAsync(
+                OrderEvents.PriceHoldExtended(order, at.AddMinutes(1), at.AddMinutes(20))),
+            "PriceProposed" => ApplyAsync(OrderEvents.PriceProposed(order, at.AddMinutes(1))),
+            "PriceProposalClosed" => ApplyAsync(OrderEvents.PriceProposalClosed(order, at.AddMinutes(2))),
+            "Repriced" => ApplyAsync(OrderEvents.Repriced(order, at.AddMinutes(2))),
             "Confirmed" => ApplyAsync(OrderEvents.Confirmed(order, _customer, at.AddMinutes(1))),
             "Amended" => ApplyAsync(OrderEvents.Amended(order, at.AddMinutes(2))),
             "Packed" => ApplyAsync(OrderEvents.Packed(order, at.AddMinutes(2))),

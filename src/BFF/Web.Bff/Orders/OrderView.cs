@@ -107,6 +107,19 @@ public static class OrderView
             stored.Revision != row.Revision)
             return null;
 
+        // An amendment's parts are whole; under a re-pricing alone the placement's charges stand (ADR-415).
+        if (row is { Revision: null, Repricing: { } repriced } &&
+            JsonSerializer.Deserialize<StoredRepricing>(repriced) is { } priced)
+        {
+            stored = stored with
+            {
+                Subtotal = priced.Subtotal,
+                Discount = priced.Discount,
+                Charges = priced.Charges,
+                Tax = priced.Tax
+            };
+        }
+
         return new BreakdownFacts(
             new Money(stored.Subtotal, currency),
             new Money(stored.Discount, currency),

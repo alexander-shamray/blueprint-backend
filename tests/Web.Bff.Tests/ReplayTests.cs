@@ -56,6 +56,11 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             CancelReasons.PaymentDeclined,
             CancelOrigins.Workflow);
         PaymentRefunded refunded = OrderEvents.Refunded(cancelled, At.AddMinutes(3));
+        OrderPriceHoldExtended held =
+            OrderEvents.PriceHoldExtended(cancelled, At.AddSeconds(70), At.AddMinutes(20));
+        OrderPriceProposed priced = OrderEvents.PriceProposed(cancelled, At.AddSeconds(80));
+        OrderPriceProposalClosed answered = OrderEvents.PriceProposalClosed(cancelled, At.AddSeconds(90));
+        OrderRepriced applied = OrderEvents.Repriced(cancelled, At.AddSeconds(90));
 
         // One by one, so each is sent as its own contract rather than as the interface.
         await fixture.DeliverAsync(published);
@@ -68,6 +73,10 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         await fixture.DeliverAsync(authorised);
         await fixture.DeliverAsync(dispatched);
         await fixture.DeliverAsync(placedCancelled);
+        await fixture.DeliverAsync(held, Replay.AmendmentsQueue);
+        await fixture.DeliverAsync(priced, Replay.AmendmentsQueue);
+        await fixture.DeliverAsync(answered, Replay.AmendmentsQueue);
+        await fixture.DeliverAsync(applied, Replay.AmendmentsQueue);
         await fixture.DeliverAsync(cancellation);
         await fixture.DeliverAsync(refunded);
         Guid[] handled =
@@ -82,6 +91,10 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             authorised.MessageId,
             dispatched.MessageId,
             placedCancelled.MessageId,
+            held.MessageId,
+            priced.MessageId,
+            answered.MessageId,
+            applied.MessageId,
             cancellation.MessageId,
             refunded.MessageId
         ];
@@ -140,6 +153,10 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
             closed,
             open,
             placedCancelled,
+            held,
+            priced,
+            answered,
+            applied,
             cancellation);
         await _outboxes.StageAsync(Named("Payments"), Processed, authorised, refunded, declined);
         await _outboxes.StageAsync(Named("Shipping"), Processed, dispatched);
@@ -166,6 +183,8 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM bff.OrderProposals")).ShouldBe(2);
         (await fixture.ScalarAsync<Guid>("SELECT Value = ProposalId FROM bff.OrderProposals WHERE ClosedAt IS NULL"))
             .ShouldBe(open.ProposalId);
+        (await fixture.ScalarAsync<string>("SELECT Value = Outcome FROM bff.OrderPriceProposals"))
+            .ShouldBe(PriceProposalOutcomes.Accepted);
         (await fixture.OrderAsync(stray)).ShouldBeNull();
         (await fixture.QueueDepthAsync($"{Replay.Queue}_skipped"))
             .ShouldBe(skippedBefore, "a type the queue does not bind was sent");
@@ -173,7 +192,7 @@ public sealed class ReplayTests(BffServiceFixture fixture) : IAsyncLifetime
         report.OldestFrom(Named("Catalog")).ShouldBe(published.OccurredAt);
         report.OldestFrom(Named("Ordering")).ShouldBe(
             placedKept.OccurredAt,
-            "eight Ordering rows were sent, so only the minimum of their times, not the last one read, is this");
+            "several Ordering rows were sent, so only the minimum of their times, not the last one read, is this");
         output.ToString().ShouldContain("Shipping: 1 event(s) sent");
     }
 
