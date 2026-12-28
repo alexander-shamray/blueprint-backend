@@ -202,12 +202,13 @@ def owed_in(log: str) -> int | None:
 def earlier_backlog(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime) -> tuple[int, str] | None:
     """The newest backlog a scheduled run at least TREND old found, and when that run was created (ADR-414).
 
-    None is a schedule with no such run. Runs that give no figure raise, since a trend unread is not a good one.
+    None is where no run tried holds one, which only later runs mend. A refused read raises where none gave a figure.
     """
     before = stamp(now - TREND).replace(":", "%3A")
     listing = paged(fetch, f"repos/{repo}/{PRUNE_RUNS}&created=%3C%3D{before}", "workflow_runs")
     # The variable that opts the schedule in was off for a skipped run, so it owes no figure and takes no place.
     runs = list(islice((run for run in listing if run["conclusion"] != "skipped"), TREND_RUNS))
+    refused = 0
     for run in runs:
         try:
             # The first attempt, since a re-run's log would date its figure later than the run.
@@ -216,17 +217,20 @@ def earlier_backlog(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime) -
             owed = owed_in(read_log(f"repos/{repo}/actions/jobs/{job['id']}/logs")) if job else None
         except LookupError as error:
             print(f"run {run['id']}: its log was not read: {error}")
+            # An expired log is gone for good, so it is a run with no figure rather than a refusal to act on.
+            refused += "(HTTP 410)" not in str(error)
             continue
         if owed is not None:
             return owed, run["created_at"]
         print(f"run {run['id']}: its log gives no whole backlog")
-    if runs:
-        raise LookupError(f"none of the {len(runs)} scheduled runs before {stamp(now - TREND)} gave a backlog")
+    if refused:
+        raise LookupError(f"none of the {len(runs)} scheduled runs before {stamp(now - TREND)} gave a backlog, and "
+                          f"{refused} of them could not be read")
     return None
 
 
 def falls_behind(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime, owed: int, left: int) -> bool:
-    """Whether a backlog the next run cannot clear has grown over TREND, or cannot be told not to have (ADR-414)."""
+    """Whether a backlog the next run cannot clear has grown over TREND, or a refused read hid it (ADR-414)."""
     over = f"{left:,} versions left, more than the {MAX_DELETES:,} the next run can delete"
     try:
         earlier = earlier_backlog(fetch, read_log, repo, now)
@@ -234,7 +238,7 @@ def falls_behind(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime, owed
         print(f"::error::{over}, and no earlier backlog was read to judge them by: {error}")
         return True
     if earlier is None:
-        print(f"::warning::{over}; no scheduled run is old enough to say whether the backlog grows")
+        print(f"::warning::{over}; no earlier scheduled run tried holds a figure to say whether the backlog grows")
         return False
     was, when = earlier
     trend = f"this run found {owed:,} and the scheduled run of {when} found {was:,}"
