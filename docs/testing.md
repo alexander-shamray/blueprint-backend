@@ -722,8 +722,9 @@ enforced by an `ArchitectureTests` class in each service's test suites, a
 worker's in its Worker suite where a host's is in its Api suite, and a
 violation is a **build failure rather than a review comment**.
 They read *emitted* assembly references, so a forbidden reference nothing uses
-passes until code crosses it — §4.2 states that reach and what closing it would
-cost. They need no container, so they are in the fast half:
+passes them until code crosses it; §4.2 states that reach, and the
+declared-reference gate above catches the reference they miss. They need no
+container, so they are in the fast half:
 
 ```bash
 dotnet test Platform.slnx --filter "FullyQualifiedName~ArchitectureTests" --ignore-exit-code 8

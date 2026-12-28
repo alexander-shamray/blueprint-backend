@@ -1051,7 +1051,7 @@ precisely because nothing commits.
 > deferral. Its reach
 > is the constructor: a handler that resolves `IServiceProvider` and asks it
 > for a dispatcher is invisible to it, exactly as a forbidden-but-unused
-> reference is invisible to §4.2's gates — late rather than absent.
+> reference is invisible to §4.2's architecture tests — late rather than absent.
 
 ### The durable marker
 

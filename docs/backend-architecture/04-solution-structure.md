@@ -258,7 +258,7 @@ Api ──────────► Application ──────────
 | Project | May reference | Must never reference |
 |---|---|---|
 | `*.Domain` | `Common.Domain` and nothing else | EF Core, ASP.NET, Redis, MassTransit, `System.Text.Json` |
-| `*.Application` | its own Domain, `Common.Application`, `Common.Contracts`; `FluentValidation`, for its commands' validators; `Dapper`, for §6.5's query handlers alone ([ADR-005](adr/ADR-005-ef-core-for-writes-dapper-for-reads.md)) | EF Core, ASP.NET, any other concrete infrastructure |
+| `*.Application` | its own Domain, `Common.Application`, `Common.Contracts`; `FluentValidation` and its registration package, for its commands' validators; the `Microsoft.Extensions` logging and options abstractions, for its handlers; `Dapper`, for §6.5's query handlers alone ([ADR-005](adr/ADR-005-ef-core-for-writes-dapper-for-reads.md)) | EF Core, ASP.NET, any other concrete infrastructure |
 | `*.Infrastructure` | Domain, Application, any package | another service's projects; the AI assistant's two building blocks ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)) |
 | `*.Migrator` | Infrastructure, for the `DbContext` it migrates | another service's projects; the AI assistant's two building blocks; anything it does not need to apply a migration |
 | `*.Api` | Application, Infrastructure (**composition root only**) | another service's projects; the AI assistant's two building blocks |
@@ -494,7 +494,9 @@ Domain" includes, to no benefit a compiler can see.
 an assembly does not reference is a pre-authorised hole rather than a failure,
 which is a real cost and the smaller one — the alternative fails a build for a
 legitimate *removal*, and the decision worth forcing is the one that adds a
-dependency.
+dependency. So a service's list names what that service uses and may be
+narrower than its row: an Application whose handlers read no options leaves
+that abstraction out.
 
 > **Every gate above reads *emitted* references, which is narrower than the
 > word this table uses.** `GetReferencedAssemblies` reads an assembly's
