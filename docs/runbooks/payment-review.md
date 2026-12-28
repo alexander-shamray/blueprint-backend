@@ -112,7 +112,9 @@ because they disagree.
   reasons, and how to record money returned where the provider cannot show
   it. An attempt ended to be priced again has no such review, because its
   order went on ([ADR-413](../backend-architecture/adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)):
-  the log line and its reasons are the same.
+  the log line, its reasons and the statement that records the return are the
+  same, but the order's next attempt may be waiting for that return, and the
+  loop's next check after the statement is what lets it go on.
 
 Payments has one command a person sends, a refund of money a capture took:
 `POST /api/v1/payments/{orderId}/refunds`, which
@@ -120,7 +122,8 @@ Payments has one command a person sends, a refund of money a capture took:
 ([ADR-258](../backend-architecture/adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 Nothing else settles a payment by hand. **Do not edit the row**, but for the
 one statement order-review.md gives for money returned where the provider
-cannot show it: a status written in place raises no event, so Ordering never
+cannot show it, run whole, since it leaves an ended attempt the check that
+says its end: a status written in place raises no event, so Ordering never
 learns of it, and the next check finds the same disagreement.
 
 ## Closing it
@@ -140,4 +143,6 @@ nothing asks, with the worker down or `payments-reconciliation` switched off;
 while the checks fault, which is
 [`payment-reconciliation-faults.md`](payment-reconciliation-faults.md)'s; and
 for good once a last check past the grace finds no payment under the reference,
-one still pending, or a status the protocol does not name.
+one still pending, or a status the protocol does not name. An attempt ended
+for a new price that has not said its end is the exception: it is asked about
+until it has.
