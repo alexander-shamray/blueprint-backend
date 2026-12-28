@@ -111,8 +111,10 @@ internal static class Reading
             && kind.GetString() is "redirect" or "display"
             && action.TryGetProperty("payload", out JsonElement payload)
             && payload.GetString() is { Length: <= MaxPayload } text
-            && !string.IsNullOrWhiteSpace(text),
-            "A start that needs its payer names no action of kind redirect or display with a payload.");
+            && !string.IsNullOrWhiteSpace(text)
+            && (kind.GetString() == "display" || IsLink(text)),
+            "A start that needs its payer names no action of kind display with a payload, or redirect with an " +
+            "https address.");
         Expect(
             answer.Body is { } stated
             && stated.TryGetProperty("expiresAt", out JsonElement expires)
@@ -120,6 +122,11 @@ internal static class Reading
             && at > DateTimeOffset.UtcNow,
             "A start that needs its payer names no expiresAt still ahead.");
     }
+
+    private static bool IsLink(string text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out Uri? address)
+        && address.Scheme == Uri.UriSchemeHttps
+        && address.UserInfo.Length == 0;
 
     /// <summary>ADR-084's rule: text with no control, format, separator or unassigned character (ADR-386).</summary>
     public static bool Visible(string text) =>

@@ -252,6 +252,11 @@ place, though a peer without them is refused every order: no peer was deployed
 to lack them
 ([ADR-352](../backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
 
+Version 2 of the payment protocol states two rules it was silent on: a start
+repeated with the nil UUID for its payer is the same start, and a `redirect`
+action is an https address with no userinfo. Payments already sent such a
+repeat, and no peer was deployed to refuse it or to name another address.
+
 ## Changing a key
 
 An idempotency key is part of the protocol: the peer remembers it. A

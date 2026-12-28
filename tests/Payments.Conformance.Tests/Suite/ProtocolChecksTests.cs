@@ -48,6 +48,10 @@ public sealed class ProtocolChecksTests
     [Theory]
     [InlineData(Flaw.ReplayOpensAnother, "a start replayed under its key answers the same payment")]
     [InlineData(Flaw.KeyReuseTaken, "a key reused with other figures is refused with 409")]
+    [InlineData(Flaw.ErasedPayerRefused, "a start replayed for a payer erased since answers the same payment")]
+    [InlineData(
+        Flaw.RedirectsInClear,
+        "a start that needs its payer names an action, reads pending and can be voided")]
     [InlineData(Flaw.ReadForgetsWrites, "a read follows what was opened, captured, refunded and voided")]
     [InlineData(Flaw.DeclineHasNoCode, "a declined start answers 402 with a code, and the same when replayed")]
     [InlineData(Flaw.UnknownReferenceReads, "a read of a reference never given answers 404")]

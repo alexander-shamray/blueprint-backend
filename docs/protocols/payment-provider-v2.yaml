@@ -8,7 +8,8 @@ info:
     repository, or an adopter's connector in front of a real provider. Every
     amount is in the currency's minor units with an ISO 4217 code. Every write
     carries an Idempotency-Key, and a repeat of a key with the same figures
-    returns the first answer; with different figures it is refused with 409.
+    returns the first answer; with different figures it is refused with 409,
+    but for the payer erased since, whom StartRequest's payerId describes.
     README.md beside this file owns the signing rule for notifications and the
     rule for changing a version or a key.
 servers:
@@ -274,7 +275,10 @@ components:
         payerId:
           type: string
           format: uuid
-          description: An identifier, never a name or a contact.
+          description: >
+            An identifier, never a name or a contact. The nil UUID is a payer
+            whose personal data was erased: a start repeated under its key with
+            it is the same start and returns the first answer.
         amountMinor: { $ref: "#/components/schemas/Minor" }
         currency: { $ref: "#/components/schemas/Currency" }
         returnUrl:
@@ -290,7 +294,10 @@ components:
       properties:
         kind:
           enum: [redirect, display]
-          description: redirect — a URL the client opens; display — what the client renders as a code.
+          description: >
+            redirect — a URL the client opens, absolute, https and with no
+            userinfo, which Payments refuses otherwise; display — what the
+            client renders as a code.
         payload: { type: string, maxLength: 2048 }
     Payment:
       type: object
