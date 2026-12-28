@@ -434,6 +434,7 @@ decision looks wrong.
 | **ADR-425** | [The saga waits for a payment until the order's price is no longer held (#3195), amending ADR-021, ADR-025, ADR-028, ADR-128, ADR-256 and ADR-277](adr/ADR-425-the-saga-waits-for-a-payment-until-the-orders-price-is-no-longer-held-3195.md) |
 | **ADR-426** | [A customer adds a bounded number of new installations a day (#3014), amending ADR-117 and ADR-138](adr/ADR-426-a-customer-adds-a-bounded-number-of-new-installations-a-day-3014-amending-adr-117.md) |
 | **ADR-427** | [A customer signs every device out at once, and a registration outlives its session until they do (#3014), amending ADR-058 and ADR-117](adr/ADR-427-a-customer-signs-every-device-out-at-once-and-a-registration-outlives-its-session-until-they-do-3014-amending-adr-117.md) |
+| **ADR-428** | [An order whose price changed is paid anew once its first payment has ended (#3196), amending ADR-025, ADR-128, ADR-277 and ADR-425](adr/ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md) |
 
 ---
 
