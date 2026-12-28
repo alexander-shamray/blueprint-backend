@@ -288,10 +288,13 @@ between a capped row's retries. A push refusal ends its delivery, so its rate
 keeps the shorter one. **Waiting has an end**: a row `Pending` past
 `DeliveryOptions.GiveUpAge` becomes `Undeliverable: gave_up`, so a waiting set
 that falls without the dependency recovering is notifications given up rather
-than sent, and the rows' `Reason` says which. A delivery's age is its
-notice's, so a push is never later than its mail could be. A rising
-`order_record` alone during an Ordering backlog is the one step that clears
-itself when upstream does.
+than sent, and the rows' `Reason` says which. A price proposal's notice ends
+sooner, as `Undeliverable: expired`, once the customer's answer is due
+([ADR-419](../backend-architecture/adr/ADR-419-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)):
+nobody can act on it by then, and the row by itself is no sign of a fault. A
+delivery's age is its notice's, so a push is never later than its mail could
+be. A rising `order_record` alone during an Ordering backlog is the one step
+that clears itself when upstream does.
 
 **The overdue gauge is the one that says three replicas are too few.**
 `notifications.overdue` is how long rows due for a pass have gone unclaimed
