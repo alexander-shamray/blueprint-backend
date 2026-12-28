@@ -15,7 +15,8 @@ class TheShippedCSharp(unittest.TestCase):
     def test_no_tracked_csharp_line_runs_past_the_budget(self):
         listed = subprocess.run(
             ["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.cs"],
-            capture_output=True, check=True).stdout
+            capture_output=True,
+            check=True).stdout
         paths = [p for p in listed.decode("utf-8").split("\0") if p]
         self.assertGreater(len(paths), 1000)
         wide = []

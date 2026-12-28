@@ -16,12 +16,18 @@ import path_length_gate as gate
 def stage(root: Path, *names: str) -> None:
     """Add each name to the index and no file to the disk, so no fixture meets the limit it is testing."""
     blob = subprocess.run(
-        ["git", "hash-object", "-w", "--stdin"], cwd=root, input=b"x\n", capture_output=True, check=True
+        ["git", "hash-object", "-w", "--stdin"],
+        cwd=root,
+        input=b"x\n",
+        capture_output=True,
+        check=True
     ).stdout.decode("ascii").strip()
     for name in names:
         subprocess.run(
             ["git", "update-index", "--add", "--cacheinfo", f"100644,{blob},{name}"],
-            cwd=root, capture_output=True, check=True)
+            cwd=root,
+            capture_output=True,
+            check=True)
 
 
 def run_gate(root: Path) -> tuple[int, str, str]:

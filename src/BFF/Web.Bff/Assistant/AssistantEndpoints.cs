@@ -378,7 +378,8 @@ public static class AssistantEndpoints
             Over(t.Description, description) ||
             BadJson(t.InputSchema, schema)))
         {
-            return ("clientTools",
+            return (
+                "clientTools",
                 "A client tool's name is on one line, and its title, description and input schema short, on one line.");
         }
 

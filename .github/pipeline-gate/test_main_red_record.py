@@ -48,9 +48,7 @@ class TheFilingStep(unittest.TestCase):
             stub.chmod(0o755)
             for name in ("calls", "output", "comment"):
                 (home / name).touch()
-            (home / "step.sh").write_text(
-                'export PATH="$PWD:$PATH"\n' + script, encoding="utf-8", newline="\n"
-            )
+            (home / "step.sh").write_text('export PATH="$PWD:$PATH"\n' + script, encoding="utf-8", newline="\n")
             done = subprocess.run(
                 [BASH, "step.sh"],
                 cwd=home,
@@ -58,8 +56,15 @@ class TheFilingStep(unittest.TestCase):
                 encoding="utf-8",
                 check=False,
                 env=os.environ | {
-                    "CALLS": "calls", "COMMENT": "comment", "GITHUB_OUTPUT": "output", "OPEN": open_issues,
-                    "WORKFLOW": "CI", "CONCLUSION": "failure", "RERUN": rerun, "WHY": "", "HEAD_SHA": "a" * 40,
+                    "CALLS": "calls",
+                    "COMMENT": "comment",
+                    "GITHUB_OUTPUT": "output",
+                    "OPEN": open_issues,
+                    "WORKFLOW": "CI",
+                    "CONCLUSION": "failure",
+                    "RERUN": rerun,
+                    "WHY": "",
+                    "HEAD_SHA": "a" * 40,
                     "RUN_URL": f"{RUN}60",
                 },
             )
@@ -79,7 +84,8 @@ class TheFilingStep(unittest.TestCase):
 
     def test_a_comment_is_one_the_retry_counts_and_names_the_red_run(self) -> None:
         counted = re.search(
-            r'startswith\("([^"]+)"\)\) then\s+\["again", \$at, \(\.body \| capture\("([^"]+)"\)\.id\)', RETRY
+            r'startswith\("([^"]+)"\)\) then\s+\["again", \$at, \(\.body \| capture\("([^"]+)"\)\.id\)',
+            RETRY
         )
         self.assertIsNotNone(counted, "retry.sh no longer reads a later red run's comment in the form known here")
         opening, link = counted.groups()
@@ -108,7 +114,10 @@ class TheRecordStep(unittest.TestCase):
         pattern = re.search(rf"^          {variable}: '(.*)'$", step(RECORD_STEP), flags=re.MULTILINE).group(1)
         done = subprocess.run(
             [BASH, "-c", 'for n in "$@"; do if [[ $n == $P ]]; then echo "$n"; fi; done', "-", *names],
-            capture_output=True, encoding="utf-8", check=True, env=os.environ | {"P": pattern},
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
+            env=os.environ | {"P": pattern},
         )
         return set(done.stdout.splitlines())
 

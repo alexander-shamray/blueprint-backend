@@ -74,7 +74,8 @@ class TheLocalWritingCommandsDenyTheUsersMemoryAndOutputStyles(unittest.TestCase
         # neither tool, and `/ship` writes and is the payload's, so each side of the filter is held.
         names = {path.name for path in self.writers()}
         self.assertLessEqual(
-            {"review-branch.md", "check-links.md", "new-adr.md", "new-chapter.md", "validate-blueprint.md"}, names)
+            {"review-branch.md", "check-links.md", "new-adr.md", "new-chapter.md", "validate-blueprint.md"},
+            names)
         self.assertNotIn("mutation-sweep.md", names)
         self.assertNotIn("ship.md", names)
 

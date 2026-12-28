@@ -71,7 +71,11 @@ class ScratchRepository(unittest.TestCase):
 
     def git(self, *arguments: str) -> str:
         return subprocess.run(
-            ["git", *arguments], capture_output=True, text=True, encoding="utf-8", check=True
+            ["git", *arguments],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True
         ).stdout.strip()
 
     def commit(self, files: dict[str, str]) -> str:
@@ -197,7 +201,9 @@ class MainTests(ScratchRepository):
         workflows.mkdir(parents=True)
         text = pipeline_gate.WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("            code:\n", text)
-        (workflows / "ci.yml").write_text(text.replace("            code:\n", "            renamed:\n"), encoding="utf-8")
+        (workflows / "ci.yml").write_text(
+            text.replace("            code:\n", "            renamed:\n"),
+            encoding="utf-8")
 
         result = subprocess.run(
             [sys.executable, str(gate / "commit_builds.py"), self.base, head],
@@ -252,7 +258,12 @@ class WorkflowStepTests(ScratchRepository):
             script = self.temp / "step.sh"
             script.write_text(run_block(step), encoding="utf-8", newline="\n")
             result = subprocess.run(
-                [BASH, script.as_posix()], capture_output=True, text=True, encoding="utf-8", check=False, env=env)
+                [BASH, script.as_posix()],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+                env=env)
             if result.returncode:
                 break
         return result

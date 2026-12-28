@@ -41,8 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     over = too_long(paths)
     for path in over:
-        print(f"path-length-gate: {path}: {len(path)} characters, over the {LIMIT} a worktree's path leaves",
-              file=sys.stderr)
+        print(
+            f"path-length-gate: {path}: {len(path)} characters, over the {LIMIT} a worktree's path leaves",
+            file=sys.stderr)
     if over:
         return 1
     print(f"path-length-gate: {len(paths)} tracked paths, the longest {max(map(len, paths))} characters,"

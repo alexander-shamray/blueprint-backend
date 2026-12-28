@@ -19,8 +19,11 @@ def check_ignore(path: str) -> subprocess.CompletedProcess[str]:
     """
     return subprocess.run(
         ["git", "check-ignore", "--no-index", "-v", "--", path],
-        cwd=output_gate.REPO_ROOT, capture_output=True,
-        encoding="utf-8", errors="replace", check=False)
+        cwd=output_gate.REPO_ROOT,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False)
 
 
 class ThisRepository(unittest.TestCase):
@@ -36,7 +39,8 @@ class ThisRepository(unittest.TestCase):
 
         for path in listed:
             self.assertIn(
-                path.parts[0], output_gate.SOURCE_ROOTS,
+                path.parts[0],
+                output_gate.SOURCE_ROOTS,
                 f"{path.as_posix()} is under {path.parts[0]}/, which "
                 f"output_gate.SOURCE_ROOTS does not name - the gate walks past it and "
                 f"reports on the rest")
@@ -65,13 +69,15 @@ class ThisRepository(unittest.TestCase):
                 ("tests/Catalog.Domain.Tests/bin/Catalog.Domain.Tests.dll", "[Bb]in/")):
             result = check_ignore(path)
             self.assertEqual(
-                result.returncode, 0,
+                result.returncode,
+                0,
                 f"git does not ignore {path} (exit {result.returncode}). "
                 f"{result.stderr.strip() or 'No rule matched it.'} The gate refuses "
                 f"this directory and nothing stops it reaching a commit")
             matched = result.stdout.split("\t")[0].rsplit(":", 1)[-1]
             self.assertEqual(
-                matched, rule,
+                matched,
+                rule,
                 f"git ignores {path}, but by {matched!r} rather than {rule!r}. The "
                 f"rule this gate's residue check relies on is not the one doing the "
                 f"work, so removing it would go unnoticed here")
@@ -79,7 +85,8 @@ class ThisRepository(unittest.TestCase):
         control = "src/Services/Catalog/Catalog.Domain/Products/Product.cs"
         result = check_ignore(control)
         self.assertEqual(
-            result.returncode, 1,
+            result.returncode,
+            1,
             f"git ignores {control}, matched by {result.stdout.strip()!r} - a rule "
             f"that broad makes the two assertions above vacuous")
 

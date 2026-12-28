@@ -53,8 +53,12 @@ def read_first(gh: Gh, repo: str, run_id: str) -> list[dict] | None:
     Read before the rerun, which makes a second attempt the run's latest.
     """
     try:
-        lines = gh("api", "--paginate", f"repos/{repo}/actions/runs/{run_id}/attempts/1/jobs?per_page=100",
-                   "--jq", _JOBS).splitlines()
+        lines = gh(
+            "api",
+            "--paginate",
+            f"repos/{repo}/actions/runs/{run_id}/attempts/1/jobs?per_page=100",
+            "--jq",
+            _JOBS).splitlines()
         return [json.loads(line) for line in lines if line.strip()]
     except (subprocess.CalledProcessError, ValueError):
         return None
@@ -128,8 +132,12 @@ def unpublished(gh: Gh, repo: str, run_id: str, jobs: list[dict], newer: list[st
         if not owed:
             break
         try:
-            lines = gh("api", "--paginate", f"repos/{repo}/actions/runs/{newer_id}/jobs?per_page=100",
-                       "--jq", _PUBLISHED).splitlines()
+            lines = gh(
+                "api",
+                "--paginate",
+                f"repos/{repo}/actions/runs/{newer_id}/jobs?per_page=100",
+                "--jq",
+                _PUBLISHED).splitlines()
             published = [json.loads(line) for line in lines if line.strip()]
         except (subprocess.CalledProcessError, ValueError):
             continue
@@ -143,8 +151,19 @@ def comment_on_tracker(gh: Gh, repo: str, body: str) -> None:
     The rerun, which is what unblocks `main`, has already started by then.
     """
     try:
-        issues = json.loads(gh("issue", "list", "-R", repo, "--state", "open", "--label", "flaky",
-                               "--limit", "100", "--json", "number,title"))
+        issues = json.loads(gh(
+            "issue",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "open",
+            "--label",
+            "flaky",
+            "--limit",
+            "100",
+            "--json",
+            "number,title"))
         tracker = next((issue["number"] for issue in issues if issue["title"] == TRACKER), None)
         if tracker is None:
             print(f"::warning::no open {TRACKER} issue, so the first red attempt is not recorded")
@@ -154,14 +173,22 @@ def comment_on_tracker(gh: Gh, repo: str, body: str) -> None:
         print(f"::warning::the {TRACKER} could not be commented on, so the first red attempt is not recorded")
 
 
-def wait_for_second(gh: Gh, repo: str, run_id: str,
-                    sleep: Callable[[float], None], clock: Callable[[], float], deadline: float) -> str | None:
+def wait_for_second(
+    gh: Gh,
+    repo: str,
+    run_id: str,
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    deadline: float
+) -> str | None:
     """The conclusion of the run's second attempt once it completes, None past the deadline."""
     while True:
         try:
             attempt, status, conclusion = gh(
-                "api", f"repos/{repo}/actions/runs/{run_id}",
-                "--jq", '[.run_attempt, .status, (.conclusion // "")] | @tsv').rstrip("\n").split("\t")
+                "api",
+                f"repos/{repo}/actions/runs/{run_id}",
+                "--jq",
+                '[.run_attempt, .status, (.conclusion // "")] | @tsv').rstrip("\n").split("\t")
             if int(attempt) >= 2 and status == "completed":
                 return conclusion
         except (subprocess.CalledProcessError, ValueError):
@@ -178,8 +205,11 @@ def newer_runs(gh: Gh, repo: str, run_id: str, workflow_id: str) -> str | None:
     the ref-keyed `cancel-in-progress` groups most watched workflows use, cancel it or its own rerun.
     """
     try:
-        return gh("api", f"repos/{repo}/actions/workflows/{workflow_id}/runs?branch=main&event=push&per_page=20",
-                  "--jq", f".workflow_runs[] | select(.id > {int(run_id)}) | .id").strip()
+        return gh(
+            "api",
+            f"repos/{repo}/actions/workflows/{workflow_id}/runs?branch=main&event=push&per_page=20",
+            "--jq",
+            f".workflow_runs[] | select(.id > {int(run_id)}) | .id").strip()
     except (subprocess.CalledProcessError, ValueError):
         return None
 
@@ -205,21 +235,31 @@ def judge_second(gh: Gh, repo: str, run_id: str, conclusion: str) -> tuple[str, 
     return ("replaced", "") if not reason else ("red", reason)
 
 
-def rerun(gh: Gh, repo: str, run_id: str, env: Mapping[str, str],
-          sleep: Callable[[float], None], clock: Callable[[], float]) -> dict[str, str]:
+def rerun(
+    gh: Gh,
+    repo: str,
+    run_id: str,
+    env: Mapping[str, str],
+    sleep: Callable[[float], None],
+    clock: Callable[[], float]
+) -> dict[str, str]:
     deadline = clock() + DEADLINE_MINUTES * 60
     jobs = read_first(gh, repo, run_id)
     failed = describe(jobs)
     newer = newer_runs(gh, repo, run_id, env.get("WORKFLOW_ID", ""))
     if newer is None:
-        return {"second": "unread", "conclusion": "",
-                "why": "Whether a newer run of it on main exists could not be read, and a rerun beside one "
-                       f"could cancel it, so its failed jobs were not rerun.\n\n{failed}"}
+        return {
+            "second": "unread",
+            "conclusion": "",
+            "why": "Whether a newer run of it on main exists could not be read, and a rerun beside one "
+                   f"could cancel it, so its failed jobs were not rerun.\n\n{failed}"}
     if newer:
         if jobs is None:
-            return {"second": "unread", "conclusion": "",
-                    "why": "A newer run of it on main exists, but whether this one left an image or a package "
-                           f"unpublished could not be read, so its failed jobs were not rerun.\n\n{failed}"}
+            return {
+                "second": "unread",
+                "conclusion": "",
+                "why": "A newer run of it on main exists, but whether this one left an image or a package "
+                       f"unpublished could not be read, so its failed jobs were not rerun.\n\n{failed}"}
         owed = unpublished(gh, repo, run_id, jobs, newer.split())
         if not owed:
             print(f"a newer push run on main ({newer.split()[0]}) is the one heard, so this one is not rerun")
@@ -231,33 +271,39 @@ def rerun(gh: Gh, repo: str, run_id: str, env: Mapping[str, str],
         # A person may have rerun it first; then that attempt is the second one.
         if rerun_attempt(gh, repo, run_id) < 2:
             print("::error::the failed jobs could not be rerun, so the first attempt is filed")
-            return {"second": "refused", "conclusion": "",
-                    "why": f"GitHub refused to rerun its failed jobs, so this is its first attempt.\n\n{failed}"}
+            return {
+                "second": "refused",
+                "conclusion": "",
+                "why": f"GitHub refused to rerun its failed jobs, so this is its first attempt.\n\n{failed}"}
 
     workflow = env.get("WORKFLOW", "")
-    comment_on_tracker(gh, repo, "\n".join((
-        f"The `{workflow}` push run on `main` at {env.get('HEAD_SHA', '')} ended "
-        f"`{env.get('CONCLUSION', '')}` on its first attempt, and its failed jobs were rerun once: "
-        f"{env.get('RUN_URL', '')}",
-        "",
-        failed,
-        "",
-        f"A second attempt that passes makes it a flake; a red one files `main is red: {workflow}`.",
-        "",
-        "Commented by main-red.yml (ADR-210).",
-    )))
+    comment_on_tracker(
+        gh,
+        repo,
+        "\n".join((
+            f"The `{workflow}` push run on `main` at {env.get('HEAD_SHA', '')} ended "
+            f"`{env.get('CONCLUSION', '')}` on its first attempt, and its failed jobs were rerun once: "
+            f"{env.get('RUN_URL', '')}",
+            "",
+            failed,
+            "",
+            f"A second attempt that passes makes it a flake; a red one files `main is red: {workflow}`.",
+            "",
+            "Commented by main-red.yml (ADR-210).",
+        )))
 
     conclusion = wait_for_second(gh, repo, run_id, sleep, clock, deadline)
     if conclusion is None:
-        return {"second": "unfinished", "conclusion": "",
-                "why": f"Its failed jobs were rerun once, and the second attempt had not finished after "
-                       f"{DEADLINE_MINUTES} minutes.\n\nWhat failed on the first attempt:\n{failed}"}
+        return {
+            "second": "unfinished",
+            "conclusion": "",
+            "why": f"Its failed jobs were rerun once, and the second attempt had not finished after "
+                   f"{DEADLINE_MINUTES} minutes.\n\nWhat failed on the first attempt:\n{failed}"}
     second, reason = judge_second(gh, repo, run_id, conclusion)
     why = f"Its failed jobs were rerun once, and the second attempt ended `{conclusion}` too."
     if reason:
         why += f" {reason}"
-    return {"second": second, "conclusion": conclusion,
-            "why": f"{why}\n\nWhat failed on the first attempt:\n{failed}"}
+    return {"second": second, "conclusion": conclusion, "why": f"{why}\n\nWhat failed on the first attempt:\n{failed}"}
 
 
 def write_outputs(path: str, outputs: Mapping[str, str]) -> None:
@@ -272,8 +318,13 @@ def run_gh(*arguments: str) -> str:
     return subprocess.run(["gh", *arguments], capture_output=True, encoding="utf-8", check=True).stdout
 
 
-def main(argv: list[str], gh: Gh = run_gh, env: Mapping[str, str] = os.environ,
-         sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> int:
+def main(
+    argv: list[str],
+    gh: Gh = run_gh,
+    env: Mapping[str, str] = os.environ,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic
+) -> int:
     repo, run_id = argv[1:]
     outputs = rerun(gh, repo, run_id, env, sleep, clock)
     print(f"second attempt: {outputs['second']}")

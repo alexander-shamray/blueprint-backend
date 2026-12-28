@@ -181,8 +181,7 @@ class Rule:
     silence the interesting one.
     """
 
-    def __init__(self, identifier: str, sentence: str, pattern: str, group: int | str = 1,
-                 flags: int = 0, reject=None):
+    def __init__(self, identifier: str, sentence: str, pattern: str, group: int | str = 1, flags: int = 0, reject=None):
         self.id = identifier
         self.sentence = sentence
         self.pattern = re.compile(pattern, flags)
@@ -410,8 +409,7 @@ class Suppression:
     names no place, and a default would be a guessed filename in a diagnostic.
     """
 
-    def __init__(self, path: str, rule: str, fingerprint: str, reason: str, line: int,
-                 source: str):
+    def __init__(self, path: str, rule: str, fingerprint: str, reason: str, line: int, source: str):
         self.path = path
         self.rule = rule
         self.fingerprint = fingerprint
@@ -519,9 +517,7 @@ def read_allowed(path: Path, known: set[str] | None = None) -> tuple[list[Suppre
     return entries, problems
 
 
-def read_allowed_file(
-    path: Path, known: set[str] | None = None
-) -> tuple[list[Suppression], list[str], str | None]:
+def read_allowed_file(path: Path, known: set[str] | None = None) -> tuple[list[Suppression], list[str], str | None]:
     """One tree's entries, the tree it declares, and its own complaints.
 
     Four pipe-separated fields. Exact repository-relative paths, never globs:
@@ -656,8 +652,10 @@ def tracked_files(root: Path) -> list[Path]:
     """
     if not (root / ".git").exists():
         return []
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached"],
-                            capture_output=True, check=True).stdout
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached"],
+        capture_output=True,
+        check=True).stdout
     return [root / os.fsdecode(name) for name in listed.split(b"\0") if name]
 
 
@@ -772,8 +770,7 @@ def say(message: str, stream=None) -> None:
     The stream is resolved on the call: a default argument binds `sys.stdout`
     at import, past any redirection a caller makes afterwards.
     """
-    print(message.encode("ascii", "replace").decode("ascii"),
-          file=sys.stdout if stream is None else stream)
+    print(message.encode("ascii", "replace").decode("ascii"), file=sys.stdout if stream is None else stream)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -810,7 +807,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.allowed.is_dir()
             else args.allowed.name
         )
-        say(f"\nA finding is cleared by fixing it, or by an entry in {where}, "
+        say(
+            f"\nA finding is cleared by fixing it, or by an entry in {where}, "
             f"naming the path, the rule, the fingerprint above and the reason.",
             sys.stderr)
         return 1

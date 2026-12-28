@@ -41,8 +41,7 @@ def found(rule_id: str, text: str) -> list[str]:
 COVERS = "a.txt"
 
 
-def allow_file(directory: Path, *lines: str, covers: str | None = COVERS,
-               name: str = "one-tree.txt") -> Path:
+def allow_file(directory: Path, *lines: str, covers: str | None = COVERS, name: str = "one-tree.txt") -> Path:
     path = directory / name
     declaration = "" if covers is None else f"# covers: {covers}\n"
     path.write_text(
@@ -56,8 +55,7 @@ def parse(*lines: str) -> tuple[list[secret_scan.Suppression], list[str]]:
         return secret_scan.read_allowed(allow_file(Path(directory), *lines))
 
 
-def parse_with(*lines: str, covers: str | None = COVERS
-               ) -> tuple[list[secret_scan.Suppression], list[str]]:
+def parse_with(*lines: str, covers: str | None = COVERS) -> tuple[list[secret_scan.Suppression], list[str]]:
     """`parse`, with the tree the file declares under the caller's control."""
     with tempfile.TemporaryDirectory() as directory:
         return secret_scan.read_allowed(
@@ -156,11 +154,9 @@ class Detects(unittest.TestCase):
         # boundary ends up asserted on one side.
         self.assertEqual(found("credential-assignment", 'ClientSecret = "abcdefgh"'), ["abcdefgh"])
         self.assertEqual(found("credential-assignment", '"secret": "hunter2xyz"'), ["hunter2xyz"])
-        self.assertEqual(
-            found("credential-assignment", "  api_key: 'abcdefghij'"), ["abcdefghij"])
+        self.assertEqual(found("credential-assignment", "  api_key: 'abcdefghij'"), ["abcdefghij"])
         # A C# indexer, whose bracket closes between the name's quote and the separator.
-        self.assertEqual(
-            found("credential-assignment", '["Payments:Provider:ApiKey"] = "abcdefgh",'), ["abcdefgh"])
+        self.assertEqual(found("credential-assignment", '["Payments:Provider:ApiKey"] = "abcdefgh",'), ["abcdefgh"])
 
     def test_env_assignment(self):
         self.assertEqual(found("env-assignment", "SQL_PASSWORD=Tr0ub4dor"), ["Tr0ub4dor"])
@@ -173,8 +169,17 @@ class Detects(unittest.TestCase):
         self.assertEqual(found("env-assignment", "SQL_PASSWORD=Tr0ub4dor # rotate"), ["Tr0ub4dor"])
         self.assertEqual(found("env-assignment", "SQL_PASSWORD=Tr0ub#4dor"), ["Tr0ub#4dor"])
         # Punctuation an expression ends in or opens with is a password's own anywhere else.
-        for value in ("Tr0ub;4dor", "Tr0ub,4dor", "Tr0ub(4dor", "Tr0ub)4dor", "Tr0ub(4)dor", "Tr0ub'4dor",
-                      'Tr0ub"4dor', "Tr0ub[4dor", "Tr0ub<4>dor"):
+        for value in (
+            "Tr0ub;4dor",
+            "Tr0ub,4dor",
+            "Tr0ub(4dor",
+            "Tr0ub)4dor",
+            "Tr0ub(4)dor",
+            "Tr0ub'4dor",
+            'Tr0ub"4dor',
+            "Tr0ub[4dor",
+            "Tr0ub<4>dor"
+        ):
             with self.subTest(value):
                 self.assertEqual(found("env-assignment", f"SQL_PASSWORD={value}"), [value])
         # So is a `!` that no member read follows, and a prefixed string that is plain text.
@@ -191,11 +196,19 @@ class Detects(unittest.TestCase):
         # An indicator inside the value is part of it, and a defaulted reference is judged on its default.
         self.assertEqual(found("yaml-credential-value", "password: P@ssw0rd!"), ["P@ssw0rd!"])
         self.assertEqual(
-            found("yaml-credential-value", "      SQL_PASSWORD: ${SQL_PASSWORD:-Tr0ub4dor}"), ["Tr0ub4dor"])
+            found("yaml-credential-value", "      SQL_PASSWORD: ${SQL_PASSWORD:-Tr0ub4dor}"),
+            ["Tr0ub4dor"])
         # A value contained in its key name is still a value here, unlike a field storing its parameter.
         self.assertEqual(found("yaml-credential-value", "KC_BOOTSTRAP_ADMIN_PASSWORD: admin"), ["admin"])
-        for value in ("Tr0ub;4dor", "Tr0ub,4dor", "Tr0ub(4)dor", "Tr0ub'4dor", 'Tr0ub"4dor', "Tr0ub!4dor(",
-                      '$"Tr0ub4dor"'):
+        for value in (
+            "Tr0ub;4dor",
+            "Tr0ub,4dor",
+            "Tr0ub(4)dor",
+            "Tr0ub'4dor",
+            'Tr0ub"4dor',
+            "Tr0ub!4dor(",
+            '$"Tr0ub4dor"'
+        ):
             with self.subTest(value):
                 self.assertEqual(found("yaml-credential-value", f"password: {value}"), [value])
 
@@ -214,8 +227,7 @@ class NearMisses(unittest.TestCase):
 
     def test_connection_string_password(self):
         self.assertEqual(found("connection-string-password", "Password=;Encrypt=False"), [])
-        self.assertEqual(
-            found("connection-string-password", "Password=${SQL_PASSWORD};Encrypt=False"), [])
+        self.assertEqual(found("connection-string-password", "Password=${SQL_PASSWORD};Encrypt=False"), [])
         self.assertEqual(found("connection-string-password", "password={Pwd} was used"), [])
         self.assertEqual(found("connection-string-password", "Password=<your-password>"), [])
         # A name that merely ends in the keyword is an assignment, not a
@@ -236,8 +248,7 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("aws-access-key-id", "akiaiosfodnn7example"), [])
 
     def test_aws_secret_access_key(self):
-        self.assertEqual(found("aws-secret-access-key", f"aws_secret_access_key={AWS_SECRET[:39]}"),
-                         [])
+        self.assertEqual(found("aws-secret-access-key", f"aws_secret_access_key={AWS_SECRET[:39]}"), [])
         self.assertEqual(found("aws-secret-access-key", f"unrelated_value = {AWS_SECRET}"), [])
 
     def test_github_token(self):
@@ -269,8 +280,7 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("model-provider-api-key", "xai-tooshort"), [])
         # `sk-ant` is a prefix of ordinary English, and the hyphen after it is
         # the only thing that says so.
-        self.assertEqual(
-            found("model-provider-api-key", "sk-antique-furniture-catalogue-2026"), [])
+        self.assertEqual(found("model-provider-api-key", "sk-antique-furniture-catalogue-2026"), [])
 
     def test_credential_assignment(self):
         self.assertEqual(found("credential-assignment", 'ClientSecret = "abcdefg"'), [])
@@ -281,8 +291,7 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("credential-assignment", 'seen[token] = "abcdefgh"'), [])
         # Keycloak's realm export carries `webAuthnPolicyPasswordless*`
         # keys. The word inside them is the opposite of a credential.
-        self.assertEqual(
-            found("credential-assignment", '"webAuthnPolicyPasswordlessRpId": "keycloak"'), [])
+        self.assertEqual(found("credential-assignment", '"webAuthnPolicyPasswordlessRpId": "keycloak"'), [])
 
     def test_env_assignment(self):
         # A constructor storing its parameter. This is the one false positive
@@ -297,10 +306,21 @@ class NearMisses(unittest.TestCase):
         self.assertEqual(found("env-assignment", "# SQL_PASSWORD=Tr0ub4dor"), [])
         # Each shape of expression with no blank in it: a call, open or closed, an index, a read of its result, and
         # a prefixed string literal.
-        for value in ("command.split()", "re.compile(", "tokens[index]", "token[:-1]", "match.group(0).value",
-                      "table.Column<byte[]>(", 'base64.b64encode(raw).decode("ascii")', "r'[a-z]{8}'",
-                      'configuration["Payments:ApiKey"]!', "Find(id)?.Value", "Find(id)!.Value!", "store?.Find(id)",
-                      '$"local-dev-{service}"'):
+        for value in (
+            "command.split()",
+            "re.compile(",
+            "tokens[index]",
+            "token[:-1]",
+            "match.group(0).value",
+            "table.Column<byte[]>(",
+            'base64.b64encode(raw).decode("ascii")',
+            "r'[a-z]{8}'",
+            'configuration["Payments:ApiKey"]!',
+            "Find(id)?.Value",
+            "Find(id)!.Value!",
+            "store?.Find(id)",
+            '$"local-dev-{service}"'
+        ):
             with self.subTest(value):
                 self.assertEqual(found("env-assignment", f"        token = {value}"), [])
         self.assertEqual(found("env-assignment", "        token = tokens[index]  # the next one"), [])
@@ -388,9 +408,15 @@ class Values(unittest.TestCase):
     """`literal()` — the structural half, which is the half the code may decide."""
 
     def test_a_bare_variable_reference_carries_nothing(self):
-        for reference in ("${SQL_PASSWORD}", "$PGPASSWORD", "%SQL_PASSWORD%",
-                          "{{ .Values.db.password }}", "{Pwd}", "<your-password>",
-                          "$(OrderingRuntimePassword)"):
+        for reference in (
+            "${SQL_PASSWORD}",
+            "$PGPASSWORD",
+            "%SQL_PASSWORD%",
+            "{{ .Values.db.password }}",
+            "{Pwd}",
+            "<your-password>",
+            "$(OrderingRuntimePassword)"
+        ):
             self.assertEqual(secret_scan.literal(reference), "", reference)
 
     def test_a_defaulted_reference_is_judged_on_its_default(self):
@@ -499,8 +525,7 @@ class AsciiOutput(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "tree"
             root.mkdir()
-            (root / "café.env").write_text(
-                "SECRET_TOKEN=überg3heim-passwort\n", encoding="utf-8")
+            (root / "café.env").write_text("SECRET_TOKEN=überg3heim-passwort\n", encoding="utf-8")
             code, out, err = run(root)
 
         self.assertEqual(code, 1)
@@ -559,12 +584,12 @@ class AllowList(unittest.TestCase):
         # and an entry is read from whichever file covers its tree.
         with tempfile.TemporaryDirectory() as directory:
             allowed = Path(directory)
+            allow_file(allowed, "a.txt | credential-assignment | abc123def456 | The first tree's.", name="one.txt")
             allow_file(
-                allowed, "a.txt | credential-assignment | abc123def456 | The first tree's.",
-                name="one.txt")
-            allow_file(
-                allowed, "b.txt | credential-assignment | 456def123abc | The second tree's.",
-                covers="b.txt", name="two.txt")
+                allowed,
+                "b.txt | credential-assignment | 456def123abc | The second tree's.",
+                covers="b.txt",
+                name="two.txt")
             entries, problems = secret_scan.read_allowed(allowed)
 
         self.assertEqual([], problems)
@@ -638,8 +663,7 @@ class AllowList(unittest.TestCase):
                 Path(directory),
                 "a.txt | credential-assignment | abc123def456 | A perfectly good reason.")
             path.write_text(
-                path.read_text(encoding="utf-8").replace(
-                    "# header\n", "# header\n# covers: a.txt\n"),
+                path.read_text(encoding="utf-8").replace("# header\n", "# header\n# covers: a.txt\n"),
                 encoding="utf-8")
             _, problems = secret_scan.read_allowed(path)
         self.assertEqual(len(problems), 1)
@@ -654,7 +678,8 @@ class AllowList(unittest.TestCase):
                 allowed,
                 "deploy/compose/x.yml | credential-assignment | abc123def456 | "
                 "Filed in the parent, owned by the child.",
-                covers="deploy/", name="deploy.txt")
+                covers="deploy/",
+                name="deploy.txt")
             allow_file(allowed, covers="deploy/compose/", name="deploy-compose.txt")
             _, problems = secret_scan.read_allowed(allowed)
 
@@ -672,12 +697,14 @@ class AllowList(unittest.TestCase):
                 allowed,
                 "deploy/helm/values.yaml | credential-assignment | 456def123abc | "
                 "The parent still covers what no child claims.",
-                covers="deploy/", name="deploy.txt")
+                covers="deploy/",
+                name="deploy.txt")
             allow_file(
                 allowed,
                 "deploy/compose/x.yml | credential-assignment | abc123def456 | "
                 "Filed in the file that covers it.",
-                covers="deploy/compose/", name="deploy-compose.txt")
+                covers="deploy/compose/",
+                name="deploy-compose.txt")
             entries, problems = secret_scan.read_allowed(allowed)
 
         self.assertEqual([], problems)
@@ -867,10 +894,12 @@ class Walking(unittest.TestCase):
         draws are not all called `obj` or `bin`, so each real path is planted
         separately and the file count says the walk declined it.
         """
-        for relative in ("artifacts/obj/Catalog.Api/debug",
-                         "artifacts/bin/Catalog.Api/debug",
-                         "artifacts/publish/Catalog.Api/release",
-                         "artifacts/package/release"):
+        for relative in (
+            "artifacts/obj/Catalog.Api/debug",
+            "artifacts/bin/Catalog.Api/debug",
+            "artifacts/publish/Catalog.Api/release",
+            "artifacts/package/release"
+        ):
             with self.subTest(relative), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 planted = root / relative
@@ -888,8 +917,7 @@ class Walking(unittest.TestCase):
         says the walk declined it, and the second subtest says the exclusion is
         that path and not every directory named `worktrees`.
         """
-        for relative, expected in ((".claude/worktrees/feature/src", 0),
-                                   ("src/worktrees", 1)):
+        for relative, expected in ((".claude/worktrees/feature/src", 0), ("src/worktrees", 1)):
             with self.subTest(relative), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 planted = root / relative
@@ -903,10 +931,12 @@ class Walking(unittest.TestCase):
         # The first line is the real one from the sync that took token-rules.md; the others say
         # the exemption is that root path and a value that is exactly a sha256, not the file.
         digest = '{"docs/harness/token-rules.md": "' + "cd83a078de693e468130242357b1eb6994df7e5beb0fad5c5dff510c6e4c7300"
-        for relative, line, expected in ((".harness/manifest.json", digest + '"}\n', 0),
-                                         ("src/.harness/manifest.json", digest + '"}\n', 1),
-                                         (".harness/manifest.json", digest + 'ff"}\n', 1),
-                                         (".harness/manifest.json", f'{{"aws": "{AWS_ID}"}}\n', 1)):
+        for relative, line, expected in (
+            (".harness/manifest.json", digest + '"}\n', 0),
+            ("src/.harness/manifest.json", digest + '"}\n', 1),
+            (".harness/manifest.json", digest + 'ff"}\n', 1),
+            (".harness/manifest.json", f'{{"aws": "{AWS_ID}"}}\n', 1)
+        ):
             with self.subTest(relative), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 planted = root / relative

@@ -35,8 +35,9 @@ FENCE = re.compile(r"^\s*(?:>\s*)*(```|~~~)")
 def fail(problems: list[str]) -> int:
     if not problems:
         return 0
-    print(f"domain-name-gate: {len(problems)} block(s) naming a reference service without the marker:\n",
-          file=sys.stderr)
+    print(
+        f"domain-name-gate: {len(problems)} block(s) naming a reference service without the marker:\n",
+        file=sys.stderr)
     for problem in problems:
         print(f"  - {problem}", file=sys.stderr)
     return 1

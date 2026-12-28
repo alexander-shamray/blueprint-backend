@@ -38,8 +38,12 @@ def read_run(gh: Gh, repo: str, run_id: str) -> str:
     A run with no job was replaced while it queued, or cancelled by hand before it started,
     and no annotation tells the two apart; ADR-196 accepts the second.
     """
-    jobs = gh("api", "--paginate", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
-              "--jq", '.jobs[] | [.id, .conclusion] | @tsv').splitlines()
+    jobs = gh(
+        "api",
+        "--paginate",
+        f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
+        "--jq",
+        '.jobs[] | [.id, .conclusion] | @tsv').splitlines()
     if not jobs:
         return ""
     messages: list[str] = []
@@ -47,8 +51,12 @@ def read_run(gh: Gh, repo: str, run_id: str) -> str:
         job, conclusion = line.split("\t")
         if conclusion in _PASSED:
             continue
-        notes = gh("api", "--paginate", f"repos/{repo}/check-runs/{job}/annotations?per_page=100",
-                   "--jq", '.[] | select(.annotation_level == "failure") | .message')
+        notes = gh(
+            "api",
+            "--paginate",
+            f"repos/{repo}/check-runs/{job}/annotations?per_page=100",
+            "--jq",
+            '.[] | select(.annotation_level == "failure") | .message')
         messages.extend(notes.splitlines())
     return read_reason(messages)
 

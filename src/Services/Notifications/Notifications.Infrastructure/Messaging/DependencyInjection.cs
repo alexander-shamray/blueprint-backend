@@ -168,10 +168,12 @@ public static class DependencyInjection
 
     // Both buses' broker: the host's and the operator switch's topology bus, which must not drift apart.
     private static void UseBroker(IRabbitMqBusFactoryConfigurator cfg, Uri broker) =>
-        cfg.Host(broker, host =>
-        {
-            // MassTransit reads TLS from the port and trusts any chain, so the scheme asks (ADR-079).
-            if (TransportSecurity.IsTls(broker))
-                host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
-        });
+        cfg.Host(
+            broker,
+            host =>
+            {
+                // MassTransit reads TLS from the port and trusts any chain, so the scheme asks (ADR-079).
+                if (TransportSecurity.IsTls(broker))
+                    host.UseSsl(ssl => ssl.EnforcePolicyErrors(SslPolicyErrors.RemoteCertificateChainErrors));
+            });
 }

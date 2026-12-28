@@ -72,9 +72,7 @@ class MergeTests(unittest.TestCase):
     def test_union_covers_a_line_only_one_stage_reached(self) -> None:
         """Some lines are reached only by a test that needs a container."""
         unit = self.write("unit", report(("Ordering.Domain", "C", "M", [("1", 3), ("2", 0)])))
-        integration = self.write(
-            "integration", report(("Ordering.Domain", "C", "M", [("1", 0), ("2", 5)]))
-        )
+        integration = self.write("integration", report(("Ordering.Domain", "C", "M", [("1", 0), ("2", 5)])))
 
         hits = domain_coverage.merge([unit, integration])
 

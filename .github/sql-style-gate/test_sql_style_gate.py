@@ -50,7 +50,9 @@ class OnOnItsOwnLine(unittest.TestCase):
         self.assertEqual(
             messages("A.cs", "INNER JOIN OPENJSON(@Ids) WITH (Id BIGINT '$') AS d ON d.Id = o.Id"),
             ["INNER JOIN: put its ON on its own line"])
-        self.assertEqual(messages("A.cs", "INNER JOIN OPENJSON(@Ids) WITH (Id BIGINT '$') AS d\n    ON d.Id = o.Id"), [])
+        self.assertEqual(
+            messages("A.cs", "INNER JOIN OPENJSON(@Ids) WITH (Id BIGINT '$') AS d\n    ON d.Id = o.Id"),
+            [])
 
     def test_an_interpolated_or_variable_source_is_a_join(self) -> None:
         for source in ("{table} marker", "@Newest AS n", "#staged s", "[dbo].[T] t", "(VALUES (1)) AS v(x)"):
@@ -75,11 +77,15 @@ class AndAlignsWithTheOn(unittest.TestCase):
 
     def test_a_rowset_source_wrapping_before_its_on_is_still_judged(self) -> None:
         self.assertEqual(
-            messages("A.cs", "INNER JOIN OPENJSON(@Ids)\n    WITH (Id BIGINT '$') AS d\n    ON d.Id = o.Id AND d.Id > 0"),
+            messages(
+                "A.cs",
+                "INNER JOIN OPENJSON(@Ids)\n    WITH (Id BIGINT '$') AS d\n    ON d.Id = o.Id AND d.Id > 0"),
             ["an ON line packs a second predicate: give the AND its own line"])
 
     def test_an_and_on_its_own_line_passes(self) -> None:
-        self.assertEqual(messages("A.cs", f"{self.JOINED}    ON c.object_id = i.object_id\n    AND c.column_id = 1"), [])
+        self.assertEqual(
+            messages("A.cs", f"{self.JOINED}    ON c.object_id = i.object_id\n    AND c.column_id = 1"),
+            [])
 
     def test_an_and_inside_parentheses_or_quotes_is_one_predicate(self) -> None:
         self.assertEqual(messages("A.cs", f"{self.JOINED}    ON t.Id = s.Id\n    AND (s.A IS NULL OR s.A < 1)"), [])
@@ -91,8 +97,9 @@ class AndAlignsWithTheOn(unittest.TestCase):
         self.assertEqual(messages("A.cs", on), [])
         for connector in ("AND", "OR"):
             with self.subTest(connector=connector):
-                self.assertEqual(messages("A.cs", f"{on} {connector} c.Kind = 1"),
-                                 [f"an ON line packs a second predicate: give the {connector} its own line"])
+                self.assertEqual(
+                    messages("A.cs", f"{on} {connector} c.Kind = 1"),
+                    [f"an ON line packs a second predicate: give the {connector} its own line"])
 
     def test_a_merge_on_is_not_the_join_rule_and_is_not_judged(self) -> None:
         merge = "MERGE t AS target\nUSING (SELECT 1 AS Id) AS source\n    ON target.Id = source.Id AND target.A = 1"
@@ -105,8 +112,12 @@ class AndAlignsWithTheOn(unittest.TestCase):
 
 class WhatIsNotAJoin(unittest.TestCase):
     def test_an_identifier_or_prose_is_not_counted(self) -> None:
-        for line in ("    JOIN = re.compile(", "# Compensating now finalises on a JOIN — the stock half",
-                     "LINQ's join x in y on a equals b", "a `LEFT JOIN` makes the reader stop"):
+        for line in (
+            "    JOIN = re.compile(",
+            "# Compensating now finalises on a JOIN — the stock half",
+            "LINQ's join x in y on a equals b",
+            "a `LEFT JOIN` makes the reader stop"
+        ):
             with self.subTest(line=line):
                 self.assertEqual(gate.judge("a.py", line), ([], 0))
 
@@ -131,14 +142,22 @@ class WhatIsNotAJoin(unittest.TestCase):
 class Surface(unittest.TestCase):
     def test_the_plans_and_this_suite_are_not_read_and_the_rest_is(self) -> None:
         with tempfile.TemporaryDirectory() as root:
-            for name in ("docs/superpowers/plans/p.md", ".github/sql-style-gate/test_sql_style_gate.py",
-                         "docs/superpowersish.md", "src/A.cs"):
+            for name in (
+                "docs/superpowers/plans/p.md",
+                ".github/sql-style-gate/test_sql_style_gate.py",
+                "docs/superpowersish.md",
+                "src/A.cs"
+            ):
                 path = Path(root, name)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("JOIN b\n", encoding="utf-8")
-            result = gate.scan(Path(root), ["docs/superpowers/plans/p.md",
-                                            ".github/sql-style-gate/test_sql_style_gate.py",
-                                            "docs/superpowersish.md", "src/A.cs"])
+            result = gate.scan(
+                Path(root),
+                [
+                    "docs/superpowers/plans/p.md",
+                    ".github/sql-style-gate/test_sql_style_gate.py",
+                    "docs/superpowersish.md",
+                    "src/A.cs"])
             self.assertEqual(result.read, ["docs/superpowersish.md", "src/A.cs"])
             self.assertEqual([f.path for f in result.findings], ["src/A.cs"])
 
@@ -161,8 +180,9 @@ class Surface(unittest.TestCase):
     def test_a_tracked_bare_join_fails_the_run(self) -> None:
         with tempfile.TemporaryDirectory() as root:
             subprocess.run(["git", "init", "-q", root], check=True)
-            Path(root, "A.cs").write_text('const string Sql = """\nFROM a\nJOIN b\n    ON 1 = 1\n""";\n',
-                                          encoding="utf-8")
+            Path(root, "A.cs").write_text(
+                'const string Sql = """\nFROM a\nJOIN b\n    ON 1 = 1\n""";\n',
+                encoding="utf-8")
             subprocess.run(["git", "-C", root, "add", "A.cs"], check=True)
             self.assertEqual(gate.main(["--root", root]), 1)
 
@@ -185,8 +205,7 @@ class TheRealTree(unittest.TestCase):
 
     def test_every_tracked_file_naming_a_join_is_read(self) -> None:
         # Listed here rather than by gate.tracked, so a narrowed listing there cannot narrow this side too.
-        listing = subprocess.run(["git", "ls-files", "-z"], cwd=gate.REPO_ROOT, capture_output=True,
-                                 check=True).stdout
+        listing = subprocess.run(["git", "ls-files", "-z"], cwd=gate.REPO_ROOT, capture_output=True, check=True).stdout
         holding = []
         for path in (name.decode("utf-8") for name in listing.split(b"\0") if name):
             skipped = path.startswith(self.PLANS) or path == self.SUITE
@@ -201,10 +220,11 @@ class TheRealTree(unittest.TestCase):
         found = [path.relative_to(gate.REPO_ROOT).as_posix()
                  for path in gate.REPO_ROOT.glob("src/BuildingBlocks/*/Outbox/OutboxDispatcher.cs")]
         self.assertEqual(len(found), 1, found)
-        sites = (*found,
-                 "tests/Platform.IntegrationTests/Journey/PersonalDataScan.cs",
-                 "docs/backend-architecture/09-messaging.md",
-                 "docs/backend-architecture/06-cqrs.md")
+        sites = (
+            *found,
+            "tests/Platform.IntegrationTests/Journey/PersonalDataScan.cs",
+            "docs/backend-architecture/09-messaging.md",
+            "docs/backend-architecture/06-cqrs.md")
         for site in sites:
             with self.subTest(site=site):
                 text = (gate.REPO_ROOT / site).read_text(encoding="utf-8")

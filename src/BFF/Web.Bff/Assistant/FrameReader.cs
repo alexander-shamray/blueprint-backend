@@ -45,8 +45,18 @@ public sealed partial class FrameReader(
     /// <summary>What a client may be told to do next, in a closed list it words in the customer's language.</summary>
     public static readonly IReadOnlyList<string> Hints =
     [
-        "show_upper_shelves", "show_middle_shelves", "show_lower_shelves", "show_drawers", "show_door", "show_freezer",
-        "move_closer", "move_back", "hold_steady", "more_light", "point_at_fridge", Done
+        "show_upper_shelves",
+        "show_middle_shelves",
+        "show_lower_shelves",
+        "show_drawers",
+        "show_door",
+        "show_freezer",
+        "move_closer",
+        "move_back",
+        "hold_steady",
+        "more_light",
+        "point_at_fridge",
+        Done
     ];
 
     private const string Instructions = """

@@ -21,27 +21,34 @@ GIT_ID = "-c user.name=t -c user.email=t@example.invalid"
 
 
 def mutant(status, line=1, mutator="Equality mutation", replacement="a <= b"):
-    return {"id": "0", "status": status, "mutatorName": mutator, "replacement": replacement,
-            "location": {"start": {"line": line, "column": 1}, "end": {"line": line, "column": 2}}}
+    return {
+        "id": "0",
+        "status": status,
+        "mutatorName": mutator,
+        "replacement": replacement,
+        "location": {"start": {"line": line, "column": 1}, "end": {"line": line, "column": 2}}}
 
 
 def stryker_report(*mutants, root="C:\\work\\secsweep-abcdef\\src\\A.Domain"):
-    return {"projectRoot": root,
-            "files": {root + "\\Thing.cs": {"source": "if (a < b)\nreturn;\n", "mutants": list(mutants)}}}
+    return {
+        "projectRoot": root,
+        "files": {root + "\\Thing.cs": {"source": "if (a < b)\nreturn;\n", "mutants": list(mutants)}}}
 
 
 class ThePlan(unittest.TestCase):
 
     def test_each_domain_project_is_paired_with_its_test_project(self):
-        planned = ms.plan(["src/S/A/A.Domain/A.Domain.csproj"],
-                          ["tests/A.Domain.Tests/A.Domain.Tests.csproj", "tests/A.Api.Tests/A.Api.Tests.csproj"])
+        planned = ms.plan(
+            ["src/S/A/A.Domain/A.Domain.csproj"],
+            ["tests/A.Domain.Tests/A.Domain.Tests.csproj", "tests/A.Api.Tests/A.Api.Tests.csproj"])
         self.assertEqual([("A.Domain", "src/S/A/A.Domain", "tests/A.Domain.Tests")], planned)
 
     def test_a_domain_project_without_a_test_project_refuses_the_run(self):
         # Skipping it would report the project clean when nothing ran against it.
         with self.assertRaisesRegex(ms.Refusal, "B.Domain.Tests"):
-            ms.plan(["src/A.Domain/A.Domain.csproj", "src/B.Domain/B.Domain.csproj"],
-                    ["tests/A.Domain.Tests/A.Domain.Tests.csproj"])
+            ms.plan(
+                ["src/A.Domain/A.Domain.csproj", "src/B.Domain/B.Domain.csproj"],
+                ["tests/A.Domain.Tests/A.Domain.Tests.csproj"])
 
     def test_no_domain_project_refuses_the_run(self):
         with self.assertRaises(ms.Refusal):
@@ -52,21 +59,29 @@ class ThePlan(unittest.TestCase):
         domains = ms.tracked(REPO, "src/**/*.Domain.csproj")
         self.assertTrue(domains, "the pattern matched no domain project")
         planned = ms.plan_of(REPO)
-        self.assertEqual(sorted(str(Path(d).parent.as_posix()) for d in domains),
-                         sorted(directory for _, directory, _ in planned))
+        self.assertEqual(
+            sorted(str(Path(d).parent.as_posix()) for d in domains),
+            sorted(directory for _, directory, _ in planned))
 
 
 class AReport(unittest.TestCase):
 
     def test_undetected_mutants_are_listed_under_the_tracked_directory(self):
-        counts, rows = ms.summarise("A.Domain", stryker_report(
-            mutant("Killed"), mutant("Survived"), mutant("NoCoverage", line=2, mutator="Statement mutation",
-                                                          replacement=";"),
-            mutant("CompileError"), mutant("Ignored")), "src/S/A.Domain")
+        counts, rows = ms.summarise(
+            "A.Domain",
+            stryker_report(
+                mutant("Killed"),
+                mutant("Survived"),
+                mutant("NoCoverage", line=2, mutator="Statement mutation", replacement=";"),
+                mutant("CompileError"),
+                mutant("Ignored")),
+            "src/S/A.Domain")
         self.assertEqual({"Killed": 1, "Survived": 1, "NoCoverage": 1, "CompileError": 1, "Ignored": 1}, counts)
-        self.assertEqual([("src/S/A.Domain/Thing.cs", 1, "Survived", "Equality mutation", "a <= b", "if (a < b)"),
-                          ("src/S/A.Domain/Thing.cs", 2, "NoCoverage", "Statement mutation", ";", "return;")],
-                         rows)
+        self.assertEqual(
+            [
+                ("src/S/A.Domain/Thing.cs", 1, "Survived", "Equality mutation", "a <= b", "if (a < b)"),
+                ("src/S/A.Domain/Thing.cs", 2, "NoCoverage", "Statement mutation", ";", "return;")],
+            rows)
 
     def test_a_clean_report_lists_nothing_and_is_not_refused(self):
         counts, rows = ms.summarise("A.Domain", stryker_report(mutant("Killed"), mutant("Timeout")), "src/A.Domain")
@@ -98,10 +113,12 @@ class AReport(unittest.TestCase):
     def test_a_line_outside_cp1252_reaches_a_pipe(self):
         # Under -I a piped stdout on Windows keeps the locale's code page, which has no arrow.
         root = temp_root(self)
-        made = run_bash('cd "$R" && git init -q . && mkdir -p src/A.Domain tests/A.Domain.Tests'
-                        ' && echo x > src/A.Domain/A.Domain.csproj'
-                        ' && echo x > tests/A.Domain.Tests/A.Domain.Tests.csproj'
-                        f' && git add . && git {GIT_ID} commit -q -m init', R=root)
+        made = run_bash(
+            'cd "$R" && git init -q . && mkdir -p src/A.Domain tests/A.Domain.Tests'
+            ' && echo x > src/A.Domain/A.Domain.csproj'
+            ' && echo x > tests/A.Domain.Tests/A.Domain.Tests.csproj'
+            f' && git add . && git {GIT_ID} commit -q -m init',
+            R=root)
         self.assertEqual(0, made.returncode, made.stderr)
         report = stryker_report(mutant("Killed"), mutant("Survived"))
         next(iter(report["files"].values()))["source"] = "if (a < b) // a \u2192 b\n"
@@ -109,17 +126,23 @@ class AReport(unittest.TestCase):
         target = reports / "A.Domain" / "reports" / "mutation-report.json"
         target.parent.mkdir(parents=True)
         target.write_text(json.dumps(report), encoding="utf-8")
-        result = subprocess.run([sys.executable, "-I", str(SCRIPTS / "mutation_survivors.py"), "report",
-                                 str(reports), root], capture_output=True)
+        result = subprocess.run(
+            [sys.executable, "-I", str(SCRIPTS / "mutation_survivors.py"), "report", str(reports), root],
+            capture_output=True)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("a \u2192 b", result.stdout.decode("utf-8"))
 
     def test_render_prints_the_counts_and_each_site(self):
-        lines = ms.render("A.Domain", {"Killed": 3, "Survived": 1},
-                          [("src/A.Domain/Thing.cs", 1, "Survived", "Equality mutation", "a <= b", "if (a < b)")])
-        self.assertEqual(["project A.Domain killed 3 timeout 0 survived 1 nocoverage 0",
-                          "  src/A.Domain/Thing.cs:1 Survived Equality mutation -> a <= b",
-                          "      if (a < b)"], lines)
+        lines = ms.render(
+            "A.Domain",
+            {"Killed": 3, "Survived": 1},
+            [("src/A.Domain/Thing.cs", 1, "Survived", "Equality mutation", "a <= b", "if (a < b)")])
+        self.assertEqual(
+            [
+                "project A.Domain killed 3 timeout 0 survived 1 nocoverage 0",
+                "  src/A.Domain/Thing.cs:1 Survived Equality mutation -> a <= b",
+                "      if (a < b)"],
+            lines)
 
 
 class TheConfiguration(unittest.TestCase):
@@ -166,8 +189,10 @@ class TheHelper(unittest.TestCase):
 
     def setUp(self):
         self.repo = str(Path(temp_root(self)))
-        made = run_bash('cd "$R" && git init -q --initial-branch=main . && echo x > a.txt && git add a.txt'
-                        f' && git {GIT_ID} commit -q -m init', R=self.repo)
+        made = run_bash(
+            'cd "$R" && git init -q --initial-branch=main . && echo x > a.txt && git add a.txt'
+            f' && git {GIT_ID} commit -q -m init',
+            R=self.repo)
         self.assertEqual(0, made.returncode, made.stderr)
         self.bin = str(Path(temp_root(self)))
         stub = Path(self.bin, "dotnet")
@@ -177,15 +202,23 @@ class TheHelper(unittest.TestCase):
         detached = run_bash('cd "$R" && bash "$D" "$SHA" 2>/dev/null', R=self.repo, D=str(DETACH), SHA=sha)
         self.assertEqual(0, detached.returncode, detached.stderr)
         self.worktree = detached.stdout.strip()
-        self.addCleanup(lambda: run_bash('cd "$R" && bash "$D" "$W" >/dev/null 2>&1; rm -rf "$W.mutation"',
-                                         R=self.repo, D=str(DROP), W=self.worktree))
+        self.addCleanup(lambda: run_bash(
+            'cd "$R" && bash "$D" "$W" >/dev/null 2>&1; rm -rf "$W.mutation"',
+            R=self.repo,
+            D=str(DROP),
+            W=self.worktree))
 
     def run_helper(self, *args):
         # Arguments travel in the environment, which MSYS does not re-parse (`review_helpers.run_bash`).
         numbered = {f"A{i}": a for i, a in enumerate(args, 1)}
-        return run_bash('cd "$R" && set --; for ((i = 1; i <= N; i++)); do v="A$i"; set -- "$@" "${!v}"; done;'
-                        ' PATH="$B:$PATH" bash "$RUN" "$@"',
-                        R=self.repo, B=self.bin, RUN=str(RUN), N=str(len(args)), **numbered)
+        return run_bash(
+            'cd "$R" && set --; for ((i = 1; i <= N; i++)); do v="A$i"; set -- "$@" "${!v}"; done;'
+            ' PATH="$B:$PATH" bash "$RUN" "$@"',
+            R=self.repo,
+            B=self.bin,
+            RUN=str(RUN),
+            N=str(len(args)),
+            **numbered)
 
     def dotnet_calls(self):
         calls = Path(self.bin, "calls")
@@ -216,10 +249,12 @@ class TheHelper(unittest.TestCase):
         self.assertIn("already run", result.stderr)
 
     def commit_two_projects(self):
-        made = run_bash('cd "$W" && for p in A B; do mkdir -p "src/$p.Domain" "tests/$p.Domain.Tests"'
-                        ' && echo "<Project />" > "src/$p.Domain/$p.Domain.csproj"'
-                        ' && echo "<Project />" > "tests/$p.Domain.Tests/$p.Domain.Tests.csproj"; done'
-                        f' && git add src tests && git {GIT_ID} commit -q -m projects', W=self.worktree)
+        made = run_bash(
+            'cd "$W" && for p in A B; do mkdir -p "src/$p.Domain" "tests/$p.Domain.Tests"'
+            ' && echo "<Project />" > "src/$p.Domain/$p.Domain.csproj"'
+            ' && echo "<Project />" > "tests/$p.Domain.Tests/$p.Domain.Tests.csproj"; done'
+            f' && git add src tests && git {GIT_ID} commit -q -m projects',
+            W=self.worktree)
         self.assertEqual(0, made.returncode, made.stderr)
 
     def dotnet_answers(self, framework):
@@ -239,8 +274,10 @@ class TheHelper(unittest.TestCase):
         self.dotnet_answers("net10.0")
         result = self.run_helper(self.worktree)
         self.assertNotIn("Stryker failed", result.stderr)
-        self.assertEqual(["A.Domain.Tests", "B.Domain.Tests"], [call.split(" ", 1)[0] for call in self.stryker_calls()],
-                         result.stderr)
+        self.assertEqual(
+            ["A.Domain.Tests", "B.Domain.Tests"],
+            [call.split(" ", 1)[0] for call in self.stryker_calls()],
+            result.stderr)
 
     def test_each_run_names_the_framework_its_project_evaluates_to(self):
         # Why the framework is named: docs/testing.md, Mutation.

@@ -117,7 +117,10 @@ class Rerun(unittest.TestCase):
         self.attempts = [("2", "completed", "cancelled")]
         for reason, second in (("", "replaced"), (read_cancelled_run.HIT_TIME_LIMIT, "red")):
             with self.subTest(reason=reason), unittest.mock.patch.object(
-                    read_cancelled_run, "read_run", return_value=reason):
+                read_cancelled_run,
+                "read_run",
+                return_value=reason
+            ):
                 outputs = self.run_it()
                 self.assertEqual(outputs["second"], second)
                 self.assertIn(reason, outputs["why"])
@@ -179,8 +182,10 @@ class Rerun(unittest.TestCase):
 
     def test_a_red_publish_a_newer_run_published_stands_down(self) -> None:
         self.jobs = [*JOBS, RED_IMAGE, RED_PACKAGES]
-        self.newer(r9=[{"name": IMAGE_LEG, "pushes": ["success"]}], r8=None,
-                   r10=[{"name": "publish-packages", "pushes": ["success", "success"]}])
+        self.newer(
+            r9=[{"name": IMAGE_LEG, "pushes": ["success"]}],
+            r8=None,
+            r10=[{"name": "publish-packages", "pushes": ["success", "success"]}])
 
         self.assertEqual(self.run_it()["second"], "superseded")
         self.assertFalse(any(call[:2] == ("run", "rerun") for call in self.calls))
@@ -350,8 +355,12 @@ class CommandLine(unittest.TestCase):
         stub.attempts = [("2", "completed", "success")]
         with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
             output = Path(directory) / "out"
-            code = rerun_red_run.main(["rerun_red_run.py", REPO, RUN], stub.gh,
-                                      {**ENV, "GITHUB_OUTPUT": str(output)}, stub.sleep, lambda: stub.now)
+            code = rerun_red_run.main(
+                ["rerun_red_run.py", REPO, RUN],
+                stub.gh,
+                {**ENV, "GITHUB_OUTPUT": str(output)},
+                stub.sleep,
+                lambda: stub.now)
             text = output.read_text(encoding="utf-8")
 
         self.assertEqual(code, 0)
@@ -388,8 +397,10 @@ class TheShippedWorkflow(unittest.TestCase):
                              if pushes.search(step.get("run", ""))]
                     pushing = [name for name in named if not name.startswith(retags)]
                     self.assertTrue(pushing)
-                    self.assertEqual([name for name in pushing
-                                      if not name.startswith(rerun_red_run.PUBLISHING_STEP)], [])
+                    self.assertEqual(
+                        [name for name in pushing
+                         if not name.startswith(rerun_red_run.PUBLISHING_STEP)],
+                        [])
 
         self.assertEqual(publishing, [rerun_red_run.IMAGES, rerun_red_run.PACKAGES])
 
@@ -422,8 +433,7 @@ class TheShippedWorkflow(unittest.TestCase):
 
         self.assertEqual(write["env"].strip(), "MATCHED: ${{ steps.changes.outputs.changes }}")
         self.assertIn(f"> {rerun_red_run.MATCHED}.json", write["run"])
-        self.assertEqual((keep["name"], keep["path"]),
-                         (rerun_red_run.MATCHED, f"{rerun_red_run.MATCHED}.json"))
+        self.assertEqual((keep["name"], keep["path"]), (rerun_red_run.MATCHED, f"{rerun_red_run.MATCHED}.json"))
         self.assertEqual({write["if"], keep["if"]}, {"github.event_name == 'push'"})
 
 

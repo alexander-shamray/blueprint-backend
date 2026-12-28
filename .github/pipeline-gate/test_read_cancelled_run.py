@@ -51,9 +51,11 @@ class ReadingTests(unittest.TestCase):
         reason = read_cancelled_run.read_run(self.gh, "o/r", "7")
 
         self.assertEqual(reason, read_cancelled_run.HIT_TIME_LIMIT)
-        self.assertEqual([call[2] for call in self.calls[1:]], [
-            "repos/o/r/check-runs/3/annotations?per_page=100",
-            "repos/o/r/check-runs/4/annotations?per_page=100"])
+        self.assertEqual(
+            [call[2] for call in self.calls[1:]],
+            [
+                "repos/o/r/check-runs/3/annotations?per_page=100",
+                "repos/o/r/check-runs/4/annotations?per_page=100"])
 
     def test_a_run_replaced_while_it_queued_has_no_job_and_is_not_red(self) -> None:
         self.replies["repos/o/r/actions/runs/7/jobs?per_page=100"] = ""

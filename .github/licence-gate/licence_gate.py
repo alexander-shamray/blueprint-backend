@@ -195,8 +195,10 @@ def tracked_files(root: Path) -> set[Path]:
     """
     if not (root / ".git").exists():
         return set()
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached"],
-                            capture_output=True, check=True).stdout
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached"],
+        capture_output=True,
+        check=True).stdout
     return {root / os.fsdecode(name) for name in listed.split(b"\0") if name}
 
 
@@ -367,8 +369,15 @@ def published_projects(root: Path) -> tuple[list[tuple[str, tuple[str, ...]]], l
 
 def restore_as_published(root: Path, project: str, properties: tuple[str, ...], artifacts: Path) -> None:
     """Restore one project with its image's own properties, apart from the solution's restore."""
-    subprocess.run(["dotnet", "restore", str(root / project), f"-p:ArtifactsPath={artifacts}",
-                    *(f"-p:{value}" for value in properties)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(
+        [
+            "dotnet",
+            "restore",
+            str(root / project),
+            f"-p:ArtifactsPath={artifacts}",
+            *(f"-p:{value}" for value in properties)],
+        check=True,
+        stdout=subprocess.DEVNULL)
 
 
 def declared_licence(package: Path) -> str:
@@ -405,8 +414,13 @@ def expression_allowed(expression: str, allowed: set[str]) -> bool:
                for choice in expression.split(" OR "))
 
 
-def audit_published(root: Path, artifacts: Path, register: Path, allowed: set[str],
-                    restore=restore_as_published) -> tuple[list[str], int]:
+def audit_published(
+    root: Path,
+    artifacts: Path,
+    register: Path,
+    allowed: set[str],
+    restore=restore_as_published
+) -> tuple[list[str], int]:
     """Every published package nobody cleared, transitive ones included, and how many were read."""
     published, findings = published_projects(root)
     holders: dict[tuple[str, str], tuple[Path | None, set[str]]] = {}
@@ -428,8 +442,10 @@ def audit_published(root: Path, artifacts: Path, register: Path, allowed: set[st
                 if library.get("type") != "package" or all(file.endswith("_._") for file in files):
                     continue
                 relative = assets["libraries"][key]["path"]
-                folder = next((Path(base) / relative for base in assets["packageFolders"]
-                               if (Path(base) / relative).is_dir()), None)
+                folder = next(
+                    (Path(base) / relative for base in assets["packageFolders"]
+                     if (Path(base) / relative).is_dir()),
+                    None)
                 identity, version = key.split("/", 1)
                 holders.setdefault((identity, version), (folder, set()))[1].add(name)
 
@@ -468,8 +484,12 @@ def audit_published(root: Path, artifacts: Path, register: Path, allowed: set[st
     return findings, len(holders)
 
 
-def audit(pins: set[str], rows: list[tuple[list[str], str]], allowed: set[str],
-          kept_out: frozenset[str] = frozenset()) -> list[str]:
+def audit(
+    pins: set[str],
+    rows: list[tuple[list[str], str]],
+    allowed: set[str],
+    kept_out: frozenset[str] = frozenset()
+) -> list[str]:
     """Every disagreement between the pins and the register, worst first.
 
     What each refusal means is the README's (*What it refuses*). A pin in
@@ -536,8 +556,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allowed", type=Path, default=DEFAULT_ALLOWED)
     parser.add_argument("--chapters", type=Path, default=DEFAULT_CHAPTERS)
     parser.add_argument("--projects", type=Path, default=REPO_ROOT)
-    parser.add_argument("--published", action="store_true",
-                        help="also read every package the images publish, which needs a restore first")
+    parser.add_argument(
+        "--published",
+        action="store_true",
+        help="also read every package the images publish, which needs a restore first")
     args = parser.parse_args(argv)
 
     pins = read_pins(args.pins)
@@ -551,8 +573,7 @@ def main(argv: list[str] | None = None) -> int:
     findings += scan_projects(args.projects, args.pins)
     published = 0
     if args.published:
-        uncleared, published = audit_published(
-            args.projects, args.projects / "artifacts", args.register, allowed)
+        uncleared, published = audit_published(args.projects, args.projects / "artifacts", args.register, allowed)
         findings += uncleared
 
     if findings:
