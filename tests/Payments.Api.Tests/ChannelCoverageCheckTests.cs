@@ -50,6 +50,18 @@ public sealed class ChannelCoverageCheckTests(ServiceFixture fixture) : IAsyncLi
     }
 
     [Fact]
+    public async Task Names_the_channel_of_a_cancelled_payment_still_to_be_checked()
+    {
+        // The loop asks that channel until it knows no money is held for the cancelled order (ADR-252).
+        Guid order = await IntentAsync("Cancelled", "retired");
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentIntents SET NextCheckAt = SYSDATETIMEOFFSET() WHERE OrderId = {0}",
+            order);
+
+        (await Check().UnconfiguredAsync(TestContext.Current.CancellationToken)).ShouldBe(["retired"]);
+    }
+
+    [Fact]
     public async Task Ignores_a_channel_only_closed_intents_name()
     {
         // No provider is called again for a declined or cancelled payment, so its channel may go.
