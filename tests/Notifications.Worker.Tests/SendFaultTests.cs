@@ -67,7 +67,7 @@ public sealed class SendFaultTests(ServiceFixture fixture) : IAsyncLifetime
     public async Task A_relay_refusing_every_attempt_opens_the_breaker_and_the_next_pass_claims_nothing()
     {
         using NotificationsWorkerFactory host = fixture.NewWorkerHost();
-        await fixture.Relay.RefuseRecipientsAsync(451, Ct);
+        await fixture.Relay.RefuseSendersAsync(451, Ct);
         await OwedAsync(Guid.CreateVersion7());
         await OwedAsync(Guid.CreateVersion7());
 

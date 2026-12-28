@@ -27,6 +27,9 @@ public sealed class MailUnavailableException : Exception
 
     public MailFault Cause { get; }
 
+    /// <summary>Whether the relay declined this one mailbox for now, which says nothing of the next one.</summary>
+    public bool OfRecipient { get; init; }
+
     /// <summary>The relay's reply code, where it gave one; its words are never kept.</summary>
     public int? SmtpStatus { get; }
 }

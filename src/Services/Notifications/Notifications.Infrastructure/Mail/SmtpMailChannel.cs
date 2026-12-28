@@ -128,7 +128,11 @@ internal sealed partial class SmtpMailChannel(
             throw new MailUnavailableException(
                 $"Message {id.LocalPart} met {Named(e)}{code} while {Describe(phase)}.",
                 cause,
-                status);
+                status)
+            {
+                OfRecipient = e is SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } &&
+                    cause == MailFault.Transient
+            };
         }
 
         await QuitAsync(client, attempt);
