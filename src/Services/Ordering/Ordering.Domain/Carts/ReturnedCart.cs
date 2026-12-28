@@ -15,6 +15,11 @@ public sealed class ReturnedCart
     /// <summary>Held so that a second return finds the first; the sender is not told it.</summary>
     public CustomerId Recipient { get; private set; }
 
+    /// <summary>What the last return brought, settled or not, so that a repeat of it brings back nothing settled.
+    /// </summary>
+    /// <remarks>Null in a row of the release before, which kept <see cref="CopyChangedAt"/> alone.</remarks>
+    public IReadOnlyList<CartDifference>? Returned { get; private set; }
+
     /// <summary>When the copy had last changed, so that a repeat of a return brings back nothing settled.</summary>
     /// <remarks>Not its version, which starts again where the cart was deleted as abandoned (ADR-355).</remarks>
     public DateTimeOffset CopyChangedAt { get; private set; }
@@ -40,15 +45,18 @@ public sealed class ReturnedCart
             Sender = shared.Sender,
             Recipient = copy.CustomerId
         };
-        returned.Take(shared, copy, now);
+        returned.Take(shared, copy, CartDifference.Between(shared.Lines, copy.Lines), now);
 
         return returned;
     }
 
     public void Replace(SharedCart shared, Cart copy, DateTimeOffset now)
     {
-        if (copy.ChangedAt != CopyChangedAt)
-            Take(shared, copy, now);
+        IReadOnlyList<CartDifference> differences = CartDifference.Between(shared.Lines, copy.Lines);
+
+        // The cart's own instant moves with its address, codes and currency too, which are no difference.
+        if (copy.ChangedAt != CopyChangedAt && Returned?.ToHashSet().SetEquals(differences) != true)
+            Take(shared, copy, differences, now);
     }
 
     /// <summary>Null where the copy did not change the product, or its sender has settled it.</summary>
@@ -56,11 +64,12 @@ public sealed class ReturnedCart
 
     public void Settle(ProductId product) => Differences = [.. Differences.Where(d => d.Product != product)];
 
-    private void Take(SharedCart shared, Cart copy, DateTimeOffset now)
+    private void Take(SharedCart shared, Cart copy, IReadOnlyList<CartDifference> differences, DateTimeOffset now)
     {
         CopyChangedAt = copy.ChangedAt;
         Currency = shared.Currency;
-        Differences = CartDifference.Between(shared.Lines, copy.Lines);
+        Differences = differences;
+        Returned = differences;
         ReturnedAt = now;
     }
 }

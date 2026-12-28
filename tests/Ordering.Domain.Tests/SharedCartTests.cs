@@ -145,6 +145,13 @@ public class SharedCartTests
         returned.ReturnedAt.ShouldBe(Opened);
 
         _copy.Set(Cheese, 3m, "KZT", Later);
+        _copy.Set(Cheese, 2m, "KZT", Later);
+        returned.Replace(shared, _copy, Later);
+
+        returned.Differences.ShouldHaveSingleItem("the copy changed and what it returns did not")
+            .Product.ShouldBe(Lamp);
+
+        _copy.Set(Cheese, 3m, "KZT", Later);
         returned.Replace(shared, _copy, Later);
 
         returned.Differences.ShouldBe([new CartDifference(Cheese, 1.5m, 3m), new CartDifference(Lamp, 1m, null)]);

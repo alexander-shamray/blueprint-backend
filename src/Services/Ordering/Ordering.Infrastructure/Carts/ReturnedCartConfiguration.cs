@@ -28,6 +28,14 @@ internal sealed class ReturnedCartConfiguration : IEntityTypeConfiguration<Retur
                 SharedCartMapping.Whole<CartDifference>())
             .HasColumnType("nvarchar(max)");
 
+        builder
+            .Property(c => c.Returned)
+            .HasConversion(
+                differences => CartJson.Write(differences!),
+                json => CartJson.ReadDifferences(json),
+                SharedCartMapping.Whole<CartDifference>())
+            .HasColumnType("nvarchar(max)");
+
         // The sender settles under their own lock and the recipient returns under theirs, so a difference settled
         // out of what a second return has just replaced answers §10.5's 409.
         builder.Property(c => c.ReturnedAt).IsConcurrencyToken();
