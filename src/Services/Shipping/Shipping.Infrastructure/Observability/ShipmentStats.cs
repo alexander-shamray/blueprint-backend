@@ -25,17 +25,26 @@ internal sealed class ShipmentStats(IDbConnectionFactory connections) : IShipmen
     private const int CommandTimeoutSeconds = 2;
 
     /// <summary>Live rows past a worker's first failed pass (ADR-054); <c>Attempts</c> only if claimable.</summary>
+    /// <remarks>Each half rides its claim's filtered index, as the table is never purged; a row both passes failed on
+    /// is one row of the <c>UNION</c>. A live row that was polled always has a <c>NextPollAt</c>.</remarks>
     private const string WaitingSql =
         """
-        SELECT COUNT(*)
-        FROM shipping.Shipments
-        WHERE Status = @Status
-            AND TerminalAt IS NULL
-            AND (PollAttempts > 0
-                OR (Attempts > 0
-                    AND Status IN ('Pending', 'Booked')
-                    AND CancellationRefusedAt IS NULL
-                    AND (Status = 'Pending' OR CancellationRequestedAt IS NOT NULL)));
+        SELECT State = w.Status, Shipments = COUNT(*)
+        FROM (
+            SELECT Id, Status
+            FROM shipping.Shipments
+            WHERE NextPollAt IS NOT NULL
+                AND TerminalAt IS NULL
+                AND PollAttempts > 0
+            UNION
+            SELECT Id, Status
+            FROM shipping.Shipments
+            WHERE Status IN ('Pending', 'Booked')
+                AND CancellationRefusedAt IS NULL
+                AND TerminalAt IS NULL
+                AND Attempts > 0
+                AND (Status = 'Pending' OR CancellationRequestedAt IS NOT NULL)) w
+        GROUP BY w.Status;
         """;
 
     // Each claim's own population, aged from when each row became due; NULL is no wait. Shipment.Cancel stamps
@@ -72,20 +81,19 @@ internal sealed class ShipmentStats(IDbConnectionFactory connections) : IShipmen
 
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 
-    public int WaitingCount(string state) =>
+    public IReadOnlyDictionary<string, int> Waiting() =>
         _cache.GetOrCreate(
-            state,
+            WaitingSql,
             entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheFor;
                 using IDbConnection connection = connections.Create();
 
-                return connection.ExecuteScalar<int>(
-                    new CommandDefinition(
-                        WaitingSql,
-                        new { Status = state },
-                        commandTimeout: CommandTimeoutSeconds));
-            });
+                return connection
+                    .Query<(string State, int Shipments)>(
+                        new CommandDefinition(WaitingSql, commandTimeout: CommandTimeoutSeconds))
+                    .ToDictionary(row => row.State, row => row.Shipments, StringComparer.Ordinal);
+            })!;
 
     public double FulfilmentOverdueSeconds() => OverdueSeconds(FulfilmentOverdueSql);
 
@@ -106,7 +114,7 @@ internal sealed class ShipmentStats(IDbConnectionFactory connections) : IShipmen
                         commandTimeout: CommandTimeoutSeconds));
             });
 
-    // Keyed by the statement, which no state's name equals; floored, as host-stamped instants meet the engine's clock.
+    // Keyed by the statement; floored, as host-stamped instants meet the engine's clock.
     private double OverdueSeconds(string sql) =>
         _cache.GetOrCreate(
             sql,

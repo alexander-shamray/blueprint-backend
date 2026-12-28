@@ -63,27 +63,22 @@ public sealed class ShipmentMetrics
     /// <remarks>Contained, since the collector abandons its pass on an exception (§13.6).</remarks>
     private static List<Measurement<double>> PerState(IShipmentStats stats, ILogger logger)
     {
-        List<Measurement<double>> measurements = [];
-
-        foreach (ShipmentStatus status in Enum.GetValues<ShipmentStatus>())
+        try
         {
-            int waiting;
+            IReadOnlyDictionary<string, int> waiting = stats.Waiting();
 
-            try
-            {
-                waiting = stats.WaitingCount(status.ToString());
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                // Every state is dropped: one missing from a `sum by (state)` reads as a healthy zero, not as no data.
-                GaugeReadFailed(logger, exception);
-                return [];
-            }
-
-            measurements.Add(new Measurement<double>(waiting, Tag(status)));
+            return
+            [
+                .. Enum.GetValues<ShipmentStatus>()
+                    .Select(s => new Measurement<double>(waiting.GetValueOrDefault(s.ToString()), Tag(s)))
+            ];
         }
-
-        return measurements;
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // No state is reported: one missing from a `sum by (state)` reads as a healthy zero, not as no data.
+            GaugeReadFailed(logger, exception);
+            return [];
+        }
     }
 
     /// <summary>Both passes or neither: one missing from a <c>max by (pass)</c> reads as no wait.</summary>

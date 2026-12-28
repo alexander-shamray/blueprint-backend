@@ -58,6 +58,23 @@ public sealed class WaitingGaugeTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_row_both_passes_failed_on_is_counted_once_beside_another_states()
+    {
+        Shipment booked = await fixture.BookedAsync("SIM-TRANSIT");
+        await fixture.RequestCancellationAsync(booked.Id);
+        await fixture.SetAttemptsAsync(booked.Id, 1);
+        await fixture.SetPollAttemptsAsync(booked.Id, 1);
+        FulfilmentSteps steps = new(fixture);
+        Guid order = await steps.PackAsync(FulfilmentSteps.Kazakh);
+        await fixture.SetAttemptsAsync(new ShipmentId(await steps.ShipmentIdAsync(order)), 1);
+
+        List<(string Tag, double Value)> measured = ReadGauge("shipping.shipments.waiting", "state");
+
+        measured.ShouldContain(m => m.Tag == "Booked" && m.Value == 1);
+        measured.ShouldContain(m => m.Tag == "Pending" && m.Value == 1);
+    }
+
+    [Fact]
     public async Task A_fulfilment_count_no_claim_will_act_on_is_not_counted()
     {
         // A cancel that failed and then a collection: the row is Dispatched,
