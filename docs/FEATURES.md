@@ -99,9 +99,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   for once the customer agrees to it; off by default
   ([ADR-379](backend-architecture/adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)).
 - An answer to a higher price on an order not paid for in time, and a lower one
-  taken without a question. Nothing starts it yet: the hold is off by default
-  and the saga does not ask for it
-  ([ADR-420](backend-architecture/adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
+  taken without a question; the order is then paid by a new payment, once the
+  first has ended. Off by default, with the price hold
+  ([ADR-420](backend-architecture/adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md),
+  [ADR-428](backend-architecture/adr/ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)).
 - An address book with delivery details
   ([`SavedAddressEndpoints`](../src/BFF/Web.Bff/Endpoints/SavedAddressEndpoints.cs),
   [ADR-272](backend-architecture/adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)).
