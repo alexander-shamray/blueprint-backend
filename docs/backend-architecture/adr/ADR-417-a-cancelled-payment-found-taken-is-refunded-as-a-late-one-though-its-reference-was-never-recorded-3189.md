@@ -1,4 +1,4 @@
-# ADR-417 — A cancelled payment found taken is refunded as a late one, though its reference was never recorded (#3189), amending ADR-235, ADR-246, ADR-253, ADR-255, ADR-387 and ADR-413
+# ADR-417 — A cancelled payment found taken is refunded as a late one, though its reference was never recorded (#3189), amending ADR-235, ADR-246, ADR-253, ADR-255, ADR-261, ADR-387 and ADR-413
 
 **Decision.** `StartPaymentHandler` sends no Start for a `Cancelled` payment that its provider reads as `captured` under
 the start key. `RecordTakenAfterEndCommand` takes the order's lock, records the reference and reports the money as paid
@@ -43,7 +43,9 @@ A channel without the read by key takes one read more for each Start of a cancel
 
 An ended attempt found taken before it said its end does not say it while its money is held. Where the refund is
 refused, the next attempt waits until the provider shows that a person has returned the money, and the checks go on past
-the grace until then. Money returned where the provider cannot show it leaves the end unsaid, which #3207 is to mend.
+the grace until then, whatever a check finds. Money returned where the provider cannot show it is recorded in the row by
+a person, whose statement leaves such an attempt one check owed, and that check says the end whatever the provider
+answers.
 
 ---
 
