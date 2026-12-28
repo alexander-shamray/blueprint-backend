@@ -311,10 +311,27 @@ public sealed class MailFaultTests(MailpitFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_open_circuit_makes_no_call_at_all()
+    public async Task Mailboxes_the_relay_declines_for_now_leave_the_breaker_closed_however_many_there_are()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await fixture.Plain.RefuseRecipientsAsync(451, ct);
+
+        for (int send = 0; send < MailHop.CircuitBreakerMinimumThroughput; send++)
+        {
+            MailUnavailableException thrown = await Should.ThrowAsync<MailUnavailableException>(() =>
+                Channel().SendAsync(Mail(), ct));
+            thrown.SmtpStatus.ShouldBe(451, "the relay answered, so no open breaker did");
+        }
+
+        _host.Services.GetRequiredService<MailPipeline>().IsOpen
+            .ShouldBeFalse("one mailbox declined says nothing of the next customer's");
+    }
+
+    [Fact]
+    public async Task An_open_circuit_makes_no_call_at_all()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await fixture.Plain.RefuseSendersAsync(451, ct);
         using OutboundCount counted = OutboundCounter.Unavailable(_host.Services);
 
         // Each send that reaches the relay is counted at least once, so this many suffice, and a lost count fails.

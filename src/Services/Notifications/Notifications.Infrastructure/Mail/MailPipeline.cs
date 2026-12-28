@@ -22,9 +22,10 @@ internal sealed class MailPipeline
 
         CircuitBreakerStrategyOptions breaker = new()
         {
-            // Every fault, the refusals that are decisions included: a relay refusing all is met once a window.
+            // Every fault, the refusals that are decisions included, as a relay refusing all is met once a window;
+            // never one mailbox declined for now, so one customer's cannot park everybody's.
             ShouldHandle = new PredicateBuilder()
-                .Handle<MailUnavailableException>()
+                .Handle<MailUnavailableException>(e => !e.OfRecipient)
                 .Handle<TimeoutRejectedException>(),
             FailureRatio = MailHop.CircuitBreakerFailureRatio,
             MinimumThroughput = MailHop.CircuitBreakerMinimumThroughput,
