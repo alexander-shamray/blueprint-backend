@@ -123,6 +123,11 @@ public static class OrderView
                 Tax = priced.Tax
             };
         }
+        else if (stored.Total is { } total && total != row.TotalAmount)
+        {
+            // A placement's, beside the total of a confirmation whose re-pricing is still on its way (ADR-416).
+            return null;
+        }
 
         return new BreakdownFacts(
             new Money(stored.Subtotal, currency),

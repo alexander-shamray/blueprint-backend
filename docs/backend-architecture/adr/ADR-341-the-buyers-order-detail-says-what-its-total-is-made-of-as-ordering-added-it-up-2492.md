@@ -45,7 +45,8 @@ own and no part of this read.
 
 **Amended by [ADR-416](ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
 `OrderRepriced` writes the total and not the parts. Its own amounts are kept beside them, and the read lays them over
-the breakdown.
+the breakdown. A placement that finds a confirmation's total replaces the parts alone, and the read shows them only
+beside the total they came with.
 
 ---
 

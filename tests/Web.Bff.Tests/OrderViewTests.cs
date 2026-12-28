@@ -225,6 +225,21 @@ public sealed class OrderViewTests
         (parts is not null).ShouldBe(shown);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(59.97, true)]
+    [InlineData(49.97, false)]
+    public void The_parts_of_another_total_are_not_shown_beside_the_rows(double? total, bool shown)
+    {
+        // ADR-416: a placement's parts, beside the total of a confirmation whose re-pricing is still on its way.
+        StoredBreakdown stored = new(59.97m, 0m, 0m, 0m, true, [], Revision: null, Total: (decimal?)total);
+
+        BreakdownFacts? parts =
+            Detail(Placed() with { Breakdown = JsonSerializer.Serialize(stored) }, [Line()]).Breakdown;
+
+        (parts is not null).ShouldBe(shown);
+    }
+
     [Fact]
     public void An_order_whose_events_did_not_say_has_no_parts_and_its_lines_no_tax()
     {

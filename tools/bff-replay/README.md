@@ -116,8 +116,8 @@ and whichever copy arrives second the inbox drops as a duplicate.
 The BFF must be running for a repair: the tool only sends, and the BFF's own
 consumers apply what it sends, through the same handlers and the same inbox as
 live traffic. Live events arriving during a repair are harmless — the
-projection overwrites an order's fact only with a higher revision of it or a
-later receipt, and a product's name only with a later publication or rename
+projection overwrites an order's fact only with one of a higher rank, and a
+product's name only with a later publication or rename
 ([E.6.10](../../docs/backend-architecture/appendix-e-reference-domain.md#e610-the-buyers-order-read)) — so a repair
 needs no maintenance window.
 

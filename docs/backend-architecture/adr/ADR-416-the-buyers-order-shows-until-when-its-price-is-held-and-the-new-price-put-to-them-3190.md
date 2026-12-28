@@ -19,7 +19,7 @@ an ended attempt's money.
    its own instant, as rule 2 says. This amends §10.7's rule, which knew a revision alone.
 4. **A re-pricing's amounts are kept beside the placement's**, and the read lays them over its breakdown. The charge
    lines and the tax treatment stay the placement's: its breakdown stands over a confirmation's, whichever arrived
-   first.
+   first. Each breakdown is stored with its total, and is not shown beside another one until the re-pricing arrives.
 5. **The payment action is the live attempt's.** A later attempt's replaces an earlier one's, and a re-pricing clears
    the action of any attempt before its own.
 6. **A refund of an ended attempt's money says so.** `PaymentRefunded` and `PaymentRefundFailed` carry an optional

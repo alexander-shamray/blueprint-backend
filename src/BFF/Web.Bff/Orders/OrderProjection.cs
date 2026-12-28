@@ -787,6 +787,7 @@ public sealed class OrderProjection(
             integrationEvent.AuthorisationAmount,
             integrationEvent.Currency,
             BreakdownJson(
+                integrationEvent.TotalAmount,
                 integrationEvent.SubtotalAmount,
                 integrationEvent.DiscountAmount,
                 integrationEvent.ChargesAmount,
@@ -809,6 +810,7 @@ public sealed class OrderProjection(
             authorisationAmount: null,
             integrationEvent.Currency,
             BreakdownJson(
+                integrationEvent.TotalAmount,
                 integrationEvent.SubtotalAmount,
                 integrationEvent.DiscountAmount,
                 integrationEvent.ChargesAmount,
@@ -835,6 +837,7 @@ public sealed class OrderProjection(
                 Currency = currency,
                 integrationEvent.TotalAmount,
                 Breakdown = BreakdownJson(
+                    integrationEvent.TotalAmount,
                     integrationEvent.SubtotalAmount,
                     integrationEvent.DiscountAmount,
                     integrationEvent.ChargesAmount,
@@ -1298,6 +1301,7 @@ public sealed class OrderProjection(
 
     /// <summary>What the total is made of, or null from a publisher that does not say all of it (ADR-341).</summary>
     private static string? BreakdownJson(
+        decimal total,
         decimal? subtotal,
         decimal? discount,
         decimal? charges,
@@ -1308,7 +1312,7 @@ public sealed class OrderProjection(
         subtotal is { } lines && discount is { } off && charges is { } charged && tax is { } taxed &&
         pricesIncludeTax is { } included && chargeLines is not null
             ? JsonSerializer.Serialize(
-                new StoredBreakdown(lines, off, charged, taxed, included, [.. chargeLines], revision))
+                new StoredBreakdown(lines, off, charged, taxed, included, [.. chargeLines], revision, total))
             : null;
 
     /// <summary>The lines a proposal would change, each naming the product it goes in place of.</summary>
