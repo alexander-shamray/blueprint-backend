@@ -91,7 +91,7 @@ public sealed record OrderLineReadRow
 }
 
 /// <summary>The open price proposal; its lines stay JSON, so one that changes no line's price still reads as a row
-/// (ADR-415).</summary>
+/// (ADR-416).</summary>
 public sealed record OrderPriceProposalReadRow
 {
     public Guid ProposalId { get; init; }

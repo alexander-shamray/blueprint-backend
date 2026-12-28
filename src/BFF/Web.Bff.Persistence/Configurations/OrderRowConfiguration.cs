@@ -58,7 +58,7 @@ internal sealed class OrderRowConfiguration : IEntityTypeConfiguration<OrderRow>
         builder.Property(o => o.Breakdown).HasColumnType("nvarchar(max)");
         builder.Property(o => o.Repricing).HasColumnType("nvarchar(max)");
 
-        // The placement's own, so a row that any event creates is one whose prices nothing has moved (ADR-415).
+        // The placement's own, so a row that any event creates is one whose prices nothing has moved (ADR-416).
         builder.Property(o => o.PricedAttempt).HasDefaultValue(1);
         builder.Property(o => o.PaymentCurrency).HasMaxLength(ProjectionLimits.CurrencyLength);
         builder.Property(o => o.CancelOutcome).HasMaxLength(ProjectionLimits.CancelOutcomeMaxLength);

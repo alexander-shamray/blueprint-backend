@@ -7,7 +7,7 @@ using Common.Contracts.Shipping.V1;
 
 namespace BffReplay;
 
-/// <summary>ADR-051's events, each version the projection's queues bind (ADR-329, ADR-335, ADR-366, ADR-415), and
+/// <summary>ADR-051's events, each version the projection's queues bind (ADR-329, ADR-335, ADR-366, ADR-416), and
 /// all it replays.</summary>
 public static class ReplayedEvents
 {

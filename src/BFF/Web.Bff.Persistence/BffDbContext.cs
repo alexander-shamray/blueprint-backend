@@ -20,7 +20,7 @@ public sealed class BffDbContext(DbContextOptions<BffDbContext> options) : DbCon
     /// <summary>Each amendment put to an order's customer (ADR-335).</summary>
     public DbSet<OrderProposalRow> OrderProposals => Set<OrderProposalRow>();
 
-    /// <summary>Each new price put to an order's customer (ADR-415).</summary>
+    /// <summary>Each new price put to an order's customer (ADR-416).</summary>
     public DbSet<OrderPriceProposalRow> OrderPriceProposals => Set<OrderPriceProposalRow>();
 
     /// <summary>The product names Catalog published.</summary>

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-415's held price and price proposal from their events to the buyer's detail, over the real schema.
+/// <summary>ADR-416's held price and price proposal from their events to the buyer's detail, over the real schema.
 /// </summary>
 [Collection(nameof(BffIntegrationCollection))]
 public sealed class OrderPriceReadTests(BffServiceFixture fixture) : IAsyncLifetime

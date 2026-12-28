@@ -1,6 +1,6 @@
 namespace Web.Bff.Persistence;
 
-/// <summary>One new price put to an order's customer, filled by whichever of its events arrives (ADR-415).</summary>
+/// <summary>One new price put to an order's customer, filled by whichever of its events arrives (ADR-416).</summary>
 /// <remarks>As <see cref="OrderProposalRow"/>: an end that arrives first keeps it from ever reading as open.</remarks>
 public sealed class OrderPriceProposalRow
 {

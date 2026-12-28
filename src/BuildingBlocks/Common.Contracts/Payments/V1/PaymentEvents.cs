@@ -212,7 +212,7 @@ public sealed record PaymentRefundFailed : IIntegrationEvent
     public int? Sequence { get; init; }
 
     /// <summary>The attempt at the order's first payment that was ended, whose money this is; absent for a refund of
-    /// the order's own payment (ADR-415).</summary>
+    /// the order's own payment (ADR-416).</summary>
     public int? EndedAttempt { get; init; }
 }
 
