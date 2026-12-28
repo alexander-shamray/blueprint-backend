@@ -43,6 +43,8 @@ SECONDARY_WAIT = 60
 # A window's thousands of calls meet the odd dropped connection or 5xx, which one retry usually clears.
 TRANSIENT_TRIES = 4
 TRANSIENT_WAIT = 10
+# What a newer gh asks for before it hands over a job's log, whose colour codes it refuses otherwise.
+ALLOW_ESCAPES = "--allow-escape-sequences"
 EVENTS = ("pull_request", "push", "schedule", "workflow_dispatch")
 # The workflow broken down by job and conclusion, which is what tells the changes to it apart: most of the bill.
 MAIN_WORKFLOW = "CI"
@@ -126,15 +128,20 @@ def gh(path: str, method: str = "GET") -> object:
 
 
 def gh_text(path: str, method: str = "GET") -> str:
-    """The same call's answer unparsed, since a job's log is no JSON."""
+    """The same call's answer unparsed, since a job's log is no JSON. It may hold escape sequences: never print it."""
+    command = ["gh", "api", "--method", method, path]
     transient = 0
     while True:
-        done = subprocess.run(["gh", "api", "--method", method, path], capture_output=True, encoding="utf-8")
+        done = subprocess.run(command, capture_output=True, encoding="utf-8")
         if done.returncode == 0:
             return done.stdout
         message = done.stderr.strip() or done.stdout.strip()
         if "rate limit" in message.lower():
             time.sleep(rate_limit_wait())
+            continue
+        # Passed only where gh's own refusal names it, since an older gh fails on an option it does not know.
+        if ALLOW_ESCAPES in message and ALLOW_ESCAPES not in command:
+            command.append(ALLOW_ESCAPES)
             continue
         # gh names the status of every answer it got, so a message without one is retried as a dropped connection;
         # a refusal of gh's own, such as no login, fails the same way each time and ends the call after the tries.
