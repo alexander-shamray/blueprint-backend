@@ -337,7 +337,7 @@ public sealed class RepricingJourney(FirstJurisdictionWorld world)
                     """
                     SELECT 1
                     FROM ordering.OrderFulfilmentStates s
-                    JOIN ordering.OrderPriceProposals p ON p.OrderId = s.CorrelationId
+                    INNER JOIN ordering.OrderPriceProposals p ON p.OrderId = s.CorrelationId
                     WHERE s.CorrelationId = @p0
                         AND s.CurrentState = 'AwaitingPrice'
                         AND p.State = 'Open'
