@@ -179,8 +179,9 @@ the provider shows returned.
 
 **Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: an
 order may wait on this worker. "Nothing an order waits on runs there" above no longer holds of an attempt ended for a
-new price while its Start was unanswered: where that Start's own answer was lost, a check says that it ended. The
-worker's row gains a line: while it is off, such an end is not said and its order is not attempted again.
+new price while its Start was unanswered: where that Start's own answer was lost, and no redelivery of its
+`AuthorisePayment` says that it ended, a check does. The worker's row gains a line: while it is off, such an end may
+never be said, and its order is then not attempted again.
 
 ---
 
