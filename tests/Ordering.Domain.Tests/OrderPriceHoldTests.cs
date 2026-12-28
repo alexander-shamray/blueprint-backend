@@ -392,6 +392,22 @@ public class OrderPriceHoldTests
     }
 
     [Fact]
+    public void A_capture_of_the_new_price_is_recorded_once()
+    {
+        // The live attempt's capture names no sequence, as a first payment's names none (ADR-413).
+        Order order = AnUnpaidOrder();
+        order.AcceptPrice(Proposed(order).Id, Now);
+        order.ConfirmPayment(PaymentReference.Of("pay-2"), Now);
+        order.ClearDomainEvents();
+
+        order.RecordCapture(0, 120m);
+        order.RecordCapture(0, 120m);
+
+        (order.Total, order.HeldAmount).ShouldBe((Eur(120m), Eur(120m)));
+        order.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void An_open_question_is_asked_once()
     {
         Order order = AnUnpaidOrder();

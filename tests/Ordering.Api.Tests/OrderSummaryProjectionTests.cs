@@ -296,6 +296,52 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
             order.Value)).ShouldBe(2);
     }
 
+    [Theory]
+    [InlineData("placed repriced", 24.99)]
+    [InlineData("repriced placed", 24.99)]
+    [InlineData("repriced again", 21.99)]
+    [InlineData("again repriced", 21.99)]
+    [InlineData("again placed", 21.99)]
+    [InlineData("repriced amended", 17.99)]
+    [InlineData("amended repriced", 17.99)]
+    [InlineData("amended placed repriced", 17.99)]
+    [InlineData("repriced amended placed", 17.99)]
+    [InlineData("placed repriced repriced", 24.99)]
+    public async Task The_summary_holds_the_new_prices_total_until_an_amendment_in_any_arrival_order(
+        string arrivals,
+        decimal total)
+    {
+        // An amendment follows the payment, so whatever was priced before it never replaces its total (ADR-420).
+        OrderId order = new(Guid.CreateVersion7());
+
+        foreach (string arrival in arrivals.Split(' '))
+            await ProjectAsync(
+                order,
+                arrival switch
+                {
+                    "placed" => PlacedEvent(order),
+                    "repriced" => RepricedEvent(order, 2, 24.99m),
+                    "again" => RepricedEvent(order, 3, 21.99m),
+                    _ => AmendedEvent(order, 1, 17.99m)
+                });
+
+        (await fixture.ScalarAsync<decimal>(
+            "SELECT Value = TotalAmount FROM ordering.OrderSummaries WHERE OrderId = {0}",
+            order.Value)).ShouldBe(total);
+    }
+
+    [Fact]
+    public async Task A_new_price_that_outruns_its_placement_leaves_the_order_waiting_for_its_payment()
+    {
+        OrderId order = new(Guid.CreateVersion7());
+
+        await ProjectAsync(order, RepricedEvent(order, 2, 24.99m));
+        await ProjectAsync(order, PlacedEvent(order));
+
+        (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.AwaitingPayment));
+        Recorded("orders.placed").ShouldBe([(1d, "EUR")]);
+    }
+
     private async Task ProjectAsync(OrderId order, params object[] events)
     {
         await fixture.StageOutboxAsync(
@@ -351,6 +397,22 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
             Money.Of(total, "EUR"),
             [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, Money.Of(total, "EUR"))],
             Placed.AddMinutes(10 + revision));
+
+    private static OrderRepricedDomainEvent RepricedEvent(OrderId order, int attempt, decimal total)
+    {
+        Money amount = Money.Of(total, "EUR");
+        return new(
+            order,
+            attempt,
+            amount,
+            amount,
+            new OrderBreakdown(amount, Money.Of(0m, "EUR"), PricesIncludeTax: true),
+            [new OrderLineSnapshot(OrderLineId.New(), ProductId.New(), 1, amount)],
+            Placed.AddMinutes(30 + attempt),
+            Money.Of(19.99m, "EUR"),
+            null,
+            Placed.AddMinutes(attempt));
+    }
 
     private static OrderCancelledDomainEvent CancelledEvent(OrderId order, DateTimeOffset at) =>
         new(order, Customer(order), CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, [], at);
