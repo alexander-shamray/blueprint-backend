@@ -478,8 +478,8 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         (await fixture.ScalarAsync<string>(
             "SELECT Value = CONCAT(RefundId, '|', Status, '|', Reason) FROM payments.Refunds WHERE OrderId = {0}",
             order)).ShouldBe(
-            $"{RefundRequest.LateRefundId(order)}|Succeeded|{DeclineReasons.OrderCancelled}",
-            StringCompareShould.IgnoreCase);
+                $"{RefundRequest.LateRefundId(order)}|Succeeded|{DeclineReasons.OrderCancelled}",
+                StringCompareShould.IgnoreCase);
     }
 
     [Theory]
