@@ -126,6 +126,11 @@ A refund that failed is not sent again by the checks that follow.
 for a payment attempt ended for a new price goes back the same way, with the reason `repriced`, and publishes no
 `PaymentReportedAfterCancellation`.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+the money of a payment whose reference was never recorded is also found, under its start key or by the reference that a
+repeated Start answers, and is returned the same way.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

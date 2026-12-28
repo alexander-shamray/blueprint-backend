@@ -142,6 +142,13 @@ attempt ended for a new price is checked as a cancelled order's payment is, but 
 does not offer the read is sent no further Start for it. A payment read as voided under the key once no Start is in
 flight is recorded and not started again.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+a payment read as captured is not started again but refunded, its reference and its money taken from that read. So
+neither the row "Holds a payment" nor "It says only that there is one" above holds of it. On a channel that does not
+offer the read, a payment that Start answers as authorised or as waiting on its customer is read by its reference before
+it is voided, and is refunded where that read finds it captured. `StartPaymentCommand` answers a `StartedPayment`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

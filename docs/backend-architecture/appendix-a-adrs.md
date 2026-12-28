@@ -423,6 +423,7 @@ decision looks wrong.
 | **ADR-414** | [A prune behind its cap fails only where its backlog has grown over two days (#3186), amending ADR-391](adr/ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md) |
 | **ADR-415** | [A changed price records how late it reached Ordering](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md) |
 | **ADR-416** | [The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-258, ADR-324, ADR-329, ADR-341 and ADR-413](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md) |
+| **ADR-417** | [A cancelled payment found taken is refunded as a late one, though its reference was never recorded (#3189), amending ADR-235, ADR-246, ADR-253, ADR-255, ADR-387 and ADR-413](adr/ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md) |
 
 ---
 
