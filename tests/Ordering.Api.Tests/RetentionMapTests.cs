@@ -4,6 +4,7 @@ using Ordering.Application.Carts.Sharing;
 using Ordering.Application.Orders;
 using Ordering.Application.RegularPurchases;
 using Ordering.Infrastructure.Carts;
+using Ordering.Infrastructure.PriceHold;
 using Shouldly;
 using Xunit;
 
@@ -19,12 +20,16 @@ public class RetentionMapTests
         typeof(OrderAmendmentOptions),
         typeof(CartOptions),
         typeof(SharedCartOptions),
-        typeof(RegularPurchaseOptions)
+        typeof(RegularPurchaseOptions),
+        typeof(PriceHoldOptions),
+        typeof(PriceHoldRuleOptions)
     ];
 
     private static readonly Assembly Host = typeof(RetentionMapTests).Assembly;
 
     private static readonly string[] Prefixes = ["Ordering.", "Common."];
+
+    private const string Hold = "how long an unpaid order's prices hold; it is kept with its order and names nobody";
 
     private static readonly NotRetention[] Excluded =
     [
@@ -40,7 +45,11 @@ public class RetentionMapTests
         new(
             typeof(RegularPurchaseOptions),
             nameof(RegularPurchaseOptions.RunningOutAhead),
-            "how long before the estimate a product is called running out; nothing is deleted on it")
+            "how long before the estimate a product is called running out; nothing is deleted on it"),
+        new(typeof(PriceHoldOptions), nameof(PriceHoldOptions.DefaultWindow), Hold),
+        new(typeof(PriceHoldOptions), nameof(PriceHoldOptions.ConsentTimeout), Hold),
+        new(typeof(PriceHoldOptions), nameof(PriceHoldOptions.OverallLimit), Hold),
+        new(typeof(PriceHoldRuleOptions), nameof(PriceHoldRuleOptions.Window), Hold)
     ];
 
     [Fact]

@@ -13,6 +13,7 @@ using Ordering.Infrastructure.Carts;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Observability;
 using Ordering.Infrastructure.Persistence;
+using Ordering.Infrastructure.PriceHold;
 using Ordering.Infrastructure.Pricing;
 using Ordering.Infrastructure.Projections;
 using Ordering.Infrastructure.RegularPurchases;
@@ -29,6 +30,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Ordering.Infrastructure;
@@ -220,6 +222,14 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
+
+        // How long a price is held, followed as the operator's file changes.
+        services.AddSingleton(sp => new ReloadingPriceHoldRules(
+            configuration,
+            sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>(),
+            sp.GetRequiredService<ILogger<ReloadingPriceHoldRules>>()));
+        services.AddSingleton<IPriceHoldRules>(sp => sp.GetRequiredService<ReloadingPriceHoldRules>());
+        services.AddHostedService(sp => sp.GetRequiredService<ReloadingPriceHoldRules>());
 
         // Registered whoever prices, so MetricsInitialiser can name it; the built-in rule records nothing.
         services.AddSingleton<PricingMetrics>();
