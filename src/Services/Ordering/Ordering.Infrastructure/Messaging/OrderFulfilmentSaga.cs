@@ -59,6 +59,10 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     public Schedule<OrderFulfilmentState, DespatchExpired> DespatchTimeout { get; private set; } = null!;
     public Schedule<OrderFulfilmentState, StockReleaseExpired> ReleaseTimeout { get; private set; } = null!;
 
+    private readonly TimeProvider _clock;
+
+    private readonly TimeSpan _paymentTimeoutDelay;
+
     /// <summary>The saga on §9.6's own delays, which every test and the diagram's reader assume.</summary>
     public OrderFulfilmentSaga()
         : this(Options.Create(new OrderFulfilmentTimeouts()), TimeProvider.System)
@@ -69,6 +73,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
     public OrderFulfilmentSaga(IOptions<OrderFulfilmentTimeouts> timeouts, TimeProvider clock)
     {
         OrderFulfilmentTimeouts delays = timeouts.Value;
+        _clock = clock;
+        _paymentTimeoutDelay = delays.PaymentTimeoutDelay;
         InstanceState(x => x.CurrentState);
 
         // Every entry to a state, the first included, stamps it, so the read can say how long an order has sat in
@@ -173,6 +179,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                     ctx.Saga.AuthorisationAmount = ctx.Message.AuthorisationAmount;
                     ctx.Saga.Currency = ctx.Message.Currency;
                     ctx.Saga.StartedAt = ctx.Message.OccurredAt;
+                    ctx.Saga.PriceHeldUntil = ctx.Message.PriceHeldUntil;
+                    ctx.Saga.PriceLimit = ctx.Message.PriceLimit;
                 })
                 .Schedule(StockTimeout, ctx => new StockReservationExpired(ctx.Saga.OrderId))
                 // Send, not Publish — these are commands with one owner.
@@ -194,20 +202,21 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             When(StockReserved)
                 .If(
                     ctx => !ctx.Saga.CancellationObserved,
-                    proceed => proceed
-                        .Unschedule(StockTimeout)
-                        // Recorded where the obligation is incurred (ADR-025).
-                        .Then(ctx => ctx.Saga.PaymentVerdictOutstanding = true)
-                        // No subject travels (ADR-028): Payments derives the payer from its own record of the order.
-                        // The authorisation amount, not the total, so a line packed within its tolerance is held
-                        // (ADR-315).
-                        .Send(
-                            PaymentsQueue,
-                            ctx => new AuthorisePayment(
-                                ctx.Saga.OrderId,
-                                ctx.Saga.AuthorisationAmount ?? ctx.Saga.Total,
-                                ctx.Saga.Currency))
-                        .Schedule(PaymentTimeout, ctx => new PaymentAuthorisationExpired(ctx.Saga.OrderId))
+                    proceed => ArmPaymentWait(
+                        proceed
+                            .Unschedule(StockTimeout)
+                            // Recorded where the obligation is incurred (ADR-025).
+                            .Then(ctx => ctx.Saga.PaymentVerdictOutstanding = true)
+                            // No subject travels (ADR-028): Payments derives the payer from its own record of the
+                            // order. The authorisation amount, not the total, so a line packed within its tolerance
+                            // is held (ADR-315).
+                            .Send(
+                                PaymentsQueue,
+                                ctx => new AuthorisePayment(
+                                    ctx.Saga.OrderId,
+                                    ctx.Saga.AuthorisationAmount ?? ctx.Saga.Total,
+                                    ctx.Saga.Currency)),
+                        saga => saga.PriceHeldUntil)
                         .TransitionTo(AwaitingPayment)),
 
             When(StockReservationFailed)
@@ -272,19 +281,15 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                 .TransitionTo(Compensating),
 
             When(PaymentTimeout.Received)
-                // A decline's compensation, not its reason: a silent PSP is not a declined customer (§13.3).
-                .Then(ctx => ctx.Saga.CancelReason = CancelReasons.PaymentTimeout)
-                .Send(InventoryQueue, ctx => new ReleaseStock(ctx.Saga.OrderId))
-                .Schedule(ReleaseTimeout, ctx => new StockReleaseExpired(ctx.Saga.OrderId))
-                // The obligation stays set and the wait is armed once more, bounding the hold (§9.6, ADR-025).
-                .Schedule(PaymentTimeout, ctx => new PaymentAuthorisationExpired(ctx.Saga.OrderId))
-                .TransitionTo(Compensating),
+                .If(IsArmedWait, PaymentTimedOut),
 
             // Leaves PaymentTimeout armed: Payments still owes a verdict, and Compensating receives the expiry (§9.6).
+            // A held price's timer may have most of an hour to run, so that wait is armed again at its usual length.
             When(OrderCancelled)
                 .Then(ctx => ctx.Saga.CancelReason = ctx.Message.Reason)
                 .Send(InventoryQueue, ctx => new ReleaseStock(ctx.Saga.OrderId))
                 .Schedule(ReleaseTimeout, ctx => new StockReleaseExpired(ctx.Saga.OrderId))
+                .If(ctx => ctx.Saga.PriceHeldUntil is not null, held => ArmPaymentWait(held, UsualWaitEnd))
                 .TransitionTo(Compensating),
 
             // The early release again (§9.6); recorded so PaymentAuthorised escalates rather than confirms.
@@ -443,13 +448,59 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             // The one exit that ends the wait without an answer, and raises no row: an authorisation abandoned on a
             // cancelled order is the ordinary case, and one landing after finalisation faults (§9.6).
             When(PaymentTimeout.Received)
-                .Then(ctx => ctx.Saga.PaymentVerdictOutstanding = false)
                 .If(
-                    ctx => ctx.Saga.StockReleaseSettled,
-                    settled => settled.Finalize()));
+                    IsArmedWait,
+                    ended => ended
+                        .Then(ctx => ctx.Saga.PaymentVerdictOutstanding = false)
+                        .If(
+                            ctx => ctx.Saga.StockReleaseSettled,
+                            settled => settled.Finalize())));
 
         SetCompletedWhenFinalized();
     }
+
+    /// <summary>Arms the payment timer for an instant, or for its configured delay where there is none.</summary>
+    /// <remarks>Stored and carried alike, since the timer armed before this one still arrives (ADR-021).</remarks>
+    private EventActivityBinder<OrderFulfilmentState, T> ArmPaymentWait<T>(
+        EventActivityBinder<OrderFulfilmentState, T> binder,
+        Func<OrderFulfilmentState, DateTimeOffset?> endsAt)
+        where T : class =>
+        binder
+            .Then(ctx => ctx.Saga.PaymentWaitEndsAt = endsAt(ctx.Saga))
+            .Schedule(
+                PaymentTimeout,
+                ctx => new PaymentAuthorisationExpired(ctx.Saga.OrderId) { ArmedFor = ctx.Saga.PaymentWaitEndsAt },
+                ctx => ctx.Saga.PaymentWaitEndsAt is { } ends ? TimeLeft(ends) : _paymentTimeoutDelay);
+
+    /// <summary>What is left to an instant, and nothing where it has passed.</summary>
+    private TimeSpan TimeLeft(DateTimeOffset ends)
+    {
+        TimeSpan left = ends - _clock.GetUtcNow();
+
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
+    /// <summary>When a wait of the configured length ends; null where the order's price is held to no time.</summary>
+    private DateTimeOffset? UsualWaitEnd(OrderFulfilmentState saga) =>
+        saga.PriceHeldUntil is null ? null : _clock.GetUtcNow() + _paymentTimeoutDelay;
+
+    /// <summary>Whether an expiry is the wait's own, and not one armed before it (§9.6).</summary>
+    private static bool IsArmedWait(BehaviorContext<OrderFulfilmentState, PaymentAuthorisationExpired> context) =>
+        context.Message.ArmedFor is null || context.Message.ArmedFor == context.Saga.PaymentWaitEndsAt;
+
+    /// <summary>The payment wait ending with no verdict.</summary>
+    /// <remarks>A decline's compensation, not its reason: a silent PSP is not a declined customer (§13.3). The
+    /// obligation stays set and the wait is armed once more, bounding the hold (§9.6, ADR-025).</remarks>
+    private EventActivityBinder<OrderFulfilmentState, T> PaymentTimedOut<T>(
+        EventActivityBinder<OrderFulfilmentState, T> expired)
+        where T : class =>
+        ArmPaymentWait(
+            expired
+                .Then(ctx => ctx.Saga.CancelReason = CancelReasons.PaymentTimeout)
+                .Send(InventoryQueue, ctx => new ReleaseStock(ctx.Saga.OrderId))
+                .Schedule(ReleaseTimeout, ctx => new StockReleaseExpired(ctx.Saga.OrderId)),
+            UsualWaitEnd)
+            .TransitionTo(Compensating);
 
     /// <summary>AwaitingConfirmation's answer to the acknowledgement, in either version of it.</summary>
     private EventActivityBinder<OrderFulfilmentState, T> Acknowledged<T>(

@@ -46,6 +46,10 @@ internal sealed class OrderFulfilmentStateConfiguration : IEntityTypeConfigurati
         // for its rows would be a time the order never entered anything (§9.6).
         builder.Property(s => s.StateEnteredAt);
 
+        // Defaulted, since the release beside this one starts instances that write neither (§9.6).
+        builder.Property(s => s.PaymentAttempt).HasDefaultValue(1);
+        builder.Property(s => s.PriceCheckPending).HasDefaultValue(false);
+
         // Nullable here and not on the instance: a saga that never compensates stores NULL.
         builder
             .Property(s => s.CancelReason)
