@@ -39,8 +39,8 @@ precisely the evidence that Shipping was told. **And
 widened both codes again**: a despatch arriving at an instance that has already
 observed a cancellation raises `cancelled_after_confirmation` from
 `AwaitingConfirmation` or `Confirmed`, and an authorisation arriving at one
-raises `payment_authorised_during_compensation` from `AwaitingPayment`, where
-no compensation has started. **The code still means one thing. What no longer
+raises `payment_authorised_during_compensation` from `AwaitingPayment` or
+`EndingPayment`, where no compensation has started. **The code still means one thing. What no longer
 follows from it is where the saga is, or whether there still is one.**
 
 **"The platform has no contract to undo it" is what this said, and it is
@@ -62,7 +62,7 @@ page assumed it was:
 | `stock_not_released` | **Finalised on the release timeout only if Payments owed nothing.** That exit sends `CancelOrder`, raises this row, and then finalises conditionally, so an order cancelled while an authorisation was in flight keeps its instance until the verdict lands or the payment wait expires ([#124](https://github.com/alexander-shamray/blueprint-backend/issues/124)). Query the state table |
 | `not_confirmed` | Finalised, on the ten-minute confirmation timeout |
 | `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. Query the state table; the procedures differ at step 2 |
-| `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it |
+| `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it. `EndingPayment`, where Payments was asked to end the payment of an order whose price changed, does the same, with `PaymentEndTimeout` behind it |
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
 | `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch, which asked for the capture (ADR-257) or sent out a parcel to be paid for on delivery (ADR-271) |
 | `refund_failed` | **None raised it.** Payments reported the refund that failed and Ordering wrote the row off that event; the order may be delivered, cancelled or neither, and no instance need exist (ADR-258) |
@@ -78,7 +78,8 @@ the time such a row alerts the instance is normally long gone. **The same
 arithmetic covers the `AwaitingPayment` raising #143 added**, which holds an
 instance outside `Compensating` altogether: its backstop is the `PaymentTimeout`,
 fifteen minutes, or what is left of a held price's wait, which ends within
-`PriceHoldRules.OverallLimit` of the placing and so by about this alert's hour. The two alerts
+`PriceHoldRules.OverallLimit` of the placing and so by about this alert's hour.
+In `EndingPayment` the backstop is `PaymentEndTimeout`, fifteen minutes at most. The two alerts
 coincide only when the wait that is holding the instance outlived its own
 timeout, and then they are the same incident.
 
@@ -427,7 +428,7 @@ cancelling the order. `payment_authorised_during_compensation` does not:
 it is raised when an authorisation arrives while a cancellation is under
 way — which the saga reaches by compensating on a cancellation, a decline
 **or** a payment timeout, and, since #143, by observing a
-cancellation in `AwaitingPayment` without compensating at all. A slow PSP that
+cancellation in `AwaitingPayment` or `EndingPayment` without compensating at all. A slow PSP that
 authorises after the timeout produces that row with nobody having cancelled
 anything; the #143 raising is at the other end, and cannot happen without a
 cancellation.
@@ -492,7 +493,8 @@ what to *do*, and the row says it.
    `CancelOrder` is coming without intervention. **An instance in
    `AwaitingPayment` is the #143 raising and ends differently**: it is
    waiting for a cancellation the aggregate has already published, and the
-   `PaymentTimeout` behind it should have fired long before this hour. Either
+   `PaymentTimeout` behind it should have fired long before this hour. One in
+   `EndingPayment` is the same, with `PaymentEndTimeout` behind it. Either
    way waiting waits for ever — and refunding races an automatic void that
    arrives the moment the saga is unstuck, so the fix is the saga.
 
@@ -639,17 +641,17 @@ order would say otherwise, and the two can both be raised from `Compensating`.
 
 **"While the saga was compensating" is what this said, and #143 made it too
 narrow.** The condition is the money arriving while a cancellation is under
-way, not which state the machine is in: `AwaitingPayment` now raises this row
-too, on an authorisation that arrives after an early `StockReleased` has told
+way, not which state the machine is in: `AwaitingPayment` and `EndingPayment`
+raise this row too, on an authorisation that arrives after an early `StockReleased` has told
 the instance a cancellation is in flight. The saga has sent no `ReleaseStock`
 and entered no `Compensating` on that path — Inventory released off the
 customer's `OrderCancelled` directly — and what the row records is the
 `ConfirmOrder` that was withheld instead.
 
 **Compensation started one of several ways and the row does not say which**: a
-customer cancellation in `AwaitingStock`, in `AwaitingPayment` or in
-`AwaitingConfirmation`, a declined payment, or the payment
-timeout — or, on the #143 raising, it had not started at all. The timeout is
+customer cancellation in `AwaitingStock`, in `AwaitingPayment`, in
+`EndingPayment` or in `AwaitingConfirmation`, a declined payment, or the
+timeout of the payment or of its end — or, on the #143 raising, it had not started at all. The timeout is
 the one worth ruling out first, because it means Payments answered late rather
 than a customer changing their mind. The `AwaitingConfirmation` door is the
 only one that can later add a `cancelled_after_confirmation` row beside this
@@ -657,8 +659,8 @@ one.
 
 **An authorisation late enough produces no row at all, and that is this
 code's bound rather than a gap in it.** `Compensating` stops waiting when the
-payment timeout expires — thirty minutes from `AuthorisePayment` on the
-timeout door, fifteen on the cancellation door — and an authorisation arriving
+payment timeout expires — at most fifteen minutes after the saga entered it, by
+whichever door — and an authorisation arriving
 after the instance has gone correlates to nothing. Since #124 that is not
 silent: `PaymentAuthorised` faults on a missing instance without qualification,
 because Payments produces it and it can therefore never be Ordering's own echo
@@ -826,7 +828,7 @@ instruction, and `CurrentState` is half of it**:
      that cancellation publishes the `OrderCancelled` Payments voids off,
      so a manual refund now is one the automatic path will duplicate when
      the instance is unstuck. Fix the saga first.
-   - **Still there in `AwaitingPayment`, with `CancellationObserved = 1`** —
+   - **Still there in `AwaitingPayment` or `EndingPayment`, with `CancellationObserved = 1`** —
      the #143 raising, and a different incident from the one above. Nothing
      miscarried: the instance withheld `ConfirmOrder` on purpose and is
      waiting for its own copy of a cancellation the broker has already
@@ -841,7 +843,8 @@ instruction, and `CurrentState` is half of it**:
    wait for it again.** This row alerts at one hour, and every wait that can
    be holding the instance is shorter: ten minutes on `Compensating`'s
    stock half, fifteen on a payment verdict, and fifteen on the
-   `PaymentTimeout` still armed behind the `AwaitingPayment` raising. The one
+   `PaymentTimeout` or `PaymentEndTimeout` still armed behind the raising from
+   `AwaitingPayment` or `EndingPayment`. The one
    exception is an order whose price was held and whose timer has only now ended:
    an instance in `AwaitingPayment` whose `PaymentWaitEndsAt` is under a quarter
    of an hour ago, or one in `Compensating` whose `PaymentWaitEndsAt` is still

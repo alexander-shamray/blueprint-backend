@@ -31,7 +31,9 @@ each state has its own. `AwaitingStock` times out in 5 minutes,
 price is held, when the hold ends, which each extension moves and
 `PriceHoldRules.OverallLimit` bounds. The gauge takes the longer of the two for
 every order, so a lost timer on an order with no held price is reported later
-than an hour past it. `Compensating` holds for at most 15 past the moment it is
+than an hour past it. `EndingPayment` times out in 15 minutes, and
+`AwaitingPrice` when the customer's time to answer ends, or at the order's limit,
+and then once more after 15. `Compensating` holds for at most 15 past the moment it is
 entered — its release wait is 10 minutes,
 and a payment verdict it is still owed is bounded by a 15-minute wait of its
 own. `Confirmed` is the wait on Shipping, and its timeout is **three days** by
@@ -78,6 +80,8 @@ INNER JOIN (
     VALUES
         ('AwaitingStock', 65),
         ('AwaitingPayment', 120),
+        ('EndingPayment', 75),
+        ('AwaitingPrice', 135),
         ('AwaitingConfirmation', 70),
         ('Confirmed', 4380),
         ('Compensating', 75)
@@ -87,8 +91,8 @@ WHERE DATEDIFF(minute, COALESCE(s.StateEnteredAt, s.StartedAt), SYSDATETIMEOFFSE
 ORDER BY OverdueMinutes DESC;
 ```
 
-**The minutes are the limits the gauge uses**, each the state's longest timer
-and `FulfilmentProcessStats.Margin`; a host that sets a delay under `Saga`, or
+**The minutes are the limits the gauge uses**, each the state's longest timer,
+or for `AwaitingPrice` its two waits together, and `FulfilmentProcessStats.Margin`; a host that sets a delay under `Saga`, or
 `Ordering:PriceHold:OverallLimit`, has moved its own limit with it, and the list here has
 not moved. `StateEnteredAt`
 is `NULL` for an instance an older release wrote. The gauge and this query then
@@ -135,7 +139,9 @@ and the table says so.
 | State | Waiting for | Timeout | If the timeout fires |
 |---|---|---|---|
 | `AwaitingStock` | `StockReserved` from Inventory | 5 min | Cancels the order, `stock_timeout` |
-| `AwaitingPayment` | `PaymentAuthorised` / `PaymentDeclined` | 15 min | Cancels and releases stock, `payment_timeout` |
+| `AwaitingPayment` | `PaymentAuthorised` / `PaymentDeclined`; or, where the order's price is held and the hold has ended, **Ordering's own** answer to `CheckHeldPrices` | 15 min, or the end of the hold and then 15 min | Cancels and releases stock, `payment_timeout`; at the end of a hold it asks first |
+| `EndingPayment` | `PaymentAttemptEnded` from Payments, or its verdict where the customer paid first | 15 min, less where the order's limit is nearer | Cancels and releases stock, `payment_timeout` |
+| `AwaitingPrice` | `OrderRepriced` or `OrderCancelled` from **Ordering itself**, which waits for its customer where the price rose | The end of the proposal, or the order's limit; then 15 min | Sends `ExpirePriceWait`; the second time cancels and releases stock, `payment_timeout` |
 | `AwaitingConfirmation` | `OrderConfirmed` from **Ordering itself** | 10 min | Escalates to `OrderReviews`, `not_confirmed` |
 | `Confirmed` | `ShipmentDispatched` from Shipping | 3 days | Escalates to `OrderReviews`, `not_despatched` |
 | `Compensating` | `StockReleased` from Inventory, **and** a payment verdict from Payments wherever one is still owed | 10 min on the stock half, 15 min on the verdict | Stock: cancels the order and escalates, `stock_not_released`. Verdict: stops waiting, no row |
@@ -152,15 +158,17 @@ settled. So a `Compensating` row past ten minutes is not by itself a lost
 release.
 
 **Only some doors into the state owe a verdict, which is why the table hedges
-rather than asserting.** A cancellation arriving in `AwaitingPayment` and the
-payment timeout both enter `Compensating` with Payments still
+rather than asserting.** A cancellation arriving in `AwaitingPayment` or
+`EndingPayment` and either state's timeout enter `Compensating` with Payments still
 unanswered — the timeout deliberately leaves the obligation standing and arms
 the wait once more, because a PSP that has not answered has not declined. A
 decline does not, and neither does anything arriving through
-`AwaitingConfirmation`, because a `PaymentAuthorised` is what got it there.
+`AwaitingConfirmation`, because a `PaymentAuthorised` is what got it there, or
+through `AwaitingPrice`, because a `PaymentAttemptEnded` is. That event settles
+the verdict in `Compensating` too.
 
 **A `1` in `CancellationObserved` changes what the row is waiting for, and in
-two states it is a new way for a saga to sit still.** The instance has seen an
+four states it is a new way for a saga to sit still.** The instance has seen an
 early `StockReleased`, so it knows a cancellation is in flight, and every
 forward transition in those states asks before acting (#143):
 
@@ -181,6 +189,11 @@ forward transition in those states asks before acting (#143):
   `PaymentVerdictOutstanding = 0` has already escalated the money: expect a
   review row ([`order-review.md`](order-review.md)), and do not read the
   cleared verdict as nothing having happened.
+- **`EndingPayment`** — as `AwaitingPayment`, with `PaymentEndTimeout` the
+  backstop. A `PaymentAttemptEnded` arriving now compensates instead of asking
+  for a new price.
+- **`AwaitingPrice`** — an `OrderRepriced` arriving now compensates instead of
+  starting a payment, and so does `PriceTimeout`, without asking the order.
 - **`AwaitingConfirmation` and `Confirmed`** — nothing is withheld, and the
   flag adds a `cancelled_after_confirmation` row on two different kinds of
   exit. A `ShipmentDispatched` still sends `MarkOrderShipped` and
@@ -197,8 +210,8 @@ forward transition in those states asks before acting (#143):
 
 **Past the limit this alert measures, an instance withholding a forward step is
 a missing timeout rather than a missing cancellation.** Neither backstop
-outlasts the limit, so an instance past it in `AwaitingStock` or
-`AwaitingPayment` has outlived the wait that was supposed to end it whatever
+outlasts the limit, so an instance past it in `AwaitingStock`,
+`AwaitingPayment`, `EndingPayment` or `AwaitingPrice` has outlived the wait that was supposed to end it whatever
 the flag says — the scheduler section below is the procedure, and the
 cancellation is the second thing to chase rather than the first.
 
@@ -222,6 +235,36 @@ so then look at whether `ordering-commands` is being drained at all, and at
 its error queue. The aggregate *refusing* the command does not land here:
 that is a `Rule` failure `CommandConsumer` acks, and the cancellation behind
 it moves the saga to `Compensating` on its own event.
+
+**In `AwaitingPrice` the peer is this service too.** The saga sent `RepriceOrder`,
+and then `ExpirePriceWait`, to `ordering-commands`. Look for them where the
+paragraph above looks for a `ConfirmOrder`. A row in `ordering.OrderPriceProposals`
+still `Open` past its `ExpiresAt` says that the second was never consumed. Do not
+publish an `OrderRepriced` by hand: it states a price the order did not take, and
+starts a payment for it.
+
+## Before Ordering is rolled back
+
+A release that does not know `EndingPayment` and `AwaitingPrice` cannot read an
+instance in either: its deliveries fault, and the order stays as it is. So the
+price hold is switched off and drained before a roll-back past the release that
+brought them
+([ADR-428](../backend-architecture/adr/ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)).
+
+1. Set the chart's `priceHold.enabled` to `false`. Orders placed from then on are
+   held to no time. Those already placed keep their deadlines.
+2. Wait until this returns no row. It takes `PriceHoldRules.OverallLimit` from the
+   last held order's placing and half an hour more, at the longest.
+
+   ```sql
+   SELECT s.CorrelationId, s.CurrentState, s.PriceLimit
+   FROM ordering.OrderFulfilmentStates s
+   WHERE s.CurrentState IN ('EndingPayment', 'AwaitingPrice')
+      OR (s.CurrentState IN ('AwaitingStock', 'AwaitingPayment') AND s.PriceHeldUntil IS NOT NULL);
+   ```
+
+3. Roll back. The columns stay, and the release before reads and writes the table
+   without them.
 
 ## The timeout scheduler is the usual culprit
 

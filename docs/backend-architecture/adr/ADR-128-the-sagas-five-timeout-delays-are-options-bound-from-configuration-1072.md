@@ -60,6 +60,13 @@ is held to no time. Otherwise the wait ends at the hold's own deadline, and the
 delay bounds the answer about the price and the wait in `Compensating`. This
 record is otherwise unchanged.
 
+**Amended by
+[ADR-428](ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)**:
+there is a sixth, `PaymentEndTimeoutDelay`, on the same terms, and
+`PaymentTimeoutDelay` also bounds the order's answer to `ExpirePriceWait`. The
+wait for a new price has no delay of its own, since the order says when it ends.
+This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

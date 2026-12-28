@@ -32,6 +32,8 @@ def limits():
     return {
         "AwaitingStock": minutes(saga, "StockTimeoutDelay") + margin,
         "AwaitingPayment": max(minutes(saga, "PaymentTimeoutDelay"), held) + margin,
+        "EndingPayment": minutes(saga, "PaymentEndTimeoutDelay") + margin,
+        "AwaitingPrice": held + minutes(saga, "PaymentTimeoutDelay") + margin,
         "AwaitingConfirmation": minutes(saga, "ConfirmationTimeoutDelay") + margin,
         "Confirmed": minutes(saga, "DespatchTimeoutDelay") + margin,
         "Compensating": max(minutes(saga, "ReleaseTimeoutDelay"), minutes(saga, "PaymentTimeoutDelay")) + margin,

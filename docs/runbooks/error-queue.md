@@ -26,7 +26,7 @@ several**, each with an error queue of its own:
 | `ordering-catalog-events` | Catalog's product events → the price projection and its marks, and the name and barcode projections (§6.6) |
 | `ordering-product-names` | `ProductRenamed` → the name projection (§6.6) |
 | `ordering-product-identifiers` | `ProductIdentifiersChanged` → the barcode projection (§6.6) |
-| `ordering-commands` | The four commands §9.6's saga sends to this service, the three about a held price that nothing sends yet ([ADR-420](../backend-architecture/adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)), and the events that raise a review: Payments' `PaymentReportedAfterCancellation`, `PaymentCaptureFailed` and `PaymentRefundFailed`, and Receipts' `ReceiptFailed` |
+| `ordering-commands` | The seven commands §9.6's saga sends to this service, three of them about a held price ([ADR-420](../backend-architecture/adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)), and the events that raise a review: Payments' `PaymentReportedAfterCancellation`, `PaymentCaptureFailed` and `PaymentRefundFailed`, and Receipts' `ReceiptFailed` |
 | `ordering-picking-commands` | `MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder` from a picking service, which may be one outside the platform ([ADR-338](../backend-architecture/adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md)); one left here was not applied, so the order waits unpacked, at its old quantities, or confirmed with nothing to pack |
 | `ordering-stock-events` | `StockReserved` → `Order.ConfirmStock` |
 | `ordering-fulfilment-saga` | The saga's own correlated events and timeouts |
@@ -365,10 +365,21 @@ Then:
    error-queue message is standing in for the row.
 3. **Discard with a record once the money is resolved**, on the terms below.
 
+**One whose fault names a state instead, `AwaitingPrice`, is another case.** The
+instance is there, waiting for a new price, and Payments had said that the
+payment was ended with nothing held. An authorisation after that contradicts it.
+Do not replay it: by then the order may be waiting for its next payment, which
+the replay would confirm at the wrong amount. Read the order's rows in
+`payments.PaymentIntents` and the provider's record of each. Money held or taken
+for the ended attempt, whose `DeclineReason` is `repriced`, goes back by
+[`order-review.md`](order-review.md)'s `payment_after_cancellation` procedure,
+and the fault itself is a defect to file
+([ADR-428](../backend-architecture/adr/ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)).
+
 > **A run of these is a different signal from one of them.** A single arrival
 > is an interleaving §9.6 bounds but cannot prevent. Several for the same
-> period means Payments is answering later than the saga's thirty-minute
-> verdict bound, which is a conversation with Payments about latency rather
+> period means Payments is answering later than the fifteen minutes the saga
+> still waits once it has given an order up, which is a conversation with Payments about latency rather
 > than an incident in Ordering.
 
 #### `OrderCancelled` — a cancellation with no workflow to stop
