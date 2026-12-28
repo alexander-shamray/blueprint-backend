@@ -134,6 +134,10 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
     [InlineData("ProposalAccepted")]
     [InlineData("ProposalClosed")]
     [InlineData("ReceiptIssued")]
+    [InlineData("PriceHoldExtended")]
+    [InlineData("PriceProposed")]
+    [InlineData("PriceProposalClosed")]
+    [InlineData("Repriced")]
     public async Task A_replayed_event_that_names_no_customer_does_not_revive_an_erased_order(string name)
     {
         Guid order = Guid.CreateVersion7();
@@ -295,6 +299,20 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
             case "ProposalClosed":
                 await Handler<OrderAmendmentClosed>(services)
                     .HandleAsync(OrderEvents.ProposalClosed(order, Guid.CreateVersion7(), At), ct);
+                break;
+            case "PriceHoldExtended":
+                await Handler<OrderPriceHoldExtended>(services)
+                    .HandleAsync(OrderEvents.PriceHoldExtended(order, At, At.AddMinutes(20)), ct);
+                break;
+            case "PriceProposed":
+                await Handler<OrderPriceProposed>(services).HandleAsync(OrderEvents.PriceProposed(order, At), ct);
+                break;
+            case "PriceProposalClosed":
+                await Handler<OrderPriceProposalClosed>(services)
+                    .HandleAsync(OrderEvents.PriceProposalClosed(order, At), ct);
+                break;
+            case "Repriced":
+                await Handler<OrderRepriced>(services).HandleAsync(OrderEvents.Repriced(order, At), ct);
                 break;
             default:
                 await Handler<OrderCancelled>(services)

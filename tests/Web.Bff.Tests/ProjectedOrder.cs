@@ -15,6 +15,12 @@ public sealed record ProjectedOrder
 
     public decimal? AuthorisationAmount { get; init; }
 
+    public DateTimeOffset? PriceHeldUntil { get; init; }
+
+    public int PricedAttempt { get; init; }
+
+    public string? Repricing { get; init; }
+
     public int? Revision { get; init; }
 
     public DateTimeOffset? PlacedAt { get; init; }
@@ -52,6 +58,8 @@ public sealed record ProjectedOrder
     public string? PaymentActionKind { get; init; }
 
     public DateTimeOffset? PaymentActionExpiresAt { get; init; }
+
+    public int? PaymentActionAttempt { get; init; }
 
     public DateTimeOffset FirstSeenAt { get; init; }
 

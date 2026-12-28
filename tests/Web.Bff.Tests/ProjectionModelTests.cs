@@ -24,6 +24,7 @@ public sealed class ProjectionModelTests
                 "bff.ErasedOrders",
                 "bff.InboxMessages",
                 "bff.OrderLines",
+                "bff.OrderPriceProposals",
                 "bff.OrderProposals",
                 "bff.OrderRefunds",
                 "bff.Orders",
@@ -36,7 +37,7 @@ public sealed class ProjectionModelTests
     }
 
     [Fact]
-    public void Any_order_event_can_create_an_order_row_so_only_the_key_the_instants_and_a_defaulted_list_are_required()
+    public void Any_order_event_can_create_an_order_row_so_only_the_key_the_instants_and_two_defaults_are_required()
     {
         using BffDbContext db = Context();
         IEntityType orders = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OrderRow))!;
@@ -48,12 +49,15 @@ public sealed class ProjectionModelTests
                 nameof(OrderRow.OrderId),
                 nameof(OrderRow.FirstSeenAt),
                 nameof(OrderRow.AsOf),
-                nameof(OrderRow.ErasedUnder)
+                nameof(OrderRow.ErasedUnder),
+                nameof(OrderRow.PricedAttempt)
             ],
             ignoreOrder: true);
 
         // The list is what the Ordering events write; a payment or shipment event creating the row leaves the default.
+        // The attempt's is the placement's own, which every event but a re-pricing leaves.
         orders.FindProperty(nameof(OrderRow.ErasedUnder))!.GetDefaultValueSql().ShouldBe("N'[]'");
+        orders.FindProperty(nameof(OrderRow.PricedAttempt))!.GetDefaultValue().ShouldBe(1);
     }
 
     [Fact]

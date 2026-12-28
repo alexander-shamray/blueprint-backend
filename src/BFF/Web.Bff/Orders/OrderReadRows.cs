@@ -47,6 +47,9 @@ public sealed record OrderReadRow
 
     public int? Revision { get; init; }
 
+    /// <summary>A <see cref="StoredRepricing"/> as JSON, or null while the placement's prices stand.</summary>
+    public string? Repricing { get; init; }
+
     /// <summary>A <see cref="StoredBreakdown"/> as JSON, or null where the row cannot say.</summary>
     public string? Breakdown { get; init; }
 

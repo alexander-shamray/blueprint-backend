@@ -33,8 +33,9 @@ public static class DependencyInjection
     /// <summary>ADR-329's packings, on an endpoint no earlier release listens on, as the renames are.</summary>
     public const string PackingsQueue = "bff-packing-events";
 
-    /// <summary>ADR-335's proposals and their ends, on an endpoint no earlier release listens on, as the packings
-    /// are.</summary>
+    /// <summary>ADR-335's proposals and ADR-415's prices, on an endpoint no earlier release listens on, as the
+    /// packings are.</summary>
+    /// <remarks>The prices joined it before any release published one, so no replica could skip one (ADR-026).</remarks>
     public const string AmendmentsQueue = "bff-amendment-events";
 
     /// <summary>ADR-366's issued receipts, on an endpoint no earlier release listens on, as the packings are.</summary>
@@ -74,6 +75,10 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>();
             x.AddConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>();
             x.AddConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderPriceHoldExtended>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderPriceProposed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderPriceProposalClosed>>();
+            x.AddConsumer<IntegrationEventConsumer<OrderRepriced>>();
             x.AddConsumer<IntegrationEventConsumer<OrderCancelled>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentAuthorised>>();
             x.AddConsumer<IntegrationEventConsumer<PaymentActionRequired>>();
@@ -192,6 +197,10 @@ public static class DependencyInjection
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentProposed>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPriceHoldExtended>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPriceProposed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderPriceProposalClosed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderRepriced>>(context);
                     });
 
                 cfg.ReceiveEndpoint(

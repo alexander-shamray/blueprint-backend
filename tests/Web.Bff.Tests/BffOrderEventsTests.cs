@@ -71,7 +71,11 @@ public sealed class BffOrderEventsTests(BffServiceFixture fixture) : IAsyncLifet
         {
             typeof(OrderAmendmentProposed),
             typeof(OrderAmendmentAccepted),
-            typeof(OrderAmendmentClosed)
+            typeof(OrderAmendmentClosed),
+            typeof(OrderPriceHoldExtended),
+            typeof(OrderPriceProposed),
+            typeof(OrderPriceProposalClosed),
+            typeof(OrderRepriced)
         })
         {
             ReplayedEvents.QueueOf(proposal).ShouldBe(MessagingRegistration.AmendmentsQueue);

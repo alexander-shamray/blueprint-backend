@@ -22,6 +22,17 @@ public sealed class OrderRow
     /// <summary>The most the buyer was told they may be charged, which no amendment moves (ADR-315).</summary>
     public decimal? AuthorisationAmount { get; private set; }
 
+    /// <summary>Until when an unpaid order keeps its prices, the latest it was told; null without a hold.</summary>
+    public DateTimeOffset? PriceHeldUntil { get; private set; }
+
+    /// <summary>The payment attempt the order's prices are for, which only a higher one's re-pricing moves (ADR-415).
+    /// </summary>
+    public int PricedAttempt { get; private set; }
+
+    /// <summary>The last re-pricing's amounts and line prices, as JSON; null while the placement's stand.</summary>
+    /// <remarks>Kept because it may arrive before the lines it prices and the charges it leaves as they were (ADR-415).</remarks>
+    public string? Repricing { get; private set; }
+
     /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-324).</summary>
     public int? Revision { get; private set; }
 
@@ -67,6 +78,10 @@ public sealed class OrderRow
     public string? PaymentActionKind { get; private set; }
 
     public DateTimeOffset? PaymentActionExpiresAt { get; private set; }
+
+    /// <summary>The attempt that asks for it; null on a row the version before wrote, which knew only the first.
+    /// </summary>
+    public int? PaymentActionAttempt { get; private set; }
 
     /// <summary>When the newest of the order's fiscal receipts was issued; null while it has none (ADR-366).</summary>
     public DateTimeOffset? ReceiptIssuedAt { get; private set; }
