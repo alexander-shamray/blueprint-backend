@@ -106,7 +106,7 @@ public static class TemplateKeys
             IReadOnlySet<string> (key) => NamesOrder(key) ? Set(PlaceholderNames.OrderId) : Set(),
             StringComparer.Ordinal);
 
-    /// <summary>The codes a cancellation's map phrases: <see cref="CancelReasons"/>' five, Ordering's.</summary>
+    /// <summary>The codes a cancellation's map phrases: all of <see cref="CancelReasons"/>', Ordering's.</summary>
     public static IReadOnlyList<string> CancellationCodes { get; } =
     [
         CancelReasons.OutOfStock,
@@ -114,6 +114,8 @@ public static class TemplateKeys
         CancelReasons.PaymentDeclined,
         CancelReasons.PaymentTimeout,
         CancelReasons.CustomerRequest,
+        CancelReasons.PriceDeclined,
+        CancelReasons.PriceUnanswered,
     ];
 
     private static HashSet<string> Set(params string[] names) => new(names, StringComparer.Ordinal);
