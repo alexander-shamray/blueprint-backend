@@ -699,7 +699,9 @@ public sealed class OrderingCommandEndpointTests(ServiceFixture fixture) : IAsyn
         CheckHeldPrices check = new(orderId, 1);
         Guid messageId = await SendAsync(check);
         await Eventually(
-            () => PublishedAsync("OrderPriceHoldExtended"), expected: 1, because: "the first run must land");
+            () => PublishedAsync("OrderPriceHoldExtended"),
+            expected: 1,
+            because: "the first run must land");
         (await HeldForAsync(orderId)).ShouldBeInRange(13, 15, "a whole window from the check, not from the placing");
 
         await RedeliverUnrecordedAsync(check, messageId);
