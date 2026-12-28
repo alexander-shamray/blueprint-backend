@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""The merge's arithmetic, which is the part that can be quietly wrong.
+"""The merge's arithmetic: every failure below moves the printed number without raising.
 
-The reporter gates nothing, but it merges, and every failure below moves the
-printed number without raising. A coverage figure that is wrong but plausible
-is worse than none, because it is the one people read.
-
-    py -3.14 -m unittest discover -s .github/coverage
-"""
+    py -3.14 -m unittest discover -s .github/coverage"""
 from __future__ import annotations
 
 import tempfile

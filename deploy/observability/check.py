@@ -1,39 +1,8 @@
 #!/usr/bin/env python3
-"""Gate for deploy/observability and docs/runbooks.
+"""Gate for deploy/observability and docs/runbooks: §13.9's pairing of alert and runbook, and §13.6's signal behind
+every condition. README.md, The gate, owns the numbered checks.
 
-§13.9 requires every alert to have a runbook and every runbook to have an
-alert — "checkable in both directions: an alert with no runbook is a 3 a.m.
-page with no procedure, and a runbook with no alert is a procedure nobody will
-be told to follow." That is checks 1 and 2 below.
-
-§13.6 adds a third leg: "An alert has three parts: a condition, a signal and a
-procedure." Two of the alerts in that chapter were written against signals that
-did not exist, and both looked correct — the dashboard is empty either way,
-whether the system is healthy or the metric was never published. Checks 4 and 5
-are that leg, in both directions:
-
-  * every metric a LOADED rule reads is published by something;
-  * every metric an AWAITING-SIGNAL rule reads is published by nothing.
-
-The second is what makes awaiting-signal.yaml self-clearing. The day somebody
-ships the missing instrument, this gate goes red and names the rule to move —
-an "awaiting signal" list that nothing re-checks would quietly become a list of
-alerts nobody ever turned on.
-
-Check 6 is the gate's own subject: a parser that silently extracted nothing
-would pass 4 and 5 vacuously, which is this repository's most-repeated failure.
-
-Check 8 covers what 4 and 5 structurally cannot. They are about metric NAMES;
-the loaded outbox alerts group `by (service_name)`, so a service that runs the
-dispatcher and publishes no gauges is "covered" by four alerts that can never
-fire for it. Every such service must publish the gauges or carry a stated
-exemption, and both directions fail.
-
-Stdlib only, on the licence gate's terms: no restore, no dependencies, and it
-runs before anything is built.
-
-    py -3.14 deploy/observability/check.py
-"""
+    py -3.14 deploy/observability/check.py"""
 
 from __future__ import annotations
 

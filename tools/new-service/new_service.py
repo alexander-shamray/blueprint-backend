@@ -1,37 +1,8 @@
 #!/usr/bin/env python3
-"""Render a new service from the Catalog template (Appendix C, PR-11).
+"""Render a new service from the Catalog template (§4.5); README.md owns what it edits and why. Stdlib
+only, written to the Python `.harness/python-version` names.
 
-    python tools/new-service/new_service.py Yankee --port 5199
-
-There is no template directory, and that is the design rather than an
-omission. The template is `src/Services/Catalog` and `tests/Catalog.*`
-themselves — the copy CI builds and `dotnet test` exercises — so there is
-exactly one copy of the wiring and an improvement to Catalog reaches the next
-service the next time this runs. A tokenised template beside it would be a
-second copy that nothing builds and nothing reconciles, which is the drift
-class this repository exists to avoid.
-
-The price is that the scaffold names text inside files people edit. It is
-paid rather than hidden: every anchor in `scaffold/` must match exactly once,
-the whole render is built in memory and validated before anything is written,
-and a miss raises ScaffoldError naming the file. A tool that fails open on its
-own precondition reports success for work it did not do.
-
-Since #161 it also LOADS `.github/secret-scan/secret_scan.py` and runs it over
-what it has just rendered. §15.1's gate reads the working tree, so a service
-carrying a credential-shaped literal with no accepted-finding entry beside it
-cannot be committed at all — and the fingerprints those entries name are the
-scanner's own, never a second implementation of its matching. Where that gate
-is not in the tree the step writes nothing and says nothing, which is stated
-here rather than discovered from a green run.
-
-Stdlib only, like the licence gate, and for the same reasons: no restore, no
-SDK, and it runs on Windows and on the Ubuntu runner without either noticing.
-
-**The Python it is written to is the one `.harness/python-version` names**, which
-both CI jobs pin. A newer interpreter accepts APIs that one lacks (README.md, *The
-tests*).
-"""
+    python tools/new-service/new_service.py Yankee --port 5199"""
 
 from __future__ import annotations
 
