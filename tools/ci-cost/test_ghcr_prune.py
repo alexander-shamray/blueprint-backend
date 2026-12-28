@@ -9,7 +9,7 @@ import re
 import unittest
 import zlib
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -285,14 +285,39 @@ class Shares(unittest.TestCase):
         self.assertEqual(self.taken(doomed, 5), {"images": 3, "cache": 2})
 
 
+def log_of(owed, *before):
+    """A job's log as GitHub returns it: a byte-order mark, and an instant before every line."""
+    lines = [*before, f"{owed} versions in all, of which a run deletes at most 400", "400 versions deleted"]
+    return "\ufeff" + "\r\n".join(f"2026-11-06T12:00:00.0000000Z {line}" for line in lines)
+
+
 class Main(unittest.TestCase):
     def setUp(self):
         self.versions = image_family("gone") + newer_images()
         self.deleted = []
+        # The scheduled runs, newest first: a log, an error its read meets, or None for one the variable skipped.
+        self.earlier = []
+        self.asked = []
+
+    def read_log(self, path):
+        answer = self.earlier[int(re.search(r"/actions/jobs/(\d+)/logs$", path)[1])]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def fetch(self, path):
         page = re.search(r"[?&]page=(\d+)", path)
         first = page is None or page[1] == "1"
+        if "workflows/ghcr-prune.yml" in path:
+            self.asked.append(path)
+            runs = [{"id": n, "created_at": f"run-{n}", "conclusion": "skipped" if log is None else "failure"}
+                    for n, log in enumerate(self.earlier)]
+            size = int(re.search(r"[?&]per_page=(\d+)", path)[1])
+            start = (int(page[1]) - 1) * size if page else 0
+            return {"workflow_runs": runs[start:start + size]}
+        attempt = re.search(r"/actions/runs/(\d+)/attempts/1/jobs$", path)
+        if attempt:
+            return {"jobs": [{"id": 99, "name": "file"}, {"id": int(attempt[1]), "name": "prune"}]}
         if "actions/workflows" in path:
             return {"total_count": 0, "workflow_runs": []}
         if path.startswith("users/") and "/packages" not in path:
@@ -313,8 +338,16 @@ class Main(unittest.TestCase):
                 manifest=registry or Registry("gone"),
                 now=NOW,
                 delete=delete or self.deleted.append,
-                packages=packages or ["repo/pkg"])
+                packages=packages or ["repo/pkg"],
+                read_log=self.read_log)
         return code, out.getvalue()
+
+    def run_over_the_cap(self, *earlier, **options):
+        """A run that finds five versions, deletes two and leaves three, one more than the next may delete."""
+        self.versions = [version(f"v{n}") for n in range(5)]
+        self.earlier = list(earlier)
+        with mock.patch.object(ghcr_prune, "MAX_DELETES", 2):
+            return self.run_main("--delete", **options)
 
     def test_without_the_flag_it_reports_and_deletes_nothing(self):
         code, out = self.run_main()
@@ -436,18 +469,93 @@ class Main(unittest.TestCase):
         self.run_main("--delete")
         self.assertEqual(len(self.deleted), ghcr_prune.MAX_DELETES)
 
-    def test_a_run_that_leaves_more_than_the_next_can_delete_fails_and_says_so(self):
-        self.versions = [version(f"v{n}") for n in range(5)]
-        with mock.patch.object(ghcr_prune, "MAX_DELETES", 2):
-            code, out = self.run_main("--delete")
+    def test_a_backlog_that_grew_fails_the_run_and_says_from_what(self):
+        code, out = self.run_over_the_cap(log_of("4"))
         self.assertEqual((code, len(self.deleted)), (1, 2))
         self.assertIn("::error::3 versions left", out)
+        self.assertIn("found 5 and the scheduled run of run-0 found 4", out)
+
+    def test_a_backlog_that_shrinks_passes_and_is_reported(self):
+        code, out = self.run_over_the_cap(log_of("7,628"))
+        self.assertEqual((code, len(self.deleted)), (0, 2))
+        self.assertNotIn("::error::", out)
+        self.assertIn("the backlog shrinks: this run found 5 and the scheduled run of run-0 found 7,628", out)
+
+    def test_a_level_backlog_passes_and_is_reported(self):
+        code, out = self.run_over_the_cap(log_of("5"))
+        self.assertEqual(code, 0)
+        self.assertNotIn("::error::", out)
+        self.assertIn("the backlog is level", out)
+
+    def test_a_schedule_with_no_run_old_enough_passes_with_a_warning(self):
+        for earlier in ([], [None]):
+            with self.subTest(earlier=earlier):
+                code, out = self.run_over_the_cap(*earlier)
+                self.assertEqual(code, 0)
+                self.assertIn("::warning::3 versions left", out)
+
+    def test_earlier_runs_that_give_no_backlog_fail_the_run(self):
+        partial = log_of("9", "repo/img: nothing judged, a read was refused: HTTP 500")
+        for name, log in (("refused", LookupError("HTTP 410")), ("cut short", "no figure"), ("partial", partial)):
+            with self.subTest(name):
+                code, out = self.run_over_the_cap(log)
+                self.assertEqual(code, 1)
+                self.assertIn("::error::3 versions left", out)
+                self.assertIn("no earlier backlog was read", out)
+
+    def test_a_refused_listing_of_the_earlier_runs_fails_the_run(self):
+        fetch = self.fetch
+
+        def refuse(path):
+            if "workflows/ghcr-prune.yml" in path:
+                raise LookupError("HTTP 403")
+            return fetch(path)
+
+        self.fetch = refuse
+        code, out = self.run_over_the_cap(log_of("9"))
+        self.assertEqual(code, 1)
+        self.assertIn("no earlier backlog was read", out)
+
+    def test_a_run_that_gives_no_backlog_hands_over_to_the_one_before_it(self):
+        code, out = self.run_over_the_cap(LookupError("HTTP 410"), None, "no figure", log_of("4"), log_of("9"))
+        self.assertEqual(code, 1)
+        self.assertIn("run-3 found 4", out)
+
+    def test_a_long_pause_by_the_variable_does_not_hide_the_run_before_it(self):
+        code, out = self.run_over_the_cap(*[None] * 101, log_of("4"))
+        self.assertEqual(code, 1)
+        self.assertIn("run-101 found 4", out)
+
+    def test_only_scheduled_runs_as_old_as_the_span_are_asked_for(self):
+        self.run_over_the_cap(log_of("9"))
+        self.assertEqual(len(self.asked), 1)
+        self.assertIn("event=schedule", self.asked[0])
+        cut = (NOW - timedelta(days=2)).strftime("%Y-%m-%dT%H%%3A%M%%3A%SZ")
+        self.assertIn(f"created=%3C%3D{cut}&", self.asked[0])
+
+    def test_a_backlog_missing_a_package_is_not_compared(self):
+        code, out = self.run_over_the_cap(log_of("9"), packages=["repo/missing", "repo/pkg"])
+        self.assertEqual((code, self.asked), (1, []))
+        self.assertNotIn("shrinks", out)
+
+    def test_a_run_s_own_report_is_what_a_later_run_reads(self):
+        _, whole = self.run_main()
+        _, partial = self.run_main(packages=["repo/missing", "repo/pkg"])
+        self.assertEqual(ghcr_prune.owed_in(whole), 5)
+        self.assertIsNone(ghcr_prune.owed_in(partial))
+
+    def test_the_workflow_s_job_is_the_one_whose_log_is_read(self):
+        # A renamed file or job would leave every later run without an earlier figure.
+        name = re.search(r"workflows/([^/]+)/runs", ghcr_prune.PRUNE_RUNS)[1]
+        workflow = (Path(__file__).parents[2] / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        self.assertRegex(workflow, rf"(?m)^  {ghcr_prune.PRUNE_JOB}:\n(?:    .*\n)+?      actions: read$")
+        self.assertIn("ghcr_prune.py", workflow)
 
     def test_a_run_that_leaves_what_the_next_can_delete_passes(self):
         self.versions = [version(f"v{n}") for n in range(4)]
         with mock.patch.object(ghcr_prune, "MAX_DELETES", 2):
             code, out = self.run_main("--delete")
-        self.assertEqual((code, len(self.deleted)), (0, 2))
+        self.assertEqual((code, len(self.deleted), self.asked), (0, 2, []))
         self.assertNotIn("::error::", out)
 
     def test_a_report_passes_whatever_the_backlog(self):

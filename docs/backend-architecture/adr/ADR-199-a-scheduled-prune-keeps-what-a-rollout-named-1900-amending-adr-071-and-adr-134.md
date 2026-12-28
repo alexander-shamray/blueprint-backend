@@ -79,7 +79,9 @@ which gives a conformance image a longer window than `KEEP_DAYS`.
 **Amended by
 [ADR-391](ADR-391-the-prune-shares-its-cap-among-the-packages-and-fails-when-it-falls-behind-3002-amending-adr-199-and-adr-307.md)**,
 which shares `MAX_DELETES` among the packages, so its order holds within each,
-and fails a deleting run that leaves more than the next can delete.
+and says when a deleting run that falls behind its cap fails, as
+[ADR-414](ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md)
+amends it.
 
 ---
 
