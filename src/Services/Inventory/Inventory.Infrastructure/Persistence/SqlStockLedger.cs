@@ -190,13 +190,13 @@ internal sealed partial class SqlStockLedger(InventoryDbContext db) : IStockLedg
             AND s.LocationId = @LocationId;
         """;
 
-    // A batch with no code is the hand count; its sellable-until is absent, so it counts until it is set again.
+    // A batch with no code is the hand count; its sellable-until is absent, so it counts until it is set again. It
+    // replaces coded batches too, which an import left when the location was another system's (ADR-318).
     private const string SetSql =
         """
         DELETE FROM inventory.StockBatches
         WHERE ProductId = @ProductId
-            AND LocationId = @LocationId
-            AND BatchCode = N'';
+            AND LocationId = @LocationId;
 
         INSERT INTO inventory.StockBatches (ProductId, LocationId, BatchCode, OnHand)
         VALUES (@ProductId, @LocationId, N'', @OnHand);

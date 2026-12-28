@@ -88,7 +88,7 @@ public interface IStockLedger
     /// </summary>
     Task CloseAsync(LocationId location, CancellationToken ct);
 
-    /// <summary>Sets the count of stock with no batch at the location, and the level after.</summary>
+    /// <summary>Sets all the location holds of the product to one count with no batch, and the level after.</summary>
     /// <returns>Null, writing nothing, when the location would sell less than it has committed.</returns>
     Task<ReservedLevel?> SetOnHandAsync(LocationId location, ProductId product, decimal onHand, CancellationToken ct);
 

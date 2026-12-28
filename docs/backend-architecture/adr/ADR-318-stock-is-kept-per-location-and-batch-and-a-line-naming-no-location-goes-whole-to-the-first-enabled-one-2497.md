@@ -51,6 +51,12 @@ fulfilment, an external one's rule waiting for the stock source. This amends
 ADR-317's consequence that a created location holds no stock: a disabled one may
 hold a count set by hand, which counts towards no level until it is enabled.
 
+**Note, 2026-12-28.** A count by hand is now all the product has at the
+location, not its stock with no batch alone: it replaces the coded batches an
+import left there before the location became `Local`
+([ADR-321](ADR-321-a-location-is-enabled-and-disabled-its-stock-source-changes-only-while-nothing-there-is-open-2497.md)),
+which no import would ever lower again.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

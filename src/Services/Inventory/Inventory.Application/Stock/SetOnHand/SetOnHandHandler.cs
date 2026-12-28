@@ -7,7 +7,9 @@ using Inventory.Domain.Stock;
 
 namespace Inventory.Application.Stock.SetOnHand;
 
-/// <summary>The hand count, of stock with no batch, at a location the request names or the only one there is.</summary>
+/// <summary>
+/// The hand count, of all the product's stock at a location the request names or the only one there is (ADR-318).
+/// </summary>
 public sealed class SetOnHandHandler(IStockLedger ledger, IStockItemRepository items, ILocationRepository locations)
     : ICommandHandler<SetOnHandCommand, Result>
 {
