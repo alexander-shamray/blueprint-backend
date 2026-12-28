@@ -43,8 +43,8 @@ each language and channel. The deadline needs a time of day in a text, which the
   `NotificationParameters`, the renderer and `TemplateKeys.cs`
 - Test: `tests/Notifications.Application.Tests/TemplateRendererTests.cs`, and the parameters' own tests
 
-**Interfaces, produced:** `NotificationParameters` gains `DateTimeOffset? AnswerBy` and `string? PreviousTotal`, in
-the form `Total` has; placeholders `{AnswerBy}` and `{PreviousTotal}`.
+**Interfaces, produced:** `NotificationParameters` gains `DateTimeOffset? AnswerBy` and `decimal? PreviousAmount`,
+shown as `Amount` is, in the row's own `Currency`; placeholders `{AnswerBy}` and `{PreviousAmount}`.
 
 - [ ] **Step 1: Read how `{Date}` finds its zone and culture**, and which version rule `ParametersFormat` states. Write
   the failing tests: a row of version 1 reads as before; one with a new member is written as version 2 and read back;
@@ -88,7 +88,7 @@ the form `Total` has; placeholders `{AnswerBy}` and `{PreviousTotal}`.
 
   ```
   The price in your order has changed
-  Your order {OrderId} was {PreviousTotal} and is now {Total}.
+  Your order {OrderId} was {PreviousAmount} {Currency} and is now {Amount} {Currency}.
   Open the order to agree and pay, or to cancel it.
   Answer by {AnswerBy}, or the order will be cancelled.
   ```

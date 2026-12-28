@@ -32,7 +32,8 @@ ADR-413*, and then ADR-413.
 - **The customer cancels while Payments ends the attempt**: `PaymentAttemptEnded` then lands in `Compensating` and must
   settle the verdict owed, or the order waits out its timer. Task 1.
 - **The customer cancels while deciding**: no payment verdict is owed, so compensation must not wait for one. Task 2.
-- **A shipped order cancelled before payment** (`CancellationObserved`) must never start another attempt. Task 2.
+- **A cancelled order whose stock release arrives before its `OrderCancelled`** (`CancellationObserved`) must never
+  start another attempt. Task 2.
 - **`PaymentAttemptEnded` after the saga gave up**: ignored where the saga is finished, never a fault. Task 1.
 
 ---
@@ -57,14 +58,17 @@ ADR-413*, and then ADR-413.
   | | `PaymentDeclined` | `Compensating` as today |
   | | `PaymentAttemptEnded` for the attempt | the verdict is no longer owed; `RepriceOrder(attempt + 1)`; `AwaitingPrice` |
   | | `PaymentAttemptEnded` for an earlier one | nothing |
-  | | the timer | `Compensating`, the verdict still owed, as a payment timeout |
-  | | `OrderCancelled` | `Compensating`, the verdict still owed |
+  | | the timer | `Compensating`, the verdict still owed, as a payment timeout; the payment timer armed for `PaymentTimeoutDelay` |
+  | | `OrderCancelled` | `Compensating`, the verdict still owed; the payment timer armed for `PaymentTimeoutDelay` |
+  | | `StockReleased` | `CancellationObserved` is set; stays |
   | `Compensating` | `PaymentAttemptEnded` | the verdict is settled |
+  | | a late `PaymentEndTimeout` or `PriceTimeout` | nothing |
+  | | `OrderPriceProposed`, `OrderRepriced` | ignored |
   | `Compensating` | `PaymentAuthorised` after an end that timed out | as today: released, reviewed |
   | none | `PaymentAttemptEnded` | ignored |
 
 - [ ] **Step 2: See them fail, implement, see them pass.** Every armed timer still arrives: each new one is judged by
-  the attempt or the deadline in its message, as part 3c's is.
+  the series' *The timers*.
 - [ ] **Step 3: Commit with Task 2**: a saga that ends a payment has to have somewhere to go.
 
 ### Task 2: Waiting for the price, and the new payment
@@ -82,6 +86,7 @@ ADR-413*, and then ADR-413.
   | | the timer | `ExpirePriceWait`; stays, with one more backstop, after which it compensates |
   | | `OrderCancelled`, for any reason | `Compensating`; only the stock is waited for |
   | | an old payment timer | nothing |
+  | | `StockReleased` | `CancellationObserved` is set; stays |
   | `AwaitingPayment`, attempt 2 | its deadline, unchanged prices | extended, as attempt 1 |
   | | its deadline, changed again | ended again, attempt 3 |
   | Any, `CancellationObserved` | `PaymentAttemptEnded` or `OrderRepriced` | no new attempt; compensated |

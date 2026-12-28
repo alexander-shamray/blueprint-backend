@@ -53,12 +53,15 @@ item. It depends on no other part of the price hold.
 - Create: `src/Services/Ordering/Ordering.Infrastructure/Projections/PriceCopyMetrics.cs`
 - Modify: `ProductPriceProjection.cs` beside it (`UpsertSql`, `UpsertAsync`, `HandleAsync(PriceChanged)`),
   `Ordering.Infrastructure/DependencyInjection.cs`, `Ordering.Infrastructure/Observability/MetricsInitialiser.cs`
+- Move: `tests/Common.Infrastructure.Tests/RecordedMeasurements.cs` to `tests/Common.TestSupport`, public, so that
+  Ordering's suite can use it; its own tests stay where they are
 - Test: `tests/Ordering.Api.Tests/ProductPriceProjectionTests.cs`, `MetricsRegistrationTests.cs`
 
 **Interfaces, produced:**
 
 ```csharp
-/// Meter "Ordering.PriceCopy"; histogram "pricing.copy.lag", unit "s", bounds 1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600.
+/// Meter "Ordering.PriceCopy"; histogram "pricing.copy.lag", unit "s",
+/// bounds 1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600.
 public sealed class PriceCopyMetrics(IMeterFactory meters)
 {
     public void Changed(TimeSpan age);   // below zero is recorded as zero
