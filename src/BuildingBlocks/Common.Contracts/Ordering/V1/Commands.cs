@@ -46,7 +46,7 @@ public static class CancelOrigins
     /// <summary>§11.4's endpoint, with a principal behind it.</summary>
     public const string User = "user";
 
-    /// <summary>§9.6's saga compensating, or a picking service that found nothing (ADR-394); no principal.</summary>
+    /// <summary>§9.6's saga, a picking service that found nothing (ADR-394), or a held price's end (ADR-420).</summary>
     public const string Workflow = "workflow";
 }
 

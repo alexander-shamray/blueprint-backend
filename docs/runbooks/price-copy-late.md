@@ -25,7 +25,9 @@ open is whether the next one will be late as well.
 
 - **Placing orders after a price rise.** Each one succeeds, at the amount the copy held.
 - **The lines an order already has.** Each keeps the price it was given, and a late change does not touch it. A product
-  added to the order later takes the copy's price at that time.
+  added to the order later takes the copy's price at that time. An unpaid order whose held price is checked is compared
+  with the copy too, so there a late price does matter; nothing asks for that check yet
+  ([ADR-420](../backend-architecture/adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 - **A product's first price.** It is not measured: before it the product could not be ordered at all, which is
   [`business-volume.md`](business-volume.md)'s case.
 

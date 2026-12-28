@@ -71,6 +71,11 @@ a pricing service behind a neutral protocol may take the built-in step's place,
 and `PlaceOrder` is priced before its transaction opens rather than by its
 handler.
 
+**Amended by
+[ADR-420](ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)**:
+an order held to a time and still unpaid when it ends takes the current unit prices, a higher one only once its
+customer accepts it. Its charges stay the ones it was placed with.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -99,6 +99,11 @@ where its setting is on, an amendment above the amount held is a proposal too,
 and one accepted waits for its payment before it is applied. It then ends as
 `unpaid` if that is declined or late, and a packer may withdraw it meanwhile.
 
+**Amended by
+[ADR-420](ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)**:
+a customer is also asked about a higher price on an order they have not paid for. That proposal is a kind of its own,
+in a table of its own, and the saga's wait ends it rather than a timer.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

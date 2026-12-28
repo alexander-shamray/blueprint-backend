@@ -8,7 +8,7 @@ public enum CancellationOrigin
     /// <remarks>The zero value, so an origin nobody set makes §9.6's missing-instance branch fault (§11.4).</remarks>
     User,
 
-    /// <summary>§9.6's saga compensating, or a picking service that found nothing (ADR-394); named for the actor,
-    /// where <c>CommandOrigin</c> names the path.</summary>
+    /// <summary>§9.6's saga compensating, a picking service that found nothing (ADR-394), or a held price's end, a
+    /// customer's decline included (ADR-420); named for the actor, where <c>CommandOrigin</c> names the path.</summary>
     Workflow
 }
