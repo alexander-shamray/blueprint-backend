@@ -1,4 +1,3 @@
-using Common.Domain;
 using Payments.Domain.Intents;
 using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
@@ -29,10 +28,6 @@ public class SupplementTests
         Second.Key.ShouldBe($"{_order.Value}-2");
         Second.IsSupplement.ShouldBeTrue();
     }
-
-    [Fact]
-    public void A_sequence_below_zero_is_a_callers_defect() =>
-        Should.Throw<DomainException>(() => new PaymentIntentId(_order, -1));
 
     [Fact]
     public void Two_payments_of_one_order_are_not_one_entity()

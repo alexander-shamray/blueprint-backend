@@ -13,7 +13,8 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 {
     public OrderId Order { get; private set; }
 
-    /// <summary>Zero for the order's first payment; a supplement's is the number Ordering gave it (ADR-372).</summary>
+    /// <summary>Zero for the order's first payment and below it for a later attempt; a supplement's is the number
+    /// Ordering gave it (ADR-372).</summary>
     public int Sequence { get; private set; }
 
     public PaymentIntentStatus Status { get; private set; }
@@ -47,6 +48,10 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 
     /// <summary>The key an amendment's refund id is derived from, which no caller is shown (ADR-325).</summary>
     public Guid RefundIdKey { get; private set; }
+
+    /// <summary>Cancelled so that the next attempt may take a new amount; the order goes on.</summary>
+    public bool IsEndedAttempt =>
+        Status == PaymentIntentStatus.Cancelled && DeclineReason == DeclineReasons.Repriced;
 
     /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
     public bool OwesReturn =>
@@ -127,6 +132,20 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     {
         PaymentIntent intent = Open(id, amount, currency, channel, now);
         intent.Decline(reason, now);
+        return intent;
+    }
+
+    /// <summary>The end of an attempt Payments had not opened: there is no provider to ask.</summary>
+    public static PaymentIntent NeverOpened(
+        PaymentIntentId id,
+        decimal amount,
+        string currency,
+        string channel,
+        DateTimeOffset now)
+    {
+        PaymentIntent intent = Open(id, amount, currency, channel, now);
+        intent.EndAttempt(now, settled: true);
+        intent.NextCheckAt = null;
         return intent;
     }
 
@@ -317,8 +336,40 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         return true;
     }
 
+    /// <summary>Ends a waiting attempt, so that the next may take a new amount. It declines nothing.</summary>
+    /// <param name="settled">Whether its provider already holds nothing; otherwise that is said later.</param>
+    public bool EndAttempt(DateTimeOffset now, bool settled)
+    {
+        if (Id.IsSupplement)
+            throw new DomainException("Only the order's first payment is attempted again.");
+
+        if (Status != PaymentIntentStatus.Pending)
+            return false;
+
+        Status = PaymentIntentStatus.Cancelled;
+        DeclineReason = DeclineReasons.Repriced;
+
+        // The check stays owed, as Cancel's does (ADR-235, ADR-253).
+        ClearAction();
+        if (settled)
+            RaiseAttemptEnded(now);
+
+        return true;
+    }
+
+    /// <summary>An ended attempt's provider turned out to hold nothing, which is said once.</summary>
+    public bool SettleEndedAttempt(DateTimeOffset now)
+    {
+        if (!IsEndedAttempt || Reference is not null || NextCheckAt is null)
+            return false;
+
+        NextCheckAt = null;
+        RaiseAttemptEnded(now);
+        return true;
+    }
+
     /// <summary>The provider's payment that was undone after the cancellation, so it is not undone twice.</summary>
-    public bool RecordSettledReference(string reference)
+    public bool RecordSettledReference(string reference, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new DomainException("A settled payment needs the provider's reference.");
@@ -328,13 +379,16 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 
         Reference = reference;
         NextCheckAt = null;
+        if (IsEndedAttempt)
+            RaiseAttemptEnded(now);
+
         return true;
     }
 
     /// <summary>A provider reported this payment authorised or taken after its order's cancellation ended it.</summary>
     /// <remarks>
-    /// ADR-241: the event is for a person, through Ordering. ADR-255: a check is owed at once, since the
-    /// reconciliation loop is what returns the money.
+    /// ADR-241: the event is for a person, through Ordering, and an ended attempt raises none, since its order goes
+    /// on. ADR-255: a check is owed at once, since the reconciliation loop is what returns the money.
     /// </remarks>
     public bool ReportPaidAfterCancellation(DateTimeOffset now)
     {
@@ -343,7 +397,9 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 
         NextCheckAt = now;
         PaidAfterCancellationReportedAt = now;
-        Raise(new PaymentReportedAfterCancellationDomainEvent(Order, Reference, now));
+        if (!IsEndedAttempt)
+            Raise(new PaymentReportedAfterCancellationDomainEvent(Order, Reference, now));
+
         return true;
     }
 
@@ -393,6 +449,9 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         CaptureFailureReason = reason;
         Raise(new PaymentCaptureFailedDomainEvent(Order, reason, now, Sequence));
     }
+
+    private void RaiseAttemptEnded(DateTimeOffset now) =>
+        Raise(new PaymentAttemptEndedDomainEvent(Order, Id.Attempt, now));
 
     private void ClearAction()
     {

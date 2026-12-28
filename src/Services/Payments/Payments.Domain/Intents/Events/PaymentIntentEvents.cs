@@ -59,3 +59,8 @@ public sealed record PaymentActionRequiredDomainEvent(
     DateTimeOffset ExpiresAt,
     DateTimeOffset OccurredAt,
     int Sequence = 0) : IDomainEvent;
+
+/// <summary>Raised once an ended attempt is settled: nothing is held, and nothing is taken without going back.
+/// </summary>
+public sealed record PaymentAttemptEndedDomainEvent(OrderId OrderId, int Attempt, DateTimeOffset OccurredAt)
+    : IDomainEvent;
