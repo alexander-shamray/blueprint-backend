@@ -209,6 +209,13 @@ public sealed class OrderLine : Entity<OrderLineId>
         _taxAmount = Tax.On(LineTotal - discount, pricesIncludeTax).Amount;
     }
 
+    /// <summary>Internal: only <see cref="Order"/> gives an unpaid line another price.</summary>
+    internal void Reprice(Money unitPrice, bool pricesIncludeTax)
+    {
+        UnitPrice = unitPrice;
+        Reprice(pricesIncludeTax);
+    }
+
     /// <summary>What was ordered less what has been granted: the most another discount may take.</summary>
     internal Money LeftToDiscount => OrderedAmount - Granted;
 

@@ -15,7 +15,9 @@ public static class CancellationReasons
             [CancelReasons.StockTimeout] = CancellationReason.StockTimeout,
             [CancelReasons.PaymentDeclined] = CancellationReason.PaymentDeclined,
             [CancelReasons.PaymentTimeout] = CancellationReason.PaymentTimeout,
-            [CancelReasons.CustomerRequest] = CancellationReason.CustomerRequest
+            [CancelReasons.CustomerRequest] = CancellationReason.CustomerRequest,
+            [CancelReasons.PriceDeclined] = CancellationReason.PriceDeclined,
+            [CancelReasons.PriceUnanswered] = CancellationReason.PriceUnanswered
         }.ToFrozenDictionary();
 
     public static bool TryParse(string? code, out CancellationReason reason) =>

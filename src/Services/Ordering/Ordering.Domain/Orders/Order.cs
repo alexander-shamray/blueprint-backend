@@ -13,6 +13,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
     private readonly List<AmendmentProposal> _proposals = [];
 
+    private readonly List<PriceProposal> _priceProposals = [];
+
     public CustomerId CustomerId { get; private set; }
     public OrderStatus Status { get; private set; }
     public Address ShippingAddress { get; private set; } = null!;
@@ -38,6 +40,13 @@ public sealed class Order : AggregateRoot<OrderId>
     public AmendmentProposal? PendingProposal =>
         _proposals.SingleOrDefault(p => p.State is ProposalState.Open or ProposalState.AwaitingPayment);
 
+    /// <summary>Every new price the customer was asked about while the order was unpaid, at most one of them open.
+    /// </summary>
+    public IReadOnlyList<PriceProposal> PriceProposals => _priceProposals.AsReadOnly();
+
+    public PriceProposal? OpenPriceProposal =>
+        _priceProposals.SingleOrDefault(p => p.State is ProposalState.Open);
+
     /// <summary>Whether a line's tax is part of its price, as the deployment's table said when the order was placed
     /// (ADR-337).</summary>
     public bool PricesIncludeTax { get; private set; } = true;
@@ -58,7 +67,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// replica older than it would leave stale (ADR-337).</summary>
     public Money Total => Breakdown().Total();
 
-    /// <summary>What it came to as it was placed, which no amendment moves.</summary>
+    /// <summary>What it came to at the quantities it was placed with, which no amendment moves.</summary>
     private Money OrderedTotal => TotalAt(line => line.OrderedQuantity, line => line.UnitPrice);
 
     // Null on an order older than the column, placed when every tolerance was zero (ADR-311), so the amount is the
@@ -301,6 +310,189 @@ public sealed class Order : AggregateRoot<OrderId>
             total.Amount > Total.Amount || authorisation.Amount > AuthorisationAmount.Amount);
     }
 
+    /// <summary>The prices' time is up: they are held for longer where they are still the current ones, and are said
+    /// to have moved where they are not.</summary>
+    /// <remarks>The deadline is not read: a clock behind the broker's would leave the order waiting for good
+    /// (ADR-335).</remarks>
+    /// <param name="attempt">The payment attempt the time was for; another changes nothing.</param>
+    public void CheckHeldPrices(int attempt, PriceComparison comparison, DateTimeOffset now)
+    {
+        if (!IsHeldFor(attempt) || OpenPriceProposal is not null)
+            return;
+
+        if (comparison.Changed.Count > 0)
+        {
+            Raise(new OrderPricesMovedDomainEvent(Id, attempt, now));
+            return;
+        }
+
+        if (PriceHoldTimes.Extension(now, PriceWindow!.Value, PriceLimit!.Value) is not { } until)
+        {
+            Cancel(CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, now);
+            return;
+        }
+
+        PriceHeldUntil = until;
+        Raise(new OrderPriceHoldExtendedDomainEvent(Id, attempt, until, now));
+    }
+
+    /// <summary>The payment at the held prices has ended, so the order takes the current ones where it costs no more,
+    /// and otherwise puts them to its customer.</summary>
+    /// <param name="attempt">The payment attempt they are for, one above the order's; another changes nothing.</param>
+    /// <param name="ceiling">What no order may come to: past it there is nothing to ask.</param>
+    public void Reprice(
+        int attempt,
+        PriceComparison comparison,
+        TimeSpan consentTimeout,
+        decimal ceiling,
+        DateTimeOffset now)
+    {
+        if (!IsHeldFor(attempt - 1) || OpenPriceProposal is not null)
+            return;
+
+        if (!comparison.Rises)
+        {
+            if (PriceHoldTimes.NewWindow(now, PriceWindow!.Value, PriceLimit!.Value) is { } heldUntil)
+                TakePrices(comparison.Changed.Select(c => (c.Line, c.Current)), heldUntil, null, now);
+            else
+                Cancel(CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, now);
+            return;
+        }
+
+        if (comparison.Total.Amount >= ceiling || comparison.AuthorisationAmount.Amount >= ceiling)
+        {
+            Cancel(CancellationReason.PriceDeclined, CancellationOrigin.Workflow, now);
+            return;
+        }
+
+        if (PriceHoldTimes.Proposal(now, consentTimeout, PriceLimit!.Value) is not { } expiresAt)
+        {
+            Cancel(CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, now);
+            return;
+        }
+
+        var proposal = new PriceProposal(attempt, comparison, now, expiresAt);
+        _priceProposals.Add(proposal);
+        Raise(
+            new OrderPriceProposedDomainEvent(
+                Id,
+                proposal.Id,
+                attempt,
+                Total,
+                comparison.Total,
+                AuthorisationAmount,
+                comparison.AuthorisationAmount,
+                [
+                    .. proposal.Lines.Select(p => new ProposedPriceSnapshot(
+                        p.LineId,
+                        _lines.Single(l => l.Id == p.LineId).ProductId,
+                        Money.Of(p.HeldUnitPrice, _currency),
+                        Money.Of(p.UnitPrice, _currency)))
+                ],
+                expiresAt,
+                now));
+    }
+
+    /// <summary>The wait for a new price ran out, unanswered or with nobody asked, and the order with it.</summary>
+    /// <remarks>The proposal's deadline is not read again, as <see cref="ExpireProposal"/> does not.</remarks>
+    /// <param name="attempt">The payment attempt that ended; an answer already given has begun the next, and then this
+    /// changes nothing.</param>
+    public void ExpirePriceWait(int attempt, DateTimeOffset now)
+    {
+        if (!IsHeldFor(attempt))
+            return;
+
+        if (OpenPriceProposal is not { } proposal)
+        {
+            Cancel(CancellationReason.PaymentTimeout, CancellationOrigin.Workflow, now);
+            return;
+        }
+
+        Close(proposal, ProposalState.Expired, now);
+        Cancel(CancellationReason.PriceUnanswered, CancellationOrigin.Workflow, now);
+    }
+
+    /// <summary>The customer's yes, which gives the order the prices they were shown, whatever is current by now.
+    /// </summary>
+    /// <remarks>Said again it changes nothing.</remarks>
+    public void AcceptPrice(ProposalId id, DateTimeOffset now)
+    {
+        if (Unanswered(id, ProposalState.Accepted, now) is not { } proposal)
+            return;
+
+        // Never out of time: a proposal ends while the shortest window is left (PriceHoldTimes).
+        DateTimeOffset heldUntil = PriceHoldTimes.NewWindow(now, PriceWindow!.Value, PriceLimit!.Value)!.Value;
+        Close(proposal, ProposalState.Accepted, now);
+        TakePrices(proposal.Lines.Select(l => (l.LineId, l.UnitPrice)), heldUntil, id, now);
+    }
+
+    /// <summary>The customer's no, which ends the order.</summary>
+    /// <remarks>Said again it changes nothing. The workflow's origin, since the customer answered a question of its
+    /// own and asked for nothing.</remarks>
+    public void DeclinePrice(ProposalId id, DateTimeOffset now)
+    {
+        if (Unanswered(id, ProposalState.Declined, now) is not { } proposal)
+            return;
+
+        Close(proposal, ProposalState.Declined, now);
+        Cancel(CancellationReason.PriceDeclined, CancellationOrigin.Workflow, now);
+    }
+
+    private bool IsHeldFor(int attempt) =>
+        Status is OrderStatus.AwaitingPayment && PriceHeldUntil is not null && PaymentAttempt == attempt;
+
+    /// <summary>The proposal while it can be answered, or null where it was given this very answer.</summary>
+    /// <exception cref="DomainException">It ended another way, or its time has passed.</exception>
+    private PriceProposal? Unanswered(ProposalId id, ProposalState answer, DateTimeOffset now)
+    {
+        PriceProposal proposal = _priceProposals.SingleOrDefault(p => p.Id == id) ?? throw NotOpen();
+        if (proposal.State == answer)
+            return null;
+        if (proposal.State is not ProposalState.Open)
+            throw NotOpen();
+        // Not left to the wait's own end, which the broker may deliver late.
+        if (now >= proposal.ExpiresAt)
+            throw new DomainException("The proposal has expired.");
+
+        return proposal;
+    }
+
+    private void Close(PriceProposal proposal, ProposalState outcome, DateTimeOffset now)
+    {
+        proposal.Close(outcome, now);
+        Raise(new OrderPriceProposalClosedDomainEvent(Id, proposal.Id, outcome, now));
+    }
+
+    /// <summary>Gives the named lines their new prices and begins the payment attempt they are for.</summary>
+    /// <remarks>Even where none is named: the last attempt has ended, so another has to begin. The revision stays,
+    /// since it counts amendments (ADR-319).</remarks>
+    private void TakePrices(
+        IEnumerable<(OrderLineId Line, decimal UnitPrice)> prices,
+        DateTimeOffset heldUntil,
+        ProposalId? accepted,
+        DateTimeOffset now)
+    {
+        Money previous = Total;
+        foreach (var (line, unitPrice) in prices)
+            _lines.Single(l => l.Id == line).Reprice(Money.Of(unitPrice, _currency), PricesIncludeTax);
+
+        _authorisationAmount = TotalAt(line => line.UpperBound, line => line.UnitPrice).Amount;
+        PaymentAttempt++;
+        PriceHeldUntil = heldUntil;
+        Raise(
+            new OrderRepricedDomainEvent(
+                Id,
+                PaymentAttempt,
+                Total,
+                AuthorisationAmount,
+                Breakdown(),
+                SnapshotLines(),
+                heldUntil,
+                previous,
+                accepted,
+                now));
+    }
+
     private void AddLine(OrderItem item)
     {
         EnsureLine(item.Unit, item.Quantity, item.UnitPrice);
@@ -414,6 +606,9 @@ public sealed class Order : AggregateRoot<OrderId>
     public void ConfirmPayment(PaymentReference reference, DateTimeOffset now, decimal? heldAmount = null)
     {
         EnsureStatus(OrderStatus.AwaitingPayment);
+        // The attempt at the old price has ended, and the next begins with the answer.
+        if (OpenPriceProposal is not null)
+            throw new DomainException("A new price is waiting for the customer's answer.");
         _heldAmount = (heldAmount is { } held ? Money.Of(held, _currency) : AuthorisationAmount).Amount;
         Status = OrderStatus.Confirmed;
         // A channel that charges in one step may have reported its capture already.
@@ -1010,6 +1205,8 @@ public sealed class Order : AggregateRoot<OrderId>
 
         if (PendingProposal is { } proposal)
             Close(proposal, ProposalState.Cancelled, now);
+        if (OpenPriceProposal is { } price)
+            Close(price, ProposalState.Cancelled, now);
 
         Status = OrderStatus.Cancelled;
         ReleasePacking();

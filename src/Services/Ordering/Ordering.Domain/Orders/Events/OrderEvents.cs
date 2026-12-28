@@ -135,6 +135,61 @@ public sealed record OrderAmendmentClosedDomainEvent(
     DateTimeOffset OccurredAt,
     int? SupplementSequence = null) : IDomainEvent;
 
+/// <summary>The held prices were still the current ones, so they are held for longer.</summary>
+public sealed record OrderPriceHoldExtendedDomainEvent(
+    OrderId OrderId,
+    int Attempt,
+    DateTimeOffset PriceHeldUntil,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>The held prices are no longer the current ones; the order has not changed.</summary>
+public sealed record OrderPricesMovedDomainEvent(
+    OrderId OrderId,
+    int Attempt,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>A line whose price is proposed, with what a unit was held at.</summary>
+public sealed record ProposedPriceSnapshot(
+    OrderLineId LineId,
+    ProductId ProductId,
+    Money HeldUnitPrice,
+    Money UnitPrice);
+
+/// <param name="Attempt">The one an acceptance starts.</param>
+/// <param name="Total">What the order would come to, not what it comes to now.</param>
+public sealed record OrderPriceProposedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    int Attempt,
+    Money HeldTotal,
+    Money Total,
+    Money HeldAuthorisationAmount,
+    Money AuthorisationAmount,
+    IReadOnlyList<ProposedPriceSnapshot> Lines,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <param name="Outcome">Any final state a price proposal has, <see cref="ProposalState.Accepted"/> included.</param>
+public sealed record OrderPriceProposalClosedDomainEvent(
+    OrderId OrderId,
+    ProposalId ProposalId,
+    ProposalState Outcome,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <param name="Attempt">The payment attempt the new amounts are for.</param>
+/// <param name="ProposalId">What the customer accepted, or null where nobody was asked.</param>
+public sealed record OrderRepricedDomainEvent(
+    OrderId OrderId,
+    int Attempt,
+    Money Total,
+    Money AuthorisationAmount,
+    OrderBreakdown Breakdown,
+    IReadOnlyList<OrderLineSnapshot> Lines,
+    DateTimeOffset PriceHeldUntil,
+    Money PreviousTotal,
+    ProposalId? ProposalId,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+
 /// <summary>A packer took an order whose last claim nobody renewed or gave up; no service subscribes to it.</summary>
 /// <remarks>A lapse writes nothing, so it is known only here, when the order is next taken (ADR-330).</remarks>
 public sealed record PackingClaimLapsedDomainEvent(
