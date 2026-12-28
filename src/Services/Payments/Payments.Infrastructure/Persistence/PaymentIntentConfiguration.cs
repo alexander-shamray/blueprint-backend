@@ -29,6 +29,7 @@ internal sealed class PaymentIntentConfiguration : IEntityTypeConfiguration<Paym
 
         // §7.2: an enum a reader of the database should be able to name.
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(i => i.UndoneStart).HasConversion<string>().HasMaxLength(16);
 
         builder.Property(i => i.Amount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
         builder.Property(i => i.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false);

@@ -35,6 +35,14 @@ public static class ProviderVerdict
             (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised or ProviderNotification.Captured)
                 when intent.PaidAfterCancellationReportedAt is not null => NotificationOutcomes.Repeat,
 
+            // ADR-241: the hold or the money Start answered with, told late, was given back when that answer came.
+            (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised) when intent.UndoneStart is not null =>
+                NotificationOutcomes.Repeat,
+
+            (PaymentIntentStatus.Cancelled, ProviderNotification.Captured)
+                when intent.UndoneStart == UndoneStart.Refunded && WithinHeld(intent, reported) =>
+                NotificationOutcomes.Repeat,
+
             (PaymentIntentStatus.Cancelled, ProviderNotification.Authorised or ProviderNotification.Captured) =>
                 intent.ReportPaidAfterCancellation(now) ? NotificationOutcomes.Late : NotificationOutcomes.Conflict,
 

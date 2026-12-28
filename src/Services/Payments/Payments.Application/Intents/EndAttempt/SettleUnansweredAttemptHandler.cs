@@ -20,6 +20,7 @@ public sealed class SettleUnansweredAttemptHandler(
             record.NoStartInFlight(now) &&
             await intents.GetAsync(command.Payment, ct) is { IsEndedAttempt: true } intent)
         {
+            // How it was undone stays unsaid: a voided payment does not tell whether it was ever held (ADR-241).
             if (command.Voided is { } voided)
                 intent.RecordSettledReference(voided, now);
             else

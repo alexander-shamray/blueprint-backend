@@ -289,6 +289,7 @@ public class ApplyStartResultHandlerTests
         _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(intent.Id.Key, "psp_1"));
         intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
         intent.Reference.ShouldBe("psp_1", "so a redelivery finds the payment already undone");
+        intent.UndoneStart.ShouldBe(awaitingCustomer ? null : UndoneStart.Voided);
         intent.Action.ShouldBeNull();
         intent.DomainEvents.ShouldBeEmpty("the cancellation raised the decline the saga waits on");
     }
@@ -308,6 +309,7 @@ public class ApplyStartResultHandlerTests
             new RefundRequest(refund, "psp_1", 42.10m, "EUR", DeclineReasons.OneStepUnsupported));
         _provider.Voids.ShouldBeEmpty("a void does not return money that was taken");
         intent.Reference.ShouldBe("psp_1");
+        intent.UndoneStart.ShouldBe(UndoneStart.Refunded);
         intent.DomainEvents.ShouldBeEmpty();
 
         // ADR-258: the return is a refund of the order's, under the id its provider knows it by.

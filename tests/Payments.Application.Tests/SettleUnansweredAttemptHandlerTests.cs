@@ -175,6 +175,7 @@ public class SettleUnansweredAttemptHandlerTests
         _provider.Requests.ShouldBeEmpty();
         _provider.Voids.ShouldBeEmpty();
         _intent.Reference.ShouldBe("psp_1");
+        _intent.UndoneStart.ShouldBeNull("the view of a voided payment does not say that it was held");
         _intent.NextCheckAt.ShouldBeNull();
         _intent.EndSaidAt.ShouldBe(EndedAt.AddSeconds(alreadySaid ? 61 : 120));
         _intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
