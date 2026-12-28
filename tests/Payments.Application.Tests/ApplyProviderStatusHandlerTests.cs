@@ -295,6 +295,38 @@ public class ApplyProviderStatusHandlerTests
     }
 
     [Theory]
+    [InlineData(null, false)]
+    [InlineData(ProviderPayment.Captured, false)]
+    [InlineData(ProviderPayment.Captured, true)]
+    [InlineData(ProviderPayment.Voided, false)]
+    public async Task An_ended_attempt_returned_by_hand_says_its_end_whatever_its_provider_answers(
+        string? status,
+        bool closing)
+    {
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-5));
+        intent.EndAttempt(Now.AddMinutes(-4), settled: false).ShouldBeTrue();
+        intent.FindTakenAfterCancellation(Reference, Now.AddMinutes(-3)).ShouldBeTrue();
+        _intents.Seed(intent);
+        ProviderPayment? answer = status is null ? null : Answer(status, captured: 42.10m);
+
+        // As the runbook's statement leaves the row: the return recorded, and the check still owed.
+        typeof(PaymentIntent)
+            .GetProperty(nameof(PaymentIntent.PaidAfterCancellationReturnedAt))!
+            .SetValue(intent, Now.AddMinutes(-1));
+
+        (await Apply(intent, answer, closing)).ShouldBe(ReconciliationOutcomes.Returned);
+
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBe(new PaymentAttemptEndedDomainEvent(intent.Order, 1, Now));
+        (await Apply(intent, answer, closing)).ShouldBe(ReconciliationOutcomes.Stale);
+    }
+
+    [Theory]
     [InlineData(ProviderPayment.Declined)]
     [InlineData(ProviderPayment.Voided)]
     public async Task A_cancelled_payment_its_provider_ended_owes_no_more_checks(string status)

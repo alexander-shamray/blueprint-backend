@@ -218,6 +218,45 @@ public class PaymentAttemptTests
     }
 
     [Fact]
+    public void An_unsaid_end_is_said_once_its_moneys_return_was_recorded_by_hand()
+    {
+        PaymentIntent intent = Open();
+        intent.EndAttempt(Now, settled: false);
+        intent.FindTakenAfterCancellation("psp_1", Now).ShouldBeTrue();
+        intent.SettleReturnedAttempt(Now).ShouldBeFalse("its money is still held");
+        intent.EndSaidAt.ShouldBeNull();
+        ReturnedByHand(intent);
+
+        DateTimeOffset said = Now.AddMinutes(5);
+        intent.SettleReturnedAttempt(said).ShouldBeTrue();
+        intent.SettleReturnedAttempt(said.AddMinutes(1)).ShouldBeFalse();
+
+        intent.EndSaidAt.ShouldBe(said);
+        intent.NextCheckAt.ShouldBeNull();
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBe(new PaymentAttemptEndedDomainEvent(_order, 1, said));
+    }
+
+    [Fact]
+    public void A_cancelled_orders_payment_returned_by_hand_has_no_end_to_say()
+    {
+        PaymentIntent intent = Open();
+        intent.Cancel(Now);
+        intent.FindTakenAfterCancellation("psp_1", Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        ReturnedByHand(intent);
+
+        intent.SettleReturnedAttempt(Now).ShouldBeFalse();
+
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    // As the runbook's statement leaves the row: no method records a return without saying the end.
+    private static void ReturnedByHand(PaymentIntent intent) =>
+        typeof(PaymentIntent)
+            .GetProperty(nameof(PaymentIntent.PaidAfterCancellationReturnedAt))!
+            .SetValue(intent, Now);
+
+    [Fact]
     public void An_attempt_that_never_opened_is_ended_and_leaves_nothing_to_check()
     {
         PaymentIntent intent =
