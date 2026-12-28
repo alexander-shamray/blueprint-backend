@@ -446,6 +446,17 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         return true;
     }
 
+    /// <summary>Says the end of an attempt whose money a person returned and recorded in the row.</summary>
+    /// <remarks>ADR-417: the end waited on that money, and a row written by hand raises nothing.</remarks>
+    public bool SettleReturnedAttempt(DateTimeOffset now)
+    {
+        if (PaidAfterCancellationReturnedAt is null || !SettleEndedAttempt(now))
+            return false;
+
+        NextCheckAt = null;
+        return true;
+    }
+
     /// <summary>A provider reported taking a payment whose authorisation its order's cancellation voided.</summary>
     /// <remarks>ADR-245: the void left the intent authorised, so the caller knows the order's cancellation.</remarks>
     public bool ReportCapturedAfterVoid(DateTimeOffset now)

@@ -62,6 +62,10 @@ public sealed class ApplyProviderStatusHandler(
         if (intent.Status is not (PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled))
             return Result.Success(await SettleRefundsAsync(intent, command.Answer, ct));
 
+        // Whatever the provider answers: it cannot show money that went back another way.
+        if (intent.SettleReturnedAttempt(clock.GetUtcNow()))
+            return Result.Success(ReconciliationOutcomes.Returned);
+
         decimal? share = record?.TotalAmount is { } total
             ? await PaymentShares.OfAsync(intent, payments, record, total, refunds, ct)
             : null;

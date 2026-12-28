@@ -681,6 +681,46 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
         (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(15):O}|unleased|1");
     }
 
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(10, true)]
+    [InlineData(1500, false)]
+    public async Task An_ended_attempts_money_a_person_returned_elsewhere_leaves_its_end_said_once(
+        int openedMinutesBefore,
+        bool said)
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_06_09_a", Now.AddMinutes(-openedMinutesBefore));
+        await EndedAsync(order, Now.AddMinutes(-5), said ? Now.AddMinutes(-4) : null);
+        await using Factory worker = Worker();
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unreturned]);
+        (await StagedAsync("PaymentAttemptEnded")).ShouldBe(0, "its money is still held");
+
+        await RecordReturnByHandAsync(order);
+
+        // The provider still shows the money taken, so only the recorded return can end this.
+        (await Pass(worker)).ShouldBe(said ? [] : [ReconciliationOutcomes.Returned]);
+        (await Pass(worker)).ShouldBeEmpty();
+        (await RowAsync(order)).ShouldBe($"Cancelled|none|unleased|{(said ? 1 : 2)}");
+        (await EndSaidAsync(order)).ShouldBe(said ? Now.AddMinutes(-4) : Now);
+        (await StagedAsync("PaymentAttemptEnded")).ShouldBe(said ? 0 : 1);
+        fixture.Provider.LogEntries.Count(e => e.RequestMessage?.Method == "POST")
+            .ShouldBe(1, "the refused refund is not sent again");
+    }
+
+    [Fact]
+    public async Task A_cancelled_orders_money_a_person_returned_elsewhere_is_asked_about_no_more()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_06_09_a", Due, cancelled: true);
+        await using Factory worker = Worker();
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unreturned]);
+
+        await RecordReturnByHandAsync(order);
+
+        (await Pass(worker)).ShouldBeEmpty();
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await StagedAsync("PaymentAttemptEnded")).ShouldBe(0);
+    }
+
     [Fact]
     public async Task An_intent_no_check_can_tell_anything_about_is_never_claimed()
     {
@@ -1226,6 +1266,22 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             """,
             order,
             Now.AddMinutes(-4));
+
+    /// <summary>The statement docs/runbooks/order-review.md gives, on this suite's clock.</summary>
+    private Task RecordReturnByHandAsync(Guid order) =>
+        fixture.ExecuteAsync(
+            """
+            UPDATE payments.PaymentIntents
+            SET PaidAfterCancellationReturnedAt = {1},
+                NextCheckAt = CASE WHEN DeclineReason = 'repriced' AND EndSaidAt IS NULL THEN {1} END
+            WHERE OrderId = {0}
+                AND Sequence = 0
+                AND Status = 'Cancelled'
+                AND PaidAfterCancellationReportedAt IS NOT NULL
+                AND PaidAfterCancellationReturnedAt IS NULL;
+            """,
+            order,
+            Now);
 
     private Task<DateTimeOffset?> EndSaidAsync(Guid order) =>
         fixture.ScalarAsync<DateTimeOffset?>(
