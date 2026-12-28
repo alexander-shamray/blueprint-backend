@@ -43,6 +43,10 @@ in every deployment, and a deployment renames it if it wants another name. The
 list is bounded rather than paged, so a deployment with more locations than the
 bound needs a change of its own.
 
+**Note, 2026-12-28.** A code is also never `.` or `..`, by
+[ADR-212](ADR-212-a-value-spliced-into-an-outbound-path-segment-is-never-a-dot-segment-2165-amending-adr-084-and-adr-117.md):
+the ERP connector carries it as a path segment.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

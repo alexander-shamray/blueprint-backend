@@ -50,6 +50,16 @@ public class LocationValidatorTests
             .ShouldHaveValidationErrorFor(c => c.StockSource);
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public void A_code_that_is_a_dot_segment_is_refused(string code)
+    {
+        _create
+            .TestValidate(new CreateLocationCommand(Guid.CreateVersion7(), code, "North", 0))
+            .ShouldHaveValidationErrorFor(c => c.Code);
+    }
+
     [Fact]
     public void A_whole_creation_passes()
     {
