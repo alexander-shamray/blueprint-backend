@@ -91,6 +91,60 @@ public sealed class AssistantSessionTests
     }
 
     [Fact]
+    public async Task A_turn_cancelled_between_two_rounds_sends_and_estimates_nothing_for_the_second()
+    {
+        AssistantSession? session = null;
+        ScriptedTools tools = new((
+            "stack_status",
+            (_, _, _) =>
+            {
+                session!.Cancel();
+
+                return Task.FromResult(new ToolOutcome(true, "up"));
+            }
+        ));
+        ScriptedProvider provider = new ScriptedProvider()
+            .Round(
+                new ToolCall("c1", "stack_status", []),
+                new UsageReport(new Usage(100, 7, 0)),
+                new RoundEnd(ProviderStop.Done))
+            .Round((_, ct) => throw new OperationCanceledException(ct));
+        TaskCompletionSource<TurnSummary> learnt = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using AssistantCore core = new(
+            provider,
+            [tools],
+            ToolPolicy.ReadOnly,
+            new PlantedRedactor(),
+            "Host rules.",
+            new AssistantLimits(),
+            TimeProvider.System,
+            learnt.SetResult);
+        session = Open(core);
+
+        session.TryStart(Given.Turn("hello")).ShouldBeTrue();
+        TurnSummary summary = await learnt.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        summary.Reason.ShouldBe(TurnEndReason.Cancelled);
+        provider.Requests.Count.ShouldBe(1);
+        summary.Usage.ShouldBe(new Usage(100, 7, 0));
+        summary.Unreported.ShouldBe(Usage.None, "no request went out, so nothing was billed");
+    }
+
+    [Fact]
+    public async Task What_the_user_is_looking_at_reaches_the_redactor_with_its_plus_sign_unescaped()
+    {
+        ScriptedProvider provider = new ScriptedProvider().Round(new RoundEnd(ProviderStop.Done));
+        AssistantSession session = Open(Core(provider, redactor: new PlantedRedactor("+44 20 7946 0958")));
+
+        session.TryStart(new StartTurn("hello", new JsonObject { ["ring"] = "+44 20 7946 0958" }, null, null))
+            .ShouldBeTrue();
+        await Given.UntilEnded(session);
+
+        string sent = provider.Requests[0].History.OfType<UserMessage>().Single().Content;
+        sent.ShouldContain("""{"ring":"<redacted>"}""");
+    }
+
+    [Fact]
     public async Task A_round_the_provider_refused_before_answering_is_not_estimated()
     {
         // An outage or a refused key: the provider throws before its first event, and bills nothing.

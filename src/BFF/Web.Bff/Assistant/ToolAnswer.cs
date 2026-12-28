@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant.Tools;
@@ -7,7 +8,9 @@ namespace Web.Bff.Assistant;
 /// <summary>How this host's tools read what the model sent and write what it reads back (ADR-151).</summary>
 internal static class ToolAnswer
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web);
+    // The redactor reads the serialised text, and the default encoder writes a telephone number's + as \u002B.
+    private static readonly JsonSerializerOptions Json =
+        new(JsonSerializerOptions.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public static ToolOutcome Found(object value) => new(true, JsonSerializer.Serialize(value, Json));
 
