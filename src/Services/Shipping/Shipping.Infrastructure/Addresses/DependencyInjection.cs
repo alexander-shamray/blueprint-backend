@@ -1,4 +1,5 @@
 using Common.Infrastructure.Identity;
+using Grpc.Net.ClientFactory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Delivery.V1;
@@ -30,6 +31,14 @@ public static class DependencyInjection
 
         IHttpClientBuilder client = services
             .AddGrpcClient<DeliveryAddresses.DeliveryAddressesClient>(AddressHop.ClientName, o => o.Address = parsed);
+
+        // The resilience handler's timeouts end once a reply's headers arrive, so this bounds one that stalls after
+        // them; it passes as DeadlineExceeded, transient like any other. The system clock's, as Grpc.Net.Client's is.
+        services.Configure<GrpcClientFactoryOptions>(
+            AddressHop.ClientName,
+            options => options.CallOptionsActions.Add(context =>
+                context.CallOptions = context.CallOptions.WithDeadline(
+                    TimeProvider.System.GetUtcNow().UtcDateTime + AddressHop.TotalRequestTimeout)));
 
         // Resilience first, so it is outermost and a retried attempt asks for a token again (§9.7, §11.5).
         client.AddStandardResilienceHandler(options =>

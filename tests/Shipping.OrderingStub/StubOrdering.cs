@@ -74,6 +74,9 @@ public sealed class StubOrdering : IAsyncLifetime
     /// <summary>Whether every call is held until its caller gives up on it.</summary>
     public bool Hangs { get; set; }
 
+    /// <summary>Whether every call answers its headers and then nothing until its caller gives up on it.</summary>
+    public bool StallsAfterHeaders { get; set; }
+
     /// <summary>Back to knowing nothing, so a status one test queued cannot answer the next test's read.</summary>
     public void Reset()
     {
@@ -83,6 +86,7 @@ public sealed class StubOrdering : IAsyncLifetime
         _tokens.Clear();
         AbortNextCalls = 0;
         Hangs = false;
+        StallsAfterHeaders = false;
     }
 
     public async ValueTask InitializeAsync()
@@ -121,7 +125,10 @@ public sealed class StubOrdering : IAsyncLifetime
             Guid order = Guid.Parse(request.OrderId);
             stub._calls.Enqueue(order);
 
-            if (stub.Hangs)
+            if (stub.StallsAfterHeaders)
+                await context.WriteResponseHeadersAsync([]);
+
+            if (stub.Hangs || stub.StallsAfterHeaders)
                 await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
 
             if (stub.AbortNextCalls > 0)
