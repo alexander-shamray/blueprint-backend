@@ -646,9 +646,10 @@ tests/                       per service: .Domain.Tests, .Application.Tests,
                              Keycloak image, imports §14.1's realm and drives
                              the telephone sign-in's pages over HTTP, the
                              SMS simulator's journal handing it each code.
-                             ExporterTimeout.cs and LoopbackGuard.cs are no
-                             project's: Directory.Build.props links them into
-                             every test project
+                             ExporterTimeout.cs, LoopbackGuard.cs and
+                             ResolverGuard.cs are no project's:
+                             Directory.Build.props links them into every test
+                             project
 ```
 
 **A `.TestSupport` project is not a test project (§4.1), and it exists for a
