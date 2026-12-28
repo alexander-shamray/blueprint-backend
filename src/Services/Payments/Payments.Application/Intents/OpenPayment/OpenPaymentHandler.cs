@@ -53,10 +53,10 @@ public sealed class OpenPaymentHandler(
 
             // No reference means no answer was recorded: pending, the provider is still to be asked; cancelled, a
             // payment it may have opened is still to be undone. Anything else has its answer and is acknowledged, an
-            // attempt that ended with nothing held too.
+            // ended attempt too, once its end was said and its checks are over.
             bool unanswered =
                 existing.Reference is null &&
-                !existing.IsSettledAttempt &&
+                existing is not { IsSettledAttempt: true, NextCheckAt: null } &&
                 existing.Status is PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled;
 
             StartRequest? again = unanswered && record is { IsPlaced: true } ? Start(record, existing.Amount) : null;
@@ -68,7 +68,8 @@ public sealed class OpenPaymentHandler(
                     again is not null && existing.Status == PaymentIntentStatus.Cancelled,
                     EndIsDue: again is not null &&
                         existing.IsEndedAttempt &&
-                        record!.NoStartInFlight(clock.GetUtcNow())));
+                        record!.NoStartInFlight(clock.GetUtcNow()),
+                    EndSaid: again is not null && existing.IsSettledAttempt));
         }
 
         if (payment.IsSupplement)

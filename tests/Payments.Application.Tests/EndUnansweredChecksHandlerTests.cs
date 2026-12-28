@@ -81,8 +81,21 @@ public class EndUnansweredChecksHandlerTests
 
         (await End(intent)).ShouldBe(ReconciliationOutcomes.Stale);
 
-        intent.NextCheckAt.ShouldBe(Now);
+        intent.NextCheckAt.ShouldNotBeNull();
         intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_ended_attempt_that_has_said_so_is_checked_no_more()
+    {
+        PaymentIntent intent = Opened();
+        intent.EndAttempt(Now, settled: false).ShouldBeTrue();
+        intent.SettleEndedAttempt(Now.AddMinutes(1)).ShouldBeTrue();
+
+        (await End(intent)).ShouldBe(ReconciliationOutcomes.Closed);
+
+        intent.NextCheckAt.ShouldBeNull();
+        intent.IsSettledAttempt.ShouldBeTrue();
     }
 
     [Fact]

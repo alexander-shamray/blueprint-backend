@@ -11,6 +11,11 @@ namespace Payments.Domain.Intents;
 /// </remarks>
 public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 {
+    /// <summary>How long after its attempt's end a Start may still land at the provider.</summary>
+    /// <remarks>After the end none begins but to be undone (ADR-253), and one begun before is over within
+    /// <c>ProviderHop.TotalRequestTimeout</c>, which this is well above.</remarks>
+    public static readonly TimeSpan StartInFlight = TimeSpan.FromMinutes(1);
+
     public OrderId Order { get; private set; }
 
     /// <summary>Zero for the order's first payment and below it for a later attempt; a supplement's is the number
@@ -53,8 +58,11 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     public bool IsEndedAttempt =>
         Status == PaymentIntentStatus.Cancelled && DeclineReason == DeclineReasons.Repriced;
 
-    /// <summary>An ended attempt that is known to hold nothing, so the next may open.</summary>
-    public bool IsSettledAttempt => IsEndedAttempt && (Reference is not null || NextCheckAt is null);
+    /// <summary>When an ended attempt was said to have ended, which is done once; null while it is not.</summary>
+    public DateTimeOffset? EndSaidAt { get; private set; }
+
+    /// <summary>An ended attempt whose end was said, so the next may open while this one is still checked.</summary>
+    public bool IsSettledAttempt => EndSaidAt is not null;
 
     /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
     public bool OwesReturn =>
@@ -150,7 +158,7 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         PaymentIntent intent = Open(id, amount, currency, channel, now);
         intent.Reprice();
         intent.NextCheckAt = null;
-        intent.RaiseAttemptEnded(now);
+        intent.SayAttemptEnded(now);
         return intent;
     }
 
@@ -356,21 +364,21 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         // The check stays owed, as Cancel's does (ADR-235, ADR-253).
         Reprice();
         if (settled)
-            RaiseAttemptEnded(now);
+            SayAttemptEnded(now);
         else
-            NextCheckAt ??= now; // An end still unsaid is owed a check, even after they stopped.
+            NextCheckAt = now + StartInFlight; // The first that can say the end, however far they had backed off.
 
         return true;
     }
 
     /// <summary>An ended attempt's provider turned out to hold nothing, which is said once.</summary>
+    /// <remarks>The check stays owed, as a cancelled payment's does: money may still turn up (ADR-253).</remarks>
     public bool SettleEndedAttempt(DateTimeOffset now)
     {
         if (!IsEndedAttempt || IsSettledAttempt)
             return false;
 
-        NextCheckAt = null;
-        RaiseAttemptEnded(now);
+        SayAttemptEnded(now);
         return true;
     }
 
@@ -383,12 +391,9 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         if (Status != PaymentIntentStatus.Cancelled || Reference is not null)
             return false;
 
-        bool owed = NextCheckAt is not null;
         Reference = reference;
         NextCheckAt = null;
-        if (IsEndedAttempt && owed)
-            RaiseAttemptEnded(now);
-
+        SettleEndedAttempt(now);
         return true;
     }
 
@@ -435,8 +440,8 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     /// <summary>Ends the checks of a payment nothing more will be learnt about.</summary>
     public bool StopChecking()
     {
-        // An ended attempt with no reference has not said its end, which its check is what says.
-        if (NextCheckAt is null || (IsEndedAttempt && Reference is null))
+        // An end still unsaid is what the check is owed for.
+        if (NextCheckAt is null || (IsEndedAttempt && !IsSettledAttempt))
             return false;
 
         NextCheckAt = null;
@@ -471,8 +476,11 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         ClearAction();
     }
 
-    private void RaiseAttemptEnded(DateTimeOffset now) =>
+    private void SayAttemptEnded(DateTimeOffset now)
+    {
+        EndSaidAt = now;
         Raise(new PaymentAttemptEndedDomainEvent(Order, Id.Attempt, now));
+    }
 
     private void ClearAction()
     {
