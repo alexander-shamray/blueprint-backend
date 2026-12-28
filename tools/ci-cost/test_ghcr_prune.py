@@ -286,8 +286,12 @@ class Shares(unittest.TestCase):
 
 
 def log_of(owed, *before):
-    """A job's log as GitHub returns it: a byte-order mark, and an instant before every line."""
-    lines = [*before, f"{owed} versions in all, of which a run deletes at most 400", "400 versions deleted"]
+    """A job's log as GitHub returns it: a byte-order mark, an instant before every line, and a command's colours."""
+    lines = [
+        "\x1b[36;1mpython tools/ci-cost/ghcr_prune.py\x1b[0m",
+        *before,
+        f"{owed} versions in all, of which a run deletes at most 400",
+        "400 versions deleted"]
     return "\ufeff" + "\r\n".join(f"2026-11-06T12:00:00.0000000Z {line}" for line in lines)
 
 
@@ -474,6 +478,7 @@ class Main(unittest.TestCase):
         self.assertEqual((code, len(self.deleted)), (1, 2))
         self.assertIn("::error::3 versions left", out)
         self.assertIn("found 5 and the scheduled run of run-0 found 4", out)
+        self.assertNotIn("\x1b", out)
 
     def test_a_backlog_that_shrinks_passes_and_is_reported(self):
         code, out = self.run_over_the_cap(log_of("7,628"))
@@ -494,11 +499,22 @@ class Main(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertIn("::warning::3 versions left", out)
 
-    def test_earlier_runs_that_give_no_backlog_fail_the_run(self):
+    def test_earlier_runs_that_hold_no_backlog_pass_with_a_warning(self):
         partial = log_of("9", "repo/img: nothing judged, a read was refused: HTTP 500")
-        for name, log in (("refused", LookupError("HTTP 410")), ("cut short", "no figure"), ("partial", partial)):
+        expired = LookupError("gh: Server Error (HTTP 410)")
+        for name, log in (("expired", expired), ("cut short", "no figure"), ("partial", partial)):
             with self.subTest(name):
                 code, out = self.run_over_the_cap(log)
+                self.assertEqual(code, 0)
+                self.assertNotIn("::error::", out)
+                self.assertIn("::warning::3 versions left", out)
+                self.assertIn("run 0: its log", out)
+
+    def test_an_earlier_log_that_was_refused_fails_the_run_whatever_the_others_hold(self):
+        refused = LookupError("gh: Forbidden (HTTP 403)")
+        for name, logs in (("alone", [refused]), ("beside one with no figure", ["no figure", refused, "no figure"])):
+            with self.subTest(name):
+                code, out = self.run_over_the_cap(*logs)
                 self.assertEqual(code, 1)
                 self.assertIn("::error::3 versions left", out)
                 self.assertIn("no earlier backlog was read", out)
