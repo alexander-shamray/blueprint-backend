@@ -293,7 +293,9 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
                 Currency: { } currency
             } ||
             (reference is not null && !string.Equals(answered, reference, StringComparison.Ordinal)) ||
-            (reference is null && !ThirdPartyText.Recordable(answered, PaymentLimits.MaxReferenceLength)) ||
+            (reference is null &&
+                !(ThirdPartyText.Recordable(answered, PaymentLimits.MaxReferenceLength) &&
+                    PathSegment.Holds(answered))) ||
             !PaymentStatuses.Contains(status) ||
             !IsCurrencyCode(currency))
         {
