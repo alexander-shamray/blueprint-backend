@@ -43,10 +43,13 @@ public sealed class SettleAttemptHandler(
         }
         else if (intent.Reference is { } reference)
         {
-            if (!command.Asked)
+            if (command.Reading == AttemptReading.None)
                 return Result.Success(new AttemptStep(intent.Channel, reference));
 
-            await channels.For(intent.Channel).VoidAsync(new VoidRequest(payment.Key, reference), ct);
+            // No protocol defines the void of a payment somebody else voided, which a provider may refuse for ever.
+            if (command.Reading != AttemptReading.Voided)
+                await channels.For(intent.Channel).VoidAsync(new VoidRequest(payment.Key, reference), ct);
+
             intent.EndAttempt(now, settled: true);
         }
         else

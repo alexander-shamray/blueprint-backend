@@ -154,8 +154,22 @@ public class EndPaymentAttemptHandlerTests
 
         await EndAsync();
 
-        _provider.Voids.ShouldHaveSingleItem().IdempotencyKey.ShouldBe($"void:{_order.Value}");
+        _provider.Voids.ShouldBeEmpty("another may have voided it, and no protocol defines voiding it again");
+        _units.Sent.ShouldNotContain(nameof(ApplyProviderStatusCommand), "applied, it would be a decline");
         ShouldHaveEnded(intent);
+    }
+
+    [Fact]
+    public async Task A_payment_reported_after_it_was_read_as_voided_is_kept()
+    {
+        PaymentIntent intent = Pending();
+        Reads(ProviderPayment.Voided);
+        _units.Before(1, () => intent.Authorise("psp_1", Now).ShouldBeTrue());
+
+        await EndAsync();
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Authorised);
+        ShouldNotHaveEnded(intent);
     }
 
     [Fact]

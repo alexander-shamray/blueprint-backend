@@ -2,17 +2,28 @@ using Payments.Application.Provider;
 
 namespace Payments.TestSupport;
 
-/// <summary>Holds one Start after the provider answers, between the two units with no lock held (ADR-235).</summary>
+/// <summary>Holds one call after the provider answers it: a Start or a read with no lock held (ADR-235), a void with
+/// the order's.</summary>
 /// <remarks>The arm lives here because each scope builds its own <see cref="PausingPaymentProvider"/>.</remarks>
 public sealed class ProviderGateSeam
 {
-    private ProviderGate? _armed;
+    private ProviderGate? _start;
+    private ProviderGate? _read;
+    private ProviderGate? _void;
 
     /// <summary>Arms the next authorisation, one gate at a time.</summary>
-    public ProviderGate PauseNextStart()
+    public ProviderGate PauseNextStart() => Arm(ref _start);
+
+    /// <summary>Arms the next read by reference on the same terms.</summary>
+    public ProviderGate PauseNextRead() => Arm(ref _read);
+
+    /// <summary>Arms the next void on the same terms.</summary>
+    public ProviderGate PauseNextVoid() => Arm(ref _void);
+
+    private ProviderGate Arm(ref ProviderGate? armed)
     {
         ProviderGate gate = new(this);
-        if (Interlocked.CompareExchange(ref _armed, gate, null) is not null)
+        if (Interlocked.CompareExchange(ref armed, gate, null) is not null)
             throw new InvalidOperationException("A provider gate is already armed.");
 
         return gate;
@@ -59,10 +70,22 @@ public sealed class ProviderGateSeam
         throw new PaymentProviderUnavailableException("Injected provider fault.");
     }
 
-    internal void Disarm(ProviderGate gate) => Interlocked.CompareExchange(ref _armed, null, gate);
+    internal void Disarm(ProviderGate gate)
+    {
+        Interlocked.CompareExchange(ref _start, null, gate);
+        Interlocked.CompareExchange(ref _read, null, gate);
+        Interlocked.CompareExchange(ref _void, null, gate);
+    }
 
-    /// <summary>Takes the arm rather than reading it, so the gate is one call's, not the seam's.</summary>
-    internal ProviderGate? Take() => Interlocked.Exchange(ref _armed, null);
+    internal Task HoldStartAsync(CancellationToken ct) => HoldAsync(ref _start, ct);
+
+    internal Task HoldReadAsync(CancellationToken ct) => HoldAsync(ref _read, ct);
+
+    internal Task HoldVoidAsync(CancellationToken ct) => HoldAsync(ref _void, ct);
+
+    // Takes the arm rather than reading it, so the gate is one call's, not the seam's.
+    private static Task HoldAsync(ref ProviderGate? armed, CancellationToken ct) =>
+        Interlocked.Exchange(ref armed, null)?.HoldAsync(ct) ?? Task.CompletedTask;
 }
 
 /// <summary>The registered channels, each handed out behind <see cref="PausingPaymentProvider"/>.</summary>
@@ -100,19 +123,16 @@ public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateS
         seam.ThrowIfStartFails();
 
         StartResult result = await inner.StartAsync(request, ct);
-
-        ProviderGate? gate = seam.Take();
-        if (gate is not null)
-            await gate.HoldAsync(ct);
-
+        await seam.HoldStartAsync(ct);
         return result;
     }
 
-    public Task VoidAsync(VoidRequest request, CancellationToken ct)
+    public async Task VoidAsync(VoidRequest request, CancellationToken ct)
     {
         seam.ThrowIfVoidFails();
 
-        return inner.VoidAsync(request, ct);
+        await inner.VoidAsync(request, ct);
+        await seam.HoldVoidAsync(ct);
     }
 
     public Task<ProviderCapabilities> CapabilitiesAsync(CancellationToken ct) => inner.CapabilitiesAsync(ct);
@@ -123,7 +143,12 @@ public sealed class PausingPaymentProvider(IPaymentProvider inner, ProviderGateS
     public Task<RefundResult> RefundAsync(RefundRequest request, CancellationToken ct) =>
         inner.RefundAsync(request, ct);
 
-    public Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct) => inner.GetAsync(reference, ct);
+    public async Task<ProviderPayment?> GetAsync(string reference, CancellationToken ct)
+    {
+        ProviderPayment? payment = await inner.GetAsync(reference, ct);
+        await seam.HoldReadAsync(ct);
+        return payment;
+    }
 
     public Task<ProviderPayment?> FindAsync(string key, CancellationToken ct) => inner.FindAsync(key, ct);
 
@@ -137,7 +162,7 @@ public sealed class ProviderGate(ProviderGateSeam owner) : IDisposable
     private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Completes once the authorisation has answered and is waiting here.</summary>
+    /// <summary>Completes once the provider has answered the call, which is waiting here.</summary>
     public Task Reached => _reached.Task;
 
     public void Release() => _released.TrySetResult();

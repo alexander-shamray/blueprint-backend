@@ -162,9 +162,7 @@ public sealed class AttemptEndpointTests(ServiceFixture fixture) : IAsyncLifetim
             Task ended = EndAsync(order);
             await Task.WhenAll(notified, ended);
 
-            string outcome = await fixture.ScalarAsync<string>(
-                "SELECT Value = Outcome FROM payments.PaymentNotifications WHERE EventId = {0}",
-                eventId);
+            string outcome = await OutcomeAsync(eventId);
             string row = (await RowsAsync(order)).ShouldHaveSingleItem();
             if (row == "0|Authorised|45.0000")
             {
@@ -184,6 +182,52 @@ public sealed class AttemptEndpointTests(ServiceFixture fixture) : IAsyncLifetim
         (await StagedAsync("." + nameof(PaymentAuthorised))).ShouldBe(kept);
         (await StagedAsync(nameof(PaymentAttemptEnded))).ShouldBe(Rounds - kept);
         Keys("/void").Length.ShouldBe(Rounds - kept, "no payment that was kept is voided");
+    }
+
+    [Fact]
+    public async Task A_payment_reported_while_its_provider_is_read_is_kept()
+    {
+        using HttpClient client = fixture.Factory.CreateClient();
+        Guid order = await SeedWaitingAsync();
+        using ProviderGate gate = fixture.ProviderGates.PauseNextRead();
+
+        Task ended = EndAsync(order);
+        await gate.Reached.WaitAsync(DeliveryBudget, Ct);
+        await NotifyAsync(client, "evt_held_read", Reference(order));
+        gate.Release();
+        await ended;
+
+        (await OutcomeAsync("evt_held_read")).ShouldBe(NotificationOutcomes.Applied);
+        (await RowsAsync(order)).ShouldBe(["0|Authorised|45.0000"]);
+        (await EndedAttemptAsync(order)).ShouldBeNull();
+        (await StagedAsync("." + nameof(PaymentAuthorised))).ShouldBe(1);
+        (await StagedAsync(nameof(PaymentAttemptEnded))).ShouldBe(0);
+        Keys("/void").ShouldBeEmpty("the read said pending, and the unit after it read the intent again");
+    }
+
+    [Fact]
+    public async Task A_payment_reported_while_its_attempt_is_voided_comes_after_the_end()
+    {
+        using HttpClient client = fixture.Factory.CreateClient();
+        Guid order = await SeedWaitingAsync();
+        using ProviderGate gate = fixture.ProviderGates.PauseNextVoid();
+
+        Task ended = EndAsync(order);
+        await gate.Reached.WaitAsync(DeliveryBudget, Ct);
+        Task notified = NotifyAsync(client, "evt_held_void", Reference(order));
+
+        // The unit that voids holds the order's lock, so the report cannot have been applied yet.
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+        notified.IsCompleted.ShouldBeFalse();
+        gate.Release();
+        await Task.WhenAll(ended, notified);
+
+        (await OutcomeAsync("evt_held_void")).ShouldBe(NotificationOutcomes.Late);
+        (await RowsAsync(order)).ShouldBe(["0|Cancelled|45.0000"]);
+        (await EndedAttemptAsync(order)).ShouldBe(1);
+        (await StagedAsync("." + nameof(PaymentAuthorised))).ShouldBe(0);
+        (await StagedAsync(nameof(PaymentAttemptEnded))).ShouldBe(1);
+        Keys("/void").ShouldBe([$"void:{order}"]);
     }
 
     private static string Reference(Guid order) => $"psp_03_{order}";
@@ -307,6 +351,11 @@ public sealed class AttemptEndpointTests(ServiceFixture fixture) : IAsyncLifetim
 
     private Task<int?> EndedAttemptAsync(Guid order) =>
         fixture.ScalarAsync<int?>("SELECT Value = EndedAttempt FROM payments.PaymentOrders WHERE OrderId = {0}", order);
+
+    private Task<string> OutcomeAsync(string eventId) =>
+        fixture.ScalarAsync<string>(
+            "SELECT Value = Outcome FROM payments.PaymentNotifications WHERE EventId = {0}",
+            eventId);
 
     private async Task<int> StagedAsync(string type) =>
         (await fixture.OutboxAsync()).Count(r => r.MessageType.Contains(type, StringComparison.Ordinal));
