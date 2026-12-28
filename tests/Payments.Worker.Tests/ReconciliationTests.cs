@@ -652,6 +652,21 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Late_money_whose_return_faults_backs_the_row_off()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_1", Due, cancelled: true);
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/psp_1/void").UsingPost())
+            .AtPriority(1)
+            .RespondWith(Response.Create().WithStatusCode(503));
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationWorker.Fault]);
+
+        (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(1):O}|unleased|1");
+    }
+
+    [Fact]
     public async Task Two_replicas_passing_at_once_ask_about_each_payment_once()
     {
         for (int i = 0; i < 8; i++)
