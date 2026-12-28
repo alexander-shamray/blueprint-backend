@@ -107,7 +107,7 @@ public sealed record PaymentActionRequired : IIntegrationEvent
     public int? Attempt { get; init; }
 }
 
-/// <summary>An ended attempt is settled: nothing of it is held, and none can be taken without going back.</summary>
+/// <summary>An ended attempt holds nothing, and money found for it later goes back (ADR-413).</summary>
 public sealed record PaymentAttemptEnded : IIntegrationEvent
 {
     public required Guid MessageId { get; init; }

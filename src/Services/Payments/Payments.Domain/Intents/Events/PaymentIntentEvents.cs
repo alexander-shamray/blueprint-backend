@@ -60,7 +60,6 @@ public sealed record PaymentActionRequiredDomainEvent(
     DateTimeOffset OccurredAt,
     int Sequence = 0) : IDomainEvent;
 
-/// <summary>Raised once an ended attempt is settled: nothing is held, and nothing is taken without going back.
-/// </summary>
+/// <summary>Raised once, when an ended attempt holds nothing (ADR-413).</summary>
 public sealed record PaymentAttemptEndedDomainEvent(OrderId OrderId, int Attempt, DateTimeOffset OccurredAt)
     : IDomainEvent;

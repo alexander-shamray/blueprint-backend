@@ -19,12 +19,10 @@ public sealed record PaymentView(
 public sealed record OrderView(DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt);
 
 /// <summary>The action's kind and expiry, never its value, which is the payer's to use (ADR-235).</summary>
-/// <param name="PaidAfterCancellationAt">When money was reported for it after its order's cancellation.</param>
+/// <param name="PaidAfterCancellationAt">When money was reported for it after it was ended.</param>
 /// <param name="ReturnedAt">When that money was recorded as back; null while owed or refused (ADR-255).</param>
-/// <param name="CapturedAmount">What was taken of <paramref name="Amount"/>; null until captured (ADR-257).</param>
 /// <param name="CaptureFailedAt">When a capture was refused for good, with its reason beside it (ADR-257).</param>
-/// <param name="Sequence">Zero for every attempt at the first payment, else the supplement's (ADR-372).</param>
-/// <param name="Attempt">Which attempt at the first payment it is; one for a supplement.</param>
+/// <param name="Sequence">Zero for every attempt at the first payment, which Attempt numbers (ADR-413).</param>
 public sealed record IntentView(
     string Status,
     string? Reference,
@@ -47,8 +45,7 @@ public sealed record IntentView(
 /// <param name="Kind"><c>Void</c> or <c>Refund</c>; a void returned no money that was taken.</param>
 /// <param name="Status"><c>Accepted</c> while only taken, then <c>Succeeded</c> or <c>Failed</c>.</param>
 /// <param name="SettledAt">When it succeeded or failed; null while accepted.</param>
-/// <param name="Sequence">The payment it returns, as <see cref="IntentView.Sequence"/> numbers them.</param>
-/// <param name="Attempt">The attempt it returns, as <see cref="IntentView.Attempt"/> numbers them.</param>
+/// <param name="Sequence">The payment it returns, numbered with Attempt as <see cref="IntentView"/>'s are.</param>
 public sealed record RefundView(
     Guid RefundId,
     string Kind,

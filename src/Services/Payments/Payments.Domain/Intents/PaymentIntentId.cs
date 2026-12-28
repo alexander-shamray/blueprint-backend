@@ -5,8 +5,7 @@ using Payments.Domain.Orders;
 namespace Payments.Domain.Intents;
 
 /// <summary>One payment of an order: sequence zero is the first, and each supplement the next (ADR-372).</summary>
-/// <remarks>A later attempt at the first payment counts below zero, apart from ADR-372's supplements: attempt n is
-/// sequence 1 - n.</remarks>
+/// <remarks>A later attempt at the first payment counts below zero: attempt n is sequence 1 - n (ADR-413).</remarks>
 public readonly record struct PaymentIntentId
 {
     public PaymentIntentId(OrderId order, int sequence)

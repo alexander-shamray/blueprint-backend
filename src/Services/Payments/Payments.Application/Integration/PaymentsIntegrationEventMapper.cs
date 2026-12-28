@@ -181,6 +181,6 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         Sequence = Optional(e.Sequence)
     };
 
-    // A supplement's alone: below zero is a later attempt, which no contract numbers so (ADR-372).
+    // A supplement's alone: below zero is a later attempt, which no contract numbers so (ADR-413).
     private static int? Optional(int sequence) => sequence > 0 ? sequence : null;
 }

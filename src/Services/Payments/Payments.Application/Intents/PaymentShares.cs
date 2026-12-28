@@ -7,8 +7,7 @@ namespace Payments.Application.Intents;
 /// <summary>How an order's total is divided between its payments (ADR-372).</summary>
 public static class PaymentShares
 {
-    /// <summary>What one payment takes: a supplement what an amendment left of it, the first the rest, and an ended
-    /// attempt nothing.</summary>
+    /// <summary>What each takes: a supplement its amended part, an ended attempt nothing, the first the rest.</summary>
     /// <remarks>
     /// Below the supplements' sum the newest gives way first, as a refund after the capture does (ADR-372). What is
     /// above the first payment's hold is for the caller to refuse, but what a supplement gave back never is.
