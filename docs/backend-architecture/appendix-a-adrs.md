@@ -425,6 +425,7 @@ decision looks wrong.
 | **ADR-416** | [The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-258, ADR-324, ADR-329, ADR-341 and ADR-413](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md) |
 | **ADR-417** | [A cancelled payment found taken is refunded as a late one, though its reference was never recorded (#3189), amending ADR-235, ADR-246, ADR-253, ADR-255, ADR-387 and ADR-413](adr/ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md) |
 | **ADR-418** | [How long an order's price is held follows rules from a file that reloads (#3192), amending ADR-113, ADR-128, ADR-187 and ADR-402](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md) |
+| **ADR-417** | [A customer is told that the price of an unpaid order changed, and by when to answer (#3191), amending ADR-120, ADR-244, ADR-270, ADR-294, ADR-336 and ADR-416](adr/ADR-417-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md) |
 
 ---
 
