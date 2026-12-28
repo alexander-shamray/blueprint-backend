@@ -263,6 +263,32 @@ public sealed partial class PhoneSignInFixture : IAsyncLifetime
         return response.Headers.Location!.Segments[^1];
     }
 
+    /// <summary>Gives a user one of the platform's own roles, as the shop's administrator does for its staff.</summary>
+    public async Task GrantRoleAsync(string user, string client, string role)
+    {
+        JsonElement clients = await ReadAsAdminAsync($"clients?clientId={client}");
+        string id = clients.EnumerateArray().Single().GetProperty("id").GetString()!;
+        JsonElement granted = await ReadAsAdminAsync($"clients/{id}/roles/{Uri.EscapeDataString(role)}");
+
+        using HttpRequestMessage request = new(
+            HttpMethod.Post,
+            new Uri(Base, $"admin/realms/{Realm}/users/{user}/role-mappings/clients/{id}"))
+        {
+            Content = JsonContent.Create(new[] { granted })
+        };
+        using HttpResponseMessage response = await AsAdminAsync(request);
+        response.EnsureSuccessStatusCode();
+    }
+
+    private async Task<JsonElement> ReadAsAdminAsync(string path)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri(Base, $"admin/realms/{Realm}/{path}"));
+        using HttpResponseMessage response = await AsAdminAsync(request);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>A verified holder with an authenticator application, which only a partial import gives.</summary>
     public async Task CreateUserWithSecondFactorAsync(string number)
     {

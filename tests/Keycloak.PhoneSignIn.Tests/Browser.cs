@@ -30,7 +30,19 @@ public sealed partial class Browser(HttpClient http) : IDisposable
         return await SendAsync(request);
     }
 
+    /// <summary>Forgets the session as a browser does once it has ended, and keeps every other cookie.</summary>
+    public void EndSession()
+    {
+        foreach (string name in _cookies.Keys.Where(IsOfSession).ToList())
+            _cookies.Remove(name);
+    }
+
     public void Dispose() => _cookies.Clear();
+
+    private static bool IsOfSession(string cookie) =>
+        cookie.StartsWith("KEYCLOAK_", StringComparison.Ordinal) ||
+        cookie.StartsWith("AUTH_SESSION", StringComparison.Ordinal) ||
+        cookie.StartsWith("KC_", StringComparison.Ordinal);
 
     private async Task<Page> SendAsync(HttpRequestMessage request)
     {

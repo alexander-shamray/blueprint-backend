@@ -1,6 +1,8 @@
 package blueprint.phonesignin;
 
+import jakarta.ws.rs.core.Cookie;
 import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.text.MessageFormat;
@@ -10,7 +12,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.keycloak.authentication.AuthenticationFlowContext;
@@ -21,9 +25,11 @@ import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RoleModel;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
+import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.protocol.oidc.endpoints.AuthorizationEndpoint;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.theme.Theme;
@@ -43,6 +49,9 @@ final class PhoneSignInAuthenticator implements Authenticator {
 
     /** The request parameter, which Keycloak keeps as a client note of the authentication session. */
     static final String REQUEST_NOTE = AuthorizationEndpoint.LOGIN_SESSION_NOTE_ADDITIONAL_REQ_PARAMS_PREFIX + "sign_in";
+
+    /** Kept by a browser that signed in, so that others cannot spend its owner's allowance (ADR-421). */
+    static final String BROWSER_COOKIE = "PHONE_SIGN_IN_BROWSER";
 
     private static final String NUMBER_PAGE = "phone-sign-in-number.ftl";
     private static final String CODE_PAGE = "phone-sign-in-code.ftl";
@@ -102,7 +111,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
         }
     }
 
-    /** The send of ADR-303's flow: the interval, the three counters, the draw, one PUT and the page it decides. */
+    /** The send of ADR-303's flow: the interval, the counters, the draw, one PUT and the page it decides. */
     private void send(AuthenticationFlowContext context, String number) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
         Instant now = Instant.now();
@@ -126,7 +135,14 @@ final class PhoneSignInAuthenticator implements Authenticator {
             return;
         }
 
-        if (!limits.admit(number, address(context), settings, now)) {
+        boolean known = limits.isKnownBrowser(browserProof(context), number, now);
+        if (!limits.attemptsLeft(number, known, settings, now)) {
+            context.getEvent().error("phone_sign_in_attempts_spent");
+            failed(context, number, "phoneSignInAttemptsSpent", now);
+            return;
+        }
+
+        if (!limits.admit(number, known, address(context), settings, now)) {
             context.getEvent().error("phone_sign_in_limited");
             failed(context, number, "phoneSignInLimited", now);
             return;
@@ -189,16 +205,27 @@ final class PhoneSignInAuthenticator implements Authenticator {
             return;
         }
 
-        long left = Long.parseLong(auth.getAuthNote(NOTE_EXPIRES)) - Instant.now().getEpochSecond();
+        Instant now = Instant.now();
+        long left = Long.parseLong(auth.getAuthNote(NOTE_EXPIRES)) - now.getEpochSecond();
         if (left <= 0) {
             voidCode(auth);
             context.challenge(codePage(context, number, true, "phoneSignInExpired"));
             return;
         }
 
-        if (!limits(context).takeAttempt(auth.getAuthNote(NOTE_SALT), settings.codeAttempts(), left)) {
+        Limits limits = limits(context);
+        if (!limits.takeAttempt(auth.getAuthNote(NOTE_SALT), settings.codeAttempts(), left)) {
             voidCode(auth);
             context.challenge(codePage(context, number, true, "phoneSignInVoided"));
+            return;
+        }
+
+        // After the code's own limit, so a voided code typed again spends nothing of the number's day.
+        boolean known = limits.isKnownBrowser(browserProof(context), number, now);
+        if (!limits.takeNumberAttempt(number, known, settings, now)) {
+            context.getEvent().error("phone_sign_in_attempts_spent");
+            voidCode(auth);
+            context.challenge(codePage(context, number, true, "phoneSignInAttemptsSpent"));
             return;
         }
 
@@ -261,6 +288,14 @@ final class PhoneSignInAuthenticator implements Authenticator {
                 context.challenge(numberPage(context, number, "phoneSignInSecondFactor"));
                 return;
             }
+
+            // Whoever holds a number, its carrier included, must not hold a role the shop gave a person (ADR-421).
+            if (holdsRoleBeyond(ids(RoleUtils.getDeepUserRoleMappings(user)),
+                    ids(RoleUtils.expandCompositeRoles(Set.of(realm.getDefaultRole()))))) {
+                context.getEvent().user(user).error("phone_sign_in_role_holder");
+                context.challenge(numberPage(context, number, "phoneSignInRoleHolder"));
+                return;
+            }
         } else {
             if (!limits(context).lockCreation(number)) {
                 context.challenge(codePage(context, number, false, "phoneSignInBusy"));
@@ -281,6 +316,7 @@ final class PhoneSignInAuthenticator implements Authenticator {
         context.setUser(user);
         // After that refusal, so only a sign-in that happened moves the date.
         user.setSingleAttribute(VERIFIED_UNTIL_ATTRIBUTE, lapsesAt(now, settings.proofLifespan()));
+        keepBrowserProof(context, limits(context).browserProof(number, now.plus(settings.proofLifespan())));
         context.success();
     }
 
@@ -319,6 +355,40 @@ final class PhoneSignInAuthenticator implements Authenticator {
                 return objects.putIfAbsent(k, lifespanSeconds);
             }
         }, mac, context.getRealm().getId());
+    }
+
+    private static String browserProof(AuthenticationFlowContext context) {
+        Cookie cookie = context.getHttpRequest().getHttpHeaders().getCookies().get(BROWSER_COOKIE);
+
+        return cookie == null ? null : cookie.getValue();
+    }
+
+    /** Secure always, as Keycloak's own cookies are; a browser treats localhost as a secure address. */
+    private void keepBrowserProof(AuthenticationFlowContext context, String proof) {
+        String path = context.getUriInfo().getBaseUriBuilder()
+            .path("realms")
+            .path(context.getRealm().getName())
+            .path("/")
+            .build()
+            .getRawPath();
+
+        context.getSession().getContext().getHttpResponse().setCookieIfAbsent(new NewCookie.Builder(BROWSER_COOKIE)
+            .value(proof)
+            .path(path)
+            .maxAge(Math.toIntExact(settings.proofLifespan().toSeconds()))
+            .secure(true)
+            .httpOnly(true)
+            .sameSite(NewCookie.SameSite.LAX)
+            .build());
+    }
+
+    private static Set<String> ids(Set<RoleModel> roles) {
+        return roles.stream().map(RoleModel::getId).collect(Collectors.toSet());
+    }
+
+    /** True for a role, granted directly, by a group or inside another, that no new account is given. */
+    static boolean holdsRoleBeyond(Set<String> held, Set<String> defaults) {
+        return !defaults.containsAll(held);
     }
 
     private static String address(AuthenticationFlowContext context) {

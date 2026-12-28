@@ -23,11 +23,15 @@ record Settings(
     int numberSends,
     int addressSends,
     int realmSends,
+    int numberAttempts,
     Duration smsTimeout,
     Duration proofLifespan) {
 
     /** The window every send limit counts over. */
     static final Duration WINDOW = Duration.ofHours(1);
+
+    /** The window a number's typed codes are counted over (ADR-421). */
+    static final Duration ATTEMPT_WINDOW = Duration.ofDays(1);
 
     private static final Pattern CALLING_CODE = Pattern.compile("^[1-9][0-9]{0,2}$");
 
@@ -63,6 +67,7 @@ record Settings(
             positive(option, "numberSends", 5),
             positive(option, "addressSends", 20),
             positive(option, "realmSends", 500),
+            positive(option, "numberAttempts", 20),
             Duration.ofSeconds(positive(option, "smsTimeout", 5)),
             Duration.ofDays(positive(option, "proofLifespan", 90)));
     }

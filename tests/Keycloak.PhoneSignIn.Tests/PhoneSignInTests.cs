@@ -50,35 +50,52 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
         ProvedUntil(user).ShouldBe(DateTimeOffset.UtcNow + ProofLifespan, TimeSpan.FromMinutes(5));
     }
 
+    /// <summary>One test and not three, since the address they all come from is sent twenty codes an hour.</summary>
     [Fact]
-    public async Task The_same_number_signs_in_to_the_same_subject()
-    {
-        const string number = "+99970000102";
-
-        JsonElement first = await SignInAsync(number);
-        JsonElement second = await SignInAsync(number);
-
-        second.GetProperty("sub").GetString().ShouldBe(first.GetProperty("sub").GetString());
-        (await keycloak.UsersHoldingAsync(number)).Length.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task A_sixth_code_to_one_number_in_the_hour_is_refused_and_not_sent()
+    public async Task Strangers_spend_a_numbers_codes_and_attempts_and_its_owners_browser_still_signs_in()
     {
         const string number = "+99970000103";
         await KeepClearOfTheHourAsync();
 
-        for (int sent = 1; sent <= 5; sent++)
+        using Browser owner = keycloak.NewBrowser();
+        Browser.Page page = await AskForCodeAsync(owner, number);
+        JsonElement first = await CompleteSignInAsync(owner, page, (await keycloak.CodesSentToAsync(number))[0]);
+
+        List<(Browser Browser, Browser.Page Page, string Code)> strangers = [];
+        for (int sent = 2; sent <= 5; sent++)
         {
-            Browser.Page page = await AskForCodeAsync(keycloak.NewBrowser(), number);
+            Browser stranger = keycloak.NewBrowser();
+            page = await AskForCodeAsync(stranger, number);
             page.Has(CodeForm).ShouldBeTrue($"code {sent} of the hour was refused");
+            strangers.Add((stranger, page, (await keycloak.CodesSentToAsync(number))[0]));
         }
 
-        Browser.Page refused = await AskForCodeAsync(keycloak.NewBrowser(), number);
-
+        using Browser sixth = keycloak.NewBrowser();
+        Browser.Page refused = await AskForCodeAsync(sixth, number);
         refused.Has(NumberForm).ShouldBeTrue();
-        refused.Html.ShouldContain("Too many codes");
+        refused.Html.ShouldContain("Too many codes have been asked for");
         (await keycloak.CodesSentToAsync(number)).Count.ShouldBe(5);
+
+        // The owner typed one of the day's twenty codes, so the strangers' twentieth is the twenty-first.
+        foreach ((Browser stranger, Browser.Page codePage, string code) in strangers)
+        {
+            page = codePage;
+            for (int attempt = 1; attempt <= 5; attempt++)
+                page = await stranger.PostAsync(page.Action(CodeForm), Form("code", Wrong(code)));
+        }
+
+        page.Has(CodeForm).ShouldBeFalse("the number's day of codes is spent");
+        page.Html.ShouldContain("Too many codes have been typed for this number today");
+        refused = await AskForCodeAsync(sixth, number);
+        refused.Html.ShouldContain("Too many codes have been typed for this number today");
+
+        owner.EndSession();
+        page = await AskForCodeAsync(owner, number);
+        page.Has(CodeForm).ShouldBeTrue(page.Text());
+        JsonElement second = await CompleteSignInAsync(owner, page, (await keycloak.CodesSentToAsync(number))[0]);
+
+        second.GetProperty("sub").GetString().ShouldBe(first.GetProperty("sub").GetString());
+        (await keycloak.UsersHoldingAsync(number)).Length.ShouldBe(1);
     }
 
     [Fact]
@@ -89,7 +106,7 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
 
         Browser.Page page = await AskForCodeAsync(browser, number);
         string code = (await keycloak.CodesSentToAsync(number))[0];
-        string wrong = code[..^1] + (char)('0' + ((code[^1] - '0' + 1) % 10));
+        string wrong = Wrong(code);
 
         for (int attempt = 1; attempt <= 4; attempt++)
         {
@@ -212,6 +229,23 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
     }
 
     [Fact]
+    public async Task A_holder_the_shop_gave_a_role_is_sent_to_the_password_form_rather_than_signed_in()
+    {
+        const string number = "+99970000112";
+        string user = await keycloak.CreateUserAsync(number, verified: true);
+        await keycloak.GrantRoleAsync(user, "commerce-api", "catalog:write");
+        using Browser browser = keycloak.NewBrowser();
+
+        Browser.Page page = await AskForCodeAsync(browser, number);
+        string code = (await keycloak.CodesSentToAsync(number))[0];
+        page = await browser.PostAsync(page.Action(CodeForm), Form("code", code));
+
+        page.Location.ShouldBeNull("whoever a carrier gives the number to must not hold the shop's roles");
+        page.Has(NumberForm).ShouldBeTrue();
+        page.Html.ShouldContain("signs in with its password");
+    }
+
+    [Fact]
     public async Task A_reload_of_the_step_does_not_restart_the_interval_between_two_codes()
     {
         const string number = "+99970000108";
@@ -302,6 +336,9 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
             page.Action(NumberForm),
             Form("phoneNumber", $"{number[..4]} {number[4..8]}-{number[8..]}"));
     }
+
+    /// <summary>The code with its last digit moved on by one.</summary>
+    private static string Wrong(string code) => code[..^1] + (char)('0' + ((code[^1] - '0' + 1) % 10));
 
     private static DateTimeOffset ProvedUntil(JsonElement user) =>
         DateTimeOffset.FromUnixTimeSeconds(long.Parse(
