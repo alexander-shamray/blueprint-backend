@@ -57,5 +57,5 @@ of the solution, and in `scaffold-build`, over the services
 
 ```bash
 dotnet restore Platform.slnx
-py -3.12 .github/declared-reference-gate/declared_reference_gate.py
+py -3.14 .github/declared-reference-gate/declared_reference_gate.py
 ```

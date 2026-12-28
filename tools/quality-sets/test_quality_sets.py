@@ -1,7 +1,7 @@
 """The quality sets' suite: the parsers over issues and comments written inline, the score, and
 the committed sets' own invariants.
 
-    cd tools/quality-sets && python -m unittest
+    cd tools/quality-sets && py -3.14 -m unittest
 """
 
 import collections

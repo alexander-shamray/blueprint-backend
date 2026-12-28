@@ -28,10 +28,9 @@ here rather than discovered from a green run.
 Stdlib only, like the licence gate, and for the same reasons: no restore, no
 SDK, and it runs on Windows and on the Ubuntu runner without either noticing.
 
-**Python 3.12 is the floor**, because that is what both CI jobs pin. A newer
-interpreter on a developer machine is the hazard, not an older one: it accepts
-APIs the floor does not, and the local suite goes green on code CI cannot run.
-`Path.read_text(newline=…)` is 3.13 and was exactly that mistake once.
+**The Python it is written to is the one `.harness/python-version` names**, which
+both CI jobs pin. A newer interpreter accepts APIs that one lacks (README.md, *The
+tests*).
 """
 
 from __future__ import annotations

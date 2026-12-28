@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the messaging gate would catch, which running it against this repository does not say.
 
-    py -3.12 -m unittest discover -s .github/messaging-gate
+    py -3.14 -m unittest discover -s .github/messaging-gate
 """
 from __future__ import annotations
 

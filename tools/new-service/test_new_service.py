@@ -1,7 +1,7 @@
 """The scaffold's own tests, run against the real repository.
 
 A fixture tree cannot drift from the template, so these render the real one;
-`plan()` writes nothing. Run: cd tools/new-service && python -m unittest
+`plan()` writes nothing. Run: cd tools/new-service && py -3.14 -m unittest
 """
 
 import contextlib
@@ -1131,8 +1131,7 @@ class EditsTheSharedFiles(unittest.TestCase):
         # every file edited here is CRLF on Windows and LF on the runner. The
         # rendered text has to follow the checkout, not the author's platform.
         for path, text in self.rendered.updated.items():
-            # Bytes, not read_text(newline=…): that keyword is Python 3.13 and
-            # CI pins 3.12, which is the floor this tool is written to.
+            # Bytes, because read_text() with no `newline` would translate the endings judged here.
             source = (REPO_ROOT / path).read_bytes().decode("utf-8")
             expected = "\r\n" if "\r\n" in source else "\n"
             stripped = text.replace(expected, "")

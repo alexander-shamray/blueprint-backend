@@ -1,6 +1,6 @@
 """A workflow that starts the whole Compose stack starts SQL Server alone first, and keeps its report when it fails.
 
-    py -3.12 -m unittest discover -s deploy/compose/images
+    py -3.14 -m unittest discover -s deploy/compose/images
 """
 
 from __future__ import annotations

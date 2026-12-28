@@ -6,7 +6,7 @@ workflows can tell it.**
 the TDD cycle, what each level is for and what not to test. The solution file
 is the list of test projects, and the workflows under `.github/workflows/`
 are the list of everything else CI runs. This file is the remainder: which
-tests need a daemon and why they are never skipped, the Python floor, how to
+tests need a daemon and why they are never skipped, the Python version, how to
 run a gate on its own, what the coverage figure is measured over, and how a
 mutation run and the review helpers' time budget, which no workflow makes,
 are made by hand.
@@ -28,7 +28,7 @@ of those suites is in `Platform.slnx`, so a green solution says nothing about
 any of them; read the workflows, not this file, for what exists.
 
 To run one locally, do what its workflow step does, from the directory the
-step runs in, with `py -3.12` in place of `python`. A suite is the command
+step runs in, with `py -3.14` in place of `python`. A suite is the command
 its test step spells. The gate is the command its enforcing step runs, except
 where *Running a gate on its own* below gives another, or `gates.yml` runs
 the base commit's copy, where a local run is of the checkout's own. Several
@@ -48,7 +48,7 @@ its test classes name the properties they check.
 **Each of its modules has a time budget, on Windows.** CI runs the whole
 suite only on Linux and times no module anywhere, so nothing there notices a
 module that has become slow on the platform this repository's sessions run
-it on. `py -3.12 tools/suite-budget/suite_budget.py` runs each module in a
+it on. `py -3.14 tools/suite-budget/suite_budget.py` runs each module in a
 process tree of its own, as `discover -s .claude/scripts -p <module>`, and
 names every one that fails, passes past its ceiling, or is still running at
 `KILL_FACTOR` times it — stopped there with every process still in its tree,
@@ -117,12 +117,13 @@ script on that sync's branch, and their rows landed before it.
 the sync to blueprint-harness 471c189, which adds it, the middle of three
 runs; its row landed before it.
 
-**Why Python is `py -3.12`** (`.harness/agent-rules.md`, *Hard rules*,
-owns the rule). Every CI job that runs Python pins 3.12, and a
-newer interpreter is the hazard — it accepts APIs 3.12 does not, so the local
-suite goes green on code the runner cannot execute. The scaffold *script* is a
-different matter: running it is not a test of the floor, so plain `python` is
-fine there.
+**Why Python is `py -3.14`** (`.harness/agent-rules.md`, *Hard rules*,
+owns the rule). `.harness/python-version` names the version, every
+`setup-python` step in CI pins it, and
+[the Python version gate](../.github/python-version-gate/README.md) reads both.
+A suite run under another version judges code the runner does not execute: a
+newer interpreter accepts APIs the pinned one lacks. The scaffold *script* is a
+different matter: running it tests no version, so plain `python` is fine there.
 
 ## Docker is not optional
 
@@ -339,7 +340,7 @@ dotnet test Platform.slnx --filter 'FullyQualifiedName!~ArchitectureTests&Catego
 dotnet test Platform.slnx --filter "Category=Integration" \
     --ignore-exit-code 8 --report-trx --results-directory ./TestResults/integration
 
-py -3.12 .github/pipeline-gate/pipeline_gate.py stages \
+py -3.14 .github/pipeline-gate/pipeline_gate.py stages \
     ./TestResults/architecture ./TestResults/unit ./TestResults/integration
 ```
 
@@ -356,8 +357,8 @@ off the filter's `!~`.
 this checkout's chapters as well as a fixture tree:
 
 ```bash
-py -3.12 -m unittest discover -s .github/domain-name-gate
-py -3.12 .github/domain-name-gate/domain_name_gate.py check
+py -3.14 -m unittest discover -s .github/domain-name-gate
+py -3.14 .github/domain-name-gate/domain_name_gate.py check
 ```
 
 What it refuses is [its README](../.github/domain-name-gate/README.md)'s.
@@ -370,7 +371,7 @@ fresh clone, about none:
 ```bash
 dotnet restore Platform.slnx
 dotnet build Platform.slnx
-py -3.12 .github/output-gate/output_gate.py
+py -3.14 .github/output-gate/output_gate.py
 ```
 
 `--no-restore` on the build is fine once a restore has happened. What the
@@ -381,9 +382,9 @@ gate asserts, and why it needs both, is
 needs nothing:
 
 ```bash
-py -3.12 -m unittest discover -s .github/declared-reference-gate
+py -3.14 -m unittest discover -s .github/declared-reference-gate
 dotnet restore Platform.slnx
-py -3.12 .github/declared-reference-gate/declared_reference_gate.py
+py -3.14 .github/declared-reference-gate/declared_reference_gate.py
 ```
 
 What it refuses is [its README](../.github/declared-reference-gate/README.md)'s.
@@ -393,7 +394,7 @@ rest of the gate needs nothing:
 
 ```bash
 dotnet restore Platform.slnx
-py -3.12 .github/licence-gate/licence_gate.py --published
+py -3.14 .github/licence-gate/licence_gate.py --published
 ```
 
 What it reads is [its README](../.github/licence-gate/README.md)'s.
@@ -405,11 +406,11 @@ does not:
 ```bash
 pr=1700
 gh pr view "$pr" --json number,url,body,commits,closingIssuesReferences,headRefOid,author |
-    py -3.12 .github/closure-gate/closure_gate.py
+    py -3.14 .github/closure-gate/closure_gate.py
 
 gh api "repos/{owner}/{repo}/pulls/$pr/files" --paginate --jq '.[] | {filename, previous_filename, status}' |
     jq -s --argjson pr "$(gh pr view "$pr" --json number,body,changedFiles)" '$pr + {files: .}' |
-    py -3.12 .github/locality-gate/locality_gate.py
+    py -3.14 .github/locality-gate/locality_gate.py
 ```
 
 The second reads the paginated files endpoint rather than
@@ -432,7 +433,7 @@ again its number:
 ```bash
 pr=1700
 git fetch origin main
-py -3.12 .github/commit-gate/commit_gate.py --pr "$pr" origin/main HEAD
+py -3.14 .github/commit-gate/commit_gate.py --pr "$pr" origin/main HEAD
 ```
 
 What it reads and judges is [its README](../.github/commit-gate/README.md)'s.
@@ -442,8 +443,8 @@ history, so a branch can run it before it has a pull request:
 
 ```bash
 git fetch origin main
-py -3.12 .github/comment-gate/comment_gate.py --base origin/main
-py -3.12 .github/comment-gate/comment_gate.py --tree src/Services/Catalog
+py -3.14 .github/comment-gate/comment_gate.py --base origin/main
+py -3.14 .github/comment-gate/comment_gate.py --tree src/Services/Catalog
 ```
 
 The second form judges every line under the named paths rather than a diff,
@@ -454,7 +455,7 @@ What it reads and judges is [its README](../.github/comment-gate/README.md)'s.
 **The plan-size gate** reads a directory and needs no base:
 
 ```bash
-py -3.12 .github/plan-size-gate/plan_size_gate.py
+py -3.14 .github/plan-size-gate/plan_size_gate.py
 ```
 
 What it reads and claims is [its README](../.github/plan-size-gate/README.md)'s.
@@ -462,8 +463,8 @@ What it reads and claims is [its README](../.github/plan-size-gate/README.md)'s.
 **The SQL style gate** reads the tracked tree and needs no base:
 
 ```bash
-py -3.12 -m unittest discover -s .github/sql-style-gate
-py -3.12 .github/sql-style-gate/sql_style_gate.py
+py -3.14 -m unittest discover -s .github/sql-style-gate
+py -3.14 .github/sql-style-gate/sql_style_gate.py
 ```
 
 What it reads and claims is [its README](../.github/sql-style-gate/README.md)'s.
@@ -472,10 +473,10 @@ What it reads and claims is [its README](../.github/sql-style-gate/README.md)'s.
 rewrites what either names:
 
 ```bash
-py -3.12 -m unittest discover -s .github/list-shape-gate
-py -3.12 .github/list-shape-gate/list_shape_gate.py --base origin/main
-py -3.12 .github/list-shape-gate/list_shape_gate.py --tree src
-py -3.12 .github/list-shape-gate/list_shape_gate.py --base origin/main --fix
+py -3.14 -m unittest discover -s .github/list-shape-gate
+py -3.14 .github/list-shape-gate/list_shape_gate.py --base origin/main
+py -3.14 .github/list-shape-gate/list_shape_gate.py --tree src
+py -3.14 .github/list-shape-gate/list_shape_gate.py --base origin/main --fix
 ```
 
 What it reads and claims is [its README](../.github/list-shape-gate/README.md)'s.
@@ -483,8 +484,8 @@ What it reads and claims is [its README](../.github/list-shape-gate/README.md)'s
 **The Python version gate** reads the tree and needs no base:
 
 ```bash
-py -3.12 -m unittest discover -s .github/python-version-gate
-py -3.12 .github/python-version-gate/python_version_gate.py
+py -3.14 -m unittest discover -s .github/python-version-gate
+py -3.14 .github/python-version-gate/python_version_gate.py
 ```
 
 What it reads and claims is [its README](../.github/python-version-gate/README.md)'s.
@@ -492,8 +493,8 @@ What it reads and claims is [its README](../.github/python-version-gate/README.m
 **The path-length gate** reads the tracked tree and needs no base:
 
 ```bash
-py -3.12 -m unittest discover -s .github/path-length-gate
-py -3.12 .github/path-length-gate/path_length_gate.py
+py -3.14 -m unittest discover -s .github/path-length-gate
+py -3.14 .github/path-length-gate/path_length_gate.py
 ```
 
 What it reads and claims is [its README](../.github/path-length-gate/README.md)'s.
@@ -502,9 +503,9 @@ What it reads and claims is [its README](../.github/path-length-gate/README.md)'
 reads `main`'s ADR names too, and `--write` puts the rows back in order:
 
 ```bash
-py -3.12 -m unittest discover -s .github/adr-index-gate
-py -3.12 .github/adr-index-gate/adr_index_gate.py --base origin/main
-py -3.12 .github/adr-index-gate/adr_index_gate.py --write
+py -3.14 -m unittest discover -s .github/adr-index-gate
+py -3.14 .github/adr-index-gate/adr_index_gate.py --base origin/main
+py -3.14 .github/adr-index-gate/adr_index_gate.py --write
 ```
 
 What it reads and claims is [its README](../.github/adr-index-gate/README.md)'s.
@@ -513,7 +514,7 @@ What it reads and claims is [its README](../.github/adr-index-gate/README.md)'s.
 the checkout before it measures. Its suite needs neither:
 
 ```bash
-py -3.12 -m unittest discover -s .github/duplication-gate
+py -3.14 -m unittest discover -s .github/duplication-gate
 ```
 
 The lines that install, measure, check and record, and what the gate claims,
@@ -527,8 +528,8 @@ contract own its types, so a member every order event gains is repeated by rule.
 reads and pipes in:
 
 ```bash
-py -3.12 -m unittest discover -s .github/issue-form-gate
-gh label list --limit 1000 --json name | py -3.12 .github/issue-form-gate/issue_form_gate.py
+py -3.14 -m unittest discover -s .github/issue-form-gate
+gh label list --limit 1000 --json name | py -3.14 .github/issue-form-gate/issue_form_gate.py
 ```
 
 What it reads and claims is [its README](../.github/issue-form-gate/README.md)'s.
@@ -561,8 +562,8 @@ step.** Its suite and its coverage test (every runbook has a script or a
 stated reason) need no daemon; the run itself does, with the stack up:
 
 ```bash
-(cd tools/game-day && py -3.12 -m unittest)
-py -3.12 tools/game-day/game_day.py outbox-broker
+(cd tools/game-day && py -3.14 -m unittest)
+py -3.14 tools/game-day/game_day.py outbox-broker
 ```
 
 A run takes minutes per runbook, because each waits out a rule's threshold
@@ -577,10 +578,10 @@ and its *Running it in CI* why the run is not scheduled.
 there is no network step and no chart repository — and this only tells it
 where the executable is when `helm` is not on `PATH`. `PYTHON=` does the same
 for the interpreter that reads its cases out of the deployables' descriptors,
-and on Windows it is `py -3.12`, because `python3` there is the Store's stub:
+and on Windows it is `py -3.14`, because `python3` there is the Store's stub:
 
 ```bash
-HELM=/path/to/helm PYTHON="py -3.12" bash deploy/helm/smoke.sh
+HELM=/path/to/helm PYTHON="py -3.14" bash deploy/helm/smoke.sh
 ```
 
 ## Coverage
@@ -598,7 +599,7 @@ dotnet test Platform.slnx --filter 'FullyQualifiedName!~ArchitectureTests&Catego
 dotnet test Platform.slnx --filter "Category=Integration" \
     --ignore-exit-code 8 --coverlet --coverlet-output-format cobertura \
     --results-directory ./TestResults/integration
-py -3.12 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/integration
+py -3.14 .github/coverage/domain_coverage.py ./TestResults/unit ./TestResults/integration
 ```
 
 **`--results-directory` is not decoration either.** Without it the collector
@@ -750,5 +751,5 @@ compares every file, so a shared file `new_service.py` learns to edit fails
 there until `remove_service.py` reverts it. It runs without a daemon or an SDK:
 
 ```bash
-cd tools/remove-service && py -3.12 -m unittest
+cd tools/remove-service && py -3.14 -m unittest
 ```

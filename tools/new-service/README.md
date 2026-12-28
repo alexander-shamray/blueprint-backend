@@ -299,7 +299,7 @@ path the render writes or the commit changes, byte for byte once line endings
 are set aside:
 
 ```bash
-py -3.12 tools/new-service/new_service.py --verify 1330651c
+py -3.14 tools/new-service/new_service.py --verify 1330651c
 ```
 
 (`1330651c`, Shipping's scaffold commit, rather than a `<commit>`
@@ -326,17 +326,17 @@ interpreter needs to start, and reads no `__pycache__` the tree carries.
 ## The tests
 
 ```bash
-cd tools/new-service && py -3.12 -m unittest        # Windows
-cd tools/new-service && python3.12 -m unittest      # elsewhere
+cd tools/new-service && py -3.14 -m unittest        # Windows
+cd tools/new-service && python3.14 -m unittest      # elsewhere
 ```
 
-Stdlib `unittest`, no dependencies, and **3.12 by name rather than whatever
-`python` resolves to** — that is the version both CI jobs pin and the floor
-this tool is written to. A newer interpreter locally is the hazard rather than
-an older one: it accepts APIs 3.12 does not, so the suite goes green on code CI
-cannot run. `Path.read_text(newline=…)` is 3.13 and cost a CI round exactly
-that way, which is why the floor is spelt into the command instead of being
-mentioned underneath it.
+Stdlib `unittest`, no dependencies, and **the version by name rather than
+whatever `python` resolves to** — `.harness/python-version` names it and both CI
+jobs pin it. A newer interpreter locally is the hazard rather than an older one:
+it accepts APIs the pinned one lacks, so the suite goes green on code CI cannot
+run. `Path.read_text(newline=…)` cost a CI round exactly that way while CI pinned
+a version without it, which is why the version is spelt into the command instead
+of being mentioned underneath it.
 
 They run against the **real repository**: `plan()` renders from the checkout
 and returns a value, and `apply()` is the only thing that touches disk — which

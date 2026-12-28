@@ -1,6 +1,6 @@
 """The traffic loop and the three scripts that need it, against doubles. No Docker.
 
-    cd tools/game-day && py -3.12 -m unittest
+    cd tools/game-day && py -3.14 -m unittest
 """
 
 import re

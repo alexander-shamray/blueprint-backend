@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run each module of the review helpers' suite on its own, timed, and name every one that fails or overruns.
 
-    py -3.12 tools/suite-budget/suite_budget.py [--dir .claude/scripts] [module ...]
+    py -3.14 tools/suite-budget/suite_budget.py [--dir .claude/scripts] [module ...]
 """
 
 from __future__ import annotations

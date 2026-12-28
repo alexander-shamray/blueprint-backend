@@ -7,11 +7,11 @@ what the harness does and what a pass proves.
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up -d --wait
-py -3.12 tools/game-day/game_day.py outbox-broker      # or any runbook --list shows a script for
-py -3.12 tools/game-day/game_day.py --list             # a script, or why the runbook has none
-py -3.12 tools/game-day/game_day.py outbox-broker --cause     # cause and leave
-py -3.12 tools/game-day/game_day.py outbox-broker --restore   # put the stack back
-cd tools/game-day && py -3.12 -m unittest              # the suite; needs no Docker
+py -3.14 tools/game-day/game_day.py outbox-broker      # or any runbook --list shows a script for
+py -3.14 tools/game-day/game_day.py --list             # a script, or why the runbook has none
+py -3.14 tools/game-day/game_day.py outbox-broker --cause     # cause and leave
+py -3.14 tools/game-day/game_day.py outbox-broker --restore   # put the stack back
+cd tools/game-day && py -3.14 -m unittest              # the suite; needs no Docker
 ```
 
 The game day names no Compose project, so it acts on the one Compose resolves
@@ -121,7 +121,7 @@ tool, so their causes clear the password themselves.
 The runbooks' `kubectl port-forward` is the one translation: Compose publishes
 15672 already. `DEAD_LETTERS_URL`, the tool's own variable, points both the
 harness and the tool at a broker published elsewhere. The tool itself runs as
-written, from `py -3.12` with `--json`, and the password reaches it through its
+written, from `py -3.14` with `--json`, and the password reaches it through its
 environment, as the runbooks' `read -s` gives it, and never through an argv.
 
 ## Cause and restore apart

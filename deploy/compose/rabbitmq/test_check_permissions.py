@@ -16,7 +16,7 @@ fixture.** A hand-written double is a second specification, and a gate tested
 against one agrees with itself: the file this asserts on is the file that
 ships, so a permission genuinely removed from the real broker fails here too.
 
-    py -3.12 -m unittest discover -s deploy/compose/rabbitmq
+    py -3.14 -m unittest discover -s deploy/compose/rabbitmq
 """
 
 from __future__ import annotations

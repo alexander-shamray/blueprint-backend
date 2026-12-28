@@ -9,7 +9,7 @@ Some tests have no defect in them at all. Their subject is the gate's own
 parser: an empty pattern list, an empty matrix, an empty stage, each a state in
 which every other check passes over an inventory it never read.
 
-    py -3.12 -m unittest discover -s .github/pipeline-gate
+    py -3.14 -m unittest discover -s .github/pipeline-gate
 """
 from __future__ import annotations
 

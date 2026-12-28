@@ -1,6 +1,6 @@
 """The dead-letter tool's suite, against an in-memory double of the Management API.
 
-    cd tools/dead-letters && py -3.12 -m unittest
+    cd tools/dead-letters && py -3.14 -m unittest
 """
 
 import base64

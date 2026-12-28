@@ -1,6 +1,6 @@
 """The shared reader's cases, and the workflow files it is the reader of.
 
-Run from this directory: `python -m unittest`.
+Run from this directory: `py -3.14 -m unittest`.
 """
 from __future__ import annotations
 

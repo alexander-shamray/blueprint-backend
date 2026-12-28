@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Say what the production Environment lacks for object-store.yml's deployed job, or set it (ADR-114).
 
-A job skipped for want of its Environment files nothing: `py -3.12 deploy/objectstore/provision.py check` lists
+A job skipped for want of its Environment files nothing: `py -3.14 deploy/objectstore/provision.py check` lists
 what is missing and `apply` sets it from the same names in the caller's environment, the opt-in last."""
 
 from __future__ import annotations

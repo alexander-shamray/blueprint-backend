@@ -32,7 +32,7 @@ exemption, and both directions fail.
 Stdlib only, on the licence gate's terms: no restore, no dependencies, and it
 runs before anything is built.
 
-    py -3.12 deploy/observability/check.py
+    py -3.14 deploy/observability/check.py
 """
 
 from __future__ import annotations

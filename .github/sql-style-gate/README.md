@@ -64,8 +64,8 @@ Its suite, then the gate, in the `pipeline-gate` job of
 [`ci.yml`](../workflows/ci.yml). Locally:
 
 ```bash
-py -3.12 -m unittest discover -s .github/sql-style-gate
-py -3.12 .github/sql-style-gate/sql_style_gate.py
+py -3.14 -m unittest discover -s .github/sql-style-gate
+py -3.14 .github/sql-style-gate/sql_style_gate.py
 ```
 
 The suite's last class reads this repository's own tree. Every tracked text

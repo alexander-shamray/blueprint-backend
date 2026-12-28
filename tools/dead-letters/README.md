@@ -10,12 +10,12 @@ prints for anything that drives it.
 ```bash
 read -rs -p 'dead-letter-operator password: ' DEAD_LETTERS_PASSWORD; echo
 export DEAD_LETTERS_PASSWORD          # read, so it reaches no shell history
-py -3.12 tools/dead-letters/dead_letters.py list
-py -3.12 tools/dead-letters/dead_letters.py inspect ordering-commands_error --limit 5
-py -3.12 tools/dead-letters/dead_letters.py replay ordering-commands_error --message-id <id>
-py -3.12 tools/dead-letters/dead_letters.py replay ordering-commands_error --message-id <id> \
+py -3.14 tools/dead-letters/dead_letters.py list
+py -3.14 tools/dead-letters/dead_letters.py inspect ordering-commands_error --limit 5
+py -3.14 tools/dead-letters/dead_letters.py replay ordering-commands_error --message-id <id>
+py -3.14 tools/dead-letters/dead_letters.py replay ordering-commands_error --message-id <id> \
     --execute --record incident.jsonl --audit-log audit.jsonl
-py -3.12 tools/dead-letters/dead_letters.py discard ordering-commands_error --all \
+py -3.14 tools/dead-letters/dead_letters.py discard ordering-commands_error --all \
     --execute --record incident.jsonl --audit-log audit.jsonl
 ```
 
@@ -231,7 +231,7 @@ An `action` is one of the audit line's, or `would-replay`, `would-discard` or
 ## Tests
 
 ```bash
-cd tools/dead-letters && py -3.12 -m unittest
+cd tools/dead-letters && py -3.14 -m unittest
 ```
 
 The suite runs against an in-memory double of the four Management API calls

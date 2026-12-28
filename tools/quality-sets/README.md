@@ -6,17 +6,17 @@ the exits of steps 4 and 5 and the cheaper-model trial of step 2 each hold
 holds them and the script that scores a run against them.
 
 ```bash
-py -3.12 tools/quality-sets/quality_sets.py build-sweeps    # rewrites sweeps.json from the issue tracker
-py -3.12 tools/quality-sets/quality_sets.py build-reviews   # rewrites reviews.json from the PR review comments
-py -3.12 tools/quality-sets/quality_sets.py run review --pr 187 [--head <sha>]
-py -3.12 tools/quality-sets/quality_sets.py run review --sample 15 --repeat 2   # heads spread over the set
-py -3.12 tools/quality-sets/quality_sets.py run sweep --kind bug --commit 6ce747d7
-py -3.12 tools/quality-sets/quality_sets.py score --set reviews.json --findings found.json
+py -3.14 tools/quality-sets/quality_sets.py build-sweeps    # rewrites sweeps.json from the issue tracker
+py -3.14 tools/quality-sets/quality_sets.py build-reviews   # rewrites reviews.json from the PR review comments
+py -3.14 tools/quality-sets/quality_sets.py run review --pr 187 [--head <sha>]
+py -3.14 tools/quality-sets/quality_sets.py run review --sample 15 --repeat 2   # heads spread over the set
+py -3.14 tools/quality-sets/quality_sets.py run sweep --kind bug --commit 6ce747d7
+py -3.14 tools/quality-sets/quality_sets.py score --set reviews.json --findings found.json
 ```
 
 Both builds need `gh` signed in; the runs need `claude` on the path and a
 checkout that holds the commits, which `git fetch` of `main` and the PR heads
-gives. The suite needs neither: `cd tools/quality-sets && python -m unittest`.
+gives. The suite needs neither: `cd tools/quality-sets && py -3.14 -m unittest`.
 
 ## `sweeps.json`: what earlier sweeps filed
 

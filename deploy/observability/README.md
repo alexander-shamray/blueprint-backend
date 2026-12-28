@@ -30,7 +30,7 @@ Dockerfile                the loaded rules and the dashboards, as an image
 ## The gate
 
 ```bash
-py -3.12 deploy/observability/check.py
+py -3.14 deploy/observability/check.py
 ```
 
 Stdlib Python, no dependencies, no restore — the licence gate's terms, and for
@@ -457,7 +457,7 @@ exit 1 otherwise:
 token=$(curl -fsS http://localhost:8080/realms/commerce/protocol/openid-connect/token \
     -d grant_type=client_credentials -d client_id=slo-run --data-urlencode client_secret="$CLIENT_SECRET" \
     | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
-echo "$token" | py -3.12 -c '
+echo "$token" | py -3.14 -c '
 import base64, json, sys, uuid
 try:
     part = sys.stdin.read().strip().split(".")[1]

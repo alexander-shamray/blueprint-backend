@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List, inspect, replay or discard the messages MassTransit parks on `_error` and `_skipped` queues.
 
-    py -3.12 tools/dead-letters/dead_letters.py {list,inspect,replay,discard} [QUEUE] [--json] ...
+    py -3.14 tools/dead-letters/dead_letters.py {list,inspect,replay,discard} [QUEUE] [--json] ...
 """
 
 from __future__ import annotations

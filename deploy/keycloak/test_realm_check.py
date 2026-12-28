@@ -15,7 +15,7 @@ is refused rather than passed. That is the failure this repository repeats most
 and the only defence against it is a test whose subject is the gate's own
 subject.
 
-    py -3.12 -m unittest discover -s deploy/keycloak
+    py -3.14 -m unittest discover -s deploy/keycloak
 """
 
 from __future__ import annotations

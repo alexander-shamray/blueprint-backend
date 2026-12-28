@@ -1,7 +1,7 @@
 """The remove tool's tests, run against the real repository.
 
 The subject is the scaffold README's table of shared files: render then remove
-must leave every file as it was. Run: cd tools/remove-service && python -m unittest
+must leave every file as it was. Run: cd tools/remove-service && py -3.14 -m unittest
 """
 
 import contextlib

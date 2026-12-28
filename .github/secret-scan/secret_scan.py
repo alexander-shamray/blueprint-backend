@@ -25,7 +25,7 @@ What this does not do, stated here rather than inferred from a green run:
 So the honest claim is narrow: a credential of a recognised shape cannot reach
 `main` through a pull request without somebody writing down why it is there.
 
-    py -3.12 .github/secret-scan/secret_scan.py
+    py -3.14 .github/secret-scan/secret_scan.py
 """
 
 from __future__ import annotations
