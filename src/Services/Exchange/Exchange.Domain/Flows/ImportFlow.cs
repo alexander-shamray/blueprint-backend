@@ -70,15 +70,20 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
             return null;
 
         // A read under way goes on to its end, but one of changes confirms no location that has lost its figures.
+        // The start of one of changes is not kept, so the end of the read before it stands for it.
         if (More && (Full || !unconfirmed))
-            return new FlowRead(Cursor, Full, ReadId, now);
+        {
+            DateTimeOffset? began = Full ? FullStartedAt : LastReadAt;
+
+            return new FlowRead(Cursor, Full, ReadId, now, began ?? DateTimeOffset.MinValue);
+        }
 
         if (unconfirmed || FullRequestedAt is not null || LastFullAt is not { } full || full < pace.LastFullDue(now))
-            return new FlowRead(null, Full: true, ReadId: null, now);
+            return new FlowRead(null, Full: true, ReadId: null, now, now);
 
         return LastReadAt is { } last && now < last + pace.Interval
             ? null
-            : new FlowRead(Cursor, Full: false, ReadId: null, now);
+            : new FlowRead(Cursor, Full: false, ReadId: null, now, now);
     }
 
     /// <summary>Records a page that was handed over and answered, refusals included.</summary>
