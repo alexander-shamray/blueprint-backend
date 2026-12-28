@@ -13,6 +13,10 @@ public static class SearchText
     private const string Qwerty = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
     private const string Jcuken = "ёйцукенгшщзхъфывапролджэячсмитьбю";
 
+    // Lower case leaves these alone, and a capital Б typed on the Latin layout is one of them.
+    private const string Shifted = "~{}:\"<>";
+    private const string Unshifted = "`[];',.";
+
     // After the diacritics are stripped, so ё arrives as е and й as и; ь and ъ are written as nothing.
     private static readonly Dictionary<char, string> Cyrillic = new()
     {
@@ -127,7 +131,7 @@ public static class SearchText
 
         Add(typed);
         if (typed.Any(c => c is >= 'a' and <= 'z'))
-            Add(Swap(typed, Qwerty, Jcuken));
+            Add(Swap(Swap(typed, Shifted, Unshifted), Qwerty, Jcuken));
         if (typed.Any(c => Jcuken.Contains(c, StringComparison.Ordinal)))
             Add(Swap(typed, Jcuken, Qwerty));
 
