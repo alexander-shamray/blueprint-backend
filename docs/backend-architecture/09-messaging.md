@@ -2253,8 +2253,8 @@ since only the order knows them, unless a cancellation was observed, which ends 
 wait instead
 ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 `OrderPriceHoldExtended` moves the wait to a later instant and sends
-`AuthorisePayment` again, which the payment service acknowledges without starting
-anything; `OrderPricesMoved`, or no answer inside `PaymentTimeoutDelay`, ends the
+`AuthorisePayment` again, which the payment service acknowledges and never starts
+as a second payment; `OrderPricesMoved`, or no answer inside `PaymentTimeoutDelay`, ends the
 wait as a timeout does. An order whose limit leaves no time to extend cancels
 itself, and the saga takes that `OrderCancelled` as any other. None of these waits
 outlasts `PriceLimit`, which the order fixes when it is placed
