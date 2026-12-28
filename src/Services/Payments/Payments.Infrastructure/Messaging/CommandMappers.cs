@@ -4,6 +4,7 @@ using Payments.Application;
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.AuthoriseSupplement;
 using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Refunds.RefundPayment;
 using Payments.Domain.Refunds;
 
@@ -43,6 +44,21 @@ public sealed class AuthorisePaymentMapper : ICommandMessageMapper<AuthorisePaym
             throw new ContractMappingException($"An attempt below one on {nameof(AuthorisePayment)}.");
 
         return new AuthorisePaymentCommand(message.OrderId, message.Amount, message.Currency, attempt);
+    }
+}
+
+/// <summary>The end of an attempt at the wire, refused for what <see cref="AuthorisePaymentMapper"/> refuses.</summary>
+public sealed class EndPaymentAttemptMapper : ICommandMessageMapper<EndPaymentAttempt, EndPaymentAttemptCommand>
+{
+    public EndPaymentAttemptCommand Map(EndPaymentAttempt message)
+    {
+        if (message.OrderId == Guid.Empty)
+            throw new ContractMappingException($"An empty order id on {nameof(EndPaymentAttempt)}.");
+
+        if (message.Attempt < 1)
+            throw new ContractMappingException($"An attempt below one on {nameof(EndPaymentAttempt)}.");
+
+        return new EndPaymentAttemptCommand(message.OrderId, message.Attempt);
     }
 }
 

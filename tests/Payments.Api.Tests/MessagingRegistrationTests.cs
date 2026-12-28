@@ -1,6 +1,7 @@
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.AuthoriseSupplement;
 using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Refunds.RefundPayment;
 using Payments.Infrastructure.Messaging;
 using Common.Contracts.Ordering.V1;
@@ -126,6 +127,7 @@ public class MessagingRegistrationTests
             typeof(IntegrationEventConsumer<OrderAmended>),
             typeof(IntegrationEventConsumer<OrderAmendmentAccepted>),
             typeof(IntegrationEventConsumer<OrderAmendmentClosed>),
+            typeof(IntegrationEventConsumer<OrderRepriced>),
             typeof(IntegrationEventConsumer<OrderCancelled>),
             typeof(IntegrationEventConsumer<ShipmentDispatched>),
             typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
@@ -150,6 +152,10 @@ public class MessagingRegistrationTests
             d => d.ImplementationType == typeof(CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>) ||
                 d.ServiceType == typeof(CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>),
             "AuthorisePayment is §3.2's Accepts column and has no AddConsumer");
+        services.ShouldContain(
+            d => d.ImplementationType == typeof(CommandConsumer<EndPaymentAttempt, EndPaymentAttemptCommand>) ||
+                d.ServiceType == typeof(CommandConsumer<EndPaymentAttempt, EndPaymentAttemptCommand>),
+            "EndPaymentAttempt is §3.2's Accepts column and has no AddConsumer");
         services.ShouldContain(
             d => d.ImplementationType ==
                     typeof(CommandConsumer<AuthoriseSupplementaryPayment, AuthoriseSupplementCommand>) ||

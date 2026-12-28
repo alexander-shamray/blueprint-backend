@@ -27,7 +27,13 @@ public class RedeliveryCaseRuleTests(ConsumerCallRuleTests.ComposedFactory facto
 
         // Named, so a command this host gains is seen here before its case is missed above.
         Names(commands).ShouldBe(
-            ["AuthorisePayment", "AuthoriseSupplementaryPayment", "CapturePayment", "RefundPayment"]);
+        [
+            "AuthorisePayment",
+            "AuthoriseSupplementaryPayment",
+            "CapturePayment",
+            "EndPaymentAttempt",
+            "RefundPayment"
+        ]);
 
         // And the rule can fail: with no cases, every command is an offender.
         RedeliveryCaseRule.Offenders(commands, []).Count.ShouldBe(commands.Count);
