@@ -376,6 +376,35 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
         }
     }
 
+    [Fact]
+    public async Task A_repriced_orders_charge_lines_are_its_placements_whichever_event_came_first()
+    {
+        foreach (string[] arrival in Orders(["PlacedInParts", "Repriced", "Confirmed"]))
+        {
+            Guid order = Guid.CreateVersion7();
+            foreach (string name in arrival)
+            {
+                await (name == "Confirmed"
+                    ? ApplyAsync(OrderEvents.Confirmed(order, _customer, At.AddMinutes(3)) with
+                    {
+                        TotalAmount = 73.47m,
+                        SubtotalAmount = 74.97m,
+                        DiscountAmount = 6m,
+                        ChargesAmount = 4.50m,
+                        TaxAmount = 12.25m,
+                        PricesIncludeTax = true,
+                        Charges = [new ConfirmedCharge("delivery at the new price", 4.50m, 0m, "standard", 0.2m, 0.75m)]
+                    })
+                    : EventAsync(name, order));
+            }
+
+            string came = string.Join(", ", arrival);
+            StoredBreakdown stored = (await StoredAsync(order)).ShouldNotBeNull(came);
+            stored.Subtotal.ShouldBe(59.97m, came);
+            stored.ChargeLines.ShouldHaveSingleItem().Kind.ShouldBe("delivery", came);
+        }
+    }
+
     private static IEnumerable<string[]> Orders(string[] names) =>
         names.Length == 1
             ? [names]

@@ -18,7 +18,8 @@ an ended attempt's money.
    the payment action follow the highest attempt even then, since no amendment says them. The deadline has no rank but
    its own instant, as rule 2 says. This amends §10.7's rule, which knew a revision alone.
 4. **A re-pricing's amounts are kept beside the placement's**, and the read lays them over its breakdown. The charge
-   lines and the tax treatment stay the placement's.
+   lines and the tax treatment stay the placement's: its breakdown stands over a confirmation's, whichever arrived
+   first.
 5. **The payment action is the live attempt's.** A later attempt's replaces an earlier one's, and a re-pricing clears
    the action of any attempt before its own.
 6. **A refund of an ended attempt's money says so.** `PaymentRefunded` and `PaymentRefundFailed` carry an optional
