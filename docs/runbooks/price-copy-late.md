@@ -24,7 +24,8 @@ open is whether the next one will be late as well.
 ## What is *not* affected
 
 - **Placing orders after a price rise.** Each one succeeds, at the amount the copy held.
-- **Orders already placed.** An order keeps the price it was placed at, and a late change does not touch it.
+- **The lines an order already has.** Each keeps the price it was given, and a late change does not touch it. A product
+  added to the order later takes the copy's price at that time.
 - **A product's first price.** It is not measured: before it the product could not be ordered at all, which is
   [`business-volume.md`](business-volume.md)'s case.
 
@@ -138,6 +139,28 @@ WHERE l.ProductId = @ProductId
     AND o.PlacedAt < @HandledAt
 ORDER BY o.PlacedAt;
 ```
+
+An order placed earlier and changed in that time may have taken the old price for a product added to it. The outbox
+still holds those changes until its purge, and a proposed one was priced when it was proposed, whenever it is accepted:
+
+```sql
+SELECT
+    m.OccurredAt,
+    m.MessageType,
+    l.OrderId,
+    l.UnitPriceAmount,
+    l.UnitPriceCurrency
+FROM ordering.OutboxMessages m
+    INNER JOIN ordering.OrderLines l
+        ON l.OrderId = TRY_CONVERT(uniqueidentifier, JSON_VALUE(m.Payload, '$.OrderId'))
+WHERE m.MessageType IN ('Common.Contracts.Ordering.V2.OrderAmended', 'Common.Contracts.Ordering.V2.OrderAmendmentProposed')
+    AND m.OccurredAt >= @ChangedAt
+    AND m.OccurredAt < @HandledAt
+    AND l.ProductId = @ProductId
+ORDER BY m.OccurredAt;
+```
+
+A line that was on the order before the change is listed too, and its price is its own.
 
 What to do about them is the shop's decision, and not this page's. A buyer may have been shown Catalog's new price and
 charged the old one: only an order sent with the total it was quoted is held to not costing more than that.
