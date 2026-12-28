@@ -22,6 +22,13 @@ public partial class WidenQuantitiesToDecimal : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // The cast to int truncates without an error, so a stock level kept by weight would lose its fraction.
+        migrationBuilder.Sql(
+            """
+            IF EXISTS (SELECT 1 FROM catalog.StockLevels WHERE QuantityAvailable <> FLOOR(QuantityAvailable))
+                THROW 50000, 'catalog.StockLevels holds a fractional quantity, which int cannot keep.', 1;
+            """);
+
         migrationBuilder.AlterColumn<int>(
             name: "QuantityAvailable",
             schema: "catalog",

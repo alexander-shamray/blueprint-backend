@@ -22,6 +22,13 @@ public partial class WidenQuantitiesToDecimal : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // The cast to int truncates without an error, so a line sold by weight would lose its fraction.
+        migrationBuilder.Sql(
+            """
+            IF EXISTS (SELECT 1 FROM ordering.OrderLines WHERE Quantity <> FLOOR(Quantity))
+                THROW 50000, 'ordering.OrderLines holds a fractional quantity, which int cannot keep.', 1;
+            """);
+
         migrationBuilder.AlterColumn<int>(
             name: "Quantity",
             schema: "ordering",
