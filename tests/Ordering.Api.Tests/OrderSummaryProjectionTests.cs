@@ -186,6 +186,22 @@ public sealed class OrderSummaryProjectionTests(ServiceFixture fixture) : IAsync
     }
 
     [Fact]
+    public async Task A_transition_a_slower_clock_stamped_still_moves_the_status_and_not_the_last_change()
+    {
+        // Two replicas' clocks, further apart than the transitions.
+        OrderId order = new(Guid.CreateVersion7());
+
+        await ProjectAsync(order, PlacedEvent(order));
+        await ProjectAsync(order, ConfirmedEvent(order, Placed.AddMinutes(3)));
+        await ProjectAsync(order, CancelledEvent(order, Placed.AddMinutes(2)));
+
+        (await StatusAsync(order)).ShouldBe(nameof(OrderStatus.Cancelled));
+        (await fixture.ScalarAsync<DateTimeOffset>(
+            "SELECT Value = UpdatedAt FROM ordering.OrderSummaries WHERE OrderId = {0}",
+            order.Value)).ShouldBe(Placed.AddMinutes(3));
+    }
+
+    [Fact]
     public async Task A_placement_projected_after_its_orders_erasure_does_not_bring_the_buyer_back()
     {
         OrderId order = new(Guid.CreateVersion7());
