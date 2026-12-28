@@ -135,7 +135,7 @@ public sealed class ContactFaultTests : IAsyncLifetime
         _keycloak
             .Given(Request.Create().WithPath(Path).UsingGet())
             .RespondWith(Response.Create().WithStatusCode(200).WithBody(User).WithDelay(TimeSpan.FromSeconds(10)));
-        // The one host here that keeps the total; its attempts have no deadline, so only the total ends the read.
+        // This host keeps the total and its attempts have no deadline, so only the total ends the read.
         using ContactSourceTests.PatientFactory bounded = new(_keycloak.Urls[0] + "/");
         using OutboundCount counted = OutboundCounter.ContactRefused(bounded.Services);
 
