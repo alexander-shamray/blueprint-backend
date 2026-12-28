@@ -80,6 +80,7 @@ public sealed class PushMetrics
         PushFault.Unconfirmed => "unconfirmed",
         PushFault.Tls => "tls",
         PushFault.Credential => "credential",
+        PushFault.TargetCredential => "target_credential",
         PushFault.Rejected => "rejected",
         _ => "unknown"
     };

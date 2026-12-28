@@ -284,6 +284,27 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
     }
 
     [Fact]
+    public async Task A_delivery_whose_platform_key_fcm_lacks_ends_on_its_last_allowed_attempt_and_keeps_its_device()
+    {
+        AnswerKeyless("keyless-");
+        (Guid customer, Notification notice) = await OwedAsync("en");
+        Guid installation = await RegisterAsync(customer, FcmPushProvider.Name, "keyless-1");
+        await FanOutAsync();
+        await fixture.ExecuteAsync(
+            "UPDATE notifications.PushDeliveries SET Attempts = {0} WHERE NotificationId = {1};",
+            PushSendWorker.MaxRejectedAttempts - 2,
+            notice.NotificationId);
+
+        (await PushPassAsync()).ShouldBe(new SendPass(1, 0));
+        await DueNowAsync(notice.NotificationId);
+        (await PushPassAsync()).ShouldBe(new SendPass(1, 1), "the last allowed attempt is an outcome");
+
+        (await DeliveriesAsync(notice.NotificationId)).ShouldHaveSingleItem().Status
+            .ShouldBe(NotificationStatus.Undeliverable);
+        (await DeviceAsync(installation)).ShouldNotBeNull("the key is the project's to add, so the row stays");
+    }
+
+    [Fact]
     public async Task A_delivery_the_provider_cannot_take_is_retried_past_a_rejected_ones_last_attempt()
     {
         (Guid customer, Notification notice) = await OwedAsync("en");
@@ -527,21 +548,26 @@ public sealed class PushDeliveryTests(ServiceFixture fixture, PushSimulator simu
 
     // The answer FCM documents for a malformed token, which the simulator's files do not script.
     private void AnswerMalformed(string prefix) =>
+        AnswerFcm(
+            prefix,
+            400,
+            "INVALID_ARGUMENT",
+            "The registration token is not a valid FCM registration token",
+            "INVALID_ARGUMENT");
+
+    private void AnswerKeyless(string prefix) =>
+        AnswerFcm(prefix, 401, "UNAUTHENTICATED", "Simulated.", "THIRD_PARTY_AUTH_ERROR");
+
+    private void AnswerFcm(string prefix, int code, string status, string message, string errorCode) =>
         simulator.Server
             .Given(Request.Create()
                 .WithPath(new RegexMatcher("^/v1/projects/[^/]+/messages:send$"))
                 .WithBody(new RegexMatcher($"\"token\":\"{prefix}"))
                 .UsingPost())
             .AtPriority(0)
-            .RespondWith(Response.Create().WithStatusCode(400).WithBodyAsJson(new
+            .RespondWith(Response.Create().WithStatusCode(code).WithBodyAsJson(new
             {
-                error = new
-                {
-                    code = 400,
-                    message = "The registration token is not a valid FCM registration token",
-                    status = "INVALID_ARGUMENT",
-                    details = new[] { new { errorCode = "INVALID_ARGUMENT" } }
-                }
+                error = new { code, message, status, details = new[] { new { errorCode } } }
             }));
 
     private Task DueNowAsync(Guid notificationId) =>

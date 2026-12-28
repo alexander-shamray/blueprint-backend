@@ -26,11 +26,13 @@ public class PushPortTests
     }
 
     [Fact]
-    public void A_fault_is_one_of_five_and_the_names_are_the_counters_vocabulary()
+    public void A_fault_is_one_of_six_and_the_names_are_the_counters_vocabulary()
     {
         Enum
             .GetNames<PushFault>()
-            .ShouldBe(["Transient", "Unconfirmed", "Tls", "Credential", "Rejected"], ignoreOrder: true);
+            .ShouldBe(
+                ["Transient", "Unconfirmed", "Tls", "Credential", "TargetCredential", "Rejected"],
+                ignoreOrder: true);
     }
 
     [Fact]

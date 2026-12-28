@@ -126,6 +126,35 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
             .ShouldBeOfType<PushResult.Accepted>();
     }
 
+    [Fact]
+    public async Task An_fcm_target_with_no_platform_key_is_its_own_cause_and_leaves_the_breaker_closed()
+    {
+        // FCM answers so for an iOS or web registration whose key the project lacks, and takes the rest.
+        const string Device = "device-keyless";
+        Answer(FcmPushProvider.Name, Device, 401, new
+        {
+            error = new
+            {
+                code = 401,
+                message = "Simulated.",
+                status = "UNAUTHENTICATED",
+                details = new[] { new { errorCode = "THIRD_PARTY_AUTH_ERROR" } }
+            }
+        });
+
+        for (int i = 0; i < FcmHop.CircuitBreakerMinimumThroughput * 2; i++)
+        {
+            PushUnavailableException thrown = await Should.ThrowAsync<PushUnavailableException>(() =>
+                _channel.SendAsync(PushSettings.To(FcmPushProvider.Name, Device), Ct));
+            thrown.Cause.ShouldBe(PushFault.TargetCredential);
+            thrown.HttpStatus.ShouldBe(401);
+        }
+
+        _provider.GetServices<IPushProvider>().Single(p => p.Platform == FcmPushProvider.Name)
+            .Pipeline.IsOpen.ShouldBeFalse("a missing key speaks for one platform's devices and not for FCM");
+        Exchanges().ShouldBe(1, "the answer is no word on the access token, so it is not exchanged again");
+    }
+
     [Theory]
     [InlineData(".")]
     [InlineData("..")]

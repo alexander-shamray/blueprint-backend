@@ -15,6 +15,10 @@ public enum PushFault
     /// <summary>The provider refused this deployment's credential, a deployment's fault and not the device's.</summary>
     Credential,
 
+    /// <summary>FCM lacks a usable APNs or web push key for this registration's platform. It answers so for each
+    /// such device and takes the rest, so it is treated as a rejection is (ADR-388) and counted apart.</summary>
+    TargetCredential,
+
     /// <summary>The provider refused the request itself, a fault of one message and not its own (ADR-388).</summary>
     Rejected
 }
