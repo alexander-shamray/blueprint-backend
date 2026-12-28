@@ -675,10 +675,8 @@ public sealed class SendWorker(
         CancellationToken ct) =>
         RowCommit.ExecuteAsync(
             sp,
-            async inner =>
-                await sp.GetRequiredService<INotificationRepository>().GetAsync(work.NotificationId, inner) ??
-                throw new InvalidOperationException(
-                    $"Notification {work.NotificationId} was claimed and is now absent."),
+            // An erasure deletes a pending notice under the pass, which then has nothing to move (§11.7).
+            inner => sp.GetRequiredService<INotificationRepository>().GetAsync(work.NotificationId, inner),
             (notification, now, _) => Task.FromResult(move(notification, now)),
             ct);
 }

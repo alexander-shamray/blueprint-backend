@@ -10,10 +10,13 @@ using Notifications.Infrastructure.Delivery;
 using Notifications.Infrastructure.Sms;
 using Notifications.TestSupport;
 using Shouldly;
+using WireMock;
 using WireMock.Logging;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
+using WireMock.Types;
+using WireMock.Util;
 using Xunit;
 
 namespace Notifications.Worker.Tests;
@@ -158,6 +161,37 @@ public sealed class SmsFallbackTests(ServiceFixture fixture, SmsSimulator first,
         waiting.Attempts.ShouldBe(1, "it backs off until a second is named again, or it gives up");
         first.Server.LogEntries.Count(e => e.RequestMessage!.Method == "PUT").ShouldBe(1);
     }
+
+    [Fact]
+    public async Task A_notice_erased_while_the_provider_took_it_ends_its_pass_with_no_fault()
+    {
+        Notification notice = await OwedAsync(SmsSettings.Number);
+        first.Server
+            .Given(Request.Create().WithPath($"/v1/messages/{notice.NotificationId:D}").UsingPut())
+            .AtPriority(0)
+            .RespondWith(Response.Create().WithCallback(async _ =>
+            {
+                await fixture.ExecuteAsync(
+                    "DELETE FROM notifications.NotificationLog WHERE NotificationId = {0}",
+                    notice.NotificationId);
+
+                return new ResponseMessage
+                {
+                    StatusCode = 202,
+                    Headers = new Dictionary<string, WireMockList<string>> { ["Content-Type"] = "application/json" },
+                    BodyData = new BodyData { DetectedBodyType = BodyType.String, BodyAsString = Accepted }
+                };
+            }));
+
+        (await SendPassAsync()).ShouldBe(new SendPass(1, 0), "nothing is left to move");
+
+        first.Server.LogEntries.ShouldHaveSingleItem("an answer the channel could not read would be asked for again");
+        _host.CapturedLogs.Everything.ShouldNotContain(
+            line => line.Contains("Exception", StringComparison.Ordinal),
+            "an erasure under a send is no fault of the pass (§11.7)");
+    }
+
+    private const string Accepted = """{"status":"accepted"}""";
 
     private static string Text(ILogEntry call) =>
         JsonNode.Parse(call.RequestMessage!.Body!)!["text"]!.GetValue<string>();
