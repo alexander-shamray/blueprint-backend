@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Infrastructure.Messaging;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 using NSubstitute;

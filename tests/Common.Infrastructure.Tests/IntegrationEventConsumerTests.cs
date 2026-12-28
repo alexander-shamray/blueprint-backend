@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using Common.Application;
 using Common.Contracts;
 using Common.Infrastructure.Messaging;
+using Common.TestSupport;
 using MassTransit;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
