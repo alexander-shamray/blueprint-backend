@@ -55,7 +55,7 @@ public class TemplateRendererTests
             message.Body.ShouldContain("KZT");
         if (placeholders.Contains(PlaceholderNames.TrackingNumber))
             message.Body.ShouldContain("KZ-0042");
-        message.TemplateVersion.ShouldBe(1);
+        message.TemplateVersion.ShouldBe(TemplateSet.Embedded.CurrentVersion(key));
         message.Languages.ShouldBe([language]);
     }
 
@@ -309,7 +309,7 @@ public class TemplateRendererTests
         push.Body.Contains(Everything.OrderId.ToString("D")).ShouldBe(TemplateKeys.NamesOrder(key));
         push.Body.ShouldNotContain("KZT", Case.Sensitive, "the push design's section 5: no amount on a lock screen");
         push.Body.ShouldNotContain("KZ-0042", Case.Sensitive, "nor a tracking number");
-        push.Subject.ShouldBe(TemplateSet.Embedded.Find(key, 1, language, "push")!.Subject);
+        push.Subject.ShouldBe(TemplateSet.Embedded.Find(key, push.TemplateVersion, language, "push")!.Subject);
     }
 
     [Fact]

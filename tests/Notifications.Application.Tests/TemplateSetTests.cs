@@ -11,6 +11,15 @@ public class TemplateSetTests
 {
     private static readonly string[] Shipped = ["en", "kk", "ru"];
 
+    /// <summary>What has a version beside its first, by key and channel (ADR-053 rule 4).</summary>
+    private static readonly HashSet<(string Key, string Channel)> Reworded =
+    [
+        (TemplateKeys.OrderConfirmed, ConsentVocabulary.Email),
+        (TemplateKeys.PaymentRefunded, ConsentVocabulary.Email),
+        (TemplateKeys.PaymentRefunded, ConsentVocabulary.Push),
+        (TemplateKeys.PaymentRefunded, ConsentVocabulary.Sms)
+    ];
+
     /// <summary>A minimal valid set in one language, which each refusal test breaks in one place.</summary>
     private static List<TemplateFile> Minimal(string language = "en") =>
     [
@@ -25,6 +34,13 @@ public class TemplateSetTests
             string.Concat(TemplateKeys.CancellationCodes.Append(TemplateSet.OtherReason).Select(c => $"{c}: Why.\n")))
     ];
 
+    private static readonly string[] Channels =
+    [
+        ConsentVocabulary.Email,
+        ConsentVocabulary.Push,
+        ConsentVocabulary.Sms
+    ];
+
     private static string About(string key) => TemplateKeys.NamesOrder(key) ? "Order {OrderId}." : "A reminder.";
 
     private static List<TemplateFile> With(List<TemplateFile> files, TemplateFile replacement)
@@ -35,26 +51,45 @@ public class TemplateSetTests
     }
 
     [Fact]
-    public void The_shipped_set_is_every_key_in_three_languages_at_version_one()
+    public void The_shipped_set_is_every_key_in_three_languages_at_every_version_up_to_its_current_one()
     {
         TemplateSet shipped = TemplateSet.Embedded;
 
         shipped.Languages.ShouldBe(Shipped, ignoreOrder: true);
         foreach (string key in TemplateKeys.Placeholders.Keys)
         {
-            shipped.CurrentVersion(key).ShouldBe(1, key);
-            shipped.CurrentVersion(key, ConsentVocabulary.Push).ShouldBe(1, key);
-            shipped.CurrentVersion(key, ConsentVocabulary.Sms).ShouldBe(1, key);
-            foreach (string language in Shipped)
+            foreach (string channel in Channels)
             {
-                shipped.Find(key, 1, language).ShouldNotBeNull($"{key} in {language}");
-                shipped.Find(key, 1, language, ConsentVocabulary.Push).ShouldNotBeNull($"{key}'s push in {language}");
-                shipped.Find(key, 1, language, ConsentVocabulary.Sms).ShouldNotBeNull($"{key}'s SMS in {language}");
+                int current = Reworded.Contains((key, channel)) ? 2 : 1;
+                shipped.CurrentVersion(key, channel).ShouldBe(current, $"{key} by {channel}");
+
+                for (int version = 1; version <= current; version++)
+                {
+                    foreach (string language in Shipped)
+                    {
+                        shipped.Find(key, version, language, channel)
+                            .ShouldNotBeNull($"{key} v{version} by {channel} in {language}");
+                    }
+                }
             }
         }
 
         shipped.MissingFor(Shipped).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void A_refund_says_nothing_of_the_whole_payment_and_a_confirmation_nothing_of_a_payment()
+    {
+        // A refund may be part of what was paid, and an order may be confirmed with its payment due on delivery.
+        Body(TemplateKeys.PaymentRefunded).ShouldContain("We have issued a refund for this order.");
+        Body(TemplateKeys.PaymentRefunded).ShouldNotContain("refunded your payment");
+        Body(TemplateKeys.OrderConfirmed).ShouldNotContain("payment", Case.Insensitive);
+    }
+
+    private static string Body(string key) =>
+        string.Concat(TemplateSet.Embedded
+            .Find(key, TemplateSet.Embedded.CurrentVersion(key), "en")!
+            .Body.Select(p => p.Text));
 
     [Fact]
     public void The_assembly_holds_every_resource_under_the_folder_none_split_into_a_satellite()
@@ -64,8 +99,9 @@ public class TemplateSetTests
             .Count(name => name.StartsWith(TemplateSet.Folder, StringComparison.Ordinal));
 
         resources.ShouldBe(
-            ((TemplateKeys.Placeholders.Count * 3) + 1) * Shipped.Length,
-            "each key's mail, push and SMS and the cancellation's map, in each language, none in a satellite");
+            ((TemplateKeys.Placeholders.Count * 3) + 1 + Reworded.Count) * Shipped.Length,
+            "each key's mail, push and SMS, each second version and the cancellation's map, in each language, none " +
+            "in a satellite");
     }
 
     [Fact]
@@ -82,7 +118,8 @@ public class TemplateSetTests
             {
                 foreach (string language in Shipped)
                 {
-                    Template shown = TemplateSet.Embedded.Find(key, 1, language, channel)!;
+                    int version = TemplateSet.Embedded.CurrentVersion(key, channel);
+                    Template shown = TemplateSet.Embedded.Find(key, version, language, channel)!;
                     shown.Channel.ShouldBe(channel);
                     shown.Body.Where(p => p.IsPlaceholder).Select(p => p.Text).ShouldBe(named);
                 }
@@ -215,7 +252,8 @@ public class TemplateSetTests
         {
             foreach (string language in Shipped)
             {
-                Template template = TemplateSet.Embedded.Find(key, 1, language)!;
+                int version = TemplateSet.Embedded.CurrentVersion(key);
+                Template template = TemplateSet.Embedded.Find(key, version, language)!;
                 string body = string.Concat(template.Body.Select(p => p.IsPlaceholder ? $"{{{p.Text}}}" : p.Text));
 
                 body.Contains("{OrderId}").ShouldBe(ConsentVocabulary.IsService(key), $"{key} in {language}");
