@@ -19,7 +19,7 @@ raised where two changes within 30 minutes were each more than two minutes old.
 5. **Two clocks take part, and that is accepted.** The change is stamped by Catalog and aged by Ordering. An age below
    zero is recorded as zero.
 **Why.** Ordering charges what `ordering.ProductPrices` holds, so a price that arrives late is charged wrongly in the
-meantime, and every order placed then succeeds.
+meantime. The orders placed then succeed, or are refused as dearer than a quote that already has a cut price.
 [§13.7](../13-observability.md#137-starting-slos) named that as a gap: `messaging.delivery.lag` stops before a handler
 runs, and `projection.lag` never sees another service's events. A sixth instrument on `MessagingMetrics`, recorded for
 every handler, was rejected. A handler does not tell its caller whether it changed anything, so a republish on a healthy

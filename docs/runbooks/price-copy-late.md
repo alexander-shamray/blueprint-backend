@@ -15,12 +15,15 @@
 the old amount, and everything that compares against the copy compares against the old amount too. A price that went
 up costs the shop the difference, and one that went down costs the buyer it.
 
+**After a price cut, checkout may refuse orders.** The storefront's quote reads Catalog's new price, and an order sent
+with that total is refused with `order.total_changed` while the copy still holds the higher one.
+
 The metric is recorded when the copy changes, so **each late price has already arrived** when the alert fires. What is
 open is whether the next one will be late as well.
 
 ## What is *not* affected
 
-- **Placing orders.** Each one succeeds, at the amount the copy held.
+- **Placing orders after a price rise.** Each one succeeds, at the amount the copy held.
 - **Orders already placed.** An order keeps the price it was placed at, and a late change does not touch it.
 - **A product's first price.** It is not measured: before it the product could not be ordered at all, which is
   [`business-volume.md`](business-volume.md)'s case.
