@@ -2248,7 +2248,8 @@ stateDiagram-v2
 ```
 
 **The diagram names each wait and does not price it.** `OrderFulfilmentSaga`
-declares a delay per wait and each `Schedule` arms one, so a label here
+declares a delay for each wait but the one for a new price, whose length is the
+order's, and each `Schedule` arms one, so a label here
 carrying a duration would be a second copy in the one artefact nobody
 re-derives — and a wait may be drawn on more than one transition, so the copies
 would multiply inside the drawing:
