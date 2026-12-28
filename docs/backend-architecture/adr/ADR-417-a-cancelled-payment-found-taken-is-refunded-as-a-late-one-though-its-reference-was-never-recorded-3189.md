@@ -38,11 +38,11 @@ flight, is still refunded at once under the one-step id of
 Where that one-step refund was sent and its commit was lost, the provider's read shows it, so nothing is refunded twice;
 it is recorded as returned with no `Refund` row, and publishes no `PaymentRefunded`.
 
-A channel without the read by key takes one read more for each Start of a cancelled payment that it answers `authorised`
-or `action_required`. A read that faults there leaves the payment for the next check.
+A channel without the read by key takes one read more for each Start of a cancelled payment that it answers
+`authorised` or `action_required`. A read that faults there leaves the payment for the next check.
 
-An ended attempt found taken before it said its end does not say it while its money is held. Where the refund is refused,
-the next attempt waits until a person has returned the money, and the checks go on past the grace until then.
+An ended attempt found taken before it said its end does not say it while its money is held. Where the refund is
+refused, the next attempt waits until a person has returned the money, and the checks go on past the grace until then.
 
 ---
 
