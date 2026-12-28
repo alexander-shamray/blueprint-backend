@@ -419,7 +419,22 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         return true;
     }
 
+    /// <summary>A payment whose reference was never recorded was found taken after it ended.</summary>
+    /// <remarks>ADR-417: with the reference kept, the money goes back as any late payment's does.</remarks>
+    public bool FindTakenAfterCancellation(string reference, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new DomainException("A payment found taken needs the provider's reference.");
+
+        if (Status != PaymentIntentStatus.Cancelled || Reference is not null)
+            return false;
+
+        Reference = reference;
+        return ReportPaidAfterCancellation(now);
+    }
+
     /// <summary>The money reported after the cancellation went back, which ends the checks (ADR-255).</summary>
+    /// <remarks>An ended attempt whose end waited on that money says it here (ADR-417).</remarks>
     public bool RecordReturnAfterCancellation(DateTimeOffset now)
     {
         if (!OwesReturn)
@@ -427,6 +442,7 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 
         PaidAfterCancellationReturnedAt = now;
         NextCheckAt = null;
+        SettleEndedAttempt(now);
         return true;
     }
 

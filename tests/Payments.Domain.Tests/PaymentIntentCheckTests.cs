@@ -1,4 +1,6 @@
+using Common.Domain;
 using Payments.Domain.Intents;
+using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
@@ -32,6 +34,30 @@ public class PaymentIntentCheckTests
     public void An_opened_intent_owes_a_check_from_the_moment_it_was_opened()
     {
         Opened().NextCheckAt.ShouldBe(Now);
+    }
+
+    [Fact]
+    public void Money_found_taken_with_no_reference_recorded_is_reported_and_owed_back_once()
+    {
+        PaymentIntent intent = Opened();
+        intent.FindTakenAfterCancellation("psp_1", Now).ShouldBeFalse("a pending payment's capture is its verdict");
+        intent.Cancel(Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+
+        intent.FindTakenAfterCancellation("psp_1", Later).ShouldBeTrue();
+        intent.FindTakenAfterCancellation("psp_2", Later).ShouldBeFalse();
+
+        intent.Reference.ShouldBe("psp_1");
+        intent.OwesReturn.ShouldBeTrue();
+        intent.NextCheckAt.ShouldBe(Later);
+        intent.DomainEvents.ShouldHaveSingleItem()
+            .ShouldBe(new PaymentReportedAfterCancellationDomainEvent(intent.Order, "psp_1", Later));
+    }
+
+    [Fact]
+    public void Money_found_taken_needs_the_providers_reference()
+    {
+        Should.Throw<DomainException>(() => Opened().FindTakenAfterCancellation(" ", Now));
     }
 
     [Fact]

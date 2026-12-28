@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Payments.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Payments.Application.Provider;
 using Payments.Application.Reconciliation;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
@@ -450,6 +451,62 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             .Where(e => e.RequestMessage?.Method == "POST")
             .Select(e => e.RequestMessage!.AbsolutePath.Split('/')[^1])
             .ShouldBe(["payments", "void"]);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(1500)]
+    public async Task A_captured_payment_whose_reference_was_never_recorded_is_refunded_from_the_read_by_key(
+        int openedMinutesBefore)
+    {
+        Guid order = await SeedAsync(
+            "Cancelled",
+            "",
+            Now.AddMinutes(-openedMinutesBefore),
+            cancelled: true,
+            order: Held);
+        CapturedUnderKey(order);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
+        (await Pass(worker)).ShouldBeEmpty();
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await LateAsync(order)).ShouldBe("reported|returned");
+        (await ReportsAsync()).ShouldBe(1);
+        PostsShouldBeTheLateRefund(order);
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = CONCAT(RefundId, '|', Status, '|', Reason) FROM payments.Refunds WHERE OrderId = {0}",
+            order)).ShouldBe(
+            $"{RefundRequest.LateRefundId(order)}|Succeeded|{DeclineReasons.OrderCancelled}",
+            StringCompareShould.IgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_ended_attempts_captured_payment_with_no_reference_is_refunded_and_its_end_said_once(bool said)
+    {
+        Guid order = await SeedAsync("Cancelled", "", Due, order: Held);
+        await EndedAsync(order, Now.AddMinutes(-5), said ? Now.AddMinutes(-4) : null);
+        CapturedUnderKey(order);
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await EndSaidAsync(order)).ShouldBe(said ? Now.AddMinutes(-4) : Now);
+        (await StagedAsync("PaymentAttemptEnded")).ShouldBe(said ? 0 : 1);
+        (await ReportsAsync()).ShouldBe(0, "the order goes on, so no person reviews it");
+        PostsShouldBeTheLateRefund(order);
+    }
+
+    /// <summary>The refund alone, since a void of the captured payment is refused and a Start would replay.</summary>
+    private void PostsShouldBeTheLateRefund(Guid order)
+    {
+        var post = fixture.Provider.LogEntries.Where(e => e.RequestMessage?.Method == "POST").ShouldHaveSingleItem();
+        post.RequestMessage!.AbsolutePath.ShouldBe("/v2/payments/psp_06_a/refunds");
+        post.RequestMessage.Body.ShouldNotBeNull().ShouldContain(RefundRequest.LateRefundId(order).ToString());
     }
 
     [Theory]
@@ -1122,6 +1179,24 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
                     $"{{\"reference\":\"{reference}\",\"status\":\"captured\",\"authorisedMinor\":4210," +
                     "\"capturedMinor\":4210,\"currency\":\"EUR\",\"refunds\":[{" +
                     $"\"refundId\":\"{refund}\",\"status\":\"{status}\",\"amountMinor\":{minor}}}]}}"));
+
+    /// <summary>Has the provider hold a captured payment under the order's start key, and refuse every void.</summary>
+    private void CapturedUnderKey(Guid order)
+    {
+        fixture.Provider
+            .Given(Request.Create().WithPath($"/v2/starts/start:{order}").UsingGet())
+            .AtPriority(1)
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(
+                    "{\"reference\":\"psp_06_a\",\"status\":\"captured\",\"authorisedMinor\":4210," +
+                    "\"capturedMinor\":4210,\"currency\":\"EUR\",\"refunds\":[]}"));
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/*/void").UsingPost())
+            .AtPriority(1)
+            .RespondWith(Response.Create().WithStatusCode(409));
+    }
 
     /// <summary>Makes the seeded payment an attempt a new price ended, as the unit that ends it writes both.</summary>
     /// <param name="said">When its end was said; null while it is not.</param>

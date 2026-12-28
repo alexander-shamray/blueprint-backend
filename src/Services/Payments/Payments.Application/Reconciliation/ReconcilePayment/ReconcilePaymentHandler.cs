@@ -32,12 +32,16 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         {
             // The process died between the commit and the call (ADR-235): the command that issued Start issues it
             // again under the same key, and applies the answer as it would have.
-            Result<string> started = await dispatcher.SendAsync(
+            Result<StartedPayment> started = await dispatcher.SendAsync(
                 new StartPaymentCommand(command.Payment, command.Amount, command.Currency),
                 ct);
 
             if (started.IsFailure)
-                return started;
+                return Result.Failure<string>(started.Error);
+
+            // ADR-417: recorded as owed back, so it is returned here as any late payment is, at the last check too.
+            if (started.Value.Taken is { } taken)
+                return await ReturnAsync(channels.For(command.Channel), command, taken, refused: false, ct);
 
             // ADR-253: the last check ends what still records no reference, held or not; before it, a payment
             // that appears late is still found.
@@ -50,7 +54,7 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             }
 
             return Result.Success(
-                started.Value switch
+                started.Value.Outcome switch
                 {
                     StartOutcomes.NothingHeld => ReconciliationOutcomes.Unheld,
                     StartOutcomes.Started => ReconciliationOutcomes.Restarted,

@@ -12,7 +12,7 @@ public sealed class AuthorisePaymentHandler(IDispatcher dispatcher)
 {
     public async Task<Result> HandleAsync(AuthorisePaymentCommand command, CancellationToken ct)
     {
-        // Result<string> is a Result, and a delivery is done whichever outcome the work came to.
+        // Result<StartedPayment> is a Result, and a delivery is done whichever outcome the work came to.
         return await dispatcher.SendAsync(
             new StartPaymentCommand(
                 PaymentIntentId.First(new OrderId(command.OrderId), command.Attempt),

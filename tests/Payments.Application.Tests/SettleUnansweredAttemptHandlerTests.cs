@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents.ApplyStartResult;
 using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.OpenPayment;
+using Payments.Application.Intents.RecordTakenAfterEnd;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
@@ -57,7 +58,7 @@ public class SettleUnansweredAttemptHandlerTests
     {
         _units.Now = EndedAt.AddSeconds(after);
         return (await new StartPaymentHandler(_units, _channels)
-            .HandleAsync(new StartPaymentCommand(_intent.Id, 45m, "EUR"), Ct)).Value;
+            .HandleAsync(new StartPaymentCommand(_intent.Id, 45m, "EUR"), Ct)).Value.Outcome;
     }
 
     [Theory]
@@ -96,11 +97,8 @@ public class SettleUnansweredAttemptHandlerTests
         _provider.Finds.Count.ShouldBe(2);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Money_that_turns_up_after_the_end_was_said_goes_back_once_and_leaves_the_next_attempt(
-        bool captured)
+    [Fact]
+    public async Task An_authorisation_that_turns_up_after_the_end_was_said_is_voided_and_leaves_the_next_attempt()
     {
         End();
         await StartAsync(61);
@@ -113,32 +111,53 @@ public class SettleUnansweredAttemptHandlerTests
             EndedAt.AddMinutes(2));
         live.ClearDomainEvents();
         _intents.Seed(live);
-        _provider.Held = new ProviderPayment(
-            "psp_1",
-            captured ? ProviderPayment.Captured : ProviderPayment.Authorised,
-            45m,
-            captured ? 45m : 0m,
-            "EUR",
-            []);
-        _provider.Answer = captured ? new StartResult.Captured("psp_1") : new StartResult.Authorised("psp_1");
+        _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Authorised, 45m, 0m, "EUR", []);
+        _provider.Answer = new StartResult.Authorised("psp_1");
         _provider.VoidFault = new PaymentProviderUnavailableException("down");
-        _provider.RefundFault = new PaymentProviderUnavailableException("down");
 
         await Should.ThrowAsync<PaymentProviderUnavailableException>(() => StartAsync(3600));
         _intent.NextCheckAt.ShouldNotBeNull("a return that failed is asked for again");
         _provider.VoidFault = null;
-        _provider.RefundFault = null;
         await StartAsync(3700);
         (await StartAsync(3800)).ShouldBe(StartOutcomes.Acknowledged);
 
-        _provider.Voids.Count.ShouldBe(captured ? 0 : 1);
-        _provider.Refunds.Count.ShouldBe(captured ? 1 : 0);
+        _provider.Voids.ShouldHaveSingleItem();
         _provider.Requests.ShouldAllBe(r => r.IdempotencyKey == $"start:{_order.Value}");
         _intent.Reference.ShouldBe("psp_1");
         _intent.NextCheckAt.ShouldBeNull();
         _intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
         live.Status.ShouldBe(PaymentIntentStatus.Authorised);
         live.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Money_found_taken_is_owed_back_and_the_end_waits_for_its_return(bool alreadySaid)
+    {
+        End();
+        if (alreadySaid)
+            await StartAsync(61);
+        _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Captured, 45m, 45m, "EUR", []);
+
+        (await StartAsync(120)).ShouldBe(StartOutcomes.TakenAfterEnd);
+        (await StartAsync(130)).ShouldBe(StartOutcomes.Acknowledged);
+
+        _provider.Requests.ShouldBeEmpty();
+        _provider.Voids.ShouldBeEmpty();
+        _intents.GetCallsBeforeLock.ShouldBe(0);
+        _intent.Reference.ShouldBe("psp_1");
+        _intent.OwesReturn.ShouldBeTrue();
+        _intent.NextCheckAt.ShouldBe(EndedAt.AddSeconds(120));
+        _intent.IsSettledAttempt.ShouldBe(alreadySaid);
+
+        // A Start still in flight at the read is answered after it, and finds nothing left to undo.
+        await _units.SendAsync(new ApplyStartResultCommand(_intent.Id, new StartResult.Authorised("psp_1")), Ct);
+        _provider.Voids.ShouldBeEmpty();
+
+        _intent.RecordReturnAfterCancellation(EndedAt.AddSeconds(140)).ShouldBeTrue();
+        _intent.EndSaidAt.ShouldBe(EndedAt.AddSeconds(alreadySaid ? 61 : 140));
+        _intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
     }
 
     [Theory]
@@ -272,6 +291,13 @@ public class SettleUnansweredAttemptHandlerTests
                 SettleUnansweredAttemptCommand settle =>
                     await new SettleUnansweredAttemptHandler(test._orders, test._intents, clock)
                         .HandleAsync(settle, ct),
+                RecordTakenAfterEndCommand taken =>
+                    await new RecordTakenAfterEndHandler(
+                            test._orders,
+                            test._intents,
+                            clock,
+                            NullLogger<RecordTakenAfterEndHandler>.Instance)
+                        .HandleAsync(taken, ct),
                 ApplyStartResultCommand apply =>
                     await new ApplyStartResultHandler(
                             test._orders,
