@@ -1053,11 +1053,30 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("PaymentAttempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<Guid?>("PaymentTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("PaymentVerdictOutstanding")
                         .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("PaymentWaitEndsAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<bool>("PriceCheckPending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("PriceHeldUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("PriceLimit")
+                        .HasColumnType("datetimeoffset(7)");
 
                     b.Property<Guid?>("ReleaseTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
