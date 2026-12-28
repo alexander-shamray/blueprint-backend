@@ -115,8 +115,8 @@ is the route the tool's README gives for the local stack. The causes publish as
 that account too, through the Management API: its write grant covers every
 endpoint's exchange, and `test_broker_queues.py` reads the grant from
 `definitions.json` and fails if a cause sends somewhere it does not reach.
-`payment-capture-failed` publishes the same way and runs no tool, so its cause
-clears the password itself.
+`payment-capture-failed` and `price-copy-late` publish the same way and run no
+tool, so their causes clear the password themselves.
 
 The runbooks' `kubectl port-forward` is the one translation: Compose publishes
 15672 already. `DEAD_LETTERS_URL`, the tool's own variable, points both the
@@ -170,7 +170,8 @@ itself at `HOLD_LIMIT_SECONDS`.
 the orders `outbox-broker`, `projection-lag`, `address-refused`,
 `contact-refused` and the lag half of `queue-backlog` placed, which Ordering
 and its consumers keep as any order; `contact-refused`'s stored contacts, which
-are read from Keycloak again on the next send; the refusals
+are read from Keycloak again on the next send; `price-copy-late`'s two rows in
+Ordering's inbox, which its retention purge deletes; the refusals
 `payment-notifications-refused` was answered, which no row records; and the
 alert's own window.
 Every script has a restore that works from a fresh process, so none is hidden
@@ -191,7 +192,7 @@ sets, and leave the queue's others.
 | `impact` | `confirmation` | Meaning | Phases |
 |---|---|---|---|
 | `none` | none | Plants or sends synthetic rows and messages, removes them by id or by source | `error-queue`, `skipped-queue`, `outbox-abandoned`, `unscanned-shipment`, `unattributed-order`, `erasure-overdue`, `payment-pending`, `payment-review`, `payment-reconciliation-faults`, `payment-notifications-refused`, `payment-refund-overdue`, `payment-collection-overdue`, `payment-capture-failed`, `receipt-overdue`, `receipt-failed`, `stuck-saga` |
-| `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `queue-backlog`'s lag half (`web-bff`) and its lost consumer (`shipping-worker`) |
+| `outage` | confirm | Stops, pauses or cuts a grant from something the rest of the stack uses | `outbox-broker`, `outbox-growth` (the broker); `projection-lag` (a table renamed); `address-refused` (a worker and a grant); `error-rate`, `latency` (`ordering-api`, `sql`); `price-copy-late` (`ordering-api`); `queue-backlog`'s lag half (`web-bff`) and its lost consumer (`shipping-worker`) |
 | `data` | typed | Deletes or purges what the game day did not put there | `contact-refused` (every stored contact); `queue-backlog`'s backlog half (restore purges `bff-order-events`) |
 
 `typed` is the confirmation `down -v` takes: the console asks for the runbook's
@@ -316,6 +317,7 @@ three, and the erasure-overdue run, fired.
 | `payment-refund-overdue` | `PaymentRefundOverdue` | a refund accepted six days ago planted through SQL with its captured payment, under a reference the simulator reads with no refund | 5m17s |
 | `payment-collection-overdue` | `PaymentCollectionOverdue` | a payment due on delivery, opened fifteen days ago, planted through SQL with no report | not run yet |
 | `payment-capture-failed` | `PaymentNotCaptured` | an Authorised intent planted through SQL, under a reference whose capture the simulator declines, and a `CapturePayment` for it sent to `payments-commands` | 32m20s |
+| `price-copy-late` | `PriceCopyLate` | two `PriceChanged` messages for planted prices, sent to `ordering-catalog-events` while `ordering-api` is paused for 150 seconds | not run yet |
 | `receipt-overdue` | `ReceiptOverdue` | a refund's receipt due thirteen hours ago, behind a sale's that was given up, planted through SQL | not run yet |
 | `receipt-failed` | `ReceiptFailed` | a sale's receipt planted through SQL for a product the simulator refuses, which the worker asks for | not run yet |
 | `stuck-saga` | `StuckProcess` | a saga instance two hours in `AwaitingStock` planted through SQL, with no timer behind it | not run yet |

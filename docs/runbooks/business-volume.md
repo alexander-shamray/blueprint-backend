@@ -92,9 +92,10 @@ reads an old `LastUpdate` with a healthy feed, and a republish keeps its
 original stamps. An old `LastUpdate` beside a product Catalog has changed since
 it means Catalog's events stopped arriving. That is
 [`outbox-broker.md`](outbox-broker.md) on the **Catalog** side, or the
-`ordering-catalog-events` endpoint on this side — and note §13.7's recorded gap:
-broker-fed read-model staleness has **no direct signal**, so nothing else will
-have told you.
+`ordering-catalog-events` endpoint on this side. **`PriceCopyLate` will not have
+told you of a price that never arrived**: it counts changes that came late, and
+one that has not come is not among them. Its page,
+[`price-copy-late.md`](price-copy-late.md), names the alerts that can.
 
 An empty table is worse and means the projection never ran. §6.6 records that
 this projection has no rebuild path of its own: Ordering holds no source of

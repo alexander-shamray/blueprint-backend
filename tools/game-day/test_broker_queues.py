@@ -11,9 +11,10 @@ import re
 import subprocess
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 import harness
-from scenarios import error_queue, payment_capture_failed, queue_backlog, skipped_queue
+from scenarios import error_queue, payment_capture_failed, price_copy_late, queue_backlog, skipped_queue
 
 SRC = harness.ROOT / "src"
 DEFINITIONS = harness.ROOT / "deploy" / "compose" / "rabbitmq" / "definitions.json"
@@ -196,7 +197,8 @@ class Grants(unittest.TestCase):
             error_queue.ENDPOINT,
             skipped_queue.ENDPOINT,
             queue_backlog.QUEUE,
-            payment_capture_failed.ENDPOINT
+            payment_capture_failed.ENDPOINT,
+            price_copy_late.ENDPOINT
         ):
             with self.subTest(exchange):
                 self.assertRegex(exchange, write)
@@ -205,6 +207,7 @@ class Grants(unittest.TestCase):
         ordering = "Services/Ordering/Ordering.Infrastructure/Messaging/DependencyInjection.cs"
         self.assertEqual(constant(ordering, "CommandsQueue"), error_queue.ENDPOINT)
         self.assertEqual(constant(ordering, "StockEventsQueue"), skipped_queue.ENDPOINT)
+        self.assertEqual(constant(ordering, "CatalogEventsQueue"), price_copy_late.ENDPOINT)
         self.assertEqual(constant("BFF/Web.Bff/Messaging/DependencyInjection.cs", "EventsQueue"), queue_backlog.QUEUE)
 
     def test_the_poison_is_a_cancel_order_whose_reason_is_no_code_the_contract_declares(self):
@@ -220,6 +223,74 @@ class Grants(unittest.TestCase):
             with self.subTest(message_type):
                 for path in SRC.rglob("*.cs"):
                     self.assertNotRegex(path.read_text(encoding="utf-8"), rf"\b(record|class) {name}\b", str(path))
+
+
+class PriceCopy(unittest.TestCase):
+    """price_copy_late: two changes held past the rule's threshold, and a restore that outwaits the queue."""
+
+    def world(self, depth=0, rows=()):
+        calls = []
+        compose = SimpleNamespace(
+            exec_sql=lambda sql: calls.append(("sql", sql)),
+            pause=lambda service: calls.append(("pause", service)),
+            unpause=lambda service: calls.append(("unpause", service)))
+        broker = SimpleNamespace(
+            open=lambda: calls.append(("open",)),
+            close=lambda: calls.append(("close",)),
+            publish=lambda exchange, kind, message: calls.append(("publish", exchange, kind, message)),
+            queues=lambda: {price_copy_late.ENDPOINT: (depth, 1)})
+        alerts = SimpleNamespace(query=lambda expression: rows[expression])
+        return SimpleNamespace(compose=compose, broker=broker, alerts=alerts, say=lambda text: None), calls
+
+    def test_the_changes_are_sent_to_a_paused_consumer_and_held_past_the_threshold(self):
+        world, calls = self.world()
+        with mock.patch.object(price_copy_late.time, "sleep", lambda seconds: calls.append(("sleep", seconds))):
+            price_copy_late.cause(world)
+        self.assertEqual(
+            ["sql", "sql", "open", "pause", "publish", "publish", "close", "sleep", "unpause"],
+            [call[0] for call in calls])
+        rules = (harness.ROOT / "deploy/observability/alerts/platform-alerts.yaml").read_text(encoding="utf-8")
+        rule = rules.split("alert: PriceCopyLate\n", 1)[1].split("labels:", 1)[0]
+        bound = re.search(r'le=~"(\d+)', rule)
+        self.assertEqual(int(bound.group(1)), price_copy_late.THRESHOLD_SECONDS)
+        self.assertGreater(calls[-2][1], price_copy_late.THRESHOLD_SECONDS)
+
+    def test_each_message_carries_what_the_contract_requires(self):
+        contract = (SRC / "BuildingBlocks/Common.Contracts/Catalog/V1/PriceChanged.cs").read_text(encoding="utf-8")
+        namespace = re.search(r"namespace ([\w.]+);", contract).group(1)
+        self.assertEqual(f"urn:message:{namespace}:PriceChanged", price_copy_late.MESSAGE_TYPE)
+        required = {name[0].lower() + name[1:] for name in re.findall(r"required [\w.]+ (\w+)", contract)}
+        world, calls = self.world()
+        with mock.patch.object(price_copy_late.time, "sleep"):
+            price_copy_late.cause(world)
+        messages = [call[3] for call in calls if call[0] == "publish"]
+        self.assertEqual(list(price_copy_late.PRODUCTS), [message["productId"] for message in messages])
+        for message in messages:
+            self.assertEqual(required, set(message))
+
+    def test_the_queries_are_the_runbooks(self):
+        page = (harness.ROOT / "docs/runbooks" / price_copy_late.RUNBOOK).read_text(encoding="utf-8")
+        self.assertIn(price_copy_late.BY_BOUND, page)
+        self.assertIn(price_copy_late.WAITING, page)
+
+    def answers(self, on_time, every):
+        return {
+            price_copy_late.BY_BOUND: [
+                {"metric": {"le": "120.0"}, "value": [0, str(on_time)]},
+                {"metric": {"le": "+Inf"}, "value": [0, str(every)]}],
+            price_copy_late.WAITING: [{"metric": {"queue": price_copy_late.ENDPOINT}, "value": [0, "0"]}]}
+
+    def test_the_first_step_counts_what_is_past_the_threshold(self):
+        self.assertTrue(price_copy_late.first_step(self.world(rows=self.answers(5, 7))[0])[0])
+        ok, said = price_copy_late.first_step(self.world(rows=self.answers(5, 6))[0])
+        self.assertFalse(ok)
+        self.assertIn("1 late changes", said)
+
+    def test_a_restore_deletes_nothing_while_the_queue_still_holds_a_change(self):
+        world, calls = self.world(depth=1)
+        with mock.patch.object(price_copy_late, "DRAIN_SECONDS", 0), self.assertRaises(harness.Timeout):
+            price_copy_late.restore(world)
+        self.assertNotIn("sql", [call[0] for call in calls])
 
 
 class Broker:

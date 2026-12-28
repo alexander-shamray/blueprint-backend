@@ -65,7 +65,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Local lane — oldest unprocessed (alert: OutboxLocalLaneStalled)",
-      "description": "Read models this service feeds from its OWN events are stale. Not the ones another service's contract feeds — those never touch this lane, and §13.7 records that their staleness has no direct signal yet. Runbook: docs/runbooks/projection-lag.md",
+      "description": "Read models this service feeds from its OWN events are stale. Not the ones another service's contract feeds: those never touch this lane, and §13.7 says which of them has a signal of its own. Runbook: docs/runbooks/projection-lag.md",
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 1 },
       "fieldConfig": {
@@ -144,7 +144,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Event end-to-end p95 (§13.7's target)",
-      "description": "messaging.delivery.lag — OccurredAt to consumer start. IT DOES NOT COVER BROKER-FED READ MODELS: IntegrationEventConsumer<T> records this at the top of Consume, BEFORE it resolves a handler, so the measurement stops where the projection starts. This panel can sit inside its target while ordering.ProductPrices is stale or was never written. §13.7 records that gap as owed.",
+      "description": "messaging.delivery.lag — OccurredAt to consumer start. IT DOES NOT COVER BROKER-FED READ MODELS: IntegrationEventConsumer<T> records this at the top of Consume, BEFORE it resolves a handler, so the measurement stops where the projection starts. This panel can sit inside its target while a table such as ordering.Products is stale or was never written. §13.7 records that gap. For ordering.ProductPrices, pricing.copy.lag measures the changes that landed, and PriceCopyLate alerts on late ones.",
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 19 },
       "fieldConfig": {

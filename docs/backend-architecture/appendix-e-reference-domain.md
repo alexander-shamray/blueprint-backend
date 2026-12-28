@@ -3319,7 +3319,7 @@ meter, and a service's own meters are `Catalog.*` by that rule.
 | §13.3, the business-metrics type | `src/Services/<Service>/<Service>.Application/Orders/OrderMetrics.cs`, `namespace <Service>.Application.Orders;`, `factory.Create("<Service>.Orders")` | `src/Services/Ordering/Ordering.Application/Orders/OrderMetrics.cs`, `namespace Ordering.Application.Orders;`, `factory.Create("Ordering.Orders")` |
 | §13.3, the projection that records it | `<Service>.Infrastructure/Projections/` | `Ordering.Infrastructure/Projections/` |
 | §13.5, the readiness registration | `Add<Service>Infrastructure` in `src/Services/<Service>/<Service>.Infrastructure/DependencyInjection.cs`, `GetConnectionString("<Service>")` | `AddOrderingInfrastructure` in `src/Services/Ordering/Ordering.Infrastructure/DependencyInjection.cs`, `GetConnectionString("Ordering")` |
-| §13.6, the outbox gauges' registration and the initialiser | `new OutboxMeter("<Service>.Outbox")` in the same `DependencyInjection.cs`, `src/Services/<Service>/<Service>.Infrastructure/Observability/` | `new OutboxMeter("Ordering.Outbox")` in Ordering's `DependencyInjection.cs`, `src/Services/Ordering/Ordering.Infrastructure/Observability/`, whose initialiser names `PricingMetrics` too ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) |
+| §13.6, the outbox gauges' registration and the initialiser | `new OutboxMeter("<Service>.Outbox")` in the same `DependencyInjection.cs`, `src/Services/<Service>/<Service>.Infrastructure/Observability/` | `new OutboxMeter("Ordering.Outbox")` in Ordering's `DependencyInjection.cs`, `src/Services/Ordering/Ordering.Infrastructure/Observability/`, whose initialiser names `PricingMetrics` ([ADR-347](adr/ADR-347-an-external-pricing-service-prices-an-order-over-a-neutral-protocol-before-its-transaction-opens-2493.md)) and `PriceCopyMetrics` ([ADR-415](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md)) too |
 | §13.6, where `OrderMetrics` lives and its registration test | `<Service>.Application`, `tests/<Service>.Api.Tests/MetricsRegistrationTests.cs` | `Ordering.Application`, `tests/Ordering.Api.Tests/MetricsRegistrationTests.cs` |
 | §14.1, a service's migrator and API unit | `<service>-migrator`, `<service>-api`, `<Service>.Migrator`, `<Service>.Api`, `<SERVICE>_CONNECTION` | `deploy/compose/services/ordering.yml`, the unit below |
 | §14.1, running a host under the override | `<Service>.Api`, `ConnectionStrings__<Service>`, `<service>-svc` | `Ordering.Api`, `ConnectionStrings__Ordering`, `ordering-svc` |
@@ -3368,6 +3368,9 @@ meter, and a service's own meters are `Catalog.*` by that rule.
   `ordering.ProductPrices` is fed by another service's contract and never
   touches the outbox, so `projection.lag` is empty for it; the producer of
   that signal every placed order reaches is `OrderSummaryProjection` (§6.6).
+  How late a changed price reached it is `pricing.copy.lag` (§13.3).
+  `ordering.Products` and `ordering.ProductBarcodes` are fed the same way and
+  have no such signal.
 - *Event end-to-end in the load run (§13.7).* The run's orders publish
   `OrderPlaced` and `OrderConfirmed`, which Payments, Notifications, Shipping
   and the BFF consume through `IntegrationEventConsumer<T>`, so
@@ -3396,6 +3399,7 @@ this table says whose signal each reads.
 | Orders awaiting review | Ordering | the rows in `ordering.OrderReviews` |
 | Lines taxed by default | Ordering | `orders.lines.taxed_by_default`, by reason |
 | Pricing reservations given up | Ordering | `ordering.pricing.reservations.given_up`, by call |
+| Changed prices late | Ordering | `pricing.copy.lag`, its samples above 120 s |
 | Receipt failed | Receipts | `receipts.ended`, by outcome |
 | Receipt overdue | Receipts | `receipts.overdue`, with `FiscalOptions.OverdueAge` |
 | Exchange import stale | Exchange | `exchange.import.stale`, by flow, with `ImportOptions.StaleAfter` |

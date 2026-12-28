@@ -548,6 +548,16 @@ instance.
 > invent thresholds for the others so every metric has a row, and a page
 > for "cancellations up 20%" is one nobody can act on at 3 a.m.
 
+**A copied price is measured where the copy changes.** `pricing.copy.lag`, in
+the reference domain ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development))
+from Ordering's `PriceCopyMetrics`, is the time from a `PriceChanged`'s
+`OccurredAt` to the commit that moved the amount in `ordering.ProductPrices`
+(§6.6). It is recorded after that commit, and only where an amount already
+there became another one: a first price, a redelivery and a republish of an
+unchanged price record nothing. It has no tag, and its bounds run to an hour,
+since the shared lag bounds end well below the two minutes §13.6 alerts on
+([ADR-415](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md)).
+
 ### The two types this section defines, and where the rest come from
 
 Domain metrics answer business questions. The SLO table answers *"is this
@@ -1527,6 +1537,7 @@ actionable — if the response is "acknowledge and ignore", delete it.
 | Business volume | `orders.placed` per hour drops > 50% vs the same hour last week, where that hour had orders enough to compare | The most valuable alert here — it catches failures no technical metric detects. §6.6's worked case: `ordering.ProductPrices` has no row for a product, every order containing it is **refused by the domain**, and the result is a 422 `order.products_unavailable` the customer sees, no exception, no 5xx and no lag. **Not a 400, and the difference is where the on-call looks**: the request is well-formed and the validator passed it (§10.5 maps `Error.Rule` to 422, `ValidationException` to 400), so a 400 dashboard shows a path this request never took. Week-over-week rather than a fixed floor, because a volume alert without a seasonality model is the first pager people mute | `business-volume.md` |
 | Lines taxed by default | any `orders.lines.taxed_by_default` in the last hour | Orders are placed with lines taxed at the deployment's default category, because the product names none or names one the table has no rate for ([ADR-340](adr/ADR-340-a-product-names-its-tax-category-once-and-each-line-taxed-at-the-default-is-counted-and-alerted-on-2492.md)). **Nothing else shows it**: the order is placed, the payment is taken, and the customer may have been charged the wrong tax. Any one counts, since the line keeps its rate and no later correction reaches it; a ticket, because the next order is no worse than the last (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `default-tax-category.md` |
 | Pricing reservations given up | any `ordering.pricing.reservations.given_up` in the last hour | A commit or a release the pricing service did not take within `ExternalPricingHop.GiveUpAge`, after which Ordering stops asking ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)). **Nothing else shows it**: the order goes on, and what is wrong is in somebody else's system, where a code or a customer's points stay held for an order that was cancelled, or were never spent by one that was confirmed. Any one counts, since the call is not made again until a person sends it; a ticket, as a day has already passed (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `pricing-reservation-unsettled.md` |
+| Changed prices late | two `pricing.copy.lag` samples above 120 s within 30 min | Prices Catalog changed took minutes to reach `ordering.ProductPrices`, and until each did, orders for its product were placed at the old amount ([ADR-415](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md)). **Nothing else says it was a price**: every order succeeded, and *Delivery lag* may fire on the same messages, but over all of the service's events. Two and not one, since a republish that mends one wrong price is aged from the stamp it was sent with ([ADR-090](adr/ADR-090-catalog-republishes-the-facts-it-still-holds-from-the-migrator-image-with-their-original-stamps.md)), usually days old. It counts prices that arrived, so one that never does is *Broker lane stalled*'s, *Queue without a consumer*'s or *Error queue depth*'s to show. A ticket, as the late prices are already in (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `price-copy-late.md` |
 | Receipt failed | any `receipts.ended` in the last hour whose outcome is `refused` or `abandoned` | A sale or a refund took place and the receipt the law asks for does not exist: the fiscal channel or Receipts itself refused it, or the channel answered nothing within `FiscalOptions.GiveUpAge`, and Receipts does not ask again ([ADR-357](adr/ADR-357-a-fiscal-channel-issues-each-receipt-over-a-neutral-protocol-asked-by-a-worker-2495.md)). The order's review holds the one order, and this row is what says so while *Orders awaiting review* has no signal. Any one counts; it clears a window later with the receipt still owed; a ticket, as the channel's own people are who mend it (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `receipt-failed.md` |
 | Receipt overdue | any `receipts.overdue` above zero | A receipt still pending `FiscalOptions.OverdueAge` after it fell due. **Half the age it is given up at**, so an outage of the channel is heard of while mending it is still enough. The gauge reads the table and not the worker's tries, so it also counts what no try will reach: a receipt nobody is asking for, and a refund's that waits for a sale's that failed. No `for`, as the predicate is already an age (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `receipt-overdue.md` |
 | Exchange import stale | any `exchange.import.stale` above zero for 5 min | A flow the ERP connector serves was last read to its end longer ago than `ImportOptions.StaleAfter` ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)). The shop sells by the last figures it was given, so on stock a location offers what its own till has sold. The gauge reads the table and not the worker's pages, so it also counts what no page will reach: a flow nobody is asking for. Absent, and never zero, where the deployment names no ERP (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) | `exchange-import-stale.md` |
@@ -1587,7 +1598,7 @@ nobody will be told to follow.
 | Alert | Condition | Symptom | Likely cause | Runbook |
 |---|---|---|---|---|
 | **Broker lane stalled** | `outbox.oldest.age{lane="Broker"}` > 2 min | *Other services* are working from stale data; sagas stop advancing | Broker unreachable, credentials expired, queue at its length limit, network policy change | `outbox-broker.md` |
-| **Local lane stalled** | `outbox.oldest.age{lane="Local"}` > 30 s | The read models this service feeds from its **own** events are stale — users see missing or outdated list data. Not the ones another service's contract feeds: those never touch this lane, and §13.7 records that their staleness has no direct signal yet. A timer armed or a command sent from this lane ([§9.6](09-messaging.md)) is late too | A projection handler throwing, read-model deadlock, schema drift after a migration; the broker, for a timer or a command | `projection-lag.md` |
+| **Local lane stalled** | `outbox.oldest.age{lane="Local"}` > 30 s | The read models this service feeds from its **own** events are stale — users see missing or outdated list data. Not the ones another service's contract feeds: those never touch this lane, and §13.7 says which of them has a signal of its own. A timer armed or a command sent from this lane ([§9.6](09-messaging.md)) is late too | A projection handler throwing, read-model deadlock, schema drift after a migration; the broker, for a timer or a command | `projection-lag.md` |
 | **Outbox growth** | `outbox.pending.count` > 1000 and rising over 10 min, replicas deduplicated | Either lane, not keeping up | Dispatcher not running, batch size too small for load, a slow deliverer. **Not a failed purge** — this gauge counts `ProcessedAt IS NULL` and the purge deletes *processed* rows, so a stopped purge grows the table without moving this number | `outbox-growth.md` |
 | **Abandoned rows** | `outbox.abandoned.count` > 0, per lane | Permanent data loss, disguised as an ordinary stall | A message that will never be delivered and is no longer being retried. The `lane` tag says whose loss: `Broker`, and other services never learned something; `Local`, and this service's read model is permanently wrong, or a timer was never armed or a command never sent ([§9.6](09-messaging.md)) | `outbox-abandoned.md` |
 
@@ -2179,7 +2190,11 @@ projection is the worked case
 > own run places.
 
 **Broker-fed read-model staleness therefore has no SLO here, and the honest
-move is to say so rather than to point at a row that nearly fits.** The
+move is to say so rather than to point at a row that nearly fits.** One such
+model has an alert: `ordering.ProductPrices`, whose late changes §13.6's
+*Changed prices late* counts. A ticket on late changes is not a target, so it
+adds no row. For the others, such as `ordering.Products` in the reference
+domain ([E.4.5](appendix-e-reference-domain.md#e45-the-ordering-escalation)), nothing measures it. The
 **event end-to-end** row above is the near miss: `IntegrationEventConsumer<T>`
 records `messaging.delivery.lag` at the top of `Consume`, *before* it resolves
 a handler, so the measurement stops where the projection starts. It never
@@ -2192,11 +2207,13 @@ while the thing it names is broken.
 
 Closing it needs an instrument that fires *after* a broker-lane handler
 commits — the `Projected` half of `MessagingMetrics` reaches only the local
-lane, because `ProjectionInvoker` is its only call site. That is a
-§13.3 change with a dashboard behind it, so it belongs with the observability
-work rather than with a service's own change. Until then this is
-a **named** gap, which is the same standing as the two rows left out below: an
-SLO nobody can compute is worse than an absence somebody has written down.
+lane, because `ProjectionInvoker` is its only call site. `pricing.copy.lag`
+(§13.3) is one, and it is the projection's own, because only the projection
+knows whether its write changed anything
+([ADR-415](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md)). For the
+other models this stays a **named** gap, which is the same standing as the two
+rows left out below: an SLO nobody can compute is worse than an absence
+somebody has written down.
 
 Two rows are left out rather than left unmeasurable. **Gateway added latency**
 would need the gateway's own duration minus the backend's, correlated per
@@ -2346,6 +2363,7 @@ attached is a page to somebody who will have to reason from scratch.
 | `docs/runbooks/business-volume.md` | Orders stopped: checking the gateway, auth, the outbox and the client before assuming it is real demand |
 | `docs/runbooks/default-tax-category.md` | Order lines taxed at the default category: telling a product that names no category from one whose category the table has no rate for, finding the products, and the lines already placed, which keep their rate (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
 | `docs/runbooks/pricing-reservation-unsettled.md` | A reservation the pricing service never took the end of: telling a service that was down for a day from one that refuses the call, sending it again once it is mended, and settling one by hand (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
+| `docs/runbooks/price-copy-late.md` | Changed prices that reached Ordering minutes late: telling a slow delivery from a republish that mended a wrong price, finding the half that was slow, and the orders placed at the old amount (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
 | `docs/runbooks/receipt-failed.md` | A receipt refused or given up: telling one order's from the channel's or the seller's own details, and asking for a list of them again after an outage (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
 | `docs/runbooks/receipt-overdue.md` | A receipt due and not issued: telling a channel that does not answer from a worker that does not ask, and from a refund that waits for a sale's receipt that failed (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |
 | `docs/runbooks/exchange-import-stale.md` | An ERP's figures no longer arriving: telling a connector that is down from an owner that does not answer, from a long read and from a flow nobody asks for (in the reference domain: [E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)) |

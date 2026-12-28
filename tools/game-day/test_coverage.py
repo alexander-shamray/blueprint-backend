@@ -52,6 +52,7 @@ class RealTree(unittest.TestCase):
             "payment_notifications_refused",
             "payment_refund_overdue",
             "payment_capture_failed",
+            "price_copy_late",
             "stuck_saga"}
                         <= coverage.scripts())
 
