@@ -521,7 +521,7 @@ inserted a row
 | Instrument | Counts | Tag |
 |---|---|---|
 | `orders.amendments` | Amendments applied, a line put back where it is held included ([ADR-381](adr/ADR-381-a-line-moves-to-another-location-in-one-amendment-and-goes-back-where-inventory-cannot-hold-it-there-2918.md)), and those put to the customer | `outcome` |
-| `orders.amended.ratio` | An amended order's total over what it was placed at | none |
+| `orders.amended.ratio` | An amended order's total over what it came to at the quantities it was placed with | none |
 | `orders.proposals` | Amendment proposals that ended | `outcome` |
 | `orders.proposals.consent.duration` | Seconds from an amendment's proposal to the customer's yes | none |
 | `orders.supplements` | Supplementary payments that ended, as their proposal did | `outcome` |

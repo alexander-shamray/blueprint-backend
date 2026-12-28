@@ -691,7 +691,7 @@ public sealed class Order : AggregateRoot<OrderId>
                 Breakdown(),
                 SnapshotCharges(),
                 supplement,
-                OrderedTotal));   // What it came to as it was placed, which no amendment moves.
+                OrderedTotal));   // At the quantities it was placed with, which no amendment moves.
     }
 
     public void MarkShipped(TrackingNumber tracking, DateTimeOffset now)

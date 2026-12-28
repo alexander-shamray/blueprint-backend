@@ -70,7 +70,7 @@ public sealed class OrderMetrics
         _amendedRatio = meter.CreateHistogram<double>(
             "orders.amended.ratio",
             unit: "1",
-            description: "An amended order's total over the total it was placed at.",
+            description: "An amended order's total over its total at the quantities it was placed with.",
             tags: null,
             advice: RatioBuckets);
         _proposals = meter.CreateCounter<long>(
