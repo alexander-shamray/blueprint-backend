@@ -63,6 +63,45 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
         return Task.CompletedTask;
     }
 
+    /// <summary>Each repricing written, with the locks taken before it.</summary>
+    public List<(int Attempt, decimal Total, decimal Authorisation, string Currency, int LocksBefore)> Repriced
+    {
+        get;
+    } = [];
+
+    public Task RecordRepricedAsync(
+        OrderId id,
+        int attempt,
+        decimal total,
+        decimal authorisationAmount,
+        string currency,
+        CancellationToken ct)
+    {
+        Repriced.Add((attempt, total, authorisationAmount, currency, LockCalls));
+        PaymentOrderRecord before = Record ?? new PaymentOrderRecord(id, null, null, null, null, null);
+        if (before.Attempt < attempt)
+        {
+            Record = before with
+            {
+                Attempt = attempt,
+                TotalAmount = before.Revision is null ? total : before.TotalAmount,
+                AuthorisationAmount = authorisationAmount,
+                Currency = currency
+            };
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task RecordAttemptEndedAsync(OrderId id, int attempt, DateTimeOffset endedAt, CancellationToken ct)
+    {
+        PaymentOrderRecord before = Record ?? new PaymentOrderRecord(id, null, null, null, null, null);
+        if (before.EndedAttempt is null || before.EndedAttempt < attempt)
+            Record = before with { EndedAttempt = attempt, AttemptEndedAt = endedAt };
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>The supplements as the table would hold them, on the record every lock hands out.</summary>
     public Task RecordSupplementAsync(PaymentIntentId payment, decimal amount, string currency, CancellationToken ct)
     {

@@ -32,6 +32,24 @@ internal sealed class OrderingContracts : ContractContext
             ErasedUnder = [Request]
         },
         [typeof(PlacedLine)] = () => SamplePlaced(),
+        [typeof(OrderRepriced)] = () => new OrderRepriced
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Attempt = 2,
+            TotalAmount = 649.99m,
+            AuthorisationAmount = 714.99m,
+            SubtotalAmount = 649.98m,
+            DiscountAmount = 12.49m,
+            ChargesAmount = 12.50m,
+            TaxAmount = 108.33m,
+            Currency = "EUR",
+            PriceHeldUntil = Occurred.AddMinutes(30),
+            Lines = [SampleRepriced()]
+        },
+        [typeof(RepricedLine)] = () => SampleRepriced(),
         [typeof(OrderConfirmed)] = () => new OrderConfirmed
         {
             MessageId = Message,
@@ -298,6 +316,7 @@ internal sealed class OrderingContracts : ContractContext
     public override Type[] EventPayloads =>
     [
         typeof(PlacedLine),         // OrderPlaced — exempt, only an event reaches it
+        typeof(RepricedLine),       // OrderRepriced — the same
         typeof(ConfirmedLine),      // OrderConfirmed — the same
         typeof(PackedLine),         // OrderPacked — the same
         typeof(AmendedLine),        // OrderAmended — the same
@@ -354,6 +373,8 @@ internal sealed class OrderingContracts : ContractContext
         TaxRate = 0.2m,
         TaxAmount = 104.17m
     };
+
+    private static RepricedLine SampleRepriced() => new(Line, Product, 519.99m, 10m, 108.33m);
 
     private static ConfirmedLine SampleConfirmed() => new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m)
     {

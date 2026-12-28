@@ -70,6 +70,18 @@ public sealed class ObservedOrderStore
             return record;
         }
 
+        public Task RecordRepricedAsync(
+            OrderId id,
+            int attempt,
+            decimal total,
+            decimal authorisationAmount,
+            string currency,
+            CancellationToken ct) =>
+            inner.RecordRepricedAsync(id, attempt, total, authorisationAmount, currency, ct);
+
+        public Task RecordAttemptEndedAsync(OrderId id, int attempt, DateTimeOffset endedAt, CancellationToken ct) =>
+            inner.RecordAttemptEndedAsync(id, attempt, endedAt, ct);
+
         public Task RecordSupplementAsync(
             PaymentIntentId payment,
             decimal amount,

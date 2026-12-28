@@ -23,6 +23,9 @@ internal sealed class PaymentOrderRowConfiguration : IEntityTypeConfiguration<Pa
         // No backfill: a row without it was placed when the amount was the total, which its reader takes (ADR-315).
         builder.Property(r => r.AuthorisationAmount).HasPrecision(PaymentAmounts.Precision, PaymentAmounts.Scale);
 
+        // A row from before the column, and one an event other than a repricing inserts, is on its first attempt.
+        builder.Property(r => r.Attempt).HasDefaultValue(1);
+
         // char(3), not nvarchar(3): three ASCII letters by contract.
         builder.Property(r => r.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false);
 
