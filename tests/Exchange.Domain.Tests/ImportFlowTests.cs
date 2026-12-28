@@ -32,13 +32,13 @@ public sealed class ImportFlowTests
     [Fact]
     public void The_first_read_is_of_everything_and_the_next_goes_on_from_its_end_once_due()
     {
-        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, Noon, Noon));
+        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, Noon));
 
         ReadWhole(Noon, "c1");
 
         _flow.NextRead(Noon.AddMinutes(5).AddTicks(-1), Pace).ShouldBeNull();
         _flow.NextRead(Noon.AddMinutes(5), Pace)
-            .ShouldBe(new FlowRead("c1", Full: false, ReadId: null, Noon.AddMinutes(5), Noon.AddMinutes(5)));
+            .ShouldBe(new FlowRead("c1", Full: false, ReadId: null, Noon.AddMinutes(5)));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class ImportFlowTests
         Guid read = Guid.CreateVersion7();
         Take(Noon, "p2", more: true, read);
 
-        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead("p2", Full: true, read, Noon, Noon));
+        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead("p2", Full: true, read, Noon));
         _flow.LastFullAt.ShouldBeNull("a read that has not ended has read nothing whole");
 
         Take(Noon.AddMinutes(2), "c1", more: false, read);
@@ -65,7 +65,7 @@ public sealed class ImportFlowTests
         DateTimeOffset due = new(2026, 12, 24, 1, 0, 0, TimeSpan.Zero);
 
         _flow.NextRead(due.AddTicks(-1), Pace)!.Full.ShouldBeFalse();
-        _flow.NextRead(due, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, due, due));
+        _flow.NextRead(due, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, due));
 
         ReadWhole(due, "c2");
 
@@ -97,7 +97,7 @@ public sealed class ImportFlowTests
         _flow.Failed(Noon.AddMinutes(5), Pace, cursorLost: true);
 
         DateTimeOffset retry = Noon.AddMinutes(5) + FlowPace.RetryDelay;
-        _flow.NextRead(retry, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, retry, retry));
+        _flow.NextRead(retry, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, retry));
     }
 
     [Theory]
@@ -172,20 +172,6 @@ public sealed class ImportFlowTests
     }
 
     [Fact]
-    public void A_later_page_says_when_its_read_began_and_never_later()
-    {
-        Take(Noon, "p2", more: true);
-        _flow.NextRead(Noon.AddMinutes(3), Pace)!.Began.ShouldBe(Noon);
-        Take(Noon.AddMinutes(3), "c1", more: false);
-
-        Take(Noon.AddMinutes(9), "c2", more: true);
-
-        _flow.NextRead(Noon.AddMinutes(10), Pace)!.Began.ShouldBe(
-            Noon.AddMinutes(3),
-            "a read of changes is known to have begun after the last one ended");
-    }
-
-    [Fact]
     public void An_unconfirmed_location_ends_a_read_of_changes_and_not_one_of_everything()
     {
         Take(Noon, "p2", more: true);
@@ -196,7 +182,7 @@ public sealed class ImportFlowTests
         DateTimeOffset now = Noon.AddMinutes(6).AddSeconds(1);
 
         _flow.NextRead(now, Pace)!.After.ShouldBe("c2");
-        _flow.NextRead(now, Pace, unconfirmed: true).ShouldBe(new FlowRead(null, Full: true, ReadId: null, now, now));
+        _flow.NextRead(now, Pace, unconfirmed: true).ShouldBe(new FlowRead(null, Full: true, ReadId: null, now));
     }
 
     [Fact]
