@@ -194,8 +194,8 @@ public sealed class SmsReceiptWorker(
         return moved;
     }
 
-    // An erasure empties the parameters, and with them the instant a proposal's provider was told: its reads end there,
-    // since the protocol document allows none past that instant (ADR-417).
+    // An erasure empties the parameters, and with them the instant a proposal's provider was told: its reads end at
+    // once, since the protocol document allows none later than ReadAfterExpiry past that instant (ADR-417).
     private static bool ReadsEnded(ReceiptWork work, DateTimeOffset now, TimeSpan giveUpAge)
     {
         if (work is { TemplateKey: TemplateKeys.OrderPriceProposed, Parameters: "" })
