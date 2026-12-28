@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using Common.Infrastructure.Switching;
+using Common.TestSupport;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

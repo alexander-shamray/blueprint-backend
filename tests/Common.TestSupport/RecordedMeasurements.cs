@@ -1,9 +1,9 @@
 using System.Diagnostics.Metrics;
 
-namespace Common.Infrastructure.Tests;
+namespace Common.TestSupport;
 
 /// <summary>One factory's meter through a <see cref="MeterListener"/>, since a meter name is process-wide.</summary>
-internal sealed class RecordedMeasurements : IDisposable
+public sealed class RecordedMeasurements : IDisposable
 {
     private readonly MeterListener _listener = new();
     private readonly List<Measurement> _taken = [];
@@ -26,7 +26,7 @@ internal sealed class RecordedMeasurements : IDisposable
         _listener.Start();
     }
 
-    internal sealed record Measurement(string Instrument, double Value, KeyValuePair<string, object?>[] Tags)
+    public sealed record Measurement(string Instrument, double Value, KeyValuePair<string, object?>[] Tags)
     {
         public string? Tag(string name) =>
             Tags.FirstOrDefault(t => t.Key == name).Value?.ToString();
