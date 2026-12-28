@@ -16,6 +16,7 @@ using Payments.Application.Intents;
 using Payments.Application.Intents.AuthorisePayment;
 using Payments.Application.Intents.AuthoriseSupplement;
 using Payments.Application.Intents.CapturePayment;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Provider;
 using Payments.Application.Refunds.RefundPayment;
 
@@ -27,7 +28,8 @@ public static class DependencyInjection
     /// <summary>§3.2's Consumes column; one queue, as each event dispatches a command with no failure branch.</summary>
     public const string EventsQueue = "payments-events";
 
-    /// <summary>ADR-372's proposals, on a queue no earlier release listens on, so none skips one (ADR-283).</summary>
+    /// <summary>ADR-372's proposals, on a queue no earlier release listens on, so none skips one (ADR-283), and a
+    /// re-priced order.</summary>
     public const string AmendmentsQueue = "payments-amendment-events";
 
     /// <summary>§11.7's erasure request, apart from <see cref="EventsQueue"/> so a provider outage never holds
@@ -75,6 +77,9 @@ public static class DependencyInjection
             x.AddConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>();
             x.AddConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>();
 
+            // A later attempt's amounts, which AuthorisePayment is held to (ADR-028).
+            x.AddConsumer<IntegrationEventConsumer<OrderRepriced>>();
+
             // ADR-257: a dispatched order's payment is captured, beside the saga that finalised on the same event.
             x.AddConsumer<IntegrationEventConsumer<ShipmentDispatched>>();
 
@@ -84,6 +89,7 @@ public static class DependencyInjection
 
             // §3.2's Accepts column.
             x.AddConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>();
+            x.AddConsumer<CommandConsumer<EndPaymentAttempt, EndPaymentAttemptCommand>>();
             x.AddConsumer<CommandConsumer<AuthoriseSupplementaryPayment, AuthoriseSupplementCommand>>();
             x.AddConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>();
             x.AddConsumer<CommandConsumer<RefundPayment, RefundPaymentCommand>>();
@@ -133,6 +139,7 @@ public static class DependencyInjection
 
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentAccepted>>(context);
                         e.ConfigureConsumer<IntegrationEventConsumer<OrderAmendmentClosed>>(context);
+                        e.ConfigureConsumer<IntegrationEventConsumer<OrderRepriced>>(context);
                     });
 
                 cfg.ReceiveEndpoint(
@@ -181,6 +188,7 @@ public static class DependencyInjection
                         e.UseInboxAndInMemoryOutbox(context);
 
                         e.ConfigureConsumer<CommandConsumer<AuthorisePayment, AuthorisePaymentCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<EndPaymentAttempt, EndPaymentAttemptCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<AuthoriseSupplementaryPayment, AuthoriseSupplementCommand>>(
                             context);
                         e.ConfigureConsumer<CommandConsumer<CapturePayment, CapturePaymentCommand>>(context);
