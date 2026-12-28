@@ -421,6 +421,7 @@ decision looks wrong.
 | **ADR-412** | [An alert asks for a second failure and counts a new series at its value, and its cases run in CI (#3083, #3084, #3089), amending ADR-409](adr/ADR-412-an-alert-asks-for-a-second-failure-and-counts-a-new-series-at-its-value-and-its-cases-run-in-ci-3083.md) |
 | **ADR-413** | [An order's unpaid payment may be ended and attempted again at a new amount, amending ADR-235, ADR-241, ADR-252, ADR-253, ADR-255 and ADR-372](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md) |
 | **ADR-414** | [A prune behind its cap fails only where its backlog has grown over two days (#3186), amending ADR-391](adr/ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md) |
+| **ADR-415** | [A changed price records how late it reached Ordering](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md) |
 
 ---
 
