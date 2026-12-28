@@ -44,6 +44,9 @@ whether the order is packed, which section 5.9 also lists, are a response
 change left to a later pull request under #2488. A row older than the column
 reads as never amended.
 
+**Amended by [ADR-415](ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
+a re-pricing of an order never amended replaces the total and each line's price too, ranked by its attempt.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

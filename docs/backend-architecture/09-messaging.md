@@ -95,8 +95,10 @@ public sealed record ConfirmedCharge(
 
 `OrderPlaced` — the event the fulfilment saga starts on (§9.6) and what
 `ReserveStock` draws its lines from — has the same shape with its own
-`PlacedLine` and `PlacedCharge`, and an `AuthorisationAmount`
-([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md)),
+`PlacedLine` and `PlacedCharge`, an `AuthorisationAmount`
+([ADR-282](adr/ADR-282-version-2-of-four-contracts-carries-decimal-quantities-and-a-message-is-published-in-one-version-2485.md))
+and, where its price is held, until when
+([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)),
 and every other contract of the reference domain
 ([Appendix E.5.1](appendix-e-reference-domain.md#e51-the-contracts)) repeats
 the three envelope members and adds its own.
@@ -2406,6 +2408,8 @@ public static class CancelReasons
     // on orders.cancelled (§13.3) and a different incident.
     public const string PaymentTimeout = "payment_timeout";
     public const string CustomerRequest = "customer_request";
+    public const string PriceDeclined = "price_declined";
+    public const string PriceUnanswered = "price_unanswered";
 }
 
 // Who asked for a cancellation, as a partition: a principal, or the platform.
