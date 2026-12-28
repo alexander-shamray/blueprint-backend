@@ -16,10 +16,14 @@ public enum FrameStart
 public sealed class PhotoScans : IDisposable
 {
     /// <summary>
-    /// The frames the host reads at once: each holds its photo, its base64 text and the request's body, so this and
-    /// <see cref="PhotoScanEndpoints.MaxFrameBytes"/> bound the memory photos take.
+    /// The frames the host reads at once: each holds its photo, its base64 text and the request's body, so this,
+    /// <see cref="MaxUploading"/> and <see cref="PhotoScanEndpoints.MaxFrameBytes"/> bound the memory photos take.
     /// </summary>
     public const int MaxReading = 16;
+
+    /// <summary>The frames that may be arriving at once, apart from those read, so slow uploads keep no frame that has
+    /// arrived from its reading (ADR-424).</summary>
+    public const int MaxUploading = 3 * MaxReading;
 
     /// <summary>How often a timer forgets the scans that ended, so none waits for its customer to come back.</summary>
     public static readonly TimeSpan SweepPeriod = TimeSpan.FromMinutes(1);
@@ -36,7 +40,9 @@ public sealed class PhotoScans : IDisposable
 
     private readonly ITimer _sweep;
 
-    // By customer and not by scan, so opening another scan takes no second place among those the host has.
+    // Both by customer and not by scan, so opening another scan takes no second place among those the host has.
+    private readonly HashSet<Guid> _uploading = [];
+
     private readonly HashSet<Guid> _reading = [];
 
     public PhotoScans(IOptions<AssistantOptions> options, TimeProvider time)
@@ -79,7 +85,8 @@ public sealed class PhotoScans : IDisposable
         }
     }
 
-    /// <summary>Lets one frame of a scan in, or says why not; <see cref="End"/> follows a start.</summary>
+    /// <summary>Lets one frame of a scan arrive, or says why not; <see cref="End"/> follows a start.</summary>
+    /// <remarks>Refused too while every reading place is taken, which spares a client the upload (ADR-424).</remarks>
     public FrameStart TryBegin(Guid customer, string id, out PhotoScan? scan)
     {
         lock (_gate)
@@ -89,19 +96,39 @@ public sealed class PhotoScans : IDisposable
             FrameStart start = scan switch
             {
                 null => FrameStart.Unknown,
-                _ when _reading.Contains(customer) => FrameStart.Running,
+                _ when _uploading.Contains(customer) || _reading.Contains(customer) => FrameStart.Running,
                 { Frames: >= PhotoScan.MaxFrames } => FrameStart.Spent,
-                _ when _reading.Count >= MaxReading => FrameStart.Busy,
+                _ when _uploading.Count >= MaxUploading || _reading.Count >= MaxReading => FrameStart.Busy,
                 _ => FrameStart.Started
             };
 
             if (start == FrameStart.Started)
             {
                 scan!.Frames++;
-                _reading.Add(customer);
+                _uploading.Add(customer);
             }
 
             return start;
+        }
+    }
+
+    /// <summary>Moves a frame that has arrived to a reading place, or says there is none; that frame is not counted.
+    /// </summary>
+    public bool TryRead(PhotoScan scan)
+    {
+        lock (_gate)
+        {
+            if (_reading.Count >= MaxReading)
+            {
+                scan.Frames--;
+
+                return false;
+            }
+
+            _uploading.Remove(scan.Customer);
+            _reading.Add(scan.Customer);
+
+            return true;
         }
     }
 
@@ -109,6 +136,7 @@ public sealed class PhotoScans : IDisposable
     {
         lock (_gate)
         {
+            _uploading.Remove(scan.Customer);
             _reading.Remove(scan.Customer);
         }
     }

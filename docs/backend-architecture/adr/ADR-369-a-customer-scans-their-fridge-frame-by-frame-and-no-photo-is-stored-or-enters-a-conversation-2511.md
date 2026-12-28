@@ -97,6 +97,11 @@ products are in the next answer if the model had finished with it; a connection
 lost before that costs the frame. A scan ends with its replica, as a
 conversation does.
 
+**Amended by
+[ADR-424](ADR-424-a-fridge-scans-frame-uploads-in-a-place-of-its-own-3014.md)**:
+a frame's upload holds one of `PhotoScans.MaxUploading` places, and a reading
+place only once it has arrived.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

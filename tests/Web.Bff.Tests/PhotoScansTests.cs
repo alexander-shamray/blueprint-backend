@@ -10,7 +10,7 @@ public sealed class PhotoScansTests : IDisposable
 {
     private readonly Clock _clock = new();
 
-    private readonly AssistantOptions _options = new() { MaxCallers = PhotoScans.MaxReading + 1 };
+    private readonly AssistantOptions _options = new() { MaxCallers = PhotoScans.MaxUploading + 1 };
 
     private readonly PhotoScans _scans;
 
@@ -81,11 +81,48 @@ public sealed class PhotoScansTests : IDisposable
         (Guid Customer, PhotoScan Scan)[] all = [.. Enumerable.Range(0, PhotoScans.MaxReading + 1).Select(_ => Open())];
 
         foreach ((Guid customer, PhotoScan scan) in all[..^1])
+        {
             _scans.TryBegin(customer, scan.Id, out _).ShouldBe(FrameStart.Started);
+            _scans.TryRead(scan).ShouldBeTrue();
+        }
 
+        _scans.TryBegin(all[0].Customer, all[0].Scan.Id, out _).ShouldBe(FrameStart.Running);
         _scans.TryBegin(all[^1].Customer, all[^1].Scan.Id, out _).ShouldBe(FrameStart.Busy);
         _scans.End(all[0].Scan);
         _scans.TryBegin(all[^1].Customer, all[^1].Scan.Id, out _).ShouldBe(FrameStart.Started);
+    }
+
+    [Fact]
+    public void Frames_still_arriving_take_no_reading_place_and_have_a_bound_of_their_own()
+    {
+        (Guid Customer, PhotoScan Scan)[] all =
+            [.. Enumerable.Range(0, PhotoScans.MaxUploading + 1).Select(_ => Open())];
+
+        foreach ((Guid customer, PhotoScan scan) in all[..^1])
+            _scans.TryBegin(customer, scan.Id, out _).ShouldBe(FrameStart.Started);
+
+        _scans.TryBegin(all[^1].Customer, all[^1].Scan.Id, out _).ShouldBe(FrameStart.Busy);
+        _scans.TryRead(all[0].Scan).ShouldBeTrue("no upload holds a reading place");
+        _scans.TryBegin(all[^1].Customer, all[^1].Scan.Id, out _).ShouldBe(FrameStart.Started);
+    }
+
+    [Fact]
+    public void A_frame_that_arrives_to_a_host_with_no_reading_place_is_not_counted()
+    {
+        (Guid Customer, PhotoScan Scan)[] all = [.. Enumerable.Range(0, PhotoScans.MaxReading + 1).Select(_ => Open())];
+
+        foreach ((Guid customer, PhotoScan scan) in all)
+            _scans.TryBegin(customer, scan.Id, out _).ShouldBe(FrameStart.Started);
+
+        foreach ((_, PhotoScan scan) in all[..^1])
+            _scans.TryRead(scan).ShouldBeTrue();
+
+        PhotoScan late = all[^1].Scan;
+        _scans.TryRead(late).ShouldBeFalse();
+        late.Frames.ShouldBe(0);
+        _scans.End(late);
+        _scans.End(all[0].Scan);
+        _scans.TryBegin(late.Customer, late.Id, out _).ShouldBe(FrameStart.Started);
     }
 
     [Fact]
