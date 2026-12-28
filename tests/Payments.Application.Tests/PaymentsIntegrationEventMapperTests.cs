@@ -141,6 +141,33 @@ public class PaymentsIntegrationEventMapperTests
         contract.MessageId.ShouldNotBe(Guid.Empty);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2)]
+    public void A_refund_that_settled_names_the_attempt_that_had_ended(int? ended)
+    {
+        OrderId order = OrderId.New();
+        RefundId refund = RefundId.New();
+
+        IReadOnlyList<object> contracts = Mapper()
+            .Map(
+                [
+                    new PaymentRefundedDomainEvent(
+                        order,
+                        refund,
+                        "default",
+                        "psp_1",
+                        42.10m,
+                        "EUR",
+                        Raised,
+                        EndedAttempt: ended),
+                    new PaymentRefundFailedDomainEvent(order, refund, "refused", Raised, EndedAttempt: ended)
+                ]);
+
+        contracts.OfType<PaymentRefunded>().ShouldHaveSingleItem().EndedAttempt.ShouldBe(ended);
+        contracts.OfType<PaymentRefundFailed>().ShouldHaveSingleItem().EndedAttempt.ShouldBe(ended);
+    }
+
     [Fact]
     public void A_payment_after_a_cancellation_becomes_its_contract_correlated_on_the_order()
     {

@@ -139,7 +139,7 @@ public sealed class ApplyStartResultHandler(
                 throw new PaymentMismatchException(Fault(intent, captured, returned));
 
             refunds.Add(refund);
-            refund.Succeed(intent.Channel, now);
+            refund.Succeed(intent.Channel, now, intent.EndedAttempt);
         }
         else
         {

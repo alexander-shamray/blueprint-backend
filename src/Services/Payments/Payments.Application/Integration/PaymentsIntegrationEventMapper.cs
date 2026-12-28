@@ -159,6 +159,7 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         RefundId = e.RefundId.Value,
         Channel = e.Channel,
         Sequence = Optional(e.Sequence),
+        EndedAttempt = e.EndedAttempt,
         Lines = e.Lines is null
             ? null
             :
@@ -178,7 +179,8 @@ internal sealed class PaymentsIntegrationEventMapper : IIntegrationEventMapper
         OrderId = e.OrderId.Value,
         RefundId = e.RefundId.Value,
         Reason = e.Reason,
-        Sequence = Optional(e.Sequence)
+        Sequence = Optional(e.Sequence),
+        EndedAttempt = e.EndedAttempt
     };
 
     // A supplement's alone: below zero is a later attempt, which no contract numbers so (ADR-413).
