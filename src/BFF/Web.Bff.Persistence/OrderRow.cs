@@ -30,7 +30,8 @@ public sealed class OrderRow
     public int PricedAttempt { get; private set; }
 
     /// <summary>The last re-pricing's amounts and line prices, as JSON; null while the placement's stand.</summary>
-    /// <remarks>Kept because it may arrive before the lines it prices and the charges it leaves as they were (ADR-415).</remarks>
+    /// <remarks>Kept because it may arrive before the lines it prices and the charges it leaves as they were (ADR-415).
+    /// </remarks>
     public string? Repricing { get; private set; }
 
     /// <summary>The last amendment the total and the lines were taken at; null until one arrives (ADR-324).</summary>

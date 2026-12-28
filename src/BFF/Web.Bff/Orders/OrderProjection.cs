@@ -613,7 +613,8 @@ public sealed class OrderProjection(
 
     /// <summary>The one action an attempt asks for, over an earlier attempt's and never over a later one's or a later
     /// price (ADR-415).</summary>
-    /// <remarks>An action with no attempt beside it is the version before's, which knew only the first (ADR-248).</remarks>
+    /// <remarks>An action with no attempt beside it is the version before's, which knew only the first (ADR-248).
+    /// </remarks>
     private const string ActionRequiredSql =
         $"""
         MERGE bff.Orders WITH (HOLDLOCK) AS target
