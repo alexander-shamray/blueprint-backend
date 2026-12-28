@@ -120,9 +120,10 @@ tool, so their causes clear the password themselves.
 
 The runbooks' `kubectl port-forward` is the one translation: Compose publishes
 15672 already. `DEAD_LETTERS_URL`, the tool's own variable, points both the
-harness and the tool at a broker published elsewhere. The tool itself runs as
-written, from `py -3.14` with `--json`, and the password reaches it through its
-environment, as the runbooks' `read -s` gives it, and never through an argv.
+harness and the tool at a broker published elsewhere. The tool itself runs with
+`--json`, under the interpreter that runs the script, and the password reaches
+it through its environment, as the runbooks' `read -s` gives it, and never
+through an argv.
 
 ## Cause and restore apart
 
