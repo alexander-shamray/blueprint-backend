@@ -832,7 +832,7 @@ public sealed class Order : AggregateRoot<OrderId>
         if (revision < Revision)
             return;
 
-        bool returned = false;
+        Dictionary<LocationId, LocationId> returned = [];
         foreach (var (product, asked, heldAt) in unmoved)
         {
             if (_lines.SingleOrDefault(l => l.ProductId == product && l.Quantity > 0) is not { } line
@@ -840,11 +840,30 @@ public sealed class Order : AggregateRoot<OrderId>
                 continue;
 
             line.HoldAt(heldAt);
-            returned = true;
+            returned.TryAdd(asked, heldAt);
         }
 
-        if (returned)
-            Revise(now);
+        if (returned.Count == 0)
+            return;
+
+        RelocateAdditions(returned);
+        Revise(now);
+    }
+
+    /// <summary>Has what a pending proposal adds follow the lines it was to be taken beside, by
+    /// <see cref="LocationOf"/>'s rule.</summary>
+    private void RelocateAdditions(Dictionary<LocationId, LocationId> returned)
+    {
+        PendingProposal?.Relocate(
+            [
+                .. PendingProposal.Lines.Select(
+                    l => _lines.Any(held => held.Id == l.LineId) ? l : l with { Location = Relocated(l) })
+            ]);
+
+        LocationId? Relocated(ProposedLine added) =>
+            _lines.SingleOrDefault(l => l.Id == added.Replaces)?.Location is { } replaced ? replaced
+            : added.Location is { } at && _lines.All(l => l.Location != at) ? returned.GetValueOrDefault(at, at)
+            : added.Location;
     }
 
     private void Revise(DateTimeOffset now, int? supplement = null)

@@ -66,6 +66,12 @@ line only once every replica of Ordering and Inventory runs this release: an
 older Ordering ignores the member, and an older Inventory keeps the goods where
 they were and says nothing.
 
+**Note, 2026-12-28.** A line put back takes with it what a pending proposal,
+open or accepted and waiting for its payment, would add to the order: a
+replacement goes where the line it replaces went, and another addition too once
+nothing else on the order is filled from its place. Applied as it was proposed,
+it would have been taken from a location the order had left.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
