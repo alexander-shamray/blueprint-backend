@@ -13,6 +13,8 @@ namespace Ordering.Api.Tests;
 [Collection(nameof(IntegrationCollection))]
 public sealed class DecimalQuantityMigrationTests(ServiceFixture fixture)
 {
+    private const string Before = "AddProductSuspensions";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -33,13 +35,13 @@ public sealed class DecimalQuantityMigrationTests(ServiceFixture fixture)
             """,
             Ct);
 
-        SqlException refused = await Should.ThrowAsync<SqlException>(() => migrator.MigrateAsync("AddProductSuspensions", Ct));
+        SqlException refused = await Should.ThrowAsync<SqlException>(() => migrator.MigrateAsync(Before, Ct));
 
         refused.Message.ShouldContain("fractional quantity");
         (await QuantityAsync(db)).ShouldBe(1.5m, "the refusal changed nothing");
 
         await db.Database.ExecuteSqlAsync($"UPDATE ordering.OrderLines SET Quantity = 2", Ct);
-        await migrator.MigrateAsync("AddProductSuspensions", Ct);
+        await migrator.MigrateAsync(Before, Ct);
 
         (await QuantityAsync(db)).ShouldBe(2m);
     }
