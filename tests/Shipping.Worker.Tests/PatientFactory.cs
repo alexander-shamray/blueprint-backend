@@ -22,10 +22,13 @@ internal sealed class PatientFactory(
 
         // The generators, as Timeout is range-checked.
         builder.ConfigureTestServices(services =>
+        {
             services.PostConfigureAll<HttpStandardResilienceOptions>(options =>
             {
                 options.AttemptTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
                 options.TotalRequestTimeout.TimeoutGenerator = _ => ValueTask.FromResult(Timeout.InfiniteTimeSpan);
-            }));
+            });
+            services.LiftAddressDeadline();
+        });
     }
 }

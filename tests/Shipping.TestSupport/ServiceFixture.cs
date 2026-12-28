@@ -10,6 +10,8 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.TestSupport;
 using MassTransit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using WireMock.Matchers;
@@ -423,13 +425,35 @@ public sealed class ServiceFixture()
     /// <summary>A second worker host over these containers, with its own pipeline, consuming nothing.</summary>
     public ShippingWorkerFactory NewWorkerHost(string carrierBaseUrl) => Host(carrierBaseUrl, consumes: false);
 
-    private ShippingWorkerFactory Host(string carrierBaseUrl, bool consumes) =>
-        new(
+    // Patient with Ordering alone: an attempt a loaded machine abandoned would spend the status a test queued, and
+    // its retry be answered. The carrier's timeouts are what some of these hosts are for.
+    private PatientWithOrdering Host(string carrierBaseUrl, bool consumes) =>
+        new PatientWithOrdering(
             ConnectionString,
             BrokerConnectionString,
             carrierBaseUrl,
             addressSourceBaseUrl: Ordering.Address.ToString(),
             consumes: consumes);
+
+    private sealed class PatientWithOrdering(
+        string connectionString,
+        string rabbitConnectionString,
+        string carrierBaseUrl,
+        string addressSourceBaseUrl,
+        bool consumes)
+        : ShippingWorkerFactory(
+            connectionString,
+            rabbitConnectionString,
+            carrierBaseUrl,
+            addressSourceBaseUrl: addressSourceBaseUrl,
+            consumes: consumes)
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureTestServices(services => services.LiftAddressTimeouts().LiftAddressDeadline());
+        }
+    }
 
     /// <summary>Makes one carrier server answer one path with one status code, after an optional delay.</summary>
     public static IDisposable CarrierAnswers(

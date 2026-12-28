@@ -300,6 +300,8 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
             addressSourceBaseUrl: _ordering.Address.ToString());
         using WebApplicationFactory<Program> impatient = deployed.WithWebHostBuilder(b =>
             b.ConfigureTestServices(services =>
+            {
+                services.LiftAddressDeadline();
                 services.PostConfigure<HttpStandardResilienceOptions>(
                     AddressHop.ResilienceOptionsName,
                     options =>
@@ -312,7 +314,8 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
 
                             return default;
                         };
-                    })));
+                    });
+            }));
 
         RpcException thrown = await Should.ThrowAsync<RpcException>(() =>
             Source(impatient).GetAsync(new OrderId(KnownOrder()), TestContext.Current.CancellationToken));
@@ -321,6 +324,27 @@ public sealed class DeliveryAddressSourceTests : IClassFixture<DeliveryAddressSo
             .ShouldBeOfType<TimeoutRejectedException>()
             .Timeout.ShouldBe(AddressHop.AttemptTimeout);
         abandoned.ShouldBe(AddressHop.MaxRetryAttempts + 1, "each abandoned attempt is retried until none is left");
+    }
+
+    [Fact]
+    public async Task A_reply_that_stalls_after_its_headers_is_abandoned_at_the_total_timeout()
+    {
+        _ordering.StallsAfterHeaders = true;
+
+        // The resilience timeouts are lifted, so that it is the call's own deadline that ends it on any machine.
+        using ShippingWorkerFactory deployed = new(
+            Unreachable.Sql,
+            Unreachable.Rabbit,
+            addressSourceBaseUrl: _ordering.Address.ToString());
+        using WebApplicationFactory<Program> stalled = deployed.WithWebHostBuilder(b =>
+            b.ConfigureTestServices(services => services.LiftAddressTimeouts()));
+
+        RpcException thrown = await Should.ThrowAsync<RpcException>(() =>
+            Source(stalled)
+                .GetAsync(new OrderId(KnownOrder()), TestContext.Current.CancellationToken)
+                .WaitAsync(AddressHop.TotalRequestTimeout * 10, TestContext.Current.CancellationToken));
+
+        thrown.StatusCode.ShouldBe(StatusCode.DeadlineExceeded);
     }
 
     [Fact]
