@@ -128,6 +128,13 @@ a proof of the number lapses, 90 days after the last telephone sign-in as
 shipped. A code for an account whose proof has lapsed signs nobody in, and the
 authenticator writes `phoneNumberVerifiedUntil` beside the two attributes.
 
+**Amended by
+[ADR-421](ADR-421-a-telephone-code-signs-in-no-holder-of-a-role-and-a-number-has-a-days-allowance-of-typed-codes-3014-amending-adr-303.md)**:
+a holder of any role beyond the realm's defaults is refused as a holder of a
+second factor is; a number has twenty typed codes a day beside each code's five;
+and a browser that signed in with the number before has its own allowance of both
+that number's sends and its typed codes.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
