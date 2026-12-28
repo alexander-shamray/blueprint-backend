@@ -86,6 +86,75 @@ public class PaymentAttemptTests
     }
 
     [Fact]
+    public void An_end_said_on_settling_is_not_said_again_by_a_late_reference()
+    {
+        PaymentIntent intent = Open();
+        intent.EndAttempt(Now, settled: false);
+        intent.SettleEndedAttempt(Now);
+
+        intent.RecordSettledReference("psp_1", Now).ShouldBeTrue();
+
+        intent.Reference.ShouldBe("psp_1");
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
+    }
+
+    [Fact]
+    public void A_late_reference_for_an_attempt_that_never_opened_says_nothing_again()
+    {
+        PaymentIntent intent =
+            PaymentIntent.NeverOpened(PaymentIntentId.First(_order), 5m, "EUR", "default", Now);
+
+        intent.RecordSettledReference("psp_1", Now).ShouldBeTrue();
+
+        intent.Reference.ShouldBe("psp_1");
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
+    }
+
+    [Fact]
+    public void Checks_do_not_stop_while_an_ended_attempts_end_is_unsaid()
+    {
+        PaymentIntent intent = Open();
+        intent.EndAttempt(Now, settled: false);
+
+        intent.StopChecking().ShouldBeFalse();
+
+        intent.NextCheckAt.ShouldNotBeNull();
+        intent.SettleEndedAttempt(Now).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_attempt_ended_after_its_checks_stopped_is_still_owed_its_end()
+    {
+        PaymentIntent intent = Open();
+        intent.StopChecking();
+
+        intent.EndAttempt(Now, settled: false);
+
+        intent.NextCheckAt.ShouldBe(Now);
+        intent.SettleEndedAttempt(Now).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_attempt_with_no_reference_is_not_ended_as_settled()
+    {
+        PaymentIntent intent = Open();
+
+        Should.Throw<DomainException>(() => intent.EndAttempt(Now, settled: true));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+    }
+
+    [Fact]
+    public void An_attempt_its_provider_holds_is_not_ended_as_unsettled()
+    {
+        PaymentIntent intent = Waiting();
+
+        Should.Throw<DomainException>(() => intent.EndAttempt(Now, settled: false));
+
+        intent.Status.ShouldBe(PaymentIntentStatus.Pending);
+    }
+
+    [Fact]
     public void A_payment_cancelled_with_its_order_is_no_ended_attempt()
     {
         PaymentIntent intent = Open();

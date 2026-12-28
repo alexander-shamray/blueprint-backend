@@ -143,9 +143,11 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         string channel,
         DateTimeOffset now)
     {
+        RefuseSupplement(id);
         PaymentIntent intent = Open(id, amount, currency, channel, now);
-        intent.EndAttempt(now, settled: true);
+        intent.Reprice();
         intent.NextCheckAt = null;
+        intent.RaiseAttemptEnded(now);
         return intent;
     }
 
@@ -337,22 +339,23 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     }
 
     /// <summary>Ends a waiting attempt, so that the next may take a new amount. It declines nothing.</summary>
-    /// <param name="settled">Whether its provider already holds nothing; otherwise that is said later.</param>
+    /// <param name="settled">Whether its provider's payment is voided, so there is a reference; where there is none,
+    /// the end is said later.</param>
     public bool EndAttempt(DateTimeOffset now, bool settled)
     {
-        if (Id.IsSupplement)
-            throw new DomainException("Only the order's first payment is attempted again.");
-
+        RefuseSupplement(Id);
         if (Status != PaymentIntentStatus.Pending)
             return false;
 
-        Status = PaymentIntentStatus.Cancelled;
-        DeclineReason = DeclineReasons.Repriced;
+        if (settled != (Reference is not null))
+            throw new DomainException("An attempt is ended as settled exactly where its provider's payment is known.");
 
         // The check stays owed, as Cancel's does (ADR-235, ADR-253).
-        ClearAction();
+        Reprice();
         if (settled)
             RaiseAttemptEnded(now);
+        else
+            NextCheckAt ??= now; // An end still unsaid is owed a check, even after they stopped.
 
         return true;
     }
@@ -377,9 +380,10 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         if (Status != PaymentIntentStatus.Cancelled || Reference is not null)
             return false;
 
+        bool owed = NextCheckAt is not null;
         Reference = reference;
         NextCheckAt = null;
-        if (IsEndedAttempt)
+        if (IsEndedAttempt && owed)
             RaiseAttemptEnded(now);
 
         return true;
@@ -428,7 +432,8 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     /// <summary>Ends the checks of a payment nothing more will be learnt about.</summary>
     public bool StopChecking()
     {
-        if (NextCheckAt is null)
+        // An ended attempt with no reference has not said its end, which its check is what says.
+        if (NextCheckAt is null || (IsEndedAttempt && Reference is null))
             return false;
 
         NextCheckAt = null;
@@ -448,6 +453,19 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
         CaptureFailedAt = now;
         CaptureFailureReason = reason;
         Raise(new PaymentCaptureFailedDomainEvent(Order, reason, now, Sequence));
+    }
+
+    private static void RefuseSupplement(PaymentIntentId id)
+    {
+        if (id.IsSupplement)
+            throw new DomainException("Only the order's first payment is attempted again.");
+    }
+
+    private void Reprice()
+    {
+        Status = PaymentIntentStatus.Cancelled;
+        DeclineReason = DeclineReasons.Repriced;
+        ClearAction();
     }
 
     private void RaiseAttemptEnded(DateTimeOffset now) =>
