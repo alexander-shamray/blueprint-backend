@@ -71,6 +71,10 @@ whose parts were written with the total and never apart from it, and
 [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md),
 whose refund of an ended attempt named no attempt.
 
+**Amended by
+[ADR-418](ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
+Notifications does not read a refund's `EndedAttempt`. A refund of an ended attempt's money is told as any refund is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

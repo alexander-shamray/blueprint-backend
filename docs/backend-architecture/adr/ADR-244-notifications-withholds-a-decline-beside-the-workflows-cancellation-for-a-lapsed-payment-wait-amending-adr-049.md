@@ -39,6 +39,11 @@ it, so a new workflow path that cancels ahead of a decline has to be added
 here. A timeout from a publisher that predates `Origin` is suppressed as the
 customer's, as it was.
 
+**Amended by
+[ADR-418](ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
+a decline is withheld beside a workflow cancellation for `price_declined` or `price_unanswered` too, not only beside
+one for `payment_timeout`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

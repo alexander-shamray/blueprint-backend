@@ -212,6 +212,10 @@ this record holds for it unchanged.
 **Amended by [ADR-366](ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)**:
 `receipt-issued` is one more order topic, for each receipt issued.
 
+**Amended by
+[ADR-418](ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
+the two notices about an unpaid order's changed price are always sent, so no opt-out reaches their topics.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

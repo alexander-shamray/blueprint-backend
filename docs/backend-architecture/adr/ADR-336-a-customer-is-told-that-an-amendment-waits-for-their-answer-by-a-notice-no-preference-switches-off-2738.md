@@ -46,6 +46,11 @@ sent; where it claims every channel's, the order's page is what is left for
 that proposal. A deployment's own template set needs the new mail, push and
 SMS in each of its languages or the host refuses to start.
 
+**Amended by
+[ADR-418](ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
+the amendment's topic is no longer the only one no preference switches off. The two notices about an unpaid order's
+changed price join it, and a price proposal's states when its answer is due.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
