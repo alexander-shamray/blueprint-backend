@@ -730,14 +730,20 @@ public sealed class OrderProjection(
             ct);
     }
 
-    public Task HandleAsync(PaymentCaptured integrationEvent, CancellationToken ct) =>
-        PaymentAsync(
+    public Task HandleAsync(PaymentCaptured integrationEvent, CancellationToken ct)
+    {
+        // A supplement's capture has a sequence and is not the order's amount, which the first capture alone writes.
+        if (integrationEvent.Sequence is not null)
+            return Task.CompletedTask;
+
+        return PaymentAsync(
             CapturedSql,
             integrationEvent.OrderId,
             integrationEvent.Currency,
             integrationEvent.Amount,
             integrationEvent.OccurredAt,
             ct);
+    }
 
     public Task HandleAsync(PaymentRefunded integrationEvent, CancellationToken ct)
     {
