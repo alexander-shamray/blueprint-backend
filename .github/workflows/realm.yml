@@ -95,7 +95,7 @@ jobs:
       # it does not run here -- there is no realm to read.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # The suite runs before the gate -- .harness/agent-rules.md's "tested and then run".
       # Every negative is a mutation that must go red, each paired with a
@@ -163,7 +163,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # No step authenticates to a cluster, exactly as in `deploy.yml` and for
       # the same reason: there is no cluster, no kubeconfig and no provider
