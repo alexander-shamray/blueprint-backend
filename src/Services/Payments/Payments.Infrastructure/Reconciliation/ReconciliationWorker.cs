@@ -112,8 +112,10 @@ public sealed class ReconciliationWorker(
             {
                 DateTimeOffset next = now + ReconciliationSchedule.Delay(work.CheckAttempts, outcome, pacing);
 
-                // The outcomes of a pass that found late money and has asked for its return, or been refused it.
-                bool answered = outcome is ReconciliationOutcomes.Returning or ReconciliationOutcomes.Unreturned;
+                // A pass that finds late money makes its own row due before it asks for the return, and may fault
+                // there; only a cancelled payment has such money (ADR-255).
+                bool answered = outcome is ReconciliationOutcomes.Returning or ReconciliationOutcomes.Unreturned ||
+                    (cancelled && outcome == Fault);
                 await claims.ReleaseAsync(
                     work.Payment,
                     work.LockedUntil,
