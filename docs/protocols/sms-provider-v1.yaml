@@ -92,7 +92,8 @@ paths:
         and from nothing else. An accepted message is due a read an x-caller
         pollInterval after its acceptance, and again an x-caller pollInterval
         after each read, until its status is delivered or failed, or until
-        x-caller readAfterExpiry past its expiresAt. A message whose reads end
+        x-caller readAfterExpiry past its expiresAt. Notifications may stop
+        sooner once the customer's data is erased. A message whose reads end
         with neither is recorded as sent, with nothing known of the handset.
       responses:
         "200":
