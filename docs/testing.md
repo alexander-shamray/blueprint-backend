@@ -534,9 +534,8 @@ gh label list --limit 1000 --json name | py -3.14 .github/issue-form-gate/issue_
 
 What it reads and claims is [its README](../.github/issue-form-gate/README.md)'s.
 
-**The Compose smoke is the one gate that needs a running daemon and the one
-whose run changes the machine it runs on**, so its teardown is part of what
-it asserts rather than tidying: RabbitMQ seeds its default user only on an
+**The Compose smoke needs a running daemon, and its run changes the machine it
+runs on**, so its teardown is part of what it asserts rather than tidying: RabbitMQ seeds its default user only on an
 empty database, and a plain `down` keeps the broker's database (§14.1), so
 only after a `down -v` does the next run prove ADR-036's absence of `guest`
 from nothing.
