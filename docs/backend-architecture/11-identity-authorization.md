@@ -1586,8 +1586,8 @@ Rules for each service's consumer:
 
 - **Delete or anonymise, per record.** An order that must be retained for tax
   law is anonymised — customer identifiers replaced, address cleared, the
-  financial record preserved. A notification log row has its customer id
-  replaced and keeps the rest, because
+  financial record preserved. A notification log row loses its customer id, its
+  languages and the values merged into the message, and keeps the rest, because
   [ADR-053](adr/ADR-053-a-jurisdiction-is-a-value-the-deployment-is-given.md)
   makes it evidence of what was said. Which of the two a record takes is the
   owning service's call; nobody else decides, and ADR-053 is where the
