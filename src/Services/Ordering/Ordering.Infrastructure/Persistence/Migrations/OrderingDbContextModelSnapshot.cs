@@ -1058,6 +1058,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
+                    b.Property<Guid?>("PaymentEndTimeoutTokenId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("PaymentEndWaitEndsAt")
+                        .HasColumnType("datetimeoffset(7)");
+
                     b.Property<Guid?>("PaymentTimeoutTokenId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1076,6 +1082,12 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset(7)");
 
                     b.Property<DateTimeOffset?>("PriceLimit")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<Guid?>("PriceTimeoutTokenId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("PriceWaitEndsAt")
                         .HasColumnType("datetimeoffset(7)");
 
                     b.Property<Guid?>("ReleaseTimeoutTokenId")

@@ -35,6 +35,8 @@ public sealed class FulfilmentProcessStatsTests(ServiceFixture fixture) : IAsync
             {
                 ["AwaitingStock"] = TimeSpan.FromMinutes(65),
                 ["AwaitingPayment"] = TimeSpan.FromHours(2),
+                ["EndingPayment"] = TimeSpan.FromMinutes(75),
+                ["AwaitingPrice"] = TimeSpan.FromMinutes(135),
                 ["AwaitingConfirmation"] = TimeSpan.FromMinutes(70),
                 ["Confirmed"] = TimeSpan.FromHours(73),
                 ["Compensating"] = TimeSpan.FromMinutes(75)

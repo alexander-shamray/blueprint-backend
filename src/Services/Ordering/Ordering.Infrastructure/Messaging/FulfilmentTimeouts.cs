@@ -12,6 +12,20 @@ public sealed record PaymentAuthorisationExpired(Guid OrderId)
     public DateTimeOffset? ArmedFor { get; init; }
 }
 
+/// <summary>Payments did not say in time that the attempt ended.</summary>
+/// <remarks><c>ArmedFor</c> as on <see cref="PaymentAuthorisationExpired"/>, and always set.</remarks>
+public sealed record PaymentEndExpired(Guid OrderId)
+{
+    public DateTimeOffset? ArmedFor { get; init; }
+}
+
+/// <summary>An unpaid order got no new price in time, or its customer no longer has any to answer in.</summary>
+/// <remarks><inheritdoc cref="PaymentEndExpired" path="/remarks"/></remarks>
+public sealed record PriceWaitExpired(Guid OrderId)
+{
+    public DateTimeOffset? ArmedFor { get; init; }
+}
+
 /// <summary>The acknowledgement of a <c>ConfirmOrder</c> did not arrive; the saga argues its delay.</summary>
 public sealed record ConfirmationExpired(Guid OrderId);
 

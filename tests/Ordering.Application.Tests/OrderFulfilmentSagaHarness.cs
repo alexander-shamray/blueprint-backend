@@ -125,4 +125,12 @@ internal static class OrderFulfilmentSagaHarness
     internal static IEnumerable<Exception?> ConsumeFaults<T>(ITestHarness harness)
         where T : class =>
         harness.Consumed.Select<T>(Spent()).Select(m => m.Exception);
+
+    /// <summary>The saga's clock, moved by the test alone.</summary>
+    internal sealed class SteppedClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 }

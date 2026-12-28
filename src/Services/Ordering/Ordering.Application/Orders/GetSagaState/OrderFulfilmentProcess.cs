@@ -24,6 +24,11 @@ public static class OrderFulfilmentProcess
             "AwaitingPayment" when !cancellationObserved => [Waits.PaymentVerdict],
             "AwaitingPayment" when paymentVerdictOutstanding => [Waits.PaymentVerdict, Waits.OrderCancellation],
             "AwaitingPayment" => [Waits.OrderCancellation],
+            // Payments answers with the attempt's end, or with its verdict where the customer paid first.
+            "EndingPayment" when !cancellationObserved => [Waits.PaymentEnd],
+            "EndingPayment" when paymentVerdictOutstanding => [Waits.PaymentEnd, Waits.OrderCancellation],
+            "EndingPayment" => [Waits.OrderCancellation],
+            "AwaitingPrice" => [cancellationObserved ? Waits.OrderCancellation : Waits.NewPrice],
             "AwaitingConfirmation" => [Waits.OrderConfirmation],
             "Confirmed" => [Waits.Despatch],
             // Its two halves settle in either order (ADR-025).
@@ -41,6 +46,8 @@ public static class OrderFulfilmentProcess
         public const string StockReservation = "stock_reservation";
         public const string PaymentVerdict = "payment_verdict";
         public const string PriceCheck = "price_check";
+        public const string PaymentEnd = "payment_end";
+        public const string NewPrice = "new_price";
         public const string OrderConfirmation = "order_confirmation";
         public const string Despatch = "despatch";
         public const string StockRelease = "stock_release";

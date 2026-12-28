@@ -236,16 +236,19 @@ public class OrderFulfilmentSagaPriceHoldTests
     }
 
     [Fact]
-    public async Task Prices_that_moved_end_the_wait_as_a_payment_timeout()
+    public async Task Prices_that_moved_on_a_cancelled_order_end_the_wait_as_a_payment_timeout()
     {
         SteppedClock clock = new(Start);
         (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
         await using (provider)
         {
             Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+            await Publish(harness, SagaContracts.StockReleased(orderId));
 
             await Publish(harness, SagaContracts.OrderPricesMoved(orderId));
 
+            (await NotYetSent<EndPaymentAttempt>(harness, m => m.OrderId == orderId)).ShouldBeFalse(
+                "the cancellation has Payments end the attempt itself");
             await ShouldHaveTimedOutAsync(harness, orderId);
         }
     }
@@ -417,11 +420,4 @@ public class OrderFulfilmentSagaPriceHoldTests
         harness.GetSagaStateMachineHarness<OrderFulfilmentSaga, OrderFulfilmentState>();
 
     private sealed record Timer(DateTimeOffset? ArmedFor, TimeSpan Delay);
-
-    private sealed class SteppedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 }

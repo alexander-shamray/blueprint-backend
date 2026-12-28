@@ -51,23 +51,34 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     /// <remarks>Null on an instance an older release started too, which waits as it always did (§9.6).</remarks>
     public DateTimeOffset? PriceHeldUntil { get; set; }
 
-    /// <summary>The latest any wait of the unpaid order may run to; null as <see cref="PriceHeldUntil"/> is.</summary>
+    /// <summary>The latest a hold or a proposal may run to; null as <see cref="PriceHeldUntil"/> is.</summary>
     public DateTimeOffset? PriceLimit { get; set; }
 
     /// <summary>The attempt at the order's first payment that is under way (ADR-413).</summary>
     public int PaymentAttempt { get; set; } = 1;
 
-    /// <summary>A <c>CheckHeldPrices</c> is out, so the next expiry is the wait for its answer.</summary>
+    /// <summary>The order was asked about its price, by <c>CheckHeldPrices</c> or <c>ExpirePriceWait</c>, so the next
+    /// expiry is the wait for its answer.</summary>
     public bool PriceCheckPending { get; set; }
 
     /// <summary>The instant the payment wait now ends at, which an expiry's <c>ArmedFor</c> has to equal.</summary>
     public DateTimeOffset? PaymentWaitEndsAt { get; set; }
+
+    /// <summary>As <see cref="PaymentWaitEndsAt"/>, for the wait until Payments has ended the attempt.</summary>
+    public DateTimeOffset? PaymentEndWaitEndsAt { get; set; }
+
+    /// <summary>As <see cref="PaymentWaitEndsAt"/>, for the wait until the order has its new price.</summary>
+    public DateTimeOffset? PriceWaitEndsAt { get; set; }
 
     // One token per schedule. ADR-021's scheduler cannot cancel, but MassTransit discards a scheduled message
     // whose token no longer matches, so a stale timeout reaches no transition (§9.6).
     public Guid? StockTimeoutTokenId { get; set; }
 
     public Guid? PaymentTimeoutTokenId { get; set; }
+
+    public Guid? PaymentEndTimeoutTokenId { get; set; }
+
+    public Guid? PriceTimeoutTokenId { get; set; }
 
     public Guid? ConfirmationTimeoutTokenId { get; set; }
 

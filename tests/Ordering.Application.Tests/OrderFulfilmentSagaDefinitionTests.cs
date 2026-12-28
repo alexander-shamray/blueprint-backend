@@ -23,6 +23,8 @@ public class OrderFulfilmentSagaDefinitionTests
                     "Final",
                     "AwaitingStock",
                     "AwaitingPayment",
+                    "EndingPayment",
+                    "AwaitingPrice",
                     "AwaitingConfirmation",
                     "Confirmed",
                     "Compensating"
@@ -51,6 +53,13 @@ public class OrderFulfilmentSagaDefinitionTests
             // The answers to a price check that was out when the wait ended.
             nameof(saga.OrderPriceHoldExtended),
             nameof(saga.OrderPricesMoved),
+
+            // What a cancellation overtook while the payment was ended or the order priced again, and their timers.
+            nameof(saga.PaymentAttemptEnded),
+            nameof(saga.OrderPriceProposed),
+            nameof(saga.OrderRepriced),
+            $"{nameof(saga.PaymentEndTimeout)}.Received",
+            $"{nameof(saga.PriceTimeout)}.Received",
             $"{nameof(saga.ReleaseTimeout)}.Received",
 
             // The exit that ends the payment wait a cancellation from AwaitingPayment leaves armed.
@@ -96,7 +105,7 @@ public class OrderFulfilmentSagaDefinitionTests
     }
 
     [Fact]
-    public void The_four_states_before_Compensating_write_out_what_they_accept()
+    public void The_states_before_Compensating_write_out_what_they_accept()
     {
         // Not a partition: an event with no branch and no entry passes here, which the test below closes.
         OrderFulfilmentSaga saga = new();
@@ -121,9 +130,50 @@ public class OrderFulfilmentSagaDefinitionTests
                 nameof(saga.PaymentDeclined),
                 nameof(saga.OrderPriceHoldExtended),
                 nameof(saga.OrderPricesMoved),
+                nameof(saga.PaymentAttemptEnded),
+                nameof(saga.OrderPriceProposed),
+                nameof(saga.OrderRepriced),
                 nameof(saga.OrderCancelled),
                 nameof(saga.StockReleased),
-                $"{nameof(saga.PaymentTimeout)}.Received"
+                $"{nameof(saga.PaymentTimeout)}.Received",
+                $"{nameof(saga.PaymentEndTimeout)}.Received",
+                $"{nameof(saga.PriceTimeout)}.Received"
+            ]);
+
+        // The attempt may have been paid before its end was asked for, so both verdicts are accepted here too.
+        Accepts(
+            saga,
+            saga.EndingPayment,
+            [
+                nameof(saga.PaymentAuthorised),
+                nameof(saga.PaymentDeclined),
+                nameof(saga.PaymentAttemptEnded),
+                nameof(saga.OrderPriceHoldExtended),
+                nameof(saga.OrderPricesMoved),
+                nameof(saga.OrderPriceProposed),
+                nameof(saga.OrderRepriced),
+                nameof(saga.OrderCancelled),
+                nameof(saga.StockReleased),
+                $"{nameof(saga.PaymentTimeout)}.Received",
+                $"{nameof(saga.PaymentEndTimeout)}.Received",
+                $"{nameof(saga.PriceTimeout)}.Received"
+            ]);
+
+        // No verdict: nothing is being paid, and one that lands is money nobody can account for.
+        Accepts(
+            saga,
+            saga.AwaitingPrice,
+            [
+                nameof(saga.PaymentAttemptEnded),
+                nameof(saga.OrderPriceHoldExtended),
+                nameof(saga.OrderPricesMoved),
+                nameof(saga.OrderPriceProposed),
+                nameof(saga.OrderRepriced),
+                nameof(saga.OrderCancelled),
+                nameof(saga.StockReleased),
+                $"{nameof(saga.PaymentTimeout)}.Received",
+                $"{nameof(saga.PaymentEndTimeout)}.Received",
+                $"{nameof(saga.PriceTimeout)}.Received"
             ]);
 
         // A despatch can beat the acknowledgement, since §9.4 orders nothing between OrderConfirmed's consumers.
@@ -137,6 +187,9 @@ public class OrderFulfilmentSagaDefinitionTests
                 nameof(saga.StockReleased),
                 nameof(saga.OrderPriceHoldExtended),
                 nameof(saga.OrderPricesMoved),
+                nameof(saga.PaymentAttemptEnded),
+                nameof(saga.OrderPriceProposed),
+                nameof(saga.OrderRepriced),
                 $"{nameof(saga.ConfirmationTimeout)}.Received"
             ]);
 
@@ -151,6 +204,9 @@ public class OrderFulfilmentSagaDefinitionTests
                 nameof(saga.StockReleased),
                 nameof(saga.OrderPriceHoldExtended),
                 nameof(saga.OrderPricesMoved),
+                nameof(saga.PaymentAttemptEnded),
+                nameof(saga.OrderPriceProposed),
+                nameof(saga.OrderRepriced),
                 $"{nameof(saga.DespatchTimeout)}.Received"
             ]);
     }
@@ -221,6 +277,8 @@ public class OrderFulfilmentSagaDefinitionTests
         [
             saga.StockTimeout,
             saga.PaymentTimeout,
+            saga.PaymentEndTimeout,
+            saga.PriceTimeout,
             saga.ConfirmationTimeout,
             saga.DespatchTimeout,
             saga.ReleaseTimeout

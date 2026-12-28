@@ -32,6 +32,7 @@ public class OrderFulfilmentTimeoutsTests
 
         bound.StockTimeoutDelay.ShouldBe(OrderFulfilmentSaga.StockTimeoutDelay);
         bound.PaymentTimeoutDelay.ShouldBe(OrderFulfilmentSaga.PaymentTimeoutDelay);
+        bound.PaymentEndTimeoutDelay.ShouldBe(OrderFulfilmentSaga.PaymentEndTimeoutDelay);
         bound.ConfirmationTimeoutDelay.ShouldBe(OrderFulfilmentSaga.ConfirmationTimeoutDelay);
         bound.ReleaseTimeoutDelay.ShouldBe(OrderFulfilmentSaga.ReleaseTimeoutDelay);
         bound.DespatchTimeoutDelay.ShouldBe(OrderFulfilmentSaga.DespatchTimeoutDelay);

@@ -3,7 +3,7 @@ using Common.Infrastructure.Validation;
 
 namespace Ordering.Infrastructure.Messaging;
 
-/// <summary>§9.6's five waits, each defaulting to the saga's own delay and bound from configuration.</summary>
+/// <summary>§9.6's six configured waits, each defaulting to the saga's own delay, bound from configuration.</summary>
 /// <remarks>
 /// A lever for a developer's stack, where a wait of minutes or days cannot be watched; no deployed value sets it
 /// (§14.1). The defaults stay the saga's constants, which other services and §9.6 cite by name.
@@ -24,9 +24,13 @@ public sealed class OrderFulfilmentTimeouts
     [TimeSpanRange(MinimumDelay, MaximumDelay)]
     public TimeSpan StockTimeoutDelay { get; init; } = OrderFulfilmentSaga.StockTimeoutDelay;
 
-    /// <summary>Armed in <c>AwaitingPayment</c>.</summary>
+    /// <summary>Armed in <c>AwaitingPayment</c>, and the backstop of <c>AwaitingPrice</c>.</summary>
     [TimeSpanRange(MinimumDelay, MaximumDelay)]
     public TimeSpan PaymentTimeoutDelay { get; init; } = OrderFulfilmentSaga.PaymentTimeoutDelay;
+
+    /// <summary>Armed in <c>EndingPayment</c>, for an <c>EndPaymentAttempt</c> the saga sent.</summary>
+    [TimeSpanRange(MinimumDelay, MaximumDelay)]
+    public TimeSpan PaymentEndTimeoutDelay { get; init; } = OrderFulfilmentSaga.PaymentEndTimeoutDelay;
 
     /// <summary>Armed in <c>AwaitingConfirmation</c>.</summary>
     [TimeSpanRange(MinimumDelay, MaximumDelay)]
