@@ -1,15 +1,21 @@
 using Common.Application;
+using Payments.Application.Provider;
 using Payments.Domain.Intents;
 
 namespace Payments.Application.Intents.StartPayment;
 
-/// <summary>The work of an authorisation, answering one of <see cref="StartOutcomes"/> (ADR-253).</summary>
+/// <summary>The work of an authorisation, answering what it came to (ADR-253).</summary>
 /// <remarks>
 /// Apart from <c>AuthorisePaymentCommand</c> because the bus consumer takes a command that answers a bare result,
 /// and the reconciliation loop paces by what the work came to. Two units of work, so it opens none (ADR-235).
 /// </remarks>
 public sealed record StartPaymentCommand(PaymentIntentId Payment, decimal Amount, string Currency)
-    : ICommand<Result<string>>, ISpansUnitsOfWork;
+    : ICommand<Result<StartedPayment>>, ISpansUnitsOfWork;
+
+/// <summary>What the command came to, and the payment it leaves to be returned.</summary>
+/// <param name="Outcome">One of <see cref="StartOutcomes"/>.</param>
+/// <param name="Taken">The provider's read of it, set for <see cref="StartOutcomes.TakenAfterEnd"/> alone.</param>
+public sealed record StartedPayment(string Outcome, ProviderPayment? Taken = null);
 
 /// <summary>What <see cref="StartPaymentCommand"/> came to.</summary>
 public static class StartOutcomes
@@ -22,4 +28,7 @@ public static class StartOutcomes
 
     /// <summary>The intent is cancelled and its channel holds nothing under its start key: none was opened.</summary>
     public const string NothingHeld = "nothing_held";
+
+    /// <summary>The intent is cancelled and its channel took the money: recorded, and owed back (ADR-417).</summary>
+    public const string TakenAfterEnd = "taken_after_end";
 }

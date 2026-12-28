@@ -24,9 +24,10 @@ public class AuthorisePaymentHandlerTests
     [InlineData(StartOutcomes.Started)]
     [InlineData(StartOutcomes.Acknowledged)]
     [InlineData(StartOutcomes.NothingHeld)]
+    [InlineData(StartOutcomes.TakenAfterEnd)]
     public async Task Whatever_the_work_came_to_the_delivery_is_done(string outcome)
     {
-        _dispatcher.Answer = Result.Success(outcome);
+        _dispatcher.Answer = Result.Success(new StartedPayment(outcome));
 
         (await Authorise()).IsSuccess.ShouldBeTrue();
 
@@ -53,7 +54,7 @@ public class AuthorisePaymentHandlerTests
     public async Task A_refusal_is_the_commands_refusal()
     {
         Error refused = Error.Rule("payments.refused", "Refused.");
-        _dispatcher.Answer = Result.Failure<string>(refused);
+        _dispatcher.Answer = Result.Failure<StartedPayment>(refused);
 
         Result result = await Authorise();
 
@@ -63,7 +64,7 @@ public class AuthorisePaymentHandlerTests
 
     private sealed class Dispatcher : IDispatcher
     {
-        public Result<string> Answer { get; set; } = Result.Success(StartOutcomes.Started);
+        public Result<StartedPayment> Answer { get; set; } = Result.Success(new StartedPayment(StartOutcomes.Started));
 
         public List<object> Sent { get; } = [];
 

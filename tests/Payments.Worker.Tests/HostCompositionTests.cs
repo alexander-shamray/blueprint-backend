@@ -9,6 +9,7 @@ using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Payments.Application.Intents.EndAttempt;
+using Payments.Application.Intents.RecordTakenAfterEnd;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation.EndUnansweredChecks;
@@ -60,7 +61,10 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
         // dispatches, and ends a cancelled payment's checks through the third.
         Registered.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<ReconcilePaymentCommand, Result<string>>));
-        Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<StartPaymentCommand, Result<string>>));
+        Registered.ShouldContain(d =>
+            d.ServiceType == typeof(ICommandHandler<StartPaymentCommand, Result<StartedPayment>>));
+        Registered.ShouldContain(d =>
+            d.ServiceType == typeof(ICommandHandler<RecordTakenAfterEndCommand, Result<bool>>));
         Registered.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<EndUnansweredChecksCommand, Result<string>>));
         Registered.ShouldContain(d =>

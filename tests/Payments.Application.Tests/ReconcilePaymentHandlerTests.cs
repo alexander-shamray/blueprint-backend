@@ -95,7 +95,7 @@ public class ReconcilePaymentHandlerTests
     [Fact]
     public async Task A_payment_that_took_its_answer_since_the_claim_is_stale_and_not_restarted()
     {
-        _dispatcher.Started = Result.Success(StartOutcomes.Acknowledged);
+        _dispatcher.Started = Result.Success(new StartedPayment(StartOutcomes.Acknowledged));
 
         (await Reconcile(null)).ShouldBe(ReconciliationOutcomes.Stale);
     }
@@ -104,7 +104,7 @@ public class ReconcilePaymentHandlerTests
     public async Task A_cancelled_payment_nothing_is_held_for_is_unheld_and_checked_again()
     {
         // ADR-253: the first Start may still be in flight at the provider, so this check is not the last.
-        _dispatcher.Started = Result.Success(StartOutcomes.NothingHeld);
+        _dispatcher.Started = Result.Success(new StartedPayment(StartOutcomes.NothingHeld));
 
         (await Reconcile(null)).ShouldBe(ReconciliationOutcomes.Unheld);
 
@@ -114,7 +114,7 @@ public class ReconcilePaymentHandlerTests
     [Fact]
     public async Task A_cancelled_payments_last_check_that_finds_nothing_ends_its_checks()
     {
-        _dispatcher.Started = Result.Success(StartOutcomes.NothingHeld);
+        _dispatcher.Started = Result.Success(new StartedPayment(StartOutcomes.NothingHeld));
         _dispatcher.Ended = ReconciliationOutcomes.Closed;
 
         (await Reconcile(null, closing: true)).ShouldBe(ReconciliationOutcomes.Closed);
@@ -141,16 +141,42 @@ public class ReconcilePaymentHandlerTests
     public async Task A_last_check_the_intent_moved_on_from_keeps_its_own_outcome(string started, string outcome)
     {
         // The Start recorded a reference, or the intent settled meanwhile: its checks are not this one's to end.
-        _dispatcher.Started = Result.Success(started);
+        _dispatcher.Started = Result.Success(new StartedPayment(started));
         _dispatcher.Ended = ReconciliationOutcomes.Stale;
 
         (await Reconcile(null, closing: true)).ShouldBe(outcome);
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, DeclineReasons.Repriced)]
+    public async Task A_payment_start_found_taken_is_refunded_from_that_read_and_not_read_again(
+        bool closing,
+        string? ended)
+    {
+        _dispatcher.Started = Result.Success(
+            new StartedPayment(StartOutcomes.TakenAfterEnd, Held(ProviderPayment.Captured)));
+
+        (await Reconcile(null, closing, ended)).ShouldBe(ReconciliationOutcomes.Returned);
+
+        _provider.Gets.ShouldBeEmpty();
+        _provider.Voids.ShouldBeEmpty();
+        _channels.Asked.ShouldBe(["second"]);
+        _provider.Refunds.ShouldHaveSingleItem().ShouldBe(
+            new RefundRequest(
+                RefundRequest.LateRefundId(Order),
+                "psp_1",
+                42.10m,
+                "EUR",
+                ended ?? DeclineReasons.OrderCancelled));
+        _steps.ShouldBe([nameof(StartPaymentCommand), nameof(RecordLateReturnCommand)]);
+    }
+
     [Fact]
     public async Task A_start_that_fails_again_is_the_callers_fault_to_back_off_on()
     {
-        _dispatcher.Started = Result.Failure<string>(Error.Rule("payment.order_not_placed", "not placed"));
+        _dispatcher.Started = Result.Failure<StartedPayment>(Error.Rule("payment.order_not_placed", "not placed"));
 
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
             new ReconcilePaymentCommand(
@@ -468,7 +494,7 @@ public class ReconcilePaymentHandlerTests
     {
         public string Applied { get; set; } = ReconciliationOutcomes.Pending;
 
-        public Result<string> Started { get; set; } = Result.Success(StartOutcomes.Started);
+        public Result<StartedPayment> Started { get; set; } = Result.Success(new StartedPayment(StartOutcomes.Started));
 
         public string Ended { get; set; } = ReconciliationOutcomes.Stale;
 

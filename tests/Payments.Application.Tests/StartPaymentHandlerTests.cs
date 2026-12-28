@@ -3,6 +3,7 @@ using Payments.Application.Intents.ApplyStartResult;
 using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Intents.OpenPayment;
+using Payments.Application.Intents.RecordTakenAfterEnd;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
@@ -23,6 +24,9 @@ public class StartPaymentHandlerTests
         42.10m,
         "EUR");
 
+    private static readonly ProviderPayment Captured =
+        new("psp_1", ProviderPayment.Captured, 42.10m, 42.10m, "EUR", []);
+
     private readonly List<string> _steps = [];
     private readonly ScriptedDispatcher _dispatcher;
     private readonly RecordingProvider _provider = new();
@@ -34,7 +38,7 @@ public class StartPaymentHandlerTests
         _channels = new OneChannel(new SteppedProvider(_provider, _steps));
     }
 
-    private Task<Result<string>> Authorise(decimal amount = 42.10m) =>
+    private Task<Result<StartedPayment>> Authorise(decimal amount = 42.10m) =>
         new StartPaymentHandler(_dispatcher, _channels).HandleAsync(
             new StartPaymentCommand(PaymentIntentId.First(new OrderId(Order)), amount, "EUR"),
             TestContext.Current.CancellationToken);
@@ -56,9 +60,9 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
         _provider.Answer = new StartResult.Authorised("psp_1");
 
-        Result<string> result = await Authorise(46.31m);
+        Result<StartedPayment> result = await Authorise(46.31m);
 
-        result.Value.ShouldBe(StartOutcomes.Started);
+        result.Value.Outcome.ShouldBe(StartOutcomes.Started);
         _steps.ShouldBe(["open", "open", "start", "apply"]);
         _dispatcher.Sent.OfType<OpenPaymentCommand>().ShouldBe(
         [
@@ -88,9 +92,9 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
         _provider.Answer = new StartResult.Authorised("psp_1");
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
-        result.Value.ShouldBe(StartOutcomes.Started);
+        result.Value.Outcome.ShouldBe(StartOutcomes.Started);
         _steps.ShouldBe(["open", "start", "apply"]);
         _dispatcher.Sent.OfType<OpenPaymentCommand>()
             .ShouldHaveSingleItem()
@@ -109,9 +113,9 @@ public class StartPaymentHandlerTests
     {
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", null, false));
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
-        result.Value.ShouldBe(StartOutcomes.Acknowledged);
+        result.Value.Outcome.ShouldBe(StartOutcomes.Acknowledged);
         _steps.ShouldBe(["open"]);
         _provider.Requests.ShouldBeEmpty();
     }
@@ -133,7 +137,7 @@ public class StartPaymentHandlerTests
         Error refused = Error.Rule("payments.refused", "Refused.");
         _dispatcher.Opened = Result.Failure<OpenedPayment>(refused);
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
         result.IsFailure.ShouldBeTrue();
         result.Error.ShouldBe(refused);
@@ -147,7 +151,7 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, false));
         _dispatcher.Applied = Result.Failure(refused);
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
         result.IsFailure.ShouldBeTrue();
         result.Error.ShouldBe(refused);
@@ -159,9 +163,9 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
         _provider.ReadByKey = true;
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
-        result.Value.ShouldBe(StartOutcomes.NothingHeld);
+        result.Value.Outcome.ShouldBe(StartOutcomes.NothingHeld);
         _steps.ShouldBe(["open", "find"], "ADR-253: nothing is opened for a cancelled order only to be undone");
         _provider.Finds.ShouldBe([$"start:{Order}"]);
         _channels.Asked.ShouldBe(["second"]);
@@ -173,7 +177,7 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true));
         _provider.ReadByKey = true;
 
-        (await Authorise()).Value.ShouldBe(StartOutcomes.NothingHeld);
+        (await Authorise()).Value.Outcome.ShouldBe(StartOutcomes.NothingHeld);
 
         _steps.ShouldBe(["open", "find", "settle"]);
         _dispatcher.Sent.OfType<SettleUnansweredAttemptCommand>()
@@ -188,7 +192,7 @@ public class StartPaymentHandlerTests
         _provider.ReadByKey = true;
         _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Authorised, 42.10m, 0m, "EUR", []);
 
-        (await Authorise()).Value.ShouldBe(StartOutcomes.Started);
+        (await Authorise()).Value.Outcome.ShouldBe(StartOutcomes.Started);
 
         _steps.ShouldBe(["open", "find", "start", "apply"]);
     }
@@ -200,7 +204,7 @@ public class StartPaymentHandlerTests
         _provider.ReadByKey = true;
         _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Voided, 42.10m, 0m, "EUR", []);
 
-        (await Authorise()).Value.ShouldBe(StartOutcomes.NothingHeld);
+        (await Authorise()).Value.Outcome.ShouldBe(StartOutcomes.NothingHeld);
 
         _steps.ShouldBe(["open", "find", "settle"]);
         _dispatcher.Sent.OfType<SettleUnansweredAttemptCommand>()
@@ -215,7 +219,7 @@ public class StartPaymentHandlerTests
         _provider.ReadByKey = true;
         _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Voided, 42.10m, 0m, "EUR", []);
 
-        (await Authorise()).Value.ShouldBe(StartOutcomes.Started);
+        (await Authorise()).Value.Outcome.ShouldBe(StartOutcomes.Started);
 
         _steps.ShouldBe(["open", "find", "start", "apply"]);
     }
@@ -225,7 +229,7 @@ public class StartPaymentHandlerTests
     {
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true, EndSaid: true));
 
-        (await Authorise()).Value.ShouldBe(StartOutcomes.NothingHeld);
+        (await Authorise()).Value.Outcome.ShouldBe(StartOutcomes.NothingHeld);
 
         _steps.ShouldBe(["open"], "each check would open a payment only to undo it");
     }
@@ -249,10 +253,10 @@ public class StartPaymentHandlerTests
         _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Authorised, 42.10m, 0m, "EUR", []);
         _provider.Answer = new StartResult.Authorised("psp_1");
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
         // The replay under the same key is what the second unit undoes; the read only said there is one.
-        result.Value.ShouldBe(StartOutcomes.Started);
+        result.Value.Outcome.ShouldBe(StartOutcomes.Started);
         _steps.ShouldBe(["open", "find", "start", "apply"]);
         _provider.Requests.ShouldHaveSingleItem().ShouldBe(Start);
         _dispatcher.Sent.OfType<ApplyStartResultCommand>()
@@ -268,11 +272,64 @@ public class StartPaymentHandlerTests
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
         _provider.Answer = new StartResult.Authorised("psp_1");
 
-        Result<string> result = await Authorise();
+        Result<StartedPayment> result = await Authorise();
 
-        result.Value.ShouldBe(StartOutcomes.Started);
+        result.Value.Outcome.ShouldBe(StartOutcomes.Started);
         _steps.ShouldBe(["open", "start", "apply"]);
         _provider.Finds.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, StartOutcomes.TakenAfterEnd)]
+    [InlineData(false, StartOutcomes.Acknowledged)]
+    public async Task A_cancelled_payment_its_provider_took_is_recorded_and_not_started_again(
+        bool recorded,
+        string outcome)
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
+        _dispatcher.Recorded = Result.Success(recorded);
+        _provider.ReadByKey = true;
+        _provider.Held = Captured;
+
+        StartedPayment started = (await Authorise()).Value;
+
+        started.ShouldBe(new StartedPayment(outcome, recorded ? Captured : null));
+        _steps.ShouldBe(["open", "find", "record"], "a replay would be told the first answer and be voided");
+        _dispatcher.Sent.OfType<RecordTakenAfterEndCommand>()
+            .ShouldHaveSingleItem()
+            .ShouldBe(new RecordTakenAfterEndCommand(PaymentIntentId.First(new OrderId(Order)), "psp_1"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_payment_taken_on_a_channel_that_cannot_be_asked_is_found_by_the_replays_reference(bool waiting)
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
+        _provider.Payment = Captured;
+        _provider.Answer = waiting
+            ? new StartResult.ActionRequired(
+                "psp_1",
+                new ProviderAction("redirect", "https://x"),
+                DateTimeOffset.MaxValue)
+            : new StartResult.Authorised("psp_1");
+
+        (await Authorise()).Value.ShouldBe(new StartedPayment(StartOutcomes.TakenAfterEnd, Captured));
+
+        _steps.ShouldBe(["open", "start", "record"]);
+        _provider.Gets.ShouldBe(["psp_1"]);
+    }
+
+    [Fact]
+    public async Task A_refused_record_is_the_commands_refusal()
+    {
+        Error refused = Error.Rule("payments.refused", "Refused.");
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
+        _dispatcher.Recorded = Result.Failure<bool>(refused);
+        _provider.ReadByKey = true;
+        _provider.Held = Captured;
+
+        (await Authorise()).Error.ShouldBe(refused);
     }
 
     [Fact]
@@ -286,6 +343,7 @@ public class StartPaymentHandlerTests
 
         _steps.ShouldBe(["open", "start", "apply"]);
         _provider.Finds.ShouldBeEmpty();
+        _provider.Gets.ShouldBeEmpty();
     }
 
     [Fact]
@@ -311,6 +369,8 @@ public class StartPaymentHandlerTests
 
         public Result Settled { get; set; } = Result.Success();
 
+        public Result<bool> Recorded { get; set; } = Result.Success(true);
+
         public List<object> Sent { get; } = [];
 
         public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct = default)
@@ -322,6 +382,7 @@ public class StartPaymentHandlerTests
                 OpenPaymentCommand => Step("open", OpenedInTurn.TryDequeue(out var next) ? next : Opened),
                 ApplyStartResultCommand => Step("apply", Applied),
                 SettleUnansweredAttemptCommand => Step("settle", Settled),
+                RecordTakenAfterEndCommand => Step("record", Recorded),
                 _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")
             };
 
