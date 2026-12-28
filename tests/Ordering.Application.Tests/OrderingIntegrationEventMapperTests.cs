@@ -55,7 +55,9 @@ public class OrderingIntegrationEventMapperTests
                     Lines(),
                     [],
                     Raised,
-                    Money.Of(142.98m, "EUR"))
+                    Money.Of(142.98m, "EUR"),
+                    PriceHeldUntil: Raised.AddMinutes(15),
+                    PriceLimit: Raised.AddMinutes(60))
             ]);
 
         // Version 2 alone, as no message is published in both (ADR-282).
@@ -67,6 +69,8 @@ public class OrderingIntegrationEventMapperTests
         placed.AuthorisationAmount.ShouldBe(142.98m, "each line at its upper bound (ADR-315)");
         placed.Currency.ShouldBe("EUR");
         placed.OccurredAt.ShouldBe(Raised);
+        placed.PriceHeldUntil.ShouldBe(Raised.AddMinutes(15));
+        placed.PriceLimit.ShouldBe(Raised.AddMinutes(60));
 
         // The order, not a request id, because §9.6's saga correlates its instance on the same value.
         placed.CorrelationId.ShouldBe(Order.Value);
@@ -241,7 +245,10 @@ public class OrderingIntegrationEventMapperTests
             [new OrderPlacedDomainEvent(Order, Customer, Money.Of(129.98m, "EUR"), Lines(), [], Raised)]);
 
         // Every bound was its quantity when that row was written (ADR-311), so the total is what was bound.
-        mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPlaced>().AuthorisationAmount.ShouldBe(129.98m);
+        OrderPlaced placed = mapped.ShouldHaveSingleItem().ShouldBeOfType<OrderPlaced>();
+        placed.AuthorisationAmount.ShouldBe(129.98m);
+        placed.PriceHeldUntil.ShouldBeNull();
+        placed.PriceLimit.ShouldBeNull();
     }
 
     [Fact]

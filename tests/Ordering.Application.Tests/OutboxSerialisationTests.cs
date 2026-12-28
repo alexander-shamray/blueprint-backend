@@ -203,7 +203,18 @@ public class OutboxSerialisationTests
         private static readonly Dictionary<Type, object> Samples = new()
         {
             [typeof(OrderPlacedDomainEvent)] =
-                new OrderPlacedDomainEvent(Order, Customer, Total, Lines, [], Raised, Total, Breakdown, Charges),
+                new OrderPlacedDomainEvent(
+                    Order,
+                    Customer,
+                    Total,
+                    Lines,
+                    [],
+                    Raised,
+                    Total,
+                    Breakdown,
+                    Charges,
+                    Raised.AddMinutes(15),
+                    Raised.AddMinutes(60)),
             [typeof(OrderStockConfirmedDomainEvent)] =
                 new OrderStockConfirmedDomainEvent(Order, Total, Raised),
             [typeof(OrderConfirmedDomainEvent)] = new OrderConfirmedDomainEvent(

@@ -594,8 +594,22 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasDefaultValueSql("N'[]'");
 
+                    b.Property<int>("PaymentAttempt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTimeOffset>("PlacedAt")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("PriceHeldUntil")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset?>("PriceLimit")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<long?>("PriceWindow")
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("PricesIncludeTax")
                         .ValueGeneratedOnAdd()

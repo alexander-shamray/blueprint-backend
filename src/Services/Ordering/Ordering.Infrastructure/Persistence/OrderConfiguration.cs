@@ -177,6 +177,13 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasColumnName("PaymentKept")
             .HasPrecision(OrderAmounts.Precision, OrderAmounts.Scale);
 
+        // Null on a row older than the columns, or one the release beside this inserts: held to no time. The window is
+        // in ticks, since a time column stops short of a day and an operator may state more.
+        builder.Property(o => o.PriceHeldUntil);
+        builder.Property(o => o.PriceWindow).HasConversion<long?>();
+        builder.Property(o => o.PriceLimit);
+        builder.Property(o => o.PaymentAttempt).HasDefaultValue(1);
+
         // A packer's claim, in fields the aggregate alone reads as one; gone once the order is packed (ADR-330).
         builder
             .Property<PackerId?>("_packingClaimedBy")

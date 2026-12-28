@@ -176,6 +176,7 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
             new PersonalDataErasureRepository(db),
             new CartRepository(db),
             new Caller(),
+            fixture.Factory.Services.GetRequiredService<IPriceHoldRules>(),
             TimeProvider.System);
         OrderPricer pricer = new(
             new ProjectedPriceReader(fixture.Factory.Services.GetRequiredService<IDbConnectionFactory>()),

@@ -52,6 +52,53 @@ public class OrderTests
         placed.OccurredAt.ShouldBe(Now);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Place_holds_the_prices_to_no_time_where_no_hold_is_on(bool stated)
+    {
+        Order order = PlacedUnder(stated ? PriceHoldRules.Off : null, AnItem());
+
+        order.PriceHeldUntil.ShouldBeNull();
+        order.PriceWindow.ShouldBeNull();
+        order.PriceLimit.ShouldBeNull();
+        order.PaymentAttempt.ShouldBe(1);
+        OrderPlacedDomainEvent placed = order.DomainEvents.OfType<OrderPlacedDomainEvent>().Single();
+        placed.PriceHeldUntil.ShouldBeNull();
+        placed.PriceLimit.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Place_holds_the_prices_by_the_unit_price_and_the_total_and_says_until_when()
+    {
+        PriceHoldRules hold = PriceHoldRules.Off with
+        {
+            Enabled = true,
+            DefaultWindow = TimeSpan.FromMinutes(30),
+            Rules =
+            [
+                new PriceHoldRule("EUR", PriceMeasure.UnitPrice, 20m, null, TimeSpan.FromMinutes(12)),
+                new PriceHoldRule("EUR", PriceMeasure.OrderTotal, 100m, null, TimeSpan.FromMinutes(20))
+            ],
+            OverallLimit = TimeSpan.FromMinutes(70)
+        };
+
+        // Ten a piece, so only the total of ten of them is above a rule's lowest.
+        Order order = PlacedUnder(hold, AnItem(10m, 10));
+
+        order.PriceWindow.ShouldBe(TimeSpan.FromMinutes(20));
+        order.PriceHeldUntil.ShouldBe(Now.AddMinutes(20));
+        order.PriceLimit.ShouldBe(Now.AddMinutes(70));
+        order.PaymentAttempt.ShouldBe(1);
+        OrderPlacedDomainEvent placed = order.DomainEvents.OfType<OrderPlacedDomainEvent>().Single();
+        placed.PriceHeldUntil.ShouldBe(order.PriceHeldUntil);
+        placed.PriceLimit.ShouldBe(order.PriceLimit);
+        PlacedUnder(hold, AnItem(10m), AnItem(25m)).PriceWindow.ShouldBe(TimeSpan.FromMinutes(12));
+    }
+
+    private static Order PlacedUnder(PriceHoldRules? hold, params OrderItem[] items) =>
+        Order.Place(new CustomerId(Guid.CreateVersion7()), AnAddress(), items, "EUR", [], Now, hold: hold);
+
     [Fact]
     public void Place_refuses_an_order_with_no_lines()
     {
