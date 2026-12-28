@@ -12,9 +12,11 @@ public static class DeclineReasons
     /// <summary>An attempt ended so that the next may take a new amount; no decline is published for it.</summary>
     public const string Repriced = "repriced";
 
-    /// <summary>Why a payment that never had its verdict was ended: a supplement is only waited for while its proposal
-    /// is, whatever closed that (ADR-372).</summary>
-    public static string Ending(PaymentIntentId payment) => payment.IsSupplement ? ProposalClosed : OrderCancelled;
+    /// <summary>Why a payment that never had its verdict was ended: a new price, or else a supplement is only waited
+    /// for while its proposal is, whatever closed that (ADR-372).</summary>
+    /// <param name="recorded">The reason its intent holds.</param>
+    public static string Ending(PaymentIntentId payment, string? recorded) =>
+        recorded == Repriced ? Repriced : payment.IsSupplement ? ProposalClosed : OrderCancelled;
 
     /// <summary>ADR-234's: money a channel took in one step, returned under an id of its own.</summary>
     public const string OneStepUnsupported = "one_step_unsupported";

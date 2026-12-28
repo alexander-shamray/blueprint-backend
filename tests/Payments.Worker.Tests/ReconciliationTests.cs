@@ -452,6 +452,115 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
             .ShouldBe(["payments", "void"]);
     }
 
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(61, 1)]
+    [InlineData(30, 1500)]
+    [InlineData(61, 1500)]
+    public async Task An_ended_attempt_nothing_is_held_for_says_so_once_no_start_can_be_in_flight(
+        int endedSecondsAgo,
+        int openedMinutesBefore)
+    {
+        // The last two are past the grace, whose last check must not leave the end unsaid.
+        DateTimeOffset opened = Due.AddMinutes(-openedMinutesBefore);
+        Guid order = await SeedAsync("Cancelled", "", opened, order: Unheld);
+        await EndedAsync(order, Now.AddSeconds(-endedSecondsAgo));
+        await using Factory worker = Worker();
+        bool said = endedSecondsAgo > 60;
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unheld]);
+
+        (await RowAsync(order)).ShouldBe(
+            said ? "Cancelled|none|unleased|1" : $"Cancelled|{Now.AddMinutes(1):O}|unleased|1");
+        (await StagedAsync("PaymentAttemptEnded")).ShouldBe(said ? 1 : 0);
+        fixture.Provider.LogEntries.ShouldAllBe(e => e.RequestMessage!.Method == "GET");
+    }
+
+    [Fact]
+    public async Task An_ended_attempt_its_provider_holds_under_the_key_is_undone_and_then_says_so()
+    {
+        Guid order = await SeedAsync("Cancelled", "", Due, order: Held);
+        await EndedAsync(order, Now.AddSeconds(-5));
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Restarted]);
+
+        (await RowAsync(order)).ShouldBe("Cancelled|none|unleased|1");
+        (await StagedAsync("PaymentAttemptEnded")).ShouldBe(1);
+        fixture.Provider.LogEntries
+            .Where(e => e.RequestMessage?.Method == "POST")
+            .Select(e => e.RequestMessage!.AbsolutePath.Split('/')[^1])
+            .ShouldBe(["payments", "void"]);
+    }
+
+    [Theory]
+    [InlineData("psp_1", "void")]
+    [InlineData("psp_06_a", "refunds")]
+    public async Task Late_money_for_an_ended_attempt_goes_back_with_no_review_and_leaves_the_next_attempt(
+        string reference,
+        string undone)
+    {
+        Guid order = await SeedAsync("Cancelled", reference, Due);
+        await EndedAsync(order, Now.AddMinutes(-5));
+        await fixture.ExecuteAsync(
+            """
+            UPDATE payments.PaymentOrders
+            SET Attempt = 2, TotalAmount = 56, AuthorisationAmount = 56
+            WHERE OrderId = {0};
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, CreatedAt)
+            VALUES ({0}, -1, 'Authorised', 56, 'EUR', 'default', 'psp_live', {1});
+            """,
+            order,
+            Now.AddMinutes(-4));
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Returned]);
+
+        var call = fixture.Provider.LogEntries.Where(e => e.RequestMessage?.Method == "POST").ShouldHaveSingleItem();
+        call.RequestMessage!.AbsolutePath.ShouldBe($"/v2/payments/{reference}/{undone}");
+        if (undone == "refunds")
+        {
+            call.RequestMessage.Body.ShouldNotBeNull().ShouldContain("\"repriced\"");
+            (await fixture.ScalarAsync<string>(
+                "SELECT Value = Reason FROM payments.Refunds WHERE OrderId = {0}",
+                order)).ShouldBe(DeclineReasons.Repriced);
+        }
+
+        (await LateAsync(order)).ShouldBe("reported|returned");
+        (await ReportsAsync()).ShouldBe(0, "the order goes on, so no person reviews it");
+        (await fixture.ScalarAsync<string>(
+            """
+            SELECT Value = CONCAT(Status, '|', Amount, '|', DeclineReason, '|', CheckAttempts)
+            FROM payments.PaymentIntents
+            WHERE OrderId = {0} AND Sequence = -1
+            """,
+            order)).ShouldBe("Authorised|56.0000||0");
+    }
+
+    [Fact]
+    public async Task Late_money_for_an_ended_attempt_its_provider_will_not_return_is_counted_unreturned()
+    {
+        Guid order = await SeedAsync("Cancelled", "psp_06_09_a", Due);
+        await EndedAsync(order, Now.AddMinutes(-5));
+        await using Factory worker = Worker();
+        List<(string Instrument, string? Outcome)> seen = [];
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == ReconciliationMetrics.MeterName)
+                l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((i, _, tags, _) => seen.Add((i.Name, Tag(tags, "outcome"))));
+        listener.Start();
+
+        (await Pass(worker)).ShouldBe([ReconciliationOutcomes.Unreturned]);
+
+        seen.ShouldContain(("payments.reconciliation", ReconciliationOutcomes.Unreturned));
+        (await LateAsync(order)).ShouldBe("reported|owed");
+        (await RowAsync(order)).ShouldBe($"Cancelled|{Now.AddMinutes(15):O}|unleased|1");
+    }
+
     [Fact]
     public async Task An_intent_no_check_can_tell_anything_about_is_never_claimed()
     {
@@ -950,6 +1059,16 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
                     $"{{\"reference\":\"{reference}\",\"status\":\"captured\",\"authorisedMinor\":4210," +
                     "\"capturedMinor\":4210,\"currency\":\"EUR\",\"refunds\":[{" +
                     $"\"refundId\":\"{refund}\",\"status\":\"{status}\",\"amountMinor\":{minor}}}]}}"));
+
+    /// <summary>Makes the seeded payment an attempt a new price ended, as the unit that ends it writes both.</summary>
+    private Task EndedAsync(Guid order, DateTimeOffset endedAt) =>
+        fixture.ExecuteAsync(
+            """
+            UPDATE payments.PaymentIntents SET DeclineReason = 'repriced' WHERE OrderId = {0};
+            UPDATE payments.PaymentOrders SET EndedAttempt = 1, AttemptEndedAt = {1} WHERE OrderId = {0};
+            """,
+            order,
+            endedAt);
 
     private Task DueAgainAsync(Guid order) =>
         fixture.ExecuteAsync("UPDATE payments.PaymentIntents SET NextCheckAt = {1} WHERE OrderId = {0}", order, Due);

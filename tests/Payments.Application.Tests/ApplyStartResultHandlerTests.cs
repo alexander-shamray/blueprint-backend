@@ -66,6 +66,115 @@ public class ApplyStartResultHandlerTests
         return intent;
     }
 
+    /// <summary>An attempt ended while its provider was asked, so its end is not said yet.</summary>
+    private PaymentIntent Ended()
+    {
+        PaymentIntent intent = Pending();
+        intent.EndAttempt(Now.AddSeconds(-1), settled: false).ShouldBeTrue();
+        return intent;
+    }
+
+    private static void ShouldSayTheEndOnce(PaymentIntent intent)
+    {
+        intent.IsSettledAttempt.ShouldBeTrue();
+        intent.DomainEvents.ShouldHaveSingleItem()
+            .ShouldBe(new PaymentAttemptEndedDomainEvent(intent.Order, 1, Now));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_answer_for_an_ended_attempt_is_voided_and_then_its_end_is_said(bool awaitingCustomer)
+    {
+        PaymentIntent intent = Ended();
+        StartResult answer = awaitingCustomer ? Waiting : new StartResult.Authorised("psp_1");
+
+        await Apply(intent, answer);
+        await Apply(intent, answer);
+
+        _provider.Voids.ShouldHaveSingleItem().ShouldBe(new VoidRequest(intent.Id.Key, "psp_1"));
+        intent.Reference.ShouldBe("psp_1");
+        ShouldSayTheEndOnce(intent);
+    }
+
+    [Fact]
+    public async Task A_captured_answer_for_an_ended_attempt_is_refunded_and_then_its_end_is_said()
+    {
+        PaymentIntent intent = Ended();
+
+        await Apply(intent, new StartResult.Captured("psp_1"));
+
+        _provider.Refunds.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
+        _provider.Voids.ShouldBeEmpty();
+        _refunds.Added.ShouldHaveSingleItem().Status.ShouldBe(RefundStatus.Succeeded);
+        ShouldSayTheEndOnce(intent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_answer_that_opened_nothing_for_an_ended_attempt_says_its_end(bool onDelivery)
+    {
+        PaymentIntent intent = Ended();
+        StartResult answer = onDelivery ? new StartResult.OnDelivery("ord_1") : new StartResult.Declined("declined");
+
+        await Apply(intent, answer);
+        await Apply(intent, answer);
+
+        _provider.Voids.ShouldBeEmpty();
+        _provider.Refunds.ShouldBeEmpty();
+        intent.DeclineReason.ShouldBe(DeclineReasons.Repriced);
+        ShouldSayTheEndOnce(intent);
+    }
+
+    [Fact]
+    public async Task An_ended_attempt_whose_payment_could_not_be_undone_has_not_said_its_end()
+    {
+        PaymentIntent voided = Ended();
+        _provider.VoidFault = new PaymentProviderUnavailableException("down");
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(
+            () => Apply(voided, new StartResult.Authorised("psp_1")));
+
+        PaymentIntent refunded = Ended();
+        _provider.RefundAnswer = new RefundResult.Accepted();
+        await Should.ThrowAsync<PaymentMismatchException>(() => Apply(refunded, new StartResult.Captured("psp_1")));
+
+        foreach (PaymentIntent intent in new[] { voided, refunded })
+        {
+            intent.DomainEvents.ShouldBeEmpty();
+            intent.IsSettledAttempt.ShouldBeFalse("its check is still owed, and asks again");
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_later_than_the_end_was_said_is_still_undone_and_says_nothing_more()
+    {
+        PaymentIntent intent = Ended();
+        intent.SettleEndedAttempt(Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+
+        await Apply(intent, new StartResult.Authorised("psp_1"));
+
+        _provider.Voids.ShouldHaveSingleItem().Reference.ShouldBe("psp_1");
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_answer_that_opened_nothing_for_a_cancelled_order_changes_nothing(bool onDelivery)
+    {
+        PaymentIntent intent = Cancelled();
+        DateTimeOffset? owed = intent.NextCheckAt;
+
+        await Apply(
+            intent,
+            onDelivery ? new StartResult.OnDelivery("ord_1") : new StartResult.Declined("card_declined"));
+
+        intent.DomainEvents.ShouldBeEmpty();
+        intent.NextCheckAt.ShouldBe(owed.ShouldNotBeNull());
+    }
+
     [Fact]
     public async Task An_authorised_answer_authorises_the_pending_intent()
     {

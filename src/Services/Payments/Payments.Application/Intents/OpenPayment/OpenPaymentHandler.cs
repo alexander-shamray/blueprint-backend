@@ -65,7 +65,10 @@ public sealed class OpenPaymentHandler(
                 new OpenedPayment(
                     existing.Channel,
                     again,
-                    again is not null && existing.Status == PaymentIntentStatus.Cancelled));
+                    again is not null && existing.Status == PaymentIntentStatus.Cancelled,
+                    EndIsDue: again is not null &&
+                        existing.IsEndedAttempt &&
+                        record!.NoStartInFlight(clock.GetUtcNow())));
         }
 
         if (payment.IsSupplement)

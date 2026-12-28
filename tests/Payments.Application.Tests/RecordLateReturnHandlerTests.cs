@@ -1,5 +1,5 @@
 using Common.Application;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation;
 using Payments.Application.Reconciliation.RecordLateReturn;
@@ -22,6 +22,7 @@ public class RecordLateReturnHandlerTests
     private readonly LockingOrderStore _orders = new();
     private readonly RecordingIntents _intents;
     private readonly RecordingRefunds _refunds = new();
+    private readonly ErrorLogger _errors = new();
 
     public RecordLateReturnHandlerTests() => _intents = new RecordingIntents(_orders);
 
@@ -53,7 +54,7 @@ public class RecordLateReturnHandlerTests
         bool inFlight = false)
     {
         RecordLateReturnHandler handler =
-            new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
+            new(_orders, _intents, _refunds, new FixedClock(Now), _errors);
 
         Result<string> result = await handler.HandleAsync(
             new RecordLateReturnCommand(intent.Id, reference, refusal, refund, inFlight),
@@ -89,6 +90,34 @@ public class RecordLateReturnHandlerTests
 
         (await Record(intent)).ShouldBe(ReconciliationOutcomes.Returned);
         intent.NextCheckAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Late_money_of_an_ended_attempt_that_is_refused_back_is_an_error_and_its_refund_says_repriced()
+    {
+        PaymentIntent intent = PaymentIntent.Open(
+            PaymentIntentId.First(OrderId.New()),
+            42.10m,
+            "EUR",
+            "default",
+            Now.AddMinutes(-5));
+        PaymentAction action = new(PaymentAction.Redirect, "https://pay.invalid/1", Now.AddMinutes(15));
+        intent.RequireAction(Reference, action, Now.AddMinutes(-5));
+        intent.EndAttempt(Now.AddMinutes(-1), settled: true).ShouldBeTrue();
+        intent.ReportPaidAfterCancellation(Now).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        _intents.Seed(intent);
+
+        (await Record(
+            intent,
+            "refund_window_closed",
+            refund: new LateRefund(42.10m, "EUR", ProviderRefund.Failed))).ShouldBe(ReconciliationOutcomes.Unreturned);
+
+        _errors.Errors.ShouldHaveSingleItem().ShouldContain("refund_window_closed");
+        Refund row = _refunds.Added.ShouldHaveSingleItem();
+        row.Reason.ShouldBe(DeclineReasons.Repriced);
+        row.Status.ShouldBe(RefundStatus.Failed);
+        intent.OwesReturn.ShouldBeTrue();
     }
 
     [Fact]
@@ -194,12 +223,34 @@ public class RecordLateReturnHandlerTests
     public async Task An_order_with_no_payment_is_stale()
     {
         RecordLateReturnHandler handler =
-            new(_orders, _intents, _refunds, new FixedClock(Now), NullLogger<RecordLateReturnHandler>.Instance);
+            new(_orders, _intents, _refunds, new FixedClock(Now), _errors);
 
         Result<string> result = await handler.HandleAsync(
             new RecordLateReturnCommand(PaymentIntentId.First(new OrderId(Guid.NewGuid())), Reference, null),
             TestContext.Current.CancellationToken);
 
         result.Value.ShouldBe(ReconciliationOutcomes.Stale);
+    }
+
+    /// <summary>Keeps the lines logged as errors, which are the ones a person is called by.</summary>
+    private sealed class ErrorLogger : ILogger<RecordLateReturnHandler>
+    {
+        public List<string> Errors { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error)
+                Errors.Add(formatter(state, exception));
+        }
     }
 }

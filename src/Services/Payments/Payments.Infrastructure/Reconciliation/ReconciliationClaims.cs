@@ -22,7 +22,8 @@ internal sealed record ReconciliationWork(
     string? TraceState,
     DateTimeOffset LockedUntil,
     Guid RefundIdKey,
-    DateTimeOffset NextCheckAt)
+    DateTimeOffset NextCheckAt,
+    string? EndedReason)
 {
     public PaymentIntentId Payment => new(new OrderId(OrderId), Sequence);
 }
@@ -58,7 +59,8 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         SET LockedUntil = DATEADD(second, @LeaseSeconds, @Now)
         OUTPUT inserted.OrderId, inserted.Sequence, inserted.Status, inserted.Channel, inserted.Reference,
             inserted.Amount, inserted.Currency, inserted.CreatedAt, inserted.CheckAttempts, inserted.TraceParent,
-            inserted.TraceState, inserted.LockedUntil, inserted.RefundIdKey, inserted.NextCheckAt;
+            inserted.TraceState, inserted.LockedUntil, inserted.RefundIdKey, inserted.NextCheckAt,
+            inserted.DeclineReason AS EndedReason;
         """;
 
     // Only while the lease is still this pass's. A row whose check is no longer owed keeps none, and one made due

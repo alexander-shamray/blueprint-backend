@@ -136,6 +136,7 @@ public class PaymentAttemptTests
 
         opened.Start.ShouldNotBeNull().IdempotencyKey.ShouldBe($"start:{_order.Value}");
         opened.Cancelled.ShouldBeTrue();
+        opened.EndIsDue.ShouldBeTrue("it ended twenty minutes ago, so no Start is in flight");
         _intents.Added.ShouldBeEmpty();
     }
 

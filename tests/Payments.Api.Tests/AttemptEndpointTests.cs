@@ -230,6 +230,33 @@ public sealed class AttemptEndpointTests(ServiceFixture fixture) : IAsyncLifetim
         Keys("/void").ShouldBe([$"void:{order}"]);
     }
 
+    [Fact]
+    public async Task An_attempt_ended_while_its_provider_starts_it_is_answered_once_the_payment_is_voided()
+    {
+        Guid order = Guid.CreateVersion7();
+        await PublishAsync(Placed(order));
+        using ProviderGate gate = fixture.PauseNextStart();
+        Guid authorise = Guid.CreateVersion7();
+        await PostAsync(new AuthorisePayment(order, 45m, "EUR"), authorise);
+        await gate.Reached.WaitAsync(DeliveryBudget, Ct);
+
+        await SendAsync(new EndPaymentAttempt(order, 1));
+
+        (await RowsAsync(order)).ShouldBe(["0|Cancelled|45.0000"]);
+        (await EndedAttemptAsync(order)).ShouldBe(1);
+        (await StagedAsync(nameof(PaymentAttemptEnded))).ShouldBe(0, "the provider holds a payment nobody has undone");
+        Keys("/void").ShouldBeEmpty();
+
+        gate.Release();
+        await DrainedAsync(authorise);
+
+        Keys("/void").ShouldBe([$"void:{order}"]);
+        Keys("/v2/payments").ShouldBe([$"start:{order}"]);
+        (await StagedAsync(nameof(PaymentAttemptEnded))).ShouldBe(1);
+        (await StagedAsync("." + nameof(PaymentAuthorised))).ShouldBe(0);
+        (await StagedAsync("." + nameof(PaymentDeclined))).ShouldBe(0);
+    }
+
     private static string Reference(Guid order) => $"psp_03_{order}";
 
     /// <summary>An order of 45 whose first attempt waits on its customer, as the simulator reads it.</summary>
@@ -301,13 +328,18 @@ public sealed class AttemptEndpointTests(ServiceFixture fixture) : IAsyncLifetim
         where T : class
     {
         Guid id = messageId ?? Guid.CreateVersion7();
+        await PostAsync(message, id);
+        await DrainedAsync(id);
+    }
 
+    /// <summary>Sends without waiting, for a consumer the test holds.</summary>
+    private async Task PostAsync<T>(T message, Guid id)
+        where T : class
+    {
         // IBus rather than a resolved ISendEndpointProvider: the registered provider is scoped.
         ISendEndpointProvider sender = fixture.Factory.Services.GetRequiredService<IBus>();
         ISendEndpoint endpoint = await sender.GetSendEndpoint(new Uri($"queue:{MessagingRegistration.CommandsQueue}"));
         await endpoint.Send(message, c => c.MessageId = id, Ct);
-
-        await DrainedAsync(id);
     }
 
     private async Task PublishAsync<T>(T message)

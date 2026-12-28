@@ -8,6 +8,7 @@ using Common.Infrastructure.Switching;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Provider;
 using Payments.Application.Reconciliation.EndUnansweredChecks;
@@ -62,6 +63,8 @@ public class HostCompositionTests(HostCompositionTests.Factory factory) : IClass
         Registered.ShouldContain(d => d.ServiceType == typeof(ICommandHandler<StartPaymentCommand, Result<string>>));
         Registered.ShouldContain(d =>
             d.ServiceType == typeof(ICommandHandler<EndUnansweredChecksCommand, Result<string>>));
+        Registered.ShouldContain(d =>
+            d.ServiceType == typeof(ICommandHandler<SettleUnansweredAttemptCommand, Result>));
         Registered.ShouldContain(d => d.ServiceType == typeof(IPaymentChannels));
     }
 
