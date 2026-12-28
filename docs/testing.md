@@ -257,6 +257,13 @@ Bind to `127.0.0.1`. An address nobody chose usually comes from a
 referenced host's own `appsettings.json` is kept out of the root of the test's
 output, where a server the test starts would read it.
 
+**A test process that asks the system's resolver for another machine by a bare
+name fails its run too**, through `tests/ResolverGuard.cs`, linked and reported
+the same way. A bare name has no dot and is neither `localhost` nor the
+machine's own; Windows asks the whole network for one. A name under `.invalid`
+passes. It sees the runtime's own lookups only, so one a native client makes,
+as SqlClient's on Windows, goes unseen.
+
 ## Categories
 
 Every test that needs a container carries `Category=Integration`. Everything
