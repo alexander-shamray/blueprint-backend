@@ -112,8 +112,8 @@ public sealed class PushOptionsTests
     }
 
     [Theory]
-    [InlineData(FcmOptions.PrivateKeyKey, "is not an RSA key in PEM")]
-    [InlineData(ApnsOptions.PrivateKeyKey, "is not an EC key in PEM")]
+    [InlineData(FcmOptions.PrivateKeyKey, "is not an RSA private key in PEM")]
+    [InlineData(ApnsOptions.PrivateKeyKey, "is not a P-256 private key in PEM")]
     public void A_key_that_is_not_pem_stops_the_host(string key, string message)
     {
         Dictionary<string, string?> settings = PushSettings.Both("http://push-simulator/");
@@ -125,6 +125,42 @@ public sealed class PushOptionsTests
         Should
             .Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate())
             .Message.ShouldContain(message);
+    }
+
+    [Theory]
+    [InlineData(FcmOptions.PrivateKeyKey, "rsa-public", "is not an RSA private key in PEM")]
+    [InlineData(FcmOptions.PrivateKeyKey, "p256", "is not an RSA private key in PEM")]
+    [InlineData(ApnsOptions.PrivateKeyKey, "p256-public", "is not a P-256 private key in PEM")]
+    [InlineData(ApnsOptions.PrivateKeyKey, "p384", "is not a P-256 private key in PEM")]
+    public void A_key_the_provider_could_not_sign_with_stops_the_host(string key, string kind, string message)
+    {
+        // Each is well-formed PEM, so only the signature a send needs tells it from the key asked for.
+        Dictionary<string, string?> settings = PushSettings.Both("http://push-simulator/");
+        settings[key] = Pem(kind);
+
+        using ServiceProvider provider = PushSettings.Registered(Environments.Development, settings)
+            .BuildServiceProvider();
+
+        Should
+            .Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate())
+            .Message.ShouldContain(message);
+    }
+
+    [Theory]
+    [InlineData(FcmOptions.BaseUrlKey)]
+    [InlineData(FcmOptions.TokenUriKey)]
+    [InlineData(ApnsOptions.BaseUrlKey)]
+    public void Outside_development_a_relative_address_is_refused_by_name(string key)
+    {
+        Dictionary<string, string?> settings = Production();
+        settings[key] = "push.example.test/";
+
+        using ServiceProvider provider = PushSettings.Registered(Environments.Production, settings)
+            .BuildServiceProvider();
+
+        Should
+            .Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate())
+            .Message.ShouldContain($"{key} is not an absolute HTTP URL");
     }
 
     [Fact]
@@ -149,6 +185,21 @@ public sealed class PushOptionsTests
         settings[FcmOptions.PrivateKeyKey] = RsaKey();
         settings[ApnsOptions.PrivateKeyKey] = EcKey();
         return settings;
+    }
+
+    private static string Pem(string kind)
+    {
+        using RSA rsa = RSA.Create(2048);
+        using ECDsa p256 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using ECDsa p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+
+        return kind switch
+        {
+            "rsa-public" => rsa.ExportSubjectPublicKeyInfoPem(),
+            "p256-public" => p256.ExportSubjectPublicKeyInfoPem(),
+            "p256" => p256.ExportPkcs8PrivateKeyPem(),
+            _ => p384.ExportPkcs8PrivateKeyPem()
+        };
     }
 
     private static string RsaKey()
