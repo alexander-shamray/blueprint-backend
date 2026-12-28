@@ -6,8 +6,11 @@ ADR-051's rebuild for the BFF's order projection. It sends each event
 delivered event still exists: its publisher's outbox. The second carries
 `OrderPacked` alone
 ([ADR-329](../../docs/backend-architecture/adr/ADR-329-the-buyers-order-detail-shows-what-was-ordered-the-unit-the-amount-to-authorise-and-when-it-was-packed-2488.md)),
-the third a proposed amendment and its two ends
-([ADR-335](../../docs/backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
+the third a proposed amendment and its ends
+([ADR-335](../../docs/backend-architecture/adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md))
+beside a held price's four events, its extension, its new price's proposal and
+end, and the re-pricing
+([ADR-416](../../docs/backend-architecture/adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)),
 and the fourth `ReceiptIssued`
 ([ADR-366](../../docs/backend-architecture/adr/ADR-366-a-customer-reads-their-orders-receipts-whose-customer-comes-on-the-packing-and-receipts-is-a-sixth-holder-2495.md)).
 
@@ -30,9 +33,10 @@ So, in order of preference:
    would only drop it, and the report counts it instead. A row
    processed after the run began is live traffic and is not sent either. A row
    whose inbox entry retention has purged is sent again, harmlessly, as the
-   projection's writes are set-once or take only a higher revision or a later
-   receipt. Nothing is deleted. This is the answer to a gap: an order stuck as
-   unattributed, a missing despatch.
+   projection's writes are set-once or take only a fact of a higher rank
+   ([§10.7](../../docs/backend-architecture/10-api-gateway.md)). Nothing is
+   deleted. This is the answer to a gap: an order stuck as unattributed, a
+   missing despatch.
 2. **Rebuild** — run with `--reset`. The projection's order rows, their lines
    and the four queues' inbox rows are deleted in one transaction, then the
    window is replayed. This is the answer to a projection that is *wrong*, not
