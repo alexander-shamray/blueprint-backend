@@ -50,6 +50,29 @@ public sealed class OperatorSwitchFileTests : IDisposable
         configuration["ConnectionStrings:Notifications"].ShouldBe("Server=from-the-secret");
     }
 
+    /// <summary>A read during a reload, made here from the filter, the one step of a load a caller holds.</summary>
+    [Fact]
+    public void A_read_while_the_file_reloads_never_sees_a_key_it_leaves_out()
+    {
+        const string LeftOut = "ConnectionStrings:Elsewhere";
+        File.WriteAllText(FilePath, $$"""{ "Switches": { "Off": [ "a" ] }, "{{LeftOut}}": "leaked" }""");
+        IConfigurationRoot? root = null;
+        List<string?> seen = [];
+        root = new ConfigurationBuilder()
+            .AddSwitchFile(FilePath, key =>
+            {
+                if (root is not null)
+                    seen.Add(root[LeftOut]);
+                return key != LeftOut;
+            })
+            .Build();
+
+        root.Reload();
+
+        seen.ShouldNotBeEmpty();
+        seen.ShouldAllBe(value => value == null);
+    }
+
     /// <summary>ADR-147's refusal reads a scalar at <c>Switches:Off</c>, so the filter must not be what hides
     /// one.</summary>
     [Fact]
