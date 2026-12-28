@@ -2195,7 +2195,10 @@ stateDiagram-v2
 
     AwaitingPayment --> AwaitingConfirmation : PaymentAuthorised (no cancellation observed) → ConfirmOrder
     AwaitingPayment --> Compensating : PaymentDeclined → ReleaseStock
-    AwaitingPayment --> Compensating : PaymentTimeout → ReleaseStock
+    AwaitingPayment --> Compensating : PaymentTimeout (no price held, or a check unanswered) → ReleaseStock
+    AwaitingPayment --> AwaitingPayment : PaymentTimeout (price held) → CheckHeldPrices
+    AwaitingPayment --> AwaitingPayment : OrderPriceHoldExtended → AuthorisePayment, the wait moved on
+    AwaitingPayment --> Compensating : OrderPricesMoved → ReleaseStock
     AwaitingPayment --> Compensating : OrderCancelled → ReleaseStock
     AwaitingPayment --> AwaitingPayment : StockReleased → cancellation recorded
     AwaitingPayment --> AwaitingPayment : PaymentAuthorised (cancellation observed) → FlagOrderForReview payment_authorised_during_compensation
@@ -2205,6 +2208,7 @@ stateDiagram-v2
     AwaitingConfirmation --> [*] : ConfirmationTimeout → FlagOrderForReview not_confirmed
     AwaitingConfirmation --> [*] : ShipmentDispatched → MarkOrderShipped (+ FlagOrderForReview cancelled_after_confirmation if a cancellation was observed)
     AwaitingConfirmation --> AwaitingConfirmation : StockReleased → cancellation recorded
+    AwaitingConfirmation --> AwaitingConfirmation : OrderPriceHoldExtended, OrderPricesMoved → absorbed
 
     Compensating --> Compensating : StockReleased → CancelOrder (stock half settled)
     Compensating --> Compensating : ReleaseTimeout → CancelOrder + FlagOrderForReview stock_not_released (stock half settled)
@@ -2212,10 +2216,10 @@ stateDiagram-v2
     Compensating --> Compensating : PaymentDeclined → verdict in
     Compensating --> Compensating : PaymentTimeout → verdict given up on
     Compensating --> Compensating : OrderConfirmed → FlagOrderForReview cancelled_after_confirmation
-    Compensating --> Compensating : OrderCancelled, StockReserved, StockReservationFailed → absorbed
+    Compensating --> Compensating : OrderCancelled, StockReserved, StockReservationFailed, OrderPriceHoldExtended, OrderPricesMoved → absorbed
     Compensating --> [*] : both halves settled
 
-    Confirmed --> Confirmed : OrderConfirmed → absorbed
+    Confirmed --> Confirmed : OrderConfirmed, OrderPriceHoldExtended, OrderPricesMoved → absorbed
     Confirmed --> Confirmed : StockReleased → cancellation recorded
     Confirmed --> [*] : ShipmentDispatched → MarkOrderShipped (+ FlagOrderForReview cancelled_after_confirmation if a cancellation was observed)
     Confirmed --> [*] : DespatchTimeout → FlagOrderForReview
@@ -2231,7 +2235,7 @@ would multiply inside the drawing:
 | Wait | Delay | Bounds |
 |---|---|---|
 | `StockTimeout` | `StockTimeoutDelay` | The stock service answering `ReserveStock` |
-| `PaymentTimeout` | `PaymentTimeoutDelay` | The payment service returning a verdict — longer, because a PSP retry is normal |
+| `PaymentTimeout` | `PaymentTimeoutDelay` | The payment service returning a verdict — longer, because a PSP retry is normal. Where the order's price is held to a time, the wait runs to that time instead, and the delay bounds the answer to `CheckHeldPrices` |
 | `ConfirmationTimeout` | `ConfirmationTimeoutDelay` | The saga's own service acknowledging its own `ConfirmOrder` — the one wait whose far end is this same service |
 | `ReleaseTimeout` | `ReleaseTimeoutDelay` | A `ReleaseStock` this saga sent while compensating |
 | `DespatchTimeout` | `DespatchTimeoutDelay` | Despatch, once the order is confirmed — days, because the far end is a warehouse |
@@ -2240,6 +2244,25 @@ Each delay is a default: the saga's host binds the `Saga` section over them,
 and a laptop's Compose override shortens all five so an expiry can be watched
 by hand
 ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)).
+
+**A held price's wait ends at an instant and not after a delay.** `OrderPlaced`
+carries `PriceHeldUntil`, and the timer is armed for what is left to it when the
+stock is reserved; an order with none waits `PaymentTimeoutDelay`, as every order
+did. At that instant the saga asks its own service whether the prices still stand,
+since only the order knows them
+([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
+`OrderPriceHoldExtended` moves the wait to a later instant and sends
+`AuthorisePayment` again, which the payment service acknowledges without starting
+anything; `OrderPricesMoved`, or no answer inside `PaymentTimeoutDelay`, ends the
+wait as a timeout does. None of these waits outlasts `PriceLimit`, which the order
+fixes when it is placed.
+
+**Each expiry carries the instant it was armed for**, `ArmedFor`, and one that is
+not the instance's `PaymentWaitEndsAt` changes nothing. The scheduler recalls
+nothing, so every timer an extension replaced still arrives. MassTransit discards
+it by its token, as *Saga state* below says; the instant is the second guard, for
+a message sent again by hand with no token. An expiry with no `ArmedFor` was armed
+for an order whose price is held to no time, or by an older release.
 
 `ConfirmationTimeoutDelay` is the one set against this repository's own
 mechanisms rather than against a peer — `RetryPolicy`'s ladder on
@@ -2277,10 +2300,10 @@ below and at the schedule that arms it.
 > order can carry a `stock_not_released` row and a
 > `payment_authorised_during_compensation` row at once.
 
-`OrderPlaced`, `OrderCancelled` and `OrderConfirmed` are all arrows coming from
-this service —
+`OrderPlaced`, `OrderCancelled`, `OrderConfirmed`, `OrderPriceHoldExtended` and
+`OrderPricesMoved` are all arrows coming from this service —
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-lists all three in its own Consumes column, for the same reason: a fact the
+lists each in its own Consumes column, for the same reason: a fact the
 service publishes is also a fact its workflow has to react to. `Compensating`
 writes each of them out, so the machine has a branch for them in every state
 it can reach one in. They are named rather than counted, because the property
@@ -2633,7 +2656,7 @@ When(StockReleased)
         settled => settled.Finalize())
 ```
 
-The payment timeout out of `AwaitingPayment` leaves the obligation set and
+The payment timeout that leaves `AwaitingPayment` leaves the obligation set and
 arms the wait a second time: a PSP that has not answered has not declined, and
 the authorisation it may still complete is what
 `payment_authorised_during_compensation` is for. One further window rather
@@ -2643,7 +2666,9 @@ second expiry stops asking for good. And a customer's cancellation out of
 the payment side, in the reference domain Payments
 ([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)), still owes
 an answer, so the wait armed with `AuthorisePayment` runs on into
-`Compensating`, which receives it.
+`Compensating`, which receives it. Where the order's price is held that wait may
+have most of the hold left to run, so the cancellation arms it again for
+`PaymentTimeoutDelay`.
 
 **A cancellation in flight is recorded before its own copy arrives, and every
 forward transition asks.** Here, in the reference domain
@@ -3264,6 +3289,15 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     public bool StockReleaseSettled { get; set; }
     public bool CancellationObserved { get; set; }
 
+    // A held price: when it stops being held and the latest it may be, both
+    // NULL where it is held to no time; the payment attempt under way; whether
+    // a CheckHeldPrices is unanswered; and when the payment wait now ends.
+    public DateTimeOffset? PriceHeldUntil { get; set; }
+    public DateTimeOffset? PriceLimit { get; set; }
+    public int PaymentAttempt { get; set; } = 1;
+    public bool PriceCheckPending { get; set; }
+    public DateTimeOffset? PaymentWaitEndsAt { get; set; }
+
     // One token per schedule — Unschedule needs the specific token, so two
     // waits cannot share a field.
     public Guid? StockTimeoutTokenId { get; set; }
@@ -3350,6 +3384,13 @@ CREATE TABLE ordering.OrderFulfilmentStates
     PaymentVerdictOutstanding  BIT              NOT NULL DEFAULT 0,
     StockReleaseSettled        BIT              NOT NULL DEFAULT 0,
     CancellationObserved       BIT              NOT NULL DEFAULT 0,
+    -- A held price, nullable or defaulted for the reason the flags are: an
+    -- instance the previous release starts holds no price, and waits as it did.
+    PriceHeldUntil             DATETIMEOFFSET   NULL,
+    PriceLimit                 DATETIMEOFFSET   NULL,
+    PaymentAttempt             INT              NOT NULL DEFAULT 1,
+    PriceCheckPending          BIT              NOT NULL DEFAULT 0,
+    PaymentWaitEndsAt          DATETIMEOFFSET   NULL,
     StockTimeoutTokenId        UNIQUEIDENTIFIER NULL,
     PaymentTimeoutTokenId      UNIQUEIDENTIFIER NULL,
     ConfirmationTimeoutTokenId UNIQUEIDENTIFIER NULL,
@@ -3422,6 +3463,7 @@ projection of events, so the two are separate sources and can differ.
 |---|---|
 | `stock_reservation` | `StockReserved` or `StockReservationFailed` |
 | `payment_verdict` | `PaymentAuthorised` or `PaymentDeclined` |
+| `price_check` | `OrderPriceHoldExtended` or `OrderPricesMoved`, this service's own, beside `payment_verdict` while the held price is compared |
 | `order_confirmation` | `OrderConfirmed`, this service's own |
 | `despatch` | `ShipmentDispatched` |
 | `stock_release` | `StockReleased` |
@@ -3516,10 +3558,11 @@ reason
 
 ### Who moves the order while the saga coordinates it
 
-The saga sends its own service four commands and the Accepts column of
+The saga sends its own service five commands, `CheckHeldPrices` the one that
+asks a question, and the Accepts column of
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
-lists those four, the three of a held price, `CheckHeldPrices`, `RepriceOrder`
-and `ExpirePriceWait`, which nothing sends yet
+lists those five, the other two of a held price, `RepriceOrder` and
+`ExpirePriceWait`, which nothing sends yet
 ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)),
 and `MarkOrderPacked`, `AmendOrder` and `CancelUnfilledOrder`,
 which a picking service sends and the saga never does
