@@ -43,6 +43,10 @@ ADR-337's statement that the buyer's read does not break the total down, and
 ADR-339's that it does not yet, hold no longer. A receipt is a document of its
 own and no part of this read.
 
+**Amended by [ADR-415](ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
+`OrderRepriced` writes the total and not the parts. Its own amounts are kept beside them, and the read lays them over
+the breakdown.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

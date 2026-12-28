@@ -33,9 +33,10 @@ public static class DependencyInjection
     /// <summary>ADR-329's packings, on an endpoint no earlier release listens on, as the renames are.</summary>
     public const string PackingsQueue = "bff-packing-events";
 
-    /// <summary>ADR-335's proposals and ADR-415's prices, on an endpoint no earlier release listens on, as the
-    /// packings are.</summary>
-    /// <remarks>The prices joined it before any release published one, so no replica could skip one (ADR-026).</remarks>
+    /// <summary>ADR-335's proposals, on an endpoint no earlier release listens on, as the packings are, and ADR-415's
+    /// prices.</summary>
+    /// <remarks>The release before listens here and would skip a price, so none is published until this one is on every
+    /// replica (ADR-026).</remarks>
     public const string AmendmentsQueue = "bff-amendment-events";
 
     /// <summary>ADR-366's issued receipts, on an endpoint no earlier release listens on, as the packings are.</summary>

@@ -47,6 +47,10 @@ of the payment only when it ends, as before.
 `tools/bff-replay` replays `PaymentCaptured` too, so "now nine" above is
 ten.
 
+**Amended by [ADR-415](ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)**:
+a re-priced order has a later attempt at its payment, whose action replaces the earlier one's, and a re-pricing clears
+the action of an attempt before its own.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

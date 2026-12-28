@@ -253,7 +253,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |
 |---|---|---|---|---|
 | **Catalog** | Product, its Price | `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed` | `StockLevelChanged` | — |
-| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced` (nothing publishes it yet, [ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)), `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentAttemptEnded` (nothing consumes it yet, ADR-413), `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
+| **Ordering** | Order, OrderLine, the fulfilment saga, a customer's cart ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)) and a visitor's ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), what customers share of their carts and return ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), and what a customer buys regularly ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)) | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced` (nothing publishes it yet, [ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)), `OrderPriceHoldExtended`, `OrderPriceProposed`, `OrderPriceProposalClosed` (nothing publishes these three yet, [ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)), `OrderCancelled`, `RegularPurchasesRunningOut` | `OrderPlaced` (its own — the saga starts on it), `OrderCancelled` (its own — the saga stops on it), `OrderConfirmed` (its own — the saga waits on it), `ProductPublished`, `PriceChanged`, `ProductDiscontinued`, `ProductIdentifiersChanged`, `ProductSuspended`, `ProductResumed`, `ProductRenamed`, `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `PaymentAuthorised`, `PaymentDeclined`, `PaymentAttemptEnded` (nothing consumes it yet, ADR-413), `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined`, `PaymentReportedAfterCancellation`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefundFailed`, `ReceiptFailed`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
 | **Inventory** | StockItem ([ADR-318](adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md)), Reservation, Location ([ADR-317](adr/ADR-317-a-location-is-data-inventory-keeps-a-person-creates-it-disabled-and-todays-stock-is-the-first-locations-2497.md)) | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `OrderAmended`, `OrderCancelled`, `ShipmentDispatched` | `ReserveStock`, `ReleaseStock` |
 | **Payments** | PaymentIntent, Refund | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `PaymentAttemptEnded`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `OrderPlaced`, `OrderRepriced`, `OrderAmended`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderCancelled`, `ShipmentDispatched`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | `AuthorisePayment`, `EndPaymentAttempt`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | **Shipping** | Shipment, TrackingEvent | `ShipmentDispatched`, `ShipmentDelivered` | `OrderConfirmed`, `OrderPacked`, `OrderCancelled`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
@@ -261,7 +261,7 @@ holds every row to what its host's code publishes, consumes and accepts.
 | **Privacy** | ErasureRequest | `PersonalDataDeleteRequested`, `WorkerPersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — | `PersonalDataDeleteCompleted` |
 | **Receipts** | Its copy of an order as packed and paid, and Receipt, one row for each that is due ([ADR-354](adr/ADR-354-receipts-is-a-service-of-its-own-and-a-sale-receipt-is-due-once-a-packed-orders-total-is-taken-2495.md)) | `ReceiptIssued`, `ReceiptFailed` | `OrderPacked`, `OrderCancelled`, `PaymentCaptured`, `PaymentRefunded`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 | **Exchange** | ImportFlow, how far each flow has been read; the refusals that stand; which product each external identifier names ([ADR-368](adr/ADR-368-exchange-reads-an-erp-page-by-page-and-hands-each-record-to-its-owner-2499.md)); SaleOrder, an order as packed with a document for each location the ERP counts ([ADR-370](adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)) | — | `OrderPacked`, `OrderCancelled`, `ShipmentDelivered` | — |
-| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ReceiptIssued`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
+| **Web.Bff** — a host, not a service ([§4.1](04-solution-structure.md)) | The buyer's order projection, a read model of other services' facts ([ADR-051](adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)), and a customer's saved addresses, the one fact it owns ([ADR-107](adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)) | — | `OrderPlaced`, `OrderConfirmed`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced`, `OrderPriceHoldExtended`, `OrderPriceProposed`, `OrderPriceProposalClosed`, `OrderPacked`, `OrderCancelled`, `PaymentAuthorised`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentRefunded`, `ShipmentDispatched`, `ShipmentDelivered`, `ReceiptIssued`, `ProductPublished`, `ProductRenamed`, `PersonalDataDeleteRequested`, `PersonalDataDeleteClosed` | — |
 
 ## E.2 §4: the solution tree and the scaffold
 
@@ -1191,7 +1191,7 @@ namespace per owning service and version, and every event is an
 
 | Owner | Events it publishes | Commands it accepts |
 |---|---|---|
-| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced`, `OrderCancelled`, `RegularPurchasesRunningOut` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
+| Ordering | `OrderPlaced`, `OrderConfirmed`, `OrderPacked`, `OrderAmended`, `OrderAmendmentProposed`, `OrderAmendmentAccepted`, `OrderAmendmentClosed`, `OrderRepriced`, `OrderPriceHoldExtended`, `OrderPriceProposed`, `OrderPriceProposalClosed`, `OrderCancelled`, `RegularPurchasesRunningOut` | `CancelOrder`, `ConfirmOrder`, `MarkOrderShipped`, `MarkOrderPacked`, `AmendOrder`, `CancelUnfilledOrder`, `FlagOrderForReview` |
 | Inventory | `StockReserved`, `StockReservationFailed`, `StockReleased`, `StockMoveFailed`, `StockLevelChanged` | `ReserveStock`, `ReleaseStock` |
 | Payments | `PaymentAuthorised`, `PaymentDeclined`, `PaymentActionRequired`, `PaymentCaptured`, `PaymentCaptureFailed`, `PaymentRefunded`, `PaymentRefundFailed`, `PaymentReportedAfterCancellation`, `PaymentAttemptEnded`, `SupplementaryPaymentAuthorised`, `SupplementaryPaymentDeclined` | `AuthorisePayment`, `EndPaymentAttempt`, `AuthoriseSupplementaryPayment`, `CapturePayment`, `RefundPayment` |
 | Shipping | `ShipmentDispatched`, `ShipmentDelivered` | |
@@ -1239,7 +1239,9 @@ only `QuantityAvailable` is unchanged
 and neither do the three events of a proposal
 ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)),
 nor does `OrderRepriced`, whose `RepricedLine` is a record of its own and names its line by id
-([ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)).
+([ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)),
+nor do the three events of a held price, one of which has a `ProposedPrice` for each line whose price changed
+([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 `RegularPurchasesRunningOut` is about no order: it names a reminder, the
 customer and their `ErasedUnder`, and no product
 ([ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
@@ -1407,9 +1409,9 @@ A refund has an id of its own, and an order may have several. Payments accepts
 /v1/payments/{orderId}/refunds`, for a captured payment's money in full or in
 part; the saga sends none. `PaymentRefunded` is published once for each refund
 that succeeds, with that refund's amount, and the BFF's projection keeps each
-one and reads their sum. A refund its provider fails is `PaymentRefundFailed`,
-which Ordering consumes on `ordering-commands` and raises as a `refund_failed`
-review
+one that names no `EndedAttempt` and reads their sum. A refund its provider
+fails is `PaymentRefundFailed`, which Ordering consumes on `ordering-commands`
+and raises as a `refund_failed` review
 ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)).
 A refund may name the order's lines it is for, which Payments passes on in
 `PaymentRefunded` and holds to no order, and that event and `PaymentCaptured`
@@ -1454,6 +1456,13 @@ that was paid is kept, and `PaymentAuthorised` is the answer. An ended one publi
 later goes back without the review a cancelled order's raises. A later attempt due on delivery has `-a` and its number
 after the order's id in its reference. Nothing sends the command or publishes `OrderRepriced` yet
 ([ADR-413](adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)).
+The refund that returns such money names the attempt in `EndedAttempt`, on `PaymentRefunded` and `PaymentRefundFailed`.
+
+An unpaid order's price is held until the `PriceHeldUntil` of its `OrderPlaced`, which `OrderPriceHoldExtended` moves
+while the price stands. `OrderPriceProposed` puts a changed one to the buyer, `OrderPriceProposalClosed` says how that
+ended, and `OrderRepriced` brings the prices the order then has. `Web.Bff` consumes the four on `bff-amendment-events`,
+and Ordering publishes none of them yet
+([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,
@@ -2002,6 +2011,7 @@ telling them their card was refused.
 | `user` | any | `cancelled` |
 | `workflow` | `out_of_stock`, `stock_timeout` | `out_of_stock` |
 | `workflow` | `payment_declined`, `payment_timeout` | `declined` |
+| `workflow` | `price_declined`, `price_unanswered` | `cancelled` |
 | `workflow` | `customer_request` | `cancelled` |
 | absent | any | `cancelled` |
 
@@ -2016,7 +2026,10 @@ stock that was never there, stock that did not answer in time and stock a
 picking service did not find
 ([ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md))
 are all `out_of_stock`, and an authorisation declined and one that timed out
-are both `declined`. A payment provider's own decline reasons never travel —
+are both `declined`. An order that ended because its buyer declined a new price,
+or never answered it, is `cancelled`, since no card was refused
+([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+A payment provider's own decline reasons never travel —
 they are its codes and an open set (ADR-049) — so they stop at the service that
 owns them.
 
@@ -2044,14 +2057,16 @@ that arrives as `OrderCancelled`.
   moves `asOf` only where it gives the payment its currency
   ([ADR-261](adr/ADR-261-a-late-payment-is-checked-until-its-money-is-back-and-a-capture-is-counted.md)),
   and a proposal whose end arrived before it, which neither returns, moves it
-  not at all.
+  not at all, whether an amendment's or a price's.
 - **`refunded`**, a flag and a timestamp beside the status rather than a
   member of it. A refund may follow a cancellation or a delivery, and an
   order may have several
   ([ADR-258](adr/ADR-258-a-refund-has-its-own-identity-and-lifecycle-and-refundpayment-asks-for-one.md)),
   so a refund as a status would overwrite the `out_of_stock` and `declined`
   distinction the table above exists to draw, and a delivered order's own
-  status. The timestamp is the first refund's and the amount their sum.
+  status. The timestamp is the first refund's and the amount their sum. A
+  refund that names an `EndedAttempt` is none of the order's and changes neither
+  ([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 - **`cancellable`**, a hint as §10.7 words it. Only the order service knows:
   the rule is `Order.Cancel`'s, and during the window between a despatch
   reaching the saga and reaching this queue the hint reads `true` while the
@@ -2063,22 +2078,25 @@ that arrives as `OrderCancelled`.
   reads and never a decision the code makes — the rank above is what decides.
 - **Money as the server's numbers**, an amount and a currency per line and in
   total, as §10.7 requires. **An order no placed, confirmed or amended event
-  has reached has no lines and a null total**: `OrderCancelled` supplies the
-  customer and nothing priced, and the row it created is shown as far as the
-  projection knows it rather than hidden until it knows more. `OrderAmended`
+  has reached has no lines, and a null total unless it was re-priced**:
+  `OrderCancelled` supplies the customer and nothing priced, and the row it
+  created is shown as far as the projection knows it rather than hidden until it
+  knows more. `OrderAmended`
   replaces the total and the lines, and only at a revision the row has not
-  reached, as ADR-324 decides.
+  reached, as ADR-324 decides. `OrderRepriced` replaces the total and each
+  line's price, and only while no amendment has.
 
 The detail route adds each line's `lineId`, which a refund names the line by
 ([ADR-361](adr/ADR-361-a-capture-and-a-refund-name-their-channel-and-a-refund-may-name-its-orders-lines-2495.md))
 and which is null on a line stored before the row kept it. It adds too the unit
-price each line was placed with, or added at by an amendment, the quantity it
-holds, as placed or as packed to at the order's last amendment, and beside it
+price each line was placed with, last re-priced to or added at by an amendment,
+the quantity it holds, as placed or as packed to at the order's last amendment, and beside it
 the `unit` and the `orderedQuantity`, which an amendment leaves, and which is
 zero on a line it added
 ([ADR-334](adr/ADR-334-a-packer-replaces-or-adds-a-product-where-the-customer-allowed-it-at-checkout-2490-amending-adr-319-and-adr-330.md)). For the
 order it adds `authorisationAmount`, the most the buyer may be charged without
-paying a supplement they agreed to, fixed when they placed it, and `packedAt`,
+paying a supplement they agreed to, as they placed it or as it was last
+re-priced, and `packedAt`,
 null until `OrderPacked` says the content is final; packing is no status, since
 the vocabulary above is closed.
 `receiptIssuedAt` is when Receipts recorded the order's newest fiscal receipt as
@@ -2117,7 +2135,25 @@ no authorisation is recorded; the list does not carry it
 ([ADR-248](adr/ADR-248-a-payment-that-waits-on-its-customer-is-published-and-the-buyers-order-detail-carries-what-it-asks.md)).
 It never carries the action's value: the client reads that from Payments'
 action read, and compares `expiresAt` with its own clock, since the row does
-not move when the action lapses. It is the order's first payment's alone.
+not move when the action lapses. It is the order's first payment's alone, and of
+that the live attempt's: once the order is re-priced, an earlier attempt's is
+gone ([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+
+**An unpaid order's price is held until `priceHeldUntil`, and a new one that
+waits on the buyer is there as `priceProposal`**
+([ADR-415](adr/ADR-415-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+Each is null once the order has an authorisation or is no longer `placed`, and
+for an order with no hold or no open question; the list carries neither. A
+`priceProposal` is `proposalId`, `heldTotal` and `total`, what the order comes
+to now and what it would, `heldAuthorisation` and `authorisation`, the most the
+buyer may be charged at each, `expiresAt`, and `lines`, each line whose unit
+price would change and no other: `lineId`, `productId`, `heldUnitPrice` and
+`unitPrice`. `lines` is empty where only a discount, a charge or a tax moved.
+It is no `proposal`: that one changes what a confirmed order holds, and this
+one what an unpaid order costs. A client hides it at `expiresAt`, as it does a
+`proposal`. Once the order is re-priced its total, its lines' prices and its
+`breakdown` are the new ones, but for the `charges`, `pricesIncludeTax` and
+each line's `taxRate`, which stay those it was placed with.
 
 **An amendment that waits on the buyer is there as `proposal`**, null where
 none does; the list does not carry it
@@ -2170,9 +2206,10 @@ projection on a queue of its own and replaces every locale's name at once
 
 Both shipment events and the payment events ADR-051 lists carry an order id and
 no customer, the payments by ADR-028's decision that a money movement carries no
-subject, and so do `OrderAmended`, `ReceiptIssued` and the three events of a
-proposal. `OrderPacked` may name one, which is for Receipts and which this
-projection does not read (ADR-366). They are attributed by joining to a row that
+subject, and so do `OrderAmended`, `ReceiptIssued`, the three events of a
+proposal and the four that say what a held price became. `OrderPacked` may name
+one, which is for Receipts and which this projection does not read (ADR-366).
+They are attributed by joining to a row that
 `OrderPlaced`, `OrderConfirmed` or `OrderCancelled` created, and §9.4 does not
 promise that one did.
 
