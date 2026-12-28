@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Notifications.Application.Privacy.ErasePersonalData;
+using Notifications.Application.Records;
+using Notifications.Application.Rendering;
 using Notifications.Infrastructure.Persistence;
 using Notifications.Infrastructure.Push;
 using Notifications.TestSupport;
@@ -119,6 +121,48 @@ public sealed class NotificationsErasureFenceTests(ServiceFixture fixture) : IAs
         await transaction.RollbackAsync(ct);
         await change.WaitAsync(ServiceFixture.StepDeadline, ct);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_first_statement_holds_an_accepted_notice_so_no_fallback_makes_it_pending_again(bool ending)
+    {
+        // Handed on between the delete of the waiting notices and the anonymising of the ended ones, it met neither.
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Guid order = Guid.CreateVersion7();
+        Guid bystandersOrder = Guid.CreateVersion7();
+        await fixture.OrderAsync(order, _subject);
+        await fixture.OrderAsync(bystandersOrder, Guid.CreateVersion7());
+        Notification held = await fixture.PendingAsync(TemplateKeys.OrderPlaced, order);
+        Notification free = await fixture.PendingAsync(TemplateKeys.OrderPlaced, bystandersOrder);
+        await StatusAsync(held, "Accepted");
+        await StatusAsync(free, "Accepted");
+
+        await using NotificationsDbContext db = new(
+            new DbContextOptionsBuilder<NotificationsDbContext>().UseSqlServer(fixture.ConnectionString).Options);
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        SqlNotificationsPersonalDataStore store = new(
+            db,
+            new PushMetrics(fixture.Factory.Services.GetRequiredService<IMeterFactory>()));
+
+        if (ending)
+            await store.DeleteWaitingOrderNoticesAsync(_subject, order, ct);
+        else
+            await store.DeleteWaitingNoticesAsync(_subject, Guid.CreateVersion7(), ct);
+
+        await StatusAsync(free, "Pending").WaitAsync(ServiceFixture.StepDeadline, ct);
+        Task fallback = StatusAsync(held, "Pending");
+        await Should.ThrowAsync<TimeoutException>(() => fallback.WaitAsync(Wait, ct));
+
+        await transaction.RollbackAsync(ct);
+        await fallback.WaitAsync(ServiceFixture.StepDeadline, ct);
+    }
+
+    private Task StatusAsync(Notification notice, string status) =>
+        fixture.ExecuteAsync(
+            "UPDATE notifications.NotificationLog SET Status = {0} WHERE NotificationId = {1}",
+            status,
+            notice.NotificationId);
 
     [Fact]
     public async Task An_intake_that_changes_nothing_on_the_subjects_record_waits_for_the_erasures_first_statement()
