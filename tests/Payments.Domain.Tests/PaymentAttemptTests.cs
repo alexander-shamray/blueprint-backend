@@ -56,6 +56,8 @@ public class PaymentAttemptTests
         intent.IsEndedAttempt.ShouldBeTrue();
         intent.Action.ShouldBeNull();
         intent.NextCheckAt.ShouldNotBeNull("the customer may still pay what the provider holds");
+        intent.EndSaidAt.ShouldBe(Now);
+        intent.StopChecking().ShouldBeTrue();
         intent.DomainEvents.ShouldHaveSingleItem().ShouldBe(new PaymentAttemptEndedDomainEvent(_order, 1, Now));
     }
 
@@ -78,11 +80,30 @@ public class PaymentAttemptTests
         PaymentIntent intent = Open(PaymentIntentId.First(_order, 2));
         intent.EndAttempt(Now, settled: false);
 
-        intent.SettleEndedAttempt(Now).ShouldBeTrue();
+        DateTimeOffset said = Now.AddMinutes(1);
+        intent.IsSettledAttempt.ShouldBeFalse();
+        intent.SettleEndedAttempt(said).ShouldBeTrue();
 
-        intent.NextCheckAt.ShouldBeNull();
-        intent.DomainEvents.ShouldHaveSingleItem().ShouldBe(new PaymentAttemptEndedDomainEvent(_order, 2, Now));
-        intent.SettleEndedAttempt(Now).ShouldBeFalse();
+        intent.IsSettledAttempt.ShouldBeTrue();
+        intent.EndSaidAt.ShouldBe(said);
+        intent.NextCheckAt.ShouldNotBeNull("a payment may still turn up under its key (ADR-253)");
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBe(new PaymentAttemptEndedDomainEvent(_order, 2, said));
+        intent.SettleEndedAttempt(said.AddHours(1)).ShouldBeFalse();
+        intent.EndSaidAt.ShouldBe(said);
+
+        intent.StopChecking().ShouldBeTrue();
+        intent.IsSettledAttempt.ShouldBeTrue("its checks ended, and its end was said");
+    }
+
+    [Fact]
+    public void An_unsettled_end_is_next_checked_when_it_can_be_said_however_far_its_checks_had_backed_off()
+    {
+        PaymentIntent intent = Open();
+        DateTimeOffset ended = Now.AddHours(1);
+
+        intent.EndAttempt(ended, settled: false).ShouldBeTrue();
+
+        intent.NextCheckAt.ShouldBe(ended + PaymentIntent.StartInFlight);
     }
 
     [Fact]
@@ -95,6 +116,7 @@ public class PaymentAttemptTests
         intent.RecordSettledReference("psp_1", Now).ShouldBeTrue();
 
         intent.Reference.ShouldBe("psp_1");
+        intent.NextCheckAt.ShouldBeNull("the payment was undone, so nothing is left to find");
         intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
     }
 
@@ -130,7 +152,7 @@ public class PaymentAttemptTests
 
         intent.EndAttempt(Now, settled: false);
 
-        intent.NextCheckAt.ShouldBe(Now);
+        intent.NextCheckAt.ShouldBe(Now + PaymentIntent.StartInFlight);
         intent.SettleEndedAttempt(Now).ShouldBeTrue();
     }
 
@@ -187,7 +209,8 @@ public class PaymentAttemptTests
         PaymentIntent intent =
             PaymentIntent.NeverOpened(PaymentIntentId.First(_order), 5m, "EUR", "default", Now);
 
-        intent.IsEndedAttempt.ShouldBeTrue();
+        intent.IsSettledAttempt.ShouldBeTrue();
+        intent.EndSaidAt.ShouldBe(Now);
         intent.NextCheckAt.ShouldBeNull();
         intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentAttemptEndedDomainEvent>();
     }

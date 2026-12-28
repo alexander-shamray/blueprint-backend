@@ -12,7 +12,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Payments.Application;
-using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
@@ -454,10 +453,10 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
     [Fact]
     public void An_ended_attempts_wait_outlasts_any_start_begun_before_it()
     {
-        PaymentOrderRecord.StartInFlight.ShouldBe(TimeSpan.FromMinutes(1));
-        PaymentOrderRecord.StartInFlight.ShouldBeGreaterThan(
+        PaymentIntent.StartInFlight.ShouldBe(TimeSpan.FromMinutes(1));
+        PaymentIntent.StartInFlight.ShouldBeGreaterThan(
             ProviderHop.TotalRequestTimeout * 2,
-            "a Start that lands after the attempt was said to have ended holds money nothing is asked about");
+            "a Start that lands after the attempt was said to have ended holds money until a later check finds it");
     }
 
     [Fact]

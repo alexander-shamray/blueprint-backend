@@ -18,9 +18,12 @@ public sealed class SettleUnansweredAttemptHandler(
 
         if (record is not null &&
             record.NoStartInFlight(now) &&
-            await intents.GetAsync(command.Payment, ct) is { } intent)
+            await intents.GetAsync(command.Payment, ct) is { IsEndedAttempt: true } intent)
         {
-            intent.SettleEndedAttempt(now);
+            if (command.Voided is { } voided)
+                intent.RecordSettledReference(voided, now);
+            else
+                intent.SettleEndedAttempt(now);
         }
 
         return Result.Success();

@@ -194,6 +194,43 @@ public class StartPaymentHandlerTests
     }
 
     [Fact]
+    public async Task An_ended_attempts_payment_found_voided_settles_its_end_and_is_not_voided_again()
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true));
+        _provider.ReadByKey = true;
+        _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Voided, 42.10m, 0m, "EUR", []);
+
+        (await Authorise()).Value.ShouldBe(StartOutcomes.NothingHeld);
+
+        _steps.ShouldBe(["open", "find", "settle"]);
+        _dispatcher.Sent.OfType<SettleUnansweredAttemptCommand>()
+            .ShouldHaveSingleItem()
+            .ShouldBe(new SettleUnansweredAttemptCommand(PaymentIntentId.First(new OrderId(Order)), "psp_1"));
+    }
+
+    [Fact]
+    public async Task A_cancelled_orders_payment_found_voided_is_started_again_as_before()
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
+        _provider.ReadByKey = true;
+        _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Voided, 42.10m, 0m, "EUR", []);
+
+        (await Authorise()).Value.ShouldBe(StartOutcomes.Started);
+
+        _steps.ShouldBe(["open", "find", "start", "apply"]);
+    }
+
+    [Fact]
+    public async Task A_said_end_is_not_started_again_on_a_channel_that_cannot_be_asked()
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true, EndSaid: true));
+
+        (await Authorise()).Value.ShouldBe(StartOutcomes.NothingHeld);
+
+        _steps.ShouldBe(["open"], "each check would open a payment only to undo it");
+    }
+
+    [Fact]
     public async Task A_refused_settlement_is_the_commands_refusal()
     {
         Error refused = Error.Rule("payments.refused", "Refused.");

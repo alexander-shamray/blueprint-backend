@@ -3,12 +3,13 @@ using Payments.Application.Intents.ApplyStartResult;
 using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.OpenPayment;
 using Payments.Application.Provider;
+using Payments.Domain.Intents;
 
 namespace Payments.Application.Intents.StartPayment;
 
 /// <summary>Opens the payment, asks the provider with no transaction open, and applies the answer (ADR-235).</summary>
 /// <remarks>
-/// It holds no repository: each of its two commands is a unit of work of its own (§6.3), and the provider's
+/// It holds no repository: each command it dispatches is a unit of work of its own (§6.3), and the provider's
 /// answer may be a wait on a person, which no lock is held across.
 /// </remarks>
 public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels channels)
@@ -42,20 +43,20 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
 
         // ADR-253: a Start for a cancelled order opens a payment only to undo it, so a channel that can say it
         // holds none is asked first. A fault leaves here, and no Start is issued in the read's place.
-        if (opened.Value.Cancelled &&
-            (await provider.CapabilitiesAsync(ct)).ReadByKey &&
-            await provider.FindAsync(start.IdempotencyKey, ct) is null)
+        if (opened.Value.Cancelled)
         {
-            // Before then the read may be ahead of a Start still in flight, and the check it owes asks again.
-            if (opened.Value.EndIsDue)
+            if ((await provider.CapabilitiesAsync(ct)).ReadByKey)
             {
-                Result settled = await dispatcher.SendAsync(new SettleUnansweredAttemptCommand(command.Payment), ct);
+                ProviderPayment? held = await provider.FindAsync(start.IdempotencyKey, ct);
 
-                if (settled.IsFailure)
-                    return Result.Failure<string>(settled.Error);
+                if (held is null || (opened.Value.EndIsDue && held.Status == ProviderPayment.Voided))
+                    return await NothingHeldAsync(command.Payment, opened.Value, held?.Reference, ct);
             }
-
-            return Result.Success(StartOutcomes.NothingHeld);
+            else if (opened.Value.EndSaid)
+            {
+                // Its answer to Start said the end, so another could only open a payment to be undone, every check.
+                return Result.Success(StartOutcomes.NothingHeld);
+            }
         }
 
         // A fault here leaves the intent pending, and the redelivery asks again under the same key.
@@ -69,5 +70,28 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
             return Result.Failure<string>(applied.Error);
 
         return Result.Success(StartOutcomes.Started);
+    }
+
+    /// <param name="payment">The cancelled payment its provider was read about.</param>
+    /// <param name="opened">What the first unit left, judged before that read.</param>
+    /// <param name="voided">The payment found voided under the key; null where none was found.</param>
+    /// <param name="ct">The command's own token.</param>
+    private async Task<Result<string>> NothingHeldAsync(
+        PaymentIntentId payment,
+        OpenedPayment opened,
+        string? voided,
+        CancellationToken ct)
+    {
+        // Before the end is due the read may be ahead of a Start in flight, and the check still owed asks again.
+        // Once it was said, only a payment to record is news.
+        if (opened.EndIsDue && (voided is not null || !opened.EndSaid))
+        {
+            Result settled = await dispatcher.SendAsync(new SettleUnansweredAttemptCommand(payment, voided), ct);
+
+            if (settled.IsFailure)
+                return Result.Failure<string>(settled.Error);
+        }
+
+        return Result.Success(StartOutcomes.NothingHeld);
     }
 }

@@ -176,6 +176,7 @@ public class PaymentAttemptTests
 
         ended.SettleEndedAttempt(Now).ShouldBeTrue();
         (await OpenAsync(2, 56m)).Value.Start.ShouldNotBeNull();
+        ended.NextCheckAt.ShouldNotBeNull("the next opens at once, and not when the checks of this one end");
     }
 
     [Fact]

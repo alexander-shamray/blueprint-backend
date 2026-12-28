@@ -24,12 +24,6 @@ public sealed record PaymentOrderRecord(
     int? Revision = null,
     DateTimeOffset? DispatchedAt = null)
 {
-    /// <summary>How long after its attempt's end a Start may still land at the provider.</summary>
-    /// <remarks>After the end none begins but to be undone (ADR-253), and one begun before is over within
-    /// <c>ProviderHop.TotalRequestTimeout</c>, which this is well above. So a provider that then holds nothing will
-    /// hold nothing.</remarks>
-    public static readonly TimeSpan StartInFlight = TimeSpan.FromMinutes(1);
-
     /// <summary>What <c>AuthorisePayment</c> must ask for: the stored authorisation amount, or the total on a record
     /// older than it (ADR-315).</summary>
     public decimal? AmountToAuthorise => AuthorisationAmount ?? TotalAmount;
@@ -48,9 +42,9 @@ public sealed record PaymentOrderRecord(
 
     public DateTimeOffset? AttemptEndedAt { get; init; }
 
-    /// <summary>Whether <see cref="StartInFlight"/> has passed since the attempt ended.</summary>
+    /// <summary>Whether <see cref="PaymentIntent.StartInFlight"/> has passed since the attempt ended.</summary>
     public bool NoStartInFlight(DateTimeOffset now) =>
-        AttemptEndedAt is { } ended && now - ended >= StartInFlight;
+        AttemptEndedAt is { } ended && now - ended >= PaymentIntent.StartInFlight;
 
     /// <summary>The first payment, named by <see cref="PaymentIntentId.First"/> of attempt 1, is the current
     /// attempt's; any other payment is itself.</summary>
