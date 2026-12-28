@@ -206,7 +206,9 @@ A channel collected on delivery has no provider and speaks this call alone
 Its body is the protocol's `Notification`, with the order's id as `reference`,
 in lower case with its hyphens, and one of four kinds. An order's second
 payment, or a later one, adds a hyphen and its sequence, `{order}-{sequence}`
-([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)):
+([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)),
+and a later attempt at its first payment adds `-a` and its number, `{order}-a{attempt}`
+([ADR-413](../backend-architecture/adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)):
 
 | `kind` | When | `amountMinor` |
 |---|---|---|

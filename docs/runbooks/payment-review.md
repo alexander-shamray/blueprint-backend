@@ -108,7 +108,9 @@ because they disagree.
   has a `payment_after_cancellation` review: follow that section of
   [order-review.md](order-review.md), which names the log line and its
   reasons, and how to record money returned where the provider cannot show
-  it.
+  it. An attempt ended to be priced again has no such review, because its
+  order went on ([ADR-413](../backend-architecture/adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)):
+  the log line and its reasons are the same.
 
 Payments has one command a person sends, a refund of money a capture took:
 `POST /api/v1/payments/{orderId}/refunds`, which

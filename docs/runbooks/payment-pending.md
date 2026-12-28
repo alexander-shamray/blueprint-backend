@@ -21,6 +21,9 @@ A payment whose `Sequence` is above zero is a supplement, which pays for a
 proposal and not for the order, and no saga waits for it: the end of its
 proposal ends it, or the order's cancellation does
 ([ADR-372](../backend-architecture/adr/ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md)).
+One below zero is a later attempt at the order's own payment, made after an
+earlier one was ended
+([ADR-413](../backend-architecture/adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)).
 
 The alert reads what Payments' worker saw when it last asked the provider
 ([ADR-252](../backend-architecture/adr/ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md)),
@@ -77,7 +80,7 @@ the order in Ordering.
 | The row and its order | What it is | Where next |
 |---|---|---|
 | `CancelledAt` is null, and Ordering holds the order as cancelled | `OrderCancelled` never reached Payments | The `payments-events` queue and `payments-events_error` ([`error-queue.md`](error-queue.md)), then Ordering's broker lane ([`outbox-broker.md`](outbox-broker.md)) |
-| `Sequence` is zero, `CancelledAt` is null, and Ordering holds the order as open | The saga has not ended the order | [`stuck-saga.md`](stuck-saga.md) |
+| `Sequence` is zero or below, `CancelledAt` is null, and Ordering holds the order as open | The saga has not ended the order | [`stuck-saga.md`](stuck-saga.md) |
 | `Sequence` is above zero, `CancelledAt` and `ClosedAt` are null, and Ordering holds the order as open | The proposal is open still, or `OrderAmendmentClosed` never reached Payments | The proposal in Ordering; if it has closed, the `payments-amendment-events` queue and `payments-amendment-events_error` ([`error-queue.md`](error-queue.md)) |
 | `ClosedAt` is set | Payments recorded the proposal's end and the payment did not end with it | The worker's and the API's error lines for that `OrderId`, below |
 | `CancelledAt` is set | Payments recorded the cancellation and the payment did not end with it | The worker's and the API's error lines for that `OrderId`, below |
