@@ -1,4 +1,4 @@
-# ADR-418 — A customer is told that the price of an unpaid order changed, and by when to answer (#3191), amending ADR-120, ADR-244, ADR-270, ADR-294, ADR-336 and ADR-416
+# ADR-419 — A customer is told that the price of an unpaid order changed, and by when to answer (#3191), amending ADR-120, ADR-244, ADR-270, ADR-294, ADR-336 and ADR-416
 
 **Decision.** Notifications consumes two of Ordering's events about a held price, and owes one notice for each.
 

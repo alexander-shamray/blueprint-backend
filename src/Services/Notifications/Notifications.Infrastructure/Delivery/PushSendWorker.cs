@@ -196,7 +196,7 @@ public sealed class PushSendWorker(
             return ended;
         }
 
-        // Its fan-out was in time, and a delivery may wait out hours of backoff since (ADR-418).
+        // Its fan-out was in time, and a delivery may wait out hours of backoff since (ADR-419).
         DateTimeOffset? answerBy = SendRules.AnswerBy(notice.TemplateKey, notice.Parameters);
 
         if (SendRules.HasExpired(answerBy, clock.GetUtcNow()))

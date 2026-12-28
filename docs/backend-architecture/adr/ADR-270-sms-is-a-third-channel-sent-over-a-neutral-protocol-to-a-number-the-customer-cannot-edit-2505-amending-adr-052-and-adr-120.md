@@ -169,7 +169,7 @@ number whose date is absent or past is none. An administrator alone edits it,
 as the other two, and a running realm declares it before its worker reads it.
 
 **Amended by
-[ADR-418](ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
+[ADR-419](ADR-419-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
 the two notices about an unpaid order's changed price are always sent, and a price proposal's text gives up when its
 answer is due, where that comes before the give-up age.
 

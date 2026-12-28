@@ -47,7 +47,7 @@ public class SendRulesTests
         { CancelReasons.CustomerRequest, "system", true },
     };
 
-    /// <summary>ADR-244's reading, with ADR-418's prices: the workflow's origin first, then its reason.</summary>
+    /// <summary>ADR-244's reading, with ADR-419's prices: the workflow's origin first, then its reason.</summary>
     public static TheoryData<string?, string?, bool> UnpaidEnds() => new()
     {
         { CancelReasons.PaymentTimeout, CancelOrigins.Workflow, true },
