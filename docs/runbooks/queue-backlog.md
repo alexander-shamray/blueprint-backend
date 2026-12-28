@@ -248,6 +248,9 @@ before anything else:
   again once the payload is fixed, and never opens the breaker, so read the
   counter and not the park
   ([ADR-388](../backend-architecture/adr/ADR-388-a-malformed-push-token-is-its-own-fault-and-a-rejected-message-is-not-the-providers-2998.md)).
+  `target_credential` ends its delivery the same way. It is FCM lacking a
+  usable APNs or web push key for an iOS or web registration, which is added
+  in the Firebase project and not in this deployment.
   A provider that answers and refuses is not a wait at all:
   `notifications.push.refused` by `reason` counts the deliveries ended
   `unregistered`, `malformed_token` or `invalid_token`. A

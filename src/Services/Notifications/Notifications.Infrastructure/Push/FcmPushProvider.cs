@@ -179,7 +179,7 @@ internal sealed class FcmPushProvider : IPushProvider
         PushFault cause = code switch
         {
             InvalidArgument => PushFault.Rejected,
-            "THIRD_PARTY_AUTH_ERROR" => PushFault.Credential,
+            "THIRD_PARTY_AUTH_ERROR" => PushFault.TargetCredential,
             "QUOTA_EXCEEDED" or "UNAVAILABLE" => PushFault.Transient,
 
             // A 500 is no word that nothing was taken, and a push is not idempotent: §9.7 rule 4 retries none.
@@ -193,7 +193,8 @@ internal sealed class FcmPushProvider : IPushProvider
             }
         };
 
-        if (status == 401)
+        // FCM gives a target's missing key a 401 too, and that is no word on this token.
+        if (status == 401 && cause != PushFault.TargetCredential)
             _tokens.Invalidate(accessToken);
 
         _metrics.Unavailable(Name, cause);
