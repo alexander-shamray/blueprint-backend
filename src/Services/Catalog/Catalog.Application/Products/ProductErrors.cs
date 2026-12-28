@@ -53,9 +53,9 @@ public static class ProductErrors
     public static readonly Error PriceMissing =
         Error.Rule("product.price_missing", "The draft has no price, so it cannot be published.");
 
-    /// <summary>A draft must have a seller, since no caller could publish one with none (ADR-293).</summary>
+    /// <summary>A signed-in caller's product must have a seller, since no caller could write one with none.</summary>
     public static readonly Error NoSeller =
-        Error.Rule("product.no_seller", "Only a caller whose subject names a seller can draft a product.");
+        Error.Rule("product.no_seller", "Only a caller whose subject names a seller can draft or publish a product.");
 
     /// <summary>Withdrawn products keep theirs, so an identifier names one product for good (ADR-283).</summary>
     public static readonly Error ExternalIdTaken =

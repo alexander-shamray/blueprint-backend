@@ -20,21 +20,32 @@ internal static class Caller
         string? permission = null) =>
         AsAsync(
             services,
-            caller,
+            caller.ToString(),
             permission,
+            dispatcher => dispatcher.SendAsync(command, TestContext.Current.CancellationToken));
+
+    /// <summary>The same as a caller whose subject is the text given, which need not be a GUID.</summary>
+    public static Task<TResult> SendAsync<TResult>(
+        IServiceProvider services,
+        ICommand<TResult> command,
+        string subject) =>
+        AsAsync(
+            services,
+            subject,
+            null,
             dispatcher => dispatcher.SendAsync(command, TestContext.Current.CancellationToken));
 
     /// <summary>The same for a read narrowed to the caller's own rows.</summary>
     public static Task<TResult> QueryAsync<TResult>(IServiceProvider services, IQuery<TResult> query, Guid caller) =>
         AsAsync(
             services,
-            caller,
+            caller.ToString(),
             null,
             dispatcher => dispatcher.QueryAsync(query, TestContext.Current.CancellationToken));
 
     private static async Task<TResult> AsAsync<TResult>(
         IServiceProvider services,
-        Guid caller,
+        string subject,
         string? permission,
         Func<IDispatcher, Task<TResult>> dispatch)
     {
@@ -45,7 +56,7 @@ internal static class Caller
             User = new ClaimsPrincipal(
                 new ClaimsIdentity(
                     [
-                        new Claim(ClaimTypes.NameIdentifier, caller.ToString()),
+                        new Claim(ClaimTypes.NameIdentifier, subject),
                         .. permission is null ? Array.Empty<Claim>() : [new Claim(PermissionClaim.Type, permission)]
                     ],
                     "Test"))
