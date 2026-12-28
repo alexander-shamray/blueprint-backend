@@ -119,6 +119,8 @@ public sealed class HttpErpConnectorTests
     [InlineData("""{"externalId":"\ud800","batch":"B1","quantity":"1","expiry":null}""", null, "B1")]
     [InlineData("""{"externalId":"A","batch":"\ud800","quantity":"1","expiry":null}""", "A", null)]
     [InlineData("""{"externalId":"A","\ud800":1,"quantity":"1","expiry":null}""", "A", null)]
+    [InlineData("""{"ExternalId":"A","BATCH":"B1","quantity":1.5,"expiry":null}""", "A", "B1")]
+    [InlineData("""{"externalId":"Z","ExternalId":"A","batch":"B1","quantity":1.5,"expiry":null}""", "A", "B1")]
     [InlineData("null", null, null)]
     [InlineData("[]", null, null)]
     public async Task A_figure_the_protocol_does_not_have_is_no_record(
