@@ -55,6 +55,44 @@ public sealed class SagaCoverageTests
         ("Compensating", "OrderPriceHoldExtended"),
         ("Compensating", "OrderPricesMoved"),
 
+        // An answer about a price or an attempt the saga is past, which the inbox filter or the token stops in a
+        // running system.
+        ("AwaitingPayment", "PaymentAttemptEnded"),
+        ("AwaitingPayment", "OrderPriceProposed"),
+        ("AwaitingPayment", "OrderRepriced"),
+        ("AwaitingConfirmation", "PaymentAttemptEnded"),
+        ("AwaitingConfirmation", "OrderPriceProposed"),
+        ("AwaitingConfirmation", "OrderRepriced"),
+        ("Confirmed", "PaymentAttemptEnded"),
+        ("Confirmed", "OrderPriceProposed"),
+        ("Confirmed", "OrderRepriced"),
+        ("EndingPayment", "OrderPriceHoldExtended"),
+        ("EndingPayment", "OrderPricesMoved"),
+        ("EndingPayment", "OrderPriceProposed"),
+        ("EndingPayment", "OrderRepriced"),
+        ("AwaitingPrice", "PaymentAttemptEnded"),
+        ("AwaitingPrice", "OrderPriceHoldExtended"),
+        ("AwaitingPrice", "OrderPricesMoved"),
+        ("Compensating", "OrderPriceProposed"),
+        ("Compensating", "OrderRepriced"),
+
+        // A decline crossing the end of its attempt, which one lock in Payments orders (ADR-413).
+        ("EndingPayment", "PaymentDeclined"),
+
+        // Inventory's release beating the cancellation, in the two states a new price adds.
+        ("EndingPayment", "StockReleased"),
+        ("AwaitingPrice", "StockReleased"),
+
+        // Each wait's timer arriving after the saga left that wait: the scheduler recalls nothing (ADR-021).
+        ("AwaitingPayment", "PaymentEndTimeout.Received"),
+        ("AwaitingPayment", "PriceTimeout.Received"),
+        ("EndingPayment", "PaymentTimeout.Received"),
+        ("EndingPayment", "PriceTimeout.Received"),
+        ("AwaitingPrice", "PaymentTimeout.Received"),
+        ("AwaitingPrice", "PaymentEndTimeout.Received"),
+        ("Compensating", "PaymentEndTimeout.Received"),
+        ("Compensating", "PriceTimeout.Received"),
+
         // The second expiry of a wait that was armed twice: the first lapsing is driven, a second would be a clock.
         ("Compensating", "PaymentTimeout.Received")
     ];

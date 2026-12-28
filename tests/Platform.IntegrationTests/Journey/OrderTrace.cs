@@ -49,7 +49,9 @@ public sealed class OrderTrace : IAsyncDisposable
     {
         [Started] = ["AwaitingStock"],
         ["AwaitingStock"] = ["AwaitingPayment", "Compensating", Finished],
-        ["AwaitingPayment"] = ["AwaitingConfirmation", "Compensating"],
+        ["AwaitingPayment"] = ["AwaitingConfirmation", "EndingPayment", "Compensating"],
+        ["EndingPayment"] = ["AwaitingConfirmation", "AwaitingPrice", "Compensating"],
+        ["AwaitingPrice"] = ["AwaitingPayment", "Compensating"],
         ["AwaitingConfirmation"] = ["Confirmed", "Compensating", Finished],
         ["Confirmed"] = [Finished],
         ["Compensating"] = [Finished],
@@ -253,9 +255,10 @@ internal static class JourneyReads
         decimal available = stock.Length == 2 ? decimal.Parse(stock[0], CultureInfo.InvariantCulture) : 0;
         decimal reserved = stock.Length == 2 ? decimal.Parse(stock[1], CultureInfo.InvariantCulture) : 0;
 
+        // The latest attempt's, whose sequence is the lowest (ADR-413).
         string payment = await world.ScalarAsync<string?>(
             JourneyWorld.Payments,
-            "SELECT Status FROM payments.PaymentIntents WHERE OrderId = @p0",
+            "SELECT TOP (1) Status FROM payments.PaymentIntents WHERE OrderId = @p0 ORDER BY Sequence",
             order.Id) ?? OrderSnapshot.None;
 
         string shipment = await world.ScalarAsync<string?>(
@@ -265,6 +268,13 @@ internal static class JourneyReads
 
         return new OrderSnapshot(orderStatus, saga, available, reserved, payment, shipment);
     }
+
+    /// <summary>When the saga's wait named by <paramref name="column"/> ends, which its expiry has to say.</summary>
+    public static Task<DateTimeOffset> WaitEndAsync(this JourneyWorld world, JourneyOrder order, string column) =>
+        world.ScalarAsync<DateTimeOffset>(
+            JourneyWorld.Ordering,
+            $"SELECT {column} FROM ordering.OrderFulfilmentStates WHERE CorrelationId = @p0",
+            order.Id);
 
     /// <summary>Each notice the order produced, as its template key and status.</summary>
     public static Task<IReadOnlyList<string>> NoticesAsync(this JourneyWorld world, JourneyOrder order) =>

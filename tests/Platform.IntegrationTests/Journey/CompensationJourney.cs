@@ -10,6 +10,7 @@ using Payments.TestSupport;
 using PspSimulator;
 using Shouldly;
 using Xunit;
+using static Platform.IntegrationTests.Journey.JourneyAssertions;
 
 namespace Platform.IntegrationTests.Journey;
 
@@ -49,10 +50,10 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         done.PaymentStatus.ShouldBe("none");
         world.AuthorisationsFor(order).ShouldBe(0, "nothing was reserved, so nothing was asked of the provider");
         world.BookingsFor(order).ShouldBe(0);
-        await NoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.OutOfStock);
+        await world.AssertNoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
+        await world.AssertToldWhyAsync(order, CancelReasons.OutOfStock);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -76,14 +77,14 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         world.BookingsFor(order).ShouldBe(0);
         (await world.RefundsAsync(order)).ShouldBe(0, "nothing was authorised, so nothing is voided");
         (await world.ReviewsAsync(order)).ShouldBeEmpty("a decline is an outcome, not an incident (§9.6)");
-        await NoticesAsync(
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Sent(TemplateKeys.PaymentDeclined),
             Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.PaymentDeclined);
+        await world.AssertToldWhyAsync(order, CancelReasons.PaymentDeclined);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -117,10 +118,10 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         done.Reserved.ShouldBe(0);
         done.PaymentStatus.ShouldBe("none", "the late reservation was absorbed, not answered with a charge");
         world.AuthorisationsFor(order).ShouldBe(0);
-        await NoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
+        await world.AssertNoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
+        await world.AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -147,10 +148,10 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
         trace.Latest!.Available.ShouldBe(1);
         world.AuthorisationsFor(order).ShouldBe(0);
-        await NoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
+        await world.AssertNoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
+        await world.AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -176,17 +177,17 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
         await trace.UntilAsync(Cancelled, Deadlines.Compensated, "the late verdict taken and the saga finished");
 
-        await ReviewsRaisedAsync(order, ReviewReasons.PaymentAuthorisedDuringCompensation);
-        await RefundedAsync(order);
-        await NoticesAsync(
+        await world.ReviewsRaisedAsync(order, ReviewReasons.PaymentAuthorisedDuringCompensation);
+        await world.RefundedAsync(order);
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Sent(TemplateKeys.OrderCancelled),
             Sent(TemplateKeys.PaymentRefunded));
         await AssertTotalToldAsync(order, TemplateKeys.PaymentRefunded);
-        await AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
+        await world.AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -212,14 +213,14 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
         (await world.ReviewsAsync(order)).ShouldBeEmpty("a decline discharges the obligation and moved no money");
         (await world.RefundsAsync(order)).ShouldBe(0);
-        await NoticesAsync(
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Suppressed(TemplateKeys.PaymentDeclined),
             Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
+        await world.AssertToldWhyAsync(order, CancelReasons.CustomerRequest);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -250,9 +251,9 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         OrderSnapshot done = trace.Latest!;
         done.Available.ShouldBe(Stocked, "Inventory releases off OrderCancelled itself, which the saga does not send");
         done.Reserved.ShouldBe(0);
-        await ReviewsRaisedAsync(order, ReviewReasons.CancelledAfterConfirmation);
-        await RefundedAsync(order);
-        await NoticesAsync(
+        await world.ReviewsRaisedAsync(order, ReviewReasons.CancelledAfterConfirmation);
+        await world.RefundedAsync(order);
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Sent(TemplateKeys.OrderConfirmed),
@@ -260,7 +261,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
             Sent(TemplateKeys.PaymentRefunded));
         await AssertTotalToldAsync(order, TemplateKeys.PaymentRefunded);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -282,7 +283,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         (await world.RefundsAsync(order)).ShouldBe(0, "a refused cancellation voids nothing");
         (await world.ReviewsAsync(order)).ShouldBeEmpty();
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -304,10 +305,10 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         // The saga finalises without a ReleaseStock; the reservation goes because Inventory consumes the event.
         await trace.UntilAsync(s => s.Reserved == 0, Deadlines.Legs(2), "the reservation released");
         trace.Latest!.Available.ShouldBe(Stocked);
-        await NoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.StockTimeout);
+        await world.AssertNoticesAsync(order, Sent(TemplateKeys.OrderPlaced), Sent(TemplateKeys.OrderCancelled));
+        await world.AssertToldWhyAsync(order, CancelReasons.StockTimeout);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -332,17 +333,17 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
 
         await trace.UntilAsync(Cancelled, Deadlines.Compensated, "the late verdict taken and the saga finished");
 
-        await ReviewsRaisedAsync(order, ReviewReasons.PaymentAuthorisedDuringCompensation);
-        await RefundedAsync(order);
-        await NoticesAsync(
+        await world.ReviewsRaisedAsync(order, ReviewReasons.PaymentAuthorisedDuringCompensation);
+        await world.RefundedAsync(order);
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Sent(TemplateKeys.OrderCancelled),
             Sent(TemplateKeys.PaymentRefunded));
         await AssertTotalToldAsync(order, TemplateKeys.PaymentRefunded);
-        await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
+        await world.AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -375,40 +376,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
             .Distinct(StringComparer.Ordinal)
             .ShouldBe([$"start:{order.Id}"], "a request repeated by an extension is the same charge");
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
-    }
-
-    [Fact]
-    [Covers("AwaitingPayment", "OrderPricesMoved")]
-    public async Task A_price_that_moved_ends_the_wait_as_its_lapse_does()
-    {
-        using IDisposable prices = world.HoldsPrices();
-        using IDisposable paymentsHeld = await world.OutboxOf(JourneyWorld.Payments).HoldAsync(Ct);
-        JourneyOrder order = await PlaceAsync(UnitPrice, Quantity, Stocked);
-        await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
-        await trace.UntilAsync(
-            s => s is { SagaState: "AwaitingPayment", PaymentStatus: "Authorised" },
-            Deadlines.Legs(5),
-            "the card authorised and Payments silent");
-
-        await world.ChangePriceAsync(order.Product, UnitPrice + 1);
-        await world.ExpireAsync(new PaymentAuthorisationExpired(order.Id) { ArmedFor = await WaitEndAsync(order) });
-        await trace.UntilAsync(
-            s => s is { OrderStatus: "Cancelled", SagaState: "Compensating", Reserved: 0 },
-            Deadlines.Compensated,
-            "the order cancelled and the stock released, the saga still owed Payments' verdict");
-        paymentsHeld.Dispose();
-
-        await trace.UntilAsync(Cancelled, Deadlines.Compensated, "the late verdict taken and the saga finished");
-        await RefundedAsync(order);
-        await NoticesAsync(
-            order,
-            Sent(TemplateKeys.OrderPlaced),
-            Sent(TemplateKeys.OrderCancelled),
-            Sent(TemplateKeys.PaymentRefunded));
-        await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
-        trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -467,7 +435,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         (await world.RefundsAsync(order)).ShouldBe(0);
         (await world.ReviewsAsync(order)).ShouldBeEmpty("a payment approved in time is the ordinary outcome");
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -510,14 +478,14 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         (await world.ReviewsAsync(order)).ShouldBeEmpty("a wait that lapses with no money held is an outcome");
 
         // ADR-244: the cancellation is for the lapsed wait, which its own notice gives, so the decline says nothing.
-        await NoticesAsync(
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Suppressed(TemplateKeys.PaymentDeclined),
             Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
+        await world.AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -539,12 +507,12 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         await world.ExpireAsync(new ConfirmationExpired(order.Id));
         await trace.UntilAsync(s => s.SagaState == OrderSnapshot.None, Deadlines.Compensated, "the saga finished");
 
-        await ReviewsRaisedAsync(order, ReviewReasons.NotConfirmed);
+        await world.ReviewsRaisedAsync(order, ReviewReasons.NotConfirmed);
         trace.Latest!.OrderStatus.ShouldBe("Packed", "§3.2 gives Ordering no refund command, so it is not unwound");
         trace.Latest.PaymentStatus.ShouldBe("Authorised");
         (await world.RefundsAsync(order)).ShouldBe(0);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -565,12 +533,12 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         await world.ExpireAsync(new DespatchExpired(order.Id));
         await trace.UntilAsync(s => s.SagaState == OrderSnapshot.None, Deadlines.Compensated, "the saga finished");
 
-        await ReviewsRaisedAsync(order, ReviewReasons.NotDespatched);
+        await world.ReviewsRaisedAsync(order, ReviewReasons.NotDespatched);
         trace.Latest!.OrderStatus.ShouldBe("Packed", "a human now owns the order; nothing compensates it (§9.6)");
         trace.Latest.Reserved.ShouldBe(Quantity, "a despatch may be moving, so the stock is not released");
         (await world.RefundsAsync(order)).ShouldBe(0);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
 
     [Fact]
@@ -597,22 +565,16 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         await world.ExpireAsync(new StockReleaseExpired(order.Id));
         await trace.UntilAsync(Cancelled, Deadlines.Compensated, "the order cancelled and its saga finished");
 
-        await ReviewsRaisedAsync(order, ReviewReasons.StockNotReleased);
-        await NoticesAsync(
+        await world.ReviewsRaisedAsync(order, ReviewReasons.StockNotReleased);
+        await world.AssertNoticesAsync(
             order,
             Sent(TemplateKeys.OrderPlaced),
             Sent(TemplateKeys.PaymentDeclined),
             Sent(TemplateKeys.OrderCancelled));
-        await AssertToldWhyAsync(order, CancelReasons.PaymentDeclined);
+        await world.AssertToldWhyAsync(order, CancelReasons.PaymentDeclined);
         trace.ShouldHaveBeenLegal();
-        await AssertNothingDeadLetteredAsync();
+        await world.AssertNothingDeadLetteredAsync();
     }
-
-    /// <summary>No consumer gave up on a message: a transition the saga declares is not one that faults.</summary>
-    private async Task AssertNothingDeadLetteredAsync() =>
-        (await world.DeadLettersAsync()).ShouldBeEmpty("a scenario meant to fail nothing dead-lettered a message");
-
-    private static bool Cancelled(OrderSnapshot s) => s is { OrderStatus: "Cancelled", SagaState: OrderSnapshot.None };
 
     private async Task<JourneyOrder> PlaceAsync(decimal price, int quantity, int stocked)
     {
@@ -622,60 +584,12 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
         return await world.PlaceAsync(product, quantity, price);
     }
 
-    /// <summary>The reviews raised for the order, exactly these: the saga sends each as a command as it
-    /// finishes.</summary>
-    private Task ReviewsRaisedAsync(JourneyOrder order, params string[] reasons)
-    {
-        string[] wanted = [.. reasons.Order(StringComparer.Ordinal)];
-
-        return Convergence.UntilAsync(
-            async () => (await world.ReviewsAsync(order)).Order(StringComparer.Ordinal).SequenceEqual(wanted),
-            Deadlines.Legs(2),
-            $"the reviews {string.Join(", ", wanted)} raised, and no others");
-    }
-
-    /// <summary>Payments voids the authorisation off OrderCancelled itself, after the saga may have finished.</summary>
-    private Task RefundedAsync(JourneyOrder order) =>
-        Convergence.UntilAsync(
-            async () => await world.RefundsAsync(order) == 1,
-            Deadlines.Legs(2),
-            "the authorisation voided once");
-
     /// <summary>The action read as <paramref name="caller"/>, who holds no permission, as no customer does.</summary>
     private async Task<HttpResponseMessage> ActionAsync(JourneyOrder order, Guid caller)
     {
         using HttpClient payments = JourneyWorld.ClientFor(world.PaymentsHost, caller, string.Empty);
 
         return await payments.GetAsync($"/v1/payments/{order.Id}/action", Ct);
-    }
-
-    private static string Sent(string key) => $"{key}:Sent";
-
-    /// <summary>A decline withheld from a customer who cancelled or let the payment lapse (ADR-049, ADR-244).</summary>
-    private static string Suppressed(string key) => $"{key}:Suppressed";
-
-    /// <summary>Exactly these notices in exactly these states: the ones the order owes and no others.</summary>
-    private async Task NoticesAsync(JourneyOrder order, params string[] expected)
-    {
-        string[] wanted = [.. expected.Order(StringComparer.Ordinal)];
-        string[] seen = [];
-
-        try
-        {
-            await Convergence.UntilAsync(
-                async () =>
-                {
-                    seen = [.. (await world.NoticesAsync(order)).Order(StringComparer.Ordinal)];
-
-                    return seen.SequenceEqual(wanted);
-                },
-                Deadlines.Notified,
-                $"the notices {string.Join(", ", wanted)}, and no others");
-        }
-        catch (TimeoutException lapsed)
-        {
-            throw new TimeoutException($"{lapsed.Message} It held {string.Join(", ", seen)}.", lapsed);
-        }
     }
 
     /// <summary>A notice that names an amount states the order's total as its currency writes it.</summary>
@@ -698,7 +612,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
     /// <summary>The deadline reached, and the order's answer moving it on.</summary>
     private async Task ExtendAsync(JourneyOrder order)
     {
-        DateTimeOffset before = await WaitEndAsync(order);
+        DateTimeOffset before = await world.WaitEndAsync(order, "PaymentWaitEndsAt");
         await world.ExpireAsync(new PaymentAuthorisationExpired(order.Id) { ArmedFor = before });
         await Convergence.UntilAsync(
             () => world.AnyAsync(
@@ -709,27 +623,5 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
                 before),
             Deadlines.Legs(3),
             "the price held for longer");
-    }
-
-    private Task<DateTimeOffset> WaitEndAsync(JourneyOrder order) =>
-        world.ScalarAsync<DateTimeOffset>(
-            JourneyWorld.Ordering,
-            "SELECT PaymentWaitEndsAt FROM ordering.OrderFulfilmentStates WHERE CorrelationId = @p0",
-            order.Id);
-
-    /// <summary>The cancellation notice says why, in the customer's language and the saga's own vocabulary.</summary>
-    private async Task AssertToldWhyAsync(JourneyOrder order, string reason)
-    {
-        TemplateSet templates = TemplateSet.Embedded;
-        int version = templates.CurrentVersion(TemplateKeys.OrderCancelled);
-        string locale = world.Jurisdiction.Locale;
-        Template cancelled = templates.Find(TemplateKeys.OrderCancelled, version, locale)!;
-
-        MailpitMessage notice = (await world.MailAsync(order)).Single(m => m.Subject == cancelled.Subject);
-
-        notice.Text.ShouldContain(
-            templates.Reasons(version, locale)![reason],
-            Case.Sensitive,
-            $"the notice says why in {locale}: {reason}");
     }
 }
