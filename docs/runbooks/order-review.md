@@ -956,17 +956,32 @@ the cancellation, whenever the provider sent the event.
    **Money returned where the provider cannot show it**, by a bank transfer
    for one, leaves every check finding it held, and `PaymentNeedsAPerson`
    firing. Once the customer has it, record the return in the `Payments`
-   database. Nothing is published for it, as the row is the whole record:
+   database:
 
    ```sql
    UPDATE payments.PaymentIntents
-   SET PaidAfterCancellationReturnedAt = SYSDATETIMEOFFSET(), NextCheckAt = NULL
+   SET
+       PaidAfterCancellationReturnedAt = SYSDATETIMEOFFSET(),
+       NextCheckAt = CASE
+           WHEN DeclineReason = 'repriced' AND EndSaidAt IS NULL THEN SYSDATETIMEOFFSET()
+       END
    WHERE OrderId = @orderId
        AND Sequence = @sequence
        AND Status = 'Cancelled'
        AND PaidAfterCancellationReportedAt IS NOT NULL
        AND PaidAfterCancellationReturnedAt IS NULL;
    ```
+
+   For a cancelled order's payment nothing is published: the row is the whole
+   record, and its checks end. An attempt ended for a new price, whose
+   `DeclineReason` is `repriced`, may not have said its end yet, and the
+   order's next attempt waits for that. The statement leaves such a row one
+   check, at which `payments-worker` publishes `PaymentAttemptEnded` and ends
+   the checks
+   ([ADR-417](../backend-architecture/adr/ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)).
+   Read the row again after it: `EndSaidAt` is set and `NextCheckAt` is null.
+   While `payments-reconciliation` is switched off, or the provider does not
+   answer, the check waits.
 
 4. Resolve the row with the provider's own record of what was returned.
 
