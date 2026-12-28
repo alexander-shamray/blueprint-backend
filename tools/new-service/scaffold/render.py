@@ -400,6 +400,7 @@ OMITTED = frozenset(
         "tests/Catalog.Api.Tests/ImportEndpointsTests.cs",
         "tests/Catalog.Api.Tests/StockLevelsSchemaTests.cs",
         "tests/Catalog.Api.Tests/ProductsSchemaTests.cs",
+        "tests/Catalog.Api.Tests/DecimalQuantityMigrationTests.cs",
         "tests/Catalog.Api.Tests/ProductListingPlanTests.cs",
         "tests/Catalog.Api.Tests/StockLevelProjectionTests.cs",
         "tests/Catalog.Api.Tests/StockLevelRegistrationTests.cs",
