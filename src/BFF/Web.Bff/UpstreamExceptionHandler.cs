@@ -2,6 +2,7 @@ using Grpc.Core;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Polly.CircuitBreaker;
+using Polly.RateLimiting;
 using Polly.Timeout;
 
 namespace Web.Bff;
@@ -18,8 +19,8 @@ internal sealed class UpstreamExceptionHandler(IProblemDetailsService problemDet
         if (exception is not RpcException rpc)
             return false;
 
-        // A buyer who left cancels the call: answered as the host answers an aborted request, a 499 and no error
-        // line (§13.2). Only then, so a status the peer itself sent while the buyer still waits is left to the switch.
+        // A buyer who left cancels the call: answered as the host's exception handler answers an aborted request, a
+        // 499 and no error line. Only then, so a status the peer sent while the buyer waits is left to the switch.
         if (rpc.StatusCode == StatusCode.Cancelled && httpContext.RequestAborted.IsCancellationRequested)
         {
             httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
@@ -65,5 +66,8 @@ internal sealed class UpstreamExceptionHandler(IProblemDetailsService problemDet
 
     /// <summary>The causes the resilience pipeline ends with, a closed list so any other fault stays a 500.</summary>
     private static bool IsTransient(Exception? cause) =>
-        cause is HttpRequestException or TimeoutRejectedException or BrokenCircuitException;
+        cause is HttpRequestException or
+            TimeoutRejectedException or
+            BrokenCircuitException or
+            RateLimiterRejectedException;
 }
