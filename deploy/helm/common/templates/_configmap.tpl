@@ -11,7 +11,7 @@ data:
   {{- if or .Values.suspendable .Values.routeSwitch .Values.priceHold }}
   {{- /* The kubelet swaps a mounted ConfigMap through a symlink, which inotify
   misses; polling sees it (ADR-113, the gateway's route switch, ADR-119, and
-  Ordering's price rules, ADR-417). */}}
+  Ordering's price rules, ADR-418). */}}
   DOTNET_USE_POLLING_FILE_WATCHER: "true"
   {{- end }}
 {{- end -}}

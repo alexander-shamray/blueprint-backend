@@ -225,7 +225,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
     // How long the prices are held, as the rules said when the order was placed, and the latest any wait of the unpaid
-    // order may run to; all three null where the prices are held to no time (ADR-417).
+    // order may run to; all three null where the prices are held to no time (ADR-418).
     public DateTimeOffset? PriceHeldUntil { get; private set; }
     public TimeSpan? PriceWindow { get; private set; }
     public DateTimeOffset? PriceLimit { get; private set; }
@@ -842,7 +842,7 @@ public sealed record OrderChargeSnapshot(string Kind, Money Amount, Money Discou
 // was placed when every bound was its quantity, so its amount is the total.
 // The breakdown and the charges last and defaulted on each event that has
 // them: an older row says none (ADR-337, ADR-339). So are the hold's two
-// times, which an order held to no time has none of (ADR-417).
+// times, which an order held to no time has none of (ADR-418).
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,

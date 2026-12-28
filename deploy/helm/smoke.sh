@@ -3781,7 +3781,7 @@ for chart in $SERVICE_CHARTS; do
 done
 
 # --------------------------------------------------------------------------
-section 'Ordering'"'"'s price rules roll no pod, and no other chart carries any (ADR-417)'
+section 'Ordering'"'"'s price rules roll no pod, and no other chart carries any (ADR-418)'
 # --------------------------------------------------------------------------
 cat >"$OUT/price-hold.values.yaml" <<'VALUES'
 priceHold:
@@ -3814,7 +3814,7 @@ check 'changing the rules leaves the pod template'"'"'s checksum alone' \
     "$(grep 'checksum/values:' "$OUT/price-hold-on.txt")"
 A_RULE='--set priceHold.rules[0].currency=KZT --set priceHold.rules[0].measure=UnitPrice --set priceHold.rules[0].from=1 --set-string priceHold.rules[0].window=00:10:00'
 while IFS='|' read -r label needle set; do
-    refuses_chart ordering "$label is refused, citing ADR-417" "$needle.*ADR-417" $A_RULE --set-string "$set"
+    refuses_chart ordering "$label is refused, citing ADR-418" "$needle.*ADR-418" $A_RULE --set-string "$set"
 done <<'CASES'
 a switch that is no boolean|priceHold.enabled|priceHold.enabled=yes
 a misspelt setting|priceHold.defaultWindows|priceHold.defaultWindows=00:20:00
@@ -3826,13 +3826,13 @@ a currency in lower case|priceHold.rules\[0\].currency|priceHold.rules[0].curren
 a measure the host does not know|priceHold.rules\[0\].measure|priceHold.rules[0].measure=Weight
 a rule with no window|priceHold.rules\[0\].window|priceHold.rules[0].window=
 CASES
-refuses_chart ordering 'a rule for no price is refused, citing ADR-417' 'neither from nor below.*ADR-417' \
+refuses_chart ordering 'a rule for no price is refused, citing ADR-418' 'neither from nor below.*ADR-418' \
     $A_RULE --set 'priceHold.rules[0].from=null'
 refuses_chart ordering 'a negative amount is refused' 'priceHold.rules\[0\].from is -1' \
     $A_RULE --set 'priceHold.rules[0].from=-1'
 for chart in $SERVICE_CHARTS; do
     [ "$chart" = ordering ] && continue
-    refuses_chart "$chart" "$chart: price rules are refused, citing ADR-417" 'ADR-417' \
+    refuses_chart "$chart" "$chart: price rules are refused, citing ADR-418" 'ADR-418' \
         $GATEWAY_OVERLAY --set priceHold.enabled=true
     check "$chart: mounts no price rules" \
         test "$(count 'mountPath: /etc/commerce/price-hold' "$OUT/switch-base-$chart.txt")" -eq 0

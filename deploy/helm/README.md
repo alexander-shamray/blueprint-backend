@@ -27,7 +27,7 @@ web-bff-assistant/ the same over web-bff's image and schema, one replica under
                    Recreate with the model provider on, rolled in place and
                    never up the canary ladder (ADR-153)
 ordering/          the same, plus price-hold.yaml, the rules on how long a price
-                   is held, which it reads while it runs (ADR-417)
+                   is held, which it reads while it runs (ADR-418)
 gateway/           the same, plus templates only this chart carries:
                    edge-config.yaml, the two keys no service has (§15.3),
                    own-routes.yaml, the routes a deployment adds (ADR-280),
