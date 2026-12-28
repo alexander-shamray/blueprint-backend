@@ -9,6 +9,9 @@ public static class DeclineReasons
     /// <summary>ADR-372's: a supplement whose proposal closed without being applied.</summary>
     public const string ProposalClosed = "proposal_closed";
 
+    /// <summary>An attempt ended so that the next may take a new amount; no decline is published for it.</summary>
+    public const string Repriced = "repriced";
+
     /// <summary>Why a payment that never had its verdict was ended: a supplement is only waited for while its proposal
     /// is, whatever closed that (ADR-372).</summary>
     public static string Ending(PaymentIntentId payment) => payment.IsSupplement ? ProposalClosed : OrderCancelled;

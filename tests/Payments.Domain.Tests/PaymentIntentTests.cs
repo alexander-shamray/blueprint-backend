@@ -247,8 +247,8 @@ public class PaymentIntentTests
         intent.Cancel(Later);
         intent.ClearDomainEvents();
 
-        intent.RecordSettledReference("psp_1").ShouldBeTrue();
-        intent.RecordSettledReference("psp_2").ShouldBeFalse();
+        intent.RecordSettledReference("psp_1", Now).ShouldBeTrue();
+        intent.RecordSettledReference("psp_2", Now).ShouldBeFalse();
 
         intent.Reference.ShouldBe("psp_1");
         intent.Status.ShouldBe(PaymentIntentStatus.Cancelled);
@@ -282,8 +282,8 @@ public class PaymentIntentTests
     [Fact]
     public void Only_a_cancelled_intent_records_a_settled_reference()
     {
-        Pending().RecordSettledReference("psp_1").ShouldBeFalse();
-        Settled(PaymentIntentStatus.Declined).RecordSettledReference("psp_1").ShouldBeFalse();
+        Pending().RecordSettledReference("psp_1", Now).ShouldBeFalse();
+        Settled(PaymentIntentStatus.Declined).RecordSettledReference("psp_1", Now).ShouldBeFalse();
     }
 
     [Fact]

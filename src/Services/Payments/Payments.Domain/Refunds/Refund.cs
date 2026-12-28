@@ -57,8 +57,8 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
     private Refund() { }
 
     /// <summary>An authorisation released on its order's cancellation, which is done when it is recorded.</summary>
-    /// <remarks>A payment has one void. The first payment's is keyed by the order's id, which no caller may take
-    /// (ADR-258); a supplement's by one nobody could have taken (ADR-372).</remarks>
+    /// <remarks>A payment has one void. The first attempt's is keyed by the order's id, which no caller may take
+    /// (ADR-258); every other payment's by one nobody could have taken (ADR-372).</remarks>
     /// <param name="reason">Why it was released, as <see cref="PaymentIntent.Cancel"/> has it.</param>
     public static Refund Voided(
         PaymentIntent authorised,
@@ -70,7 +70,7 @@ public sealed class Refund : Entity<RefundId>, IHasDomainEvents
 
         Refund refund = new()
         {
-            Id = authorised.Id.IsSupplement ? RefundId.New() : new RefundId(authorised.Order.Value),
+            Id = authorised.Sequence == 0 ? new RefundId(authorised.Order.Value) : RefundId.New(),
             Order = authorised.Order,
             Sequence = authorised.Sequence,
             Kind = RefundKind.Void,

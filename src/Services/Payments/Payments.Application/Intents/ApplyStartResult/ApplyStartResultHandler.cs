@@ -142,7 +142,7 @@ public sealed class ApplyStartResultHandler(
             await provider.VoidAsync(new VoidRequest(intent.Id.Key, undone), ct);
         }
 
-        intent.RecordSettledReference(undone);
+        intent.RecordSettledReference(undone, now);
         UndoneAfterCancellation(log, order.Value, undone, null);
 
         return Result.Success();

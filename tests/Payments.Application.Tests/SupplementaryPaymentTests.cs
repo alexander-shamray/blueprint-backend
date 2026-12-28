@@ -796,6 +796,17 @@ public sealed class SupplementaryPaymentTests : IDisposable
                 },
                 Ct);
 
+    [Fact]
+    public void A_later_attempt_makes_no_refund_id_the_first_attempt_could_have()
+    {
+        Guid key = Guid.NewGuid();
+        PaymentIntentId later = PaymentIntentId.First(_order, 2);
+
+        RefundIds.OneStep(later, key).ShouldNotBe(RefundIds.OneStep(PaymentIntentId.First(_order), key));
+        RefundIds.Late(later, key).ShouldNotBe(RefundIds.Late(PaymentIntentId.First(_order), key));
+        RefundIds.Cancellation(later, key).ShouldNotBe(RefundIds.Cancellation(PaymentIntentId.First(_order), key));
+    }
+
     private RecordOrderAmendedHandler Amender() =>
         new(
             _orders,
