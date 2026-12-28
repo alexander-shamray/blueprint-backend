@@ -102,8 +102,11 @@ only reports, so this reads the registry and changes nothing:
 py -3.12 tools/ci-cost/ghcr_prune.py
 ```
 
-A `--delete` run that leaves more than the next one can delete exits 1, by
-ADR-391. A run takes minutes, since it lists every version and reads the
+A `--delete` run that leaves more than the next one can delete reads an earlier
+scheduled run's log, and exits 1 where the backlog has grown since or no figure
+can be read, by
+[ADR-414](../../docs/backend-architecture/adr/ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md).
+A run takes minutes, since it lists every version and reads the
 manifests of the tagged ones it keeps.
 
 What ADR-200's *Consequences* say of an image dropped from the matrix is

@@ -11,7 +11,9 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from itertools import islice
 from pathlib import Path
+from typing import Callable
 
 from ci_cost import (
     Fetch,
@@ -19,11 +21,13 @@ from ci_cost import (
     SEARCH_CAP,
     WORKERS,
     gh,
+    gh_text,
     origin_repo,
     package_root,
     paged,
     parse,
     registry,
+    stamp,
     versions_path)
 
 KEEP_DAYS = 14
@@ -31,7 +35,7 @@ KEEP_DAYS = 14
 CONFORMANCE_KEEP_DAYS = 180
 CONFORMANCE_SUFFIX = "-conformance"
 KEEP_NEWEST = 10
-# What one bad run can do. Raising it is the owner's trade-off, and a run it no longer suffices for fails (ADR-391).
+# What one bad run can do. Raising it is the owner's trade-off, and a backlog that grows past it fails (ADR-414).
 MAX_DELETES = 400
 COMMIT_TAG = re.compile(r"[0-9a-f]{40}")
 REFERRER_TAG = re.compile(r"sha256-[0-9a-f]{64}")
@@ -42,6 +46,17 @@ CI_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
 IMAGE_LEG = re.compile(r"^\s+image: ([a-z0-9-]+)\s*$", re.MULTILINE)
 # The package compose.yml's LAYER_CACHE names, under the repository's name as the matrix's are.
 LAYER_CACHE = "compose-cache"
+# The span a backlog is judged over, and how many earlier runs may be asked for the figure at its far end (ADR-414).
+TREND = timedelta(days=2)
+TREND_RUNS = 10
+PRUNE_RUNS = "actions/workflows/ghcr-prune.yml/runs?event=schedule"
+PRUNE_JOB = "prune"
+# What a run prints of its backlog and of a package it could not judge, which a later run reads back from its log.
+OWED = "versions in all, of which a run deletes at most"
+UNJUDGED = "nothing judged, a read was refused"
+OWED_LINE = re.compile(rf"^(?:\S+ )?([\d,]+) {OWED} ", re.MULTILINE)
+
+ReadLog = Callable[[str], str]
 
 
 def image_packages(repo: str, workflow: Path = CI_WORKFLOW) -> list[str]:
@@ -178,13 +193,66 @@ def cache_plan(versions: list[dict]) -> list[dict]:
     return [v for v in versions if not tags_of(v)]
 
 
+def owed_in(log: str) -> int | None:
+    """The backlog a run's log gives, or None where it gives none or left a package out of it."""
+    found = OWED_LINE.search(log)
+    return int(found[1].replace(",", "")) if found and UNJUDGED not in log else None
+
+
+def earlier_backlog(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime) -> tuple[int, str] | None:
+    """The newest backlog a scheduled run at least TREND old found, and when that run was created (ADR-414).
+
+    None is a schedule with no such run. Runs that give no figure raise, since a trend unread is not a good one.
+    """
+    before = stamp(now - TREND).replace(":", "%3A")
+    listing = paged(fetch, f"repos/{repo}/{PRUNE_RUNS}&created=%3C%3D{before}", "workflow_runs")
+    # The variable that opts the schedule in was off for a skipped run, so it owes no figure and takes no place.
+    runs = list(islice((run for run in listing if run["conclusion"] != "skipped"), TREND_RUNS))
+    for run in runs:
+        try:
+            # The first attempt, since a re-run's log would date its figure later than the run.
+            jobs = fetch(f"repos/{repo}/actions/runs/{run['id']}/attempts/1/jobs")["jobs"]
+            job = next((job for job in jobs if job["name"] == PRUNE_JOB), None)
+            owed = owed_in(read_log(f"repos/{repo}/actions/jobs/{job['id']}/logs")) if job else None
+        except LookupError as error:
+            print(f"run {run['id']}: its log was not read: {error}")
+            continue
+        if owed is not None:
+            return owed, run["created_at"]
+        print(f"run {run['id']}: its log gives no whole backlog")
+    if runs:
+        raise LookupError(f"none of the {len(runs)} scheduled runs before {stamp(now - TREND)} gave a backlog")
+    return None
+
+
+def falls_behind(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime, owed: int, left: int) -> bool:
+    """Whether a backlog the next run cannot clear has grown over TREND, or cannot be told not to have (ADR-414)."""
+    over = f"{left:,} versions left, more than the {MAX_DELETES:,} the next run can delete"
+    try:
+        earlier = earlier_backlog(fetch, read_log, repo, now)
+    except LookupError as error:
+        print(f"::error::{over}, and no earlier backlog was read to judge them by: {error}")
+        return True
+    if earlier is None:
+        print(f"::warning::{over}; no scheduled run is old enough to say whether the backlog grows")
+        return False
+    was, when = earlier
+    trend = f"this run found {owed:,} and the scheduled run of {when} found {was:,}"
+    if owed > was:
+        print(f"::error::{over}, and the backlog grows: {trend}")
+        return True
+    print(f"{over}, but the backlog {'shrinks' if owed < was else 'is level'}: {trend}")
+    return False
+
+
 def main(
     argv: list[str] | None = None,
     fetch: Fetch = gh,
     manifest: Manifest | None = None,
     now: datetime | None = None,
     delete: Fetch | None = None,
-    packages: list[str] | None = None
+    packages: list[str] | None = None,
+    read_log: ReadLog = gh_text
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", help="owner/name; the origin remote's by default")
@@ -219,13 +287,14 @@ def main(
             going = (cache_plan(versions) if package == cache_package(repo)
                      else plan(manifest, package, versions, rolled, now))
         except LookupError as error:
-            print(f"{package}: nothing judged, a read was refused: {error}")
+            print(f"{package}: {UNJUDGED}: {error}")
             failed += 1
             continue
         print(f"{package}: {len(versions):,} versions, {len(going):,} not kept")
         doomed += [(package, version) for version in going]
 
-    print(f"{len(doomed):,} versions in all, of which a run deletes at most {MAX_DELETES:,}")
+    unjudged = failed
+    print(f"{len(doomed):,} {OWED} {MAX_DELETES:,}")
     if not args.delete:
         print("Nothing deleted: this run was not asked to.")
         return 1 if failed else 0
@@ -246,9 +315,8 @@ def main(
             blocked.add(package)
     print(f"{deleted:,} versions deleted")
     left = len(doomed) - deleted
-    behind = left > MAX_DELETES
-    if behind:
-        print(f"::error::{left:,} versions left, more than the {MAX_DELETES:,} the next run can delete (ADR-391)")
+    # A run that left a package out is red already, and its backlog is too short to compare.
+    behind = left > MAX_DELETES and not unjudged and falls_behind(fetch, read_log, repo, now, len(doomed), left)
     return 1 if failed or behind else 0
 
 

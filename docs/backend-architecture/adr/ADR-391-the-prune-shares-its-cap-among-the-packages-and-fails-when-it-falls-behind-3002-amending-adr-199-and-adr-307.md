@@ -32,6 +32,11 @@ whose order across every package now holds within each, and
 [ADR-307](ADR-307-the-compose-layer-cache-is-pruned-of-its-untagged-versions-2638-amending-adr-199-and-adr-200.md),
 whose cache no longer waits for every tagged version of the other packages.
 
+**Amended by
+[ADR-414](ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md)**:
+a run that leaves more than the next can delete fails only where its backlog has
+grown over two days, or where that cannot be read.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

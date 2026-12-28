@@ -48,7 +48,7 @@ jobs:
           DELETE: ${{ github.event_name == 'schedule' || inputs.delete }}
           GH_TOKEN: ${{ github.token }}
 
-  # A red run is ADR-391's signal, and nobody watches a schedule's runs. A job of its own with no checkout, and an issue
+  # A red run is ADR-414's signal, and nobody watches a schedule's runs. A job of its own with no checkout, and an issue
   # rather than a notification, both on nuget-audit.yml's reasoning; a dispatch has a person reading it.
   file:
     needs: prune
@@ -79,9 +79,9 @@ jobs:
 
           The scheduled prune of the container registry ended \`$RESULT\`: $RUN_URL
 
-          A read or a deletion was refused, more is owed than one run may delete,
-          so the backlog grows (ADR-391), or the run did not finish. Its log says
-          which.
+          A read or a deletion was refused, the backlog grew over two days or no
+          earlier one could be read to say (ADR-414), or the run did not finish.
+          Its log says which.
 
           ## What to do
 

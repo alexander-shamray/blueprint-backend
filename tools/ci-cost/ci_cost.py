@@ -120,12 +120,18 @@ class Usage:
 
 def gh(path: str, method: str = "GET") -> object:
     """One `gh api` call, so the repository's visibility and the token's scopes are gh's concern."""
+    text = gh_text(path, method)
+    # A DELETE answers 204 with no body.
+    return json.loads(text) if text.strip() else None
+
+
+def gh_text(path: str, method: str = "GET") -> str:
+    """The same call's answer unparsed, since a job's log is no JSON."""
     transient = 0
     while True:
         done = subprocess.run(["gh", "api", "--method", method, path], capture_output=True, encoding="utf-8")
         if done.returncode == 0:
-            # A DELETE answers 204 with no body.
-            return json.loads(done.stdout) if done.stdout.strip() else None
+            return done.stdout
         message = done.stderr.strip() or done.stdout.strip()
         if "rate limit" in message.lower():
             time.sleep(rate_limit_wait())
