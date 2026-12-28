@@ -124,10 +124,16 @@ public sealed class InventoryEventEndpointTests(ServiceFixture fixture) : IAsync
 
         await observer.Entered(messageId).WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken);
 
-        // Past the ladder's first wait; a message still on the ladder has not faulted by then.
+        // Bounded by a deadline the whole ladder outlasts, so a message climbing it times out here, not a slow runner.
+        await Eventually(
+            () => Task.FromResult(observer.FaultsFor(messageId)),
+            expected: 1,
+            because: "§9.8 sends what no attempt can read to the error queue at once");
+
+        // A message the broker delivered again at once would fault a second time within this wait.
         await Task.Delay(RetryPolicy.MinInterval + TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
-        observer.FaultsFor(messageId).ShouldBe(1, "§9.8 sends what no attempt can read to the error queue at once");
+        observer.FaultsFor(messageId).ShouldBe(1, "the fault is the message's last");
     }
 
     [Fact]
