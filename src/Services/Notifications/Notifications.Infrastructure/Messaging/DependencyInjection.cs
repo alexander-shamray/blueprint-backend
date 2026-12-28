@@ -21,8 +21,8 @@ public static class DependencyInjection
     /// <summary>§3.2's other events; one queue, as each writes rows here and calls nothing.</summary>
     public const string EventsQueue = "notifications-events";
 
-    /// <summary>ADR-336's proposals and ADR-417's prices, apart from the other events (ADR-283).</summary>
-    /// <remarks>A replica from before the prices skips them, so all are new before one is sent (ADR-417).</remarks>
+    /// <summary>ADR-336's proposals and ADR-418's prices, apart from the other events (ADR-283).</summary>
+    /// <remarks>A replica from before the prices skips them, so all are new before one is sent (ADR-418).</remarks>
     public const string AmendmentsQueue = "notifications-amendment-events";
 
     /// <summary>ADR-364's reminders, on an endpoint of its own for the same reason.</summary>

@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Notifications.Worker.Tests;
 
-/// <summary>ADR-417 on the push channel: a price proposal's delivery ends with the time to answer it.</summary>
+/// <summary>ADR-418 on the push channel: a price proposal's delivery ends with the time to answer it.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class PushExpiryTests(ServiceFixture fixture, PushSimulator simulator)
     : IClassFixture<PushSimulator>, IAsyncLifetime

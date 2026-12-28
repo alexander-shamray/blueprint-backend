@@ -104,7 +104,7 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
 
         IReadOnlyList<Notification> rows = await fixture.NotificationsAsync(order);
 
-        // All but a new price's, whose answer was due on that day: it ends unsent, as SendWorkerTests shows (ADR-417).
+        // All but a new price's, whose answer was due on that day: it ends unsent, as SendWorkerTests shows (ADR-418).
         rows.Count.ShouldBe(
             AboutAnOrder - 1,
             "the workflow's cancellation sends the decline beside it (ADR-049)");

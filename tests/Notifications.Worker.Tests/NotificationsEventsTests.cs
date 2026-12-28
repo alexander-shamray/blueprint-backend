@@ -66,7 +66,7 @@ public sealed class NotificationsEventsTests(ServiceFixture fixture) : IAsyncLif
             bound.ShouldContain(exchange, $"{exchange} is in §3.2's Consumes column and is not bound");
         }
 
-        // The proposals' own queue (ADR-283), which the prices of an unpaid order share (ADR-417).
+        // The proposals' own queue (ADR-283), which the prices of an unpaid order share (ADR-418).
         string[] amendments = await fixture.BindingsAsync(MessagingRegistration.AmendmentsQueue);
         foreach (string contract in new[] { "OrderAmendmentProposed", "OrderPriceProposed", "OrderRepriced" })
         {

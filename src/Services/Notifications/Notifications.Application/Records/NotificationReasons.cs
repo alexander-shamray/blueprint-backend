@@ -20,7 +20,7 @@ public static class NotificationReasons
 
     public const string GaveUp = "gave_up";
 
-    /// <summary>The time to answer passed before the notice was sent (ADR-417).</summary>
+    /// <summary>The time to answer passed before the notice was sent (ADR-418).</summary>
     public const string Expired = "expired";
 
     public const string Erased = "erased";
