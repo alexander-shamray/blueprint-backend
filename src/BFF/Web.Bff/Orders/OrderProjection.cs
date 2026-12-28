@@ -13,9 +13,9 @@ using Web.Bff.Privacy;
 namespace Web.Bff.Orders;
 
 /// <summary>ADR-051's order row, kept from its events by ranked columns, so arrival order never matters.</summary>
-/// <remarks>Public, because §6.2's scan is public-only. Each statement inserts a missing row (§10.7) and fills only
-/// null columns, or replaces a lower revision's (ADR-324) or an earlier receipt's (ADR-366), so the inbox's later,
-/// separate commit is safe to repeat (§9.5).</remarks>
+/// <remarks>Public, because §6.2's scan is public-only. Each statement inserts a missing row and fills only null
+/// columns or replaces a lower-ranked fact (§10.7), so the inbox's later, separate commit is safe to repeat (§9.5).
+/// </remarks>
 public sealed class OrderProjection(
     IDbConnectionFactory connections,
     IErasedSubjects erased,
@@ -109,7 +109,7 @@ public sealed class OrderProjection(
                 END
         """;
 
-    /// <summary>ADR-416: a placement's parts replace a confirmation's, which may be those of a later price, and never an
+    /// <summary>ADR-416: a placement's parts replace a confirmation's, which may be a later price's, and never an
     /// amendment's.</summary>
     private const string PlacedBreakdownSql =
         "CASE WHEN target.Revision IS NULL THEN COALESCE(@Breakdown, target.Breakdown) ELSE target.Breakdown END";
