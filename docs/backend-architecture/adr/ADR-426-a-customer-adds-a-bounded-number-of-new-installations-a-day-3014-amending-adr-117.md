@@ -24,7 +24,7 @@ does not close the loop, since a client that signs each installation out never r
 rows was rejected because they would have to keep the customer's id, which the sign-out and the erasure exist to
 remove. A count apart from the rows needs neither.
 **Consequences.** **The allowance bounds how fast a customer adds rows, not how many there come to be.** Left alone,
-their cleared rows are at most the allowance for each day of the stale window. A client that registers its old
+their cleared rows are about the allowance for each day of the stale window. A client that registers its old
 installations again keeps those rows as well, because that restarts a row's window and is not counted. That is
 accepted: each kept row costs a request in every window. **A customer who sets up more devices than that in one day
 gets no push on the last of them** until the app next starts after the window has run, and is told so only by the
