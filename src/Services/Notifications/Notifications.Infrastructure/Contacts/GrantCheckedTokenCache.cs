@@ -50,10 +50,12 @@ public sealed partial class GrantCheckedTokenCache(
                 e);
         }
 
-        string[] granted = [.. Roles(token).Order(StringComparer.Ordinal)];
+        string[] granted = [.. Roles(scope, token).Order(StringComparer.Ordinal)];
 
         if (!granted.SequenceEqual(Grant, StringComparer.Ordinal))
         {
+            // Else the cache hands the same token to every caller until it expires, after the realm is put right.
+            inner.Evict(scope, token);
             metrics.Refused();
             GrantIsWrong(log);
 
@@ -68,7 +70,7 @@ public sealed partial class GrantCheckedTokenCache(
 
     /// <summary>The roles on <c>realm-management</c>, read and never validated: a signature sizes no grant.</summary>
     /// <remarks>Decoded by hand: the handler flattens a nested claim to text, and ADR-052's claim is nested.</remarks>
-    private string[] Roles(string token)
+    private string[] Roles(string scope, string token)
     {
         JwtSecurityToken jwt;
 
@@ -78,7 +80,7 @@ public sealed partial class GrantCheckedTokenCache(
         }
         catch (ArgumentException)
         {
-            throw Unreadable();
+            throw Unreadable(scope, token);
         }
 
         try
@@ -96,13 +98,14 @@ public sealed partial class GrantCheckedTokenCache(
         }
         catch (Exception e) when (e is JsonException or FormatException)
         {
-            throw Unreadable();
+            throw Unreadable(scope, token);
         }
     }
 
     // The parser's exception is dropped, as its message can quote the token (§13.4).
-    private ContactSourceRefusedException Unreadable()
+    private ContactSourceRefusedException Unreadable(string scope, string token)
     {
+        inner.Evict(scope, token);
         metrics.Refused();
         TokenIsUnreadable(log);
 

@@ -35,9 +35,13 @@ public class GrantCheckedTokenCacheTests
     {
         using ServiceProvider services = Metrics();
         using OutboundCount counted = OutboundCounter.ContactRefused(services);
+        string issued = Jwt(Granted(roles));
+        FixedTokenCache inner = new(issued);
 
         ContactSourceRefusedException thrown = await Should.ThrowAsync<ContactSourceRefusedException>(
-            () => Cache(services, new FixedTokenCache(Jwt(Granted(roles)))).GetAsync("roles", Ct));
+            () => Cache(services, inner).GetAsync("roles", Ct));
+
+        inner.Evicted.ShouldBe([("roles", issued)], "a mended grant is asked for at the next read, not at expiry");
 
         // The count, never the names: a role set in a message is a configuration detail a log carries.
         thrown.Message.ShouldNotContain("manage-users");
@@ -74,8 +78,11 @@ public class GrantCheckedTokenCacheTests
         using OutboundCount counted = OutboundCounter.ContactRefused(services);
         string issued = Jwt(Granted(["query-groups", "view-users", "query-users"]));
 
-        (await Cache(services, new FixedTokenCache(issued)).GetAsync("roles", Ct)).ShouldBe(issued);
+        FixedTokenCache inner = new(issued);
 
+        (await Cache(services, inner).GetAsync("roles", Ct)).ShouldBe(issued);
+
+        inner.Evicted.ShouldBeEmpty();
         counted.Value.ShouldBe(0);
     }
 
@@ -132,8 +139,12 @@ public class GrantCheckedTokenCacheTests
         using ServiceProvider services = Metrics();
         using OutboundCount counted = OutboundCounter.ContactRefused(services);
 
+        FixedTokenCache inner = new("an-opaque-token-value");
+
         ContactSourceRefusedException thrown = await Should.ThrowAsync<ContactSourceRefusedException>(() =>
-            Cache(services, new FixedTokenCache("an-opaque-token-value")).GetAsync("roles", Ct));
+            Cache(services, inner).GetAsync("roles", Ct));
+
+        inner.Evicted.ShouldBe([("roles", "an-opaque-token-value")]);
 
         thrown.Message.ShouldNotContain("an-opaque-token-value");
         thrown.InnerException.ShouldBeNull("the parser's message can quote the token it could not read");
