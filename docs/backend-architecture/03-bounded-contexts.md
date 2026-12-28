@@ -198,7 +198,8 @@ here, an assertion nobody could verify replaced by a record the service owns.
 > redelivery** — ADR-021's delayed exchange is already on this broker — with a
 > window reaching §9.6's fifteen-minute payment timeout, so an order whose
 > `OrderPlaced` never arrives compensates on that timeout rather than paging
-> long before it.
+> long before it. An order whose price is held waits longer than that, and pages
+> first.
 
 **A cancellation can reach Payments ahead of the `AuthorisePayment` it
 follows, too**, and in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)) Payments records it
