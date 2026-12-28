@@ -274,20 +274,32 @@ internal sealed partial class HttpErpConnector(HttpClient http) : IErpConnector
         }
     }
 
+    // The member the deserialiser would bind: in any case, and the last of several.
     private static string? Text(JsonElement item, string member)
     {
-        try
-        {
-            return item.ValueKind is JsonValueKind.Object &&
-                item.TryGetProperty(member, out JsonElement value) &&
-                value.ValueKind is JsonValueKind.String
-                    ? value.GetString()
-                    : null;
-        }
-        // Half of a surrogate pair is JSON and is no text, in a member's name as in its value.
-        catch (InvalidOperationException)
-        {
+        if (item.ValueKind is not JsonValueKind.Object)
             return null;
+
+        string? text = null;
+        foreach (JsonProperty property in item.EnumerateObject())
+        {
+            if (string.Equals(Readable(() => property.Name), member, StringComparison.OrdinalIgnoreCase))
+                text = property.Value.ValueKind is JsonValueKind.String ? Readable(property.Value.GetString) : null;
+        }
+
+        return text;
+
+        // Half of a surrogate pair is JSON and is no text, in a member's name as in its value.
+        static string? Readable(Func<string?> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
         }
     }
 
