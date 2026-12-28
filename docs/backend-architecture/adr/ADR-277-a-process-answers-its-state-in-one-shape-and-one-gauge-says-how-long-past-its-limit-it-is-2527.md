@@ -56,6 +56,12 @@ the limit of `AwaitingPayment` is the margin past the longer of its timer's dela
 and `PriceHoldRules.OverallLimit`, read as the host runs, since an extension arms
 the timer again without leaving the state.
 
+**Amended by
+[ADR-428](ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)**:
+the limit of `AwaitingPrice` is the margin past `PriceHoldRules.OverallLimit` and
+`PaymentTimeoutDelay` together, since the second wait there begins as the first
+ends.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

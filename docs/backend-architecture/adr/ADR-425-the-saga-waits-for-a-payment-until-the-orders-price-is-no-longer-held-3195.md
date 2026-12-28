@@ -68,6 +68,10 @@ whose overdue age was an hour, and
 [ADR-277](ADR-277-a-process-answers-its-state-in-one-shape-and-one-gauge-says-how-long-past-its-limit-it-is-2527.md),
 under which a state's limit came from its timers alone. Each is otherwise unchanged.
 
+**Amended by [ADR-428](ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)**:
+`OrderPricesMoved` has Payments end the attempt, and the order goes on at its new price. Only no answer ends the wait as
+a payment timeout does. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

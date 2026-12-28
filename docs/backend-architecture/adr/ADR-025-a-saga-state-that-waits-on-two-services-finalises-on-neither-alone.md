@@ -122,6 +122,13 @@ hold's end, a cancellation arms it again for `PaymentTimeoutDelay`, and
 that delay from entering the state, and not thirty minutes from
 `AuthorisePayment`. This record is otherwise unchanged.
 
+**Amended by
+[ADR-428](ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)**:
+`PaymentAttemptEnded` discharges the verdict as a decline does, in whichever state
+it arrives, but only for the attempt that is owed. `OrderPricesMoved` leads to
+`EndingPayment`, and into `Compensating` only once a cancellation was observed.
+From `AwaitingPrice` no verdict is owed. This record is otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

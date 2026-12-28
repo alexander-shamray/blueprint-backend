@@ -46,6 +46,8 @@ INNER JOIN (
     VALUES
         ('AwaitingStock', 65),
         ('AwaitingPayment', 120),
+        ('EndingPayment', 75),
+        ('AwaitingPrice', 135),
         ('AwaitingConfirmation', 70),
         ('Confirmed', 4380),
         ('Compensating', 75)

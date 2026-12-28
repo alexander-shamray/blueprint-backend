@@ -464,7 +464,7 @@ apply the override (§14.1):
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.infra-only.yml up -d --wait
 ```
 
-To watch each of the saga's five expiry branches by hand, add the override
+To watch each of the saga's expiry branches by hand, add the override
 that cuts its waits to seconds (§14.1, ADR-128); never to a deployed release:
 
 ```bash

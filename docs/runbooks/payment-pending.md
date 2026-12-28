@@ -15,7 +15,8 @@ order waits `OrderFulfilmentSaga.PaymentTimeoutDelay` for its payment, or, where
 its price is held, as long as the hold goes on, up to
 `PriceHoldRules.OverallLimit` from its placing. It then waits one
 `PaymentTimeoutDelay` more as it cancels, and the cancellation ends the
-payment. So **a payment still pending at two hours belongs to an order that has
+payment. An order whose price changed has its payment ended first, and is then
+paid by another. So **a payment still pending at two hours belongs to an order that has
 stopped waiting for it, or to one that never learned to stop**. If the provider
 is holding the customer's money for it, nothing on this platform is about to
 release it.

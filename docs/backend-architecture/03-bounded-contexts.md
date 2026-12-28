@@ -19,8 +19,8 @@ what the fulfilment saga ([§9.6](09-messaging.md)) transitions on, and drawing 
 outbound half would depict the request/response topology ADR-002 and ADR-017
 exist to reject. The saga has a fourth round trip the map does not draw, because
 both of its ends are Ordering: `ConfirmOrder` out to the aggregate and
-`OrderConfirmed` back. A held price adds a fifth of the same kind,
-`CheckHeldPrices` out and the order's answer back. Each is asynchronous on exactly these terms, and the
+`OrderConfirmed` back. A held price adds more of the same kind: `CheckHeldPrices`,
+`RepriceOrder` and `ExpirePriceWait` out, and the order's answer to each back. Each is asynchronous on exactly these terms, and the
 Consumes cell in [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table) is where it is recorded.
 
 Concretely, in the reference domain ([E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)), ADR-052's reads are of another
@@ -110,7 +110,8 @@ for its effect is what that assumption looked like in the machine
 ([#126](https://github.com/alexander-shamray/blueprint-backend/issues/126));
 `AwaitingConfirmation` and that cell entry are one change.
 `OrderPriceHoldExtended` and `OrderPricesMoved` are there for the same reason, as
-the aggregate's answers to the saga's `CheckHeldPrices`.
+the aggregate's answers to the saga's `CheckHeldPrices`, and `OrderPriceProposed`
+and `OrderRepriced` as its answers to `RepriceOrder`.
 
 **A round trip whose two ends are the same service is still a round trip.**
 Concretely, in the reference domain, the
