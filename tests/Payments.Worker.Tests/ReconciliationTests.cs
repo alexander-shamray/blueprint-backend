@@ -626,6 +626,32 @@ public sealed class ReconciliationTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_check_made_due_while_the_row_was_claimed_keeps_its_time()
+    {
+        Guid order = await SeedAsync("Pending", "psp_moved", Due);
+        fixture.Provider
+            .Given(Request.Create().WithPath("/v2/payments/psp_moved").UsingGet())
+            .AtPriority(1)
+            .RespondWith(Response.Create()
+                .WithHeader("Content-Type", "application/json")
+                .WithBody(_ =>
+                {
+                    // What a notification applied during the check leaves: due at once, for what it reported.
+                    fixture.ExecuteAsync(
+                        "UPDATE payments.PaymentIntents SET NextCheckAt = {1} WHERE OrderId = {0}",
+                        order,
+                        Now).GetAwaiter().GetResult();
+                    return "{\"reference\":\"psp_moved\",\"status\":\"pending\",\"authorisedMinor\":0," +
+                        "\"capturedMinor\":0,\"currency\":\"EUR\",\"refunds\":[]}";
+                }));
+        await using Factory worker = Worker();
+
+        (await Pass(worker)).ShouldHaveSingleItem();
+
+        (await RowAsync(order)).ShouldBe($"Pending|{Now:O}|unleased|1");
+    }
+
+    [Fact]
     public async Task Two_replicas_passing_at_once_ask_about_each_payment_once()
     {
         for (int i = 0; i < 8; i++)

@@ -21,7 +21,8 @@ internal sealed record ReconciliationWork(
     string? TraceParent,
     string? TraceState,
     DateTimeOffset LockedUntil,
-    Guid RefundIdKey)
+    Guid RefundIdKey,
+    DateTimeOffset NextCheckAt)
 {
     public PaymentIntentId Payment => new(new OrderId(OrderId), Sequence);
 }
@@ -57,17 +58,21 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         SET LockedUntil = DATEADD(second, @LeaseSeconds, @Now)
         OUTPUT inserted.OrderId, inserted.Sequence, inserted.Status, inserted.Channel, inserted.Reference,
             inserted.Amount, inserted.Currency, inserted.CreatedAt, inserted.CheckAttempts, inserted.TraceParent,
-            inserted.TraceState, inserted.LockedUntil, inserted.RefundIdKey;
+            inserted.TraceState, inserted.LockedUntil, inserted.RefundIdKey, inserted.NextCheckAt;
         """;
 
-    // Only while the lease is still this pass's. A row whose check is no longer owed keeps none.
+    // Only while the lease is still this pass's. A row whose check is no longer owed keeps none, and one made due
+    // under the lease keeps that time, unless @Claimed is null: the pass has already answered what made it due.
     private const string ReleaseSql =
         """
         UPDATE payments.PaymentIntents
         SET
             CheckAttempts = CheckAttempts + 1,
             LockedUntil   = NULL,
-            NextCheckAt   = CASE WHEN NextCheckAt IS NULL THEN NULL ELSE @Next END
+            NextCheckAt   = CASE
+                WHEN NextCheckAt IS NULL OR NextCheckAt <> @Claimed THEN NextCheckAt
+                ELSE @Next
+            END
         WHERE OrderId = @OrderId
             AND Sequence = @Sequence
             AND LockedUntil = @Lease;
@@ -99,6 +104,7 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
     public async Task ReleaseAsync(
         PaymentIntentId payment,
         DateTimeOffset lease,
+        DateTimeOffset? claimed,
         DateTimeOffset next,
         CancellationToken ct)
     {
@@ -107,7 +113,14 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         await connection.ExecuteAsync(
             new CommandDefinition(
                 ReleaseSql,
-                new { OrderId = payment.Order.Value, payment.Sequence, Lease = lease, Next = next },
+                new
+                {
+                    OrderId = payment.Order.Value,
+                    payment.Sequence,
+                    Lease = lease,
+                    Claimed = claimed,
+                    Next = next
+                },
                 cancellationToken: ct));
     }
 }
