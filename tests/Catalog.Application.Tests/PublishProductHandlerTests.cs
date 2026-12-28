@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Catalog.Application.Products;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Domain.Products;
 using Catalog.TestSupport;
@@ -91,6 +92,20 @@ public sealed class PublishProductHandlerTests(ServiceFixture fixture) : IAsyncL
         published.Unit.ShouldBe("C62");
         published.QuantityStep.ShouldBe(1m);
         published.QuantityTolerance.ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task A_signed_in_caller_whose_subject_is_no_guid_publishes_nothing()
+    {
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+
+        Result<Guid> result = await Caller.SendAsync(
+            scope.ServiceProvider,
+            new PublishProductCommand(Guid.CreateVersion7(), "Walnut desk", null, 19.99m, "EUR"),
+            "service-account");
+
+        result.Error.ShouldBe(ProductErrors.NoSeller);
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM catalog.Products")).ShouldBe(0);
     }
 
     [Fact]

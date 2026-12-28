@@ -17,7 +17,9 @@ public sealed class PublishProductHandler(
     {
         // The seller is the principal, never a body field (§11.4); the endpoint's policy guarantees one, and a dispatch
         // with none records none.
-        SellerId? seller = currentUser.IsAuthenticated ? new SellerId(currentUser.Id) : null;
+        SellerId? seller = currentUser.TryGetId(out Guid caller) ? new SellerId(caller) : null;
+        if (seller is null && currentUser.IsAuthenticated)
+            return Result.Failure<Guid>(ProductErrors.NoSeller);
 
         // Before the image, so a refused publication copies nothing.
         if (seller is { } lister && await products.CountListedAsync(lister, ct) >= Product.MaxListedPerSeller)
@@ -28,10 +30,10 @@ public sealed class PublishProductHandler(
         if (command.ImageKey is not null)
         {
             // The key must sit under the caller's own prefix (§10.8), so a seller cannot attach another's upload.
-            if (!currentUser.IsAuthenticated ||
+            if (seller is null ||
                 !ProductImageKeys.TryParseUploadKey(
                     command.ImageKey,
-                    currentUser.Id,
+                    caller,
                     out Guid image,
                     out string extension))
             {
@@ -41,7 +43,7 @@ public sealed class PublishProductHandler(
             // Derived from the source key, so a retried publish copies to the same place (§10.8).
             ImageAttachment attachment = await images.AttachAsync(
                 command.ImageKey,
-                ProductImageKeys.ProductKey(currentUser.Id, image, extension),
+                ProductImageKeys.ProductKey(caller, image, extension),
                 ProductImageKeys.ContentTypeFor(extension)!,
                 ct);
 
