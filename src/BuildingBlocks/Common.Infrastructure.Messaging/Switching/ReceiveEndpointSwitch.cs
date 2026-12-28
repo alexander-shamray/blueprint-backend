@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -30,24 +31,6 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
             new EventId(3, nameof(ApplyFailed)),
             "The operator switch could not change receive endpoint {Queue}; it retries in {Delay}.");
 
-    private static readonly Action<ILogger, string, Exception?> Undeclared =
-        LoggerMessage.Define<string>(
-            LogLevel.Warning,
-            new EventId(4, nameof(Undeclared)),
-            "The operator switch names {Name}, which no receive endpoint or worker declares; nothing is switched.");
-
-    private static readonly Action<ILogger, string, Exception?> Changed =
-        LoggerMessage.Define<string>(
-            LogLevel.Warning,
-            new EventId(5, nameof(Changed)),
-            "The operator switches now off: [{Names}]. A loop named here skips its pass on each tick.");
-
-    private static readonly Action<ILogger, Exception?> ReportFailed =
-        LoggerMessage.Define(
-            LogLevel.Error,
-            new EventId(6, nameof(ReportFailed)),
-            "The operator switch could not log the names now off.");
-
     private static readonly Action<ILogger, string, Exception?> Connected =
         LoggerMessage.Define<string>(
             LogLevel.Information,
@@ -70,7 +53,9 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
     private readonly ILogger<ReceiveEndpointSwitch> _log;
     private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _disposed = new();
-    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    // One per queue, since a stop waits for the deliveries it holds and would otherwise hold every other queue's.
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReceiveEndpoint> _endpoints = new(StringComparer.Ordinal);
     private readonly HashSet<string> _stopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _retrying = new(StringComparer.Ordinal);
@@ -154,8 +139,7 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
         lock (_endpoints)
             queues = [.. _deferred];
 
-        foreach (string queue in queues)
-            await ApplyAsync(queue);
+        await Task.WhenAll(queues.Select(queue => ApplyAsync(queue)));
     }
 
     /// <summary>
@@ -236,34 +220,20 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
 
     public void Dispose()
     {
-        // The gate is left undisposed: it holds no wait handle, and a callback still in flight at shutdown would
+        // The gates are left undisposed: they hold no wait handle, and a callback still in flight at shutdown would
         // otherwise fault on a released semaphore. The token source likewise, since a retry may still be waiting on it.
         _subscription?.Dispose();
         _disposed.Cancel();
     }
 
-    /// <summary>Brings every known endpoint to the state the configuration now asks for.</summary>
+    /// <summary>Brings every known endpoint, all at once, to the state the configuration now asks for.</summary>
     public async Task ApplyAllAsync()
     {
         string[] queues;
         lock (_endpoints)
             queues = [.. _endpoints.Keys.Union(_deferred, StringComparer.Ordinal)];
 
-        foreach (string queue in queues)
-            await ApplyAsync(queue);
-
-        // Fire-and-forget from the change callback, so nothing here may fault unobserved.
-        try
-        {
-            Changed(_log, string.Join(", ", _switches.Off), null);
-
-            foreach (string name in _switches.Undeclared)
-                Undeclared(_log, name, null);
-        }
-        catch (Exception ex)
-        {
-            ReportFailed(_log, ex);
-        }
+        await Task.WhenAll(queues.Select(queue => ApplyAsync(queue)));
     }
 
     private async Task ApplyAsync(string queue, int attempt = 0)
@@ -272,7 +242,8 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
         bool claimed = false;
         Action<IReceiveEndpointConfigurator>? declare = null;
 
-        await _gate.WaitAsync();
+        SemaphoreSlim gate = _gates.GetOrAdd(queue, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
         try
         {
             IReceiveEndpoint? endpoint;
@@ -345,11 +316,11 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
         }
         finally
         {
-            _gate.Release();
+            gate.Release();
         }
 
-        // Outside the gate and not awaited: a broker that stalls new connections would otherwise hold every stop, and
-        // every later queue of the same sweep, behind it. It retries on its own.
+        // Outside the gate and not awaited: a broker that stalls new connections would otherwise hold this queue's
+        // next switch, and the sweep, behind it. It retries on its own.
         if (declare is not null)
             _ = DeclareTopologyAsync(queue, declare, attempt);
 
@@ -370,7 +341,7 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
             return _retrying.Add(queue);
     }
 
-    // Called under the gate. The endpoint is kept the moment it exists, still counted stopped, so one whose Ready
+    // Called under its gate. The endpoint is kept the moment it exists, still counted stopped, so one whose Ready
     // faults is retried by the start above and never connected twice; a later switch stops and starts it likewise.
     private async Task ConnectAsync(string queue, Action<IReceiveEndpointConfigurator> configure)
     {
@@ -394,7 +365,7 @@ public sealed class ReceiveEndpointSwitch : IReceiveEndpointObserver, IDisposabl
         Connected(_log, queue, null);
     }
 
-    // Not under the gate, and once per queue at a time. A bus deploying topology only declares the queue, its exchanges
+    // Not under its gate, and once per queue at a time. A bus deploying topology only declares the queue, its exchanges
     // and its bindings and never consumes, so what is routed to the queue while it is off waits there (ADR-145).
     private async Task DeclareTopologyAsync(string queue, Action<IReceiveEndpointConfigurator> configure, int attempt)
     {
