@@ -92,11 +92,13 @@ AwaitingPrice
 `OrderCancelled` leads to `Compensating` from each of these three; the later states keep what they do today,
 `Confirmed`'s review among it. Until 3d merges, 3c sends `OrderPricesMoved` down today's payment-timeout path.
 
-**The timers.** A message once armed always arrives (ADR-021), so for a saga with a deadline each arming of any timer
-stores the instant it ends at on the saga, and the message carries the same instant as `ArmedFor`. An expiry whose
-`ArmedFor` is not the stored instant changes nothing, in whatever state it lands. The hold's deadline, the backstops
-and the wait in `Compensating` are all armed this way. A message with no `ArmedFor` belongs to a saga with no deadline
-and is taken as today. Every way into `Compensating` arms the payment timer for `PaymentTimeoutDelay`.
+**The timers.** A message once armed always arrives (ADR-021). Three timers are therefore told apart by instant: the
+payment timer, and 3d's `PaymentEndTimeout` and `PriceTimeout`. For a saga with a deadline each arming stores the
+instant it ends at, one column a timer, and the message carries the same instant as `ArmedFor`. An expiry whose
+`ArmedFor` is not its own timer's stored instant changes nothing, in whatever state it lands. The hold's deadline, the
+backstops and the wait in `Compensating` are all armed this way. A payment expiry with no `ArmedFor` belongs to a saga
+with no deadline and is taken as today. The stock, confirmation, release and despatch timers stay as they are. Every
+way into `Compensating` with a payment verdict still owed arms the payment timer for `PaymentTimeoutDelay`.
 
 **What arrives late.** An event with no transition in its state faults. So `OrderPriceHoldExtended`,
 `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced` are ignored in every state that has no row for them, and
