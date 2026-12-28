@@ -97,8 +97,8 @@ public sealed class OrderProjection(
         END;
         """;
 
-    /// <summary>A placement's or a confirmation's parts go with its total. A re-pricing that came first wrote a total
-    /// and kept no parts, so there the parts still land, and the read lays its amounts over them (ADR-416).</summary>
+    /// <summary>A confirmation's parts go with its total. A re-pricing that came first wrote a total and kept no parts,
+    /// so there they still land, and the read lays its amounts over them (ADR-416).</summary>
     private const string BreakdownSql =
         """
         CASE
@@ -108,6 +108,11 @@ public sealed class OrderProjection(
                     ELSE target.Breakdown
                 END
         """;
+
+    /// <summary>ADR-416: a placement's parts replace a confirmation's, which may be those of a later price, and never an
+    /// amendment's.</summary>
+    private const string PlacedBreakdownSql =
+        "CASE WHEN target.Revision IS NULL THEN COALESCE(@Breakdown, target.Breakdown) ELSE target.Breakdown END";
 
     /// <summary>The later of the two deadlines, since each event that carries one may arrive last.</summary>
     private const string LatestHoldSql =
@@ -209,7 +214,8 @@ public sealed class OrderProjection(
                 CustomerId          = COALESCE(target.CustomerId, @CustomerId),
                 Currency            = COALESCE(target.Currency, @Currency),
                 TotalAmount         = COALESCE(target.TotalAmount, @TotalAmount),
-                Breakdown           = {BreakdownSql},
+                Breakdown           =
+                    {PlacedBreakdownSql},
                 AuthorisationAmount =
                     CASE WHEN target.PricedAttempt > 1 THEN target.AuthorisationAmount ELSE @AuthorisationAmount END,
                 PriceHeldUntil      = {LatestHoldSql},

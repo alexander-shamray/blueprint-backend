@@ -1321,7 +1321,8 @@ event arriving before one it follows is ordinary, and so is a redelivery.
 Ranking is what makes both harmless. A fact its publisher revises is replaced
 only by one of a higher rank the publisher mints: a revision
 ([ADR-324](adr/ADR-324-the-bffs-order-view-takes-an-amended-orders-total-and-lines-at-its-revision-2488.md))
-or a payment attempt, and a deadline that only moves later by a later one
+or a payment attempt. A deadline that only moves later is replaced by a later
+one, and a confirmation's price breakdown by the placement's
 ([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
 §6.6 ranks its summary's status for the same reason. Its
 `UpdatedAt < @OccurredAt` guard over a price cannot be copied here: one
