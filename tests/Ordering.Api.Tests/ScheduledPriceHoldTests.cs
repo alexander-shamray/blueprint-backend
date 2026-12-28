@@ -17,7 +17,7 @@ namespace Ordering.Api.Tests;
 public sealed class ShortPaymentWaitFixture : ServiceFixture
 {
     /// <summary>Far enough past every deadline below that a slow runner still reads the saga between the two.</summary>
-    public static readonly TimeSpan Delay = TimeSpan.FromSeconds(25);
+    public static readonly TimeSpan Delay = TimeSpan.FromSeconds(12);
 
     protected override OrderingApiFactory CreateFactory() =>
         new ShortPaymentWaitFactory(
@@ -43,8 +43,8 @@ public sealed class ShortPaymentWaitFixture : ServiceFixture
 [Trait("Category", "Integration")]
 public sealed class ShortPaymentWaitCollection : ICollectionFixture<ShortPaymentWaitFixture>;
 
-/// <summary>§9.6's payment timer over the real delayed exchange, which recalls nothing it was given (ADR-021).</summary>
-/// <remarks>No test publishes an expiry: each is counted by the row its arrival leaves in the inbox.</remarks>
+/// <summary>§9.6's payment timer over the real delayed exchange, which recalls nothing it is given (ADR-021).</summary>
+/// <remarks>No test publishes an expiry: each is counted by the row its arrival leaves in the inbox (§9.5).</remarks>
 [Collection(nameof(ShortPaymentWaitCollection))]
 public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : IAsyncLifetime
 {
@@ -65,7 +65,7 @@ public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : I
 
         await PublishAsync(Cancelled(orderId));
         await Eventually(() => InStateAsync(orderId, "Compensating"), 1, "the cancellation is compensated");
-        (await TokenAsync(orderId)).ShouldNotBe(first, "each arming mints a token, so the two are told apart by it too");
+        (await TokenAsync(orderId)).ShouldNotBe(first, "each arming mints a token, which tells the two apart too");
 
         await PublishAsync(Released(orderId));
         await Eventually(() => SettledAsync(orderId), 1, "the stock half has come to rest");
@@ -76,6 +76,28 @@ public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : I
 
         await Eventually(() => SagaRowsAsync(orderId), 0, "the timer armed on the way in ends the wait");
         await Eventually(ArrivalsAsync, 6, "and it is the second to arrive");
+    }
+
+    [Fact]
+    public async Task A_hold_extended_before_its_deadline_is_checked_at_the_later_one_and_ends_where_no_answer_comes()
+    {
+        DateTimeOffset heldUntil = DateTimeOffset.UtcNow + Hold;
+        Guid orderId = await AwaitPaymentAsync(heldUntil);
+
+        // Late enough that the first timer is read as arrived before the second is due.
+        await PublishAsync(Extended(orderId, heldUntil + ShortPaymentWaitFixture.Delay));
+
+        // Three events were published, so the fourth row is the first timer.
+        await Eventually(ArrivalsAsync, 4, "the first timer still arrives");
+        (await CheckingAsync(orderId)).ShouldBe(0, "and asks nothing, its deadline having moved");
+
+        await Eventually(() => CheckingAsync(orderId), 1, "the timer of the later deadline asks about the price");
+        (await InStateAsync(orderId, "AwaitingPayment")).ShouldBe(1, "and the payment is still waited for");
+
+        // To its end, so that no timer of this saga arrives in the other case's count.
+        await Eventually(() => InStateAsync(orderId, "Compensating"), 1, "no order answers, so the wait ends");
+        await PublishAsync(Released(orderId));
+        await Eventually(() => SagaRowsAsync(orderId), 0, "and the compensation's timer ends the saga");
     }
 
     private async Task<Guid> AwaitPaymentAsync(DateTimeOffset heldUntil)
@@ -101,7 +123,12 @@ public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : I
 
     private Task<int> InStateAsync(Guid orderId, string state) =>
         fixture.ScalarAsync<int>(
-            "SELECT Value = COUNT(*) FROM ordering.OrderFulfilmentStates WHERE CorrelationId = {0} AND CurrentState = {1}",
+            """
+            SELECT Value = COUNT(*)
+            FROM ordering.OrderFulfilmentStates
+            WHERE CorrelationId = {0}
+                AND CurrentState = {1}
+            """,
             orderId,
             state);
 
@@ -109,6 +136,12 @@ public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : I
         fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM ordering.OrderFulfilmentStates " +
             "WHERE CorrelationId = {0} AND StockReleaseSettled = 1",
+            orderId);
+
+    private Task<int> CheckingAsync(Guid orderId) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM ordering.OrderFulfilmentStates " +
+            "WHERE CorrelationId = {0} AND PriceCheckPending = 1",
             orderId);
 
     private Task<Guid?> TokenAsync(Guid orderId) =>
@@ -146,6 +179,16 @@ public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : I
         CorrelationId = orderId,
         OccurredAt = DateTimeOffset.UtcNow,
         OrderId = orderId
+    };
+
+    private static OrderPriceHoldExtended Extended(Guid orderId, DateTimeOffset heldUntil) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = orderId,
+        OccurredAt = DateTimeOffset.UtcNow,
+        OrderId = orderId,
+        Attempt = 1,
+        PriceHeldUntil = heldUntil
     };
 
     private static OrderCancelled Cancelled(Guid orderId) => new()

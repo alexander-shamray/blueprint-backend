@@ -41,6 +41,16 @@ public class OrderFulfilmentProcessTests
         Waits("AwaitingPayment", verdict: true).ShouldBe(["payment_verdict"]);
     }
 
+    [Fact]
+    public void A_price_being_compared_is_a_wait_beside_the_payments()
+    {
+        Waits("AwaitingPayment", verdict: true, comparing: true).ShouldBe(["payment_verdict", "price_check"]);
+
+        // The flag outlives the state, and only this state asked.
+        Waits("AwaitingConfirmation", comparing: true).ShouldBe(["order_confirmation"]);
+        Waits("Compensating", verdict: true, released: true, comparing: true).ShouldBe(["payment_verdict"]);
+    }
+
     [Theory]
     [InlineData(false, false, new[] { "stock_release" })]
     [InlineData(true, false, new[] { "stock_release", "payment_verdict" })]
@@ -56,6 +66,7 @@ public class OrderFulfilmentProcessTests
         string state,
         bool verdict = false,
         bool released = false,
-        bool cancelled = false) =>
-        OrderFulfilmentProcess.WaitsFor(state, verdict, released, cancelled);
+        bool cancelled = false,
+        bool comparing = false) =>
+        OrderFulfilmentProcess.WaitsFor(state, verdict, released, cancelled, comparing);
 }

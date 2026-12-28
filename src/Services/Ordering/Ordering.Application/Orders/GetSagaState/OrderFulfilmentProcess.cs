@@ -12,12 +12,15 @@ public static class OrderFulfilmentProcess
         string state,
         bool paymentVerdictOutstanding,
         bool stockReleaseSettled,
-        bool cancellationObserved) =>
+        bool cancellationObserved,
+        bool priceCheckPending) =>
         state switch
         {
             // An observed cancellation withholds the step the state would take next, so its own copy of the event is
             // what moves it (§9.6).
             "AwaitingStock" => [cancellationObserved ? Waits.OrderCancellation : Waits.StockReservation],
+            "AwaitingPayment" when !cancellationObserved && priceCheckPending =>
+                [Waits.PaymentVerdict, Waits.PriceCheck],
             "AwaitingPayment" when !cancellationObserved => [Waits.PaymentVerdict],
             "AwaitingPayment" when paymentVerdictOutstanding => [Waits.PaymentVerdict, Waits.OrderCancellation],
             "AwaitingPayment" => [Waits.OrderCancellation],
@@ -37,6 +40,7 @@ public static class OrderFulfilmentProcess
     {
         public const string StockReservation = "stock_reservation";
         public const string PaymentVerdict = "payment_verdict";
+        public const string PriceCheck = "price_check";
         public const string OrderConfirmation = "order_confirmation";
         public const string Despatch = "despatch";
         public const string StockRelease = "stock_release";

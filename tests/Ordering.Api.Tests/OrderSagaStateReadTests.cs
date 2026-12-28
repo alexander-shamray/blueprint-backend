@@ -61,6 +61,19 @@ public sealed class OrderSagaStateReadTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_saga_whose_order_is_comparing_its_prices_waits_for_that_answer_too()
+    {
+        Guid order = await SeedSagaAsync("AwaitingPayment", cancelReason: null, priceCheckPending: true);
+
+        HttpResponseMessage response = await GetAsync(order, OrderingPermissions.SagaRead);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        ProcessState state = (await response.Content.ReadFromJsonAsync<ProcessState>(
+            TestContext.Current.CancellationToken))!;
+        state.WaitsFor.ShouldBe(["payment_verdict", "price_check"]);
+    }
+
+    [Fact]
     public async Task An_instance_an_older_release_wrote_has_no_time_of_entering_its_state()
     {
         // NULL is the column's one honest value for a row written before it existed (§9.6).
@@ -126,7 +139,8 @@ public sealed class OrderSagaStateReadTests(ServiceFixture fixture) : IAsyncLife
         string state,
         string? cancelReason,
         string? stateEnteredAt = null,
-        bool paymentVerdictOutstanding = false)
+        bool paymentVerdictOutstanding = false,
+        bool priceCheckPending = false)
     {
         Guid order = Guid.CreateVersion7();
 
@@ -134,14 +148,16 @@ public sealed class OrderSagaStateReadTests(ServiceFixture fixture) : IAsyncLife
             """
             INSERT INTO ordering.OrderFulfilmentStates
                 (CorrelationId, CurrentState, OrderId, Total, Currency, StartedAt, CancelReason, StateEnteredAt,
-                 PaymentVerdictOutstanding)
-            VALUES ({0}, {1}, {0}, 10.0000, 'EUR', '2026-10-16T08:00:00+00:00', NULLIF({2}, ''), NULLIF({3}, ''), {4})
+                 PaymentVerdictOutstanding, PriceCheckPending)
+            VALUES ({0}, {1}, {0}, 10.0000, 'EUR', '2026-10-16T08:00:00+00:00', NULLIF({2}, ''), NULLIF({3}, ''), {4},
+                    {5})
             """,
             order,
             state,
             cancelReason ?? string.Empty,
             stateEnteredAt ?? string.Empty,
-            paymentVerdictOutstanding);
+            paymentVerdictOutstanding,
+            priceCheckPending);
 
         return order;
     }

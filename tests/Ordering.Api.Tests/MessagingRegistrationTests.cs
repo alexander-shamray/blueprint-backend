@@ -204,8 +204,8 @@ public class MessagingRegistrationTests
             ignoreOrder: true,
             "these are every event and command §3.2 gives Ordering a CONSUMER for — one more is a " +
             "subscription no chapter grants, and a missing one is a handler that silently stops being " +
-            "invoked. §3.2's Consumes column is longer: the seven fulfilment events reach the saga through " +
-            "its own correlation rather than through an IConsumer<>, which is why they are absent here " +
+            "invoked. §3.2's Consumes column is longer: the events the saga correlates reach it through " +
+            "no IConsumer<>, which is why they are absent here " +
             "and asserted by the harness suite instead");
     }
 

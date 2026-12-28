@@ -14,7 +14,7 @@ using static Ordering.Application.Tests.OrderFulfilmentSagaHarness;
 namespace Ordering.Application.Tests;
 
 /// <summary>§9.6's wait for a payment on an order whose price is held to a time.</summary>
-/// <remarks>The saga's clock is fixed, so a delay is read as what is left to the instant it was armed for.</remarks>
+/// <remarks>The clock is fixed, so a delay reads as what is left to the instant it was armed for (§9.6).</remarks>
 [Collection(nameof(OrderFulfilmentSagaCollection))]
 public class OrderFulfilmentSagaPriceHoldTests
 {
@@ -136,6 +136,252 @@ public class OrderFulfilmentSagaPriceHoldTests
             (await Saga(harness).NotExists(orderId)).ShouldBeNull();
         }
     }
+
+    [Fact]
+    public async Task The_deadlines_expiry_asks_whether_the_price_still_stands_and_bounds_the_answer()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+
+            // Half an hour is left to the limit, so the backstop is the usual wait.
+            DateTimeOffset ends = Deadline + OrderFulfilmentSaga.PaymentTimeoutDelay;
+            Timers(harness, orderId)[^1].ArmedFor.ShouldBe(ends);
+            (await NotYetSent<ReleaseStock>(harness, m => m.OrderId == orderId)).ShouldBeFalse();
+            (await Saga(harness).Exists(orderId, x => x.AwaitingPayment)).ShouldNotBeNull();
+        }
+    }
+
+    [Fact]
+    public async Task The_backstop_never_runs_past_the_orders_limit()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            DateTimeOffset limit = Deadline.AddMinutes(4);
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock, limit);
+
+            Timer backstop = Timers(harness, orderId)[^1];
+            backstop.ArmedFor.ShouldBe(limit);
+            backstop.Delay.ShouldBe(TimeSpan.FromMinutes(4), Slack);
+        }
+    }
+
+    [Fact]
+    public async Task An_extended_hold_moves_the_wait_and_asks_for_the_same_payment_once()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+            DateTimeOffset extended = Deadline.AddMinutes(20);
+
+            await Publish(harness, SagaContracts.OrderPriceHoldExtended(orderId, extended));
+
+            (await Sent<AuthorisePayment>(harness, m => m.OrderId == orderId && m.Attempt == 1)).ShouldBeTrue();
+            Timer timer = Timers(harness, orderId)[^1];
+            timer.ArmedFor.ShouldBe(extended);
+            timer.Delay.ShouldBe(TimeSpan.FromMinutes(20), Slack);
+
+            // The same news under another message id, which no inbox would recognise.
+            int armed = Timers(harness, orderId).Count;
+            await Publish(harness, SagaContracts.OrderPriceHoldExtended(orderId, extended));
+
+            Timers(harness, orderId).Count.ShouldBe(armed);
+            AuthorisePayment[] asked = Asked(harness, orderId);
+            asked.Length.ShouldBe(2, "the first request and the one for the extension");
+            asked[1].Amount.ShouldBe(asked[0].Amount);
+        }
+    }
+
+    [Fact]
+    public async Task An_extended_holds_own_end_asks_again()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+            DateTimeOffset extended = Deadline.AddMinutes(20);
+            await Publish(harness, SagaContracts.OrderPriceHoldExtended(orderId, extended));
+
+            clock.Now = extended;
+            await Publish(harness, new PaymentAuthorisationExpired(orderId) { ArmedFor = extended });
+
+            harness.Sent.Select<CheckHeldPrices>(Spent()).Count().ShouldBe(2);
+            (await NotYetSent<ReleaseStock>(harness, m => m.OrderId == orderId)).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task A_check_nobody_answers_ends_as_a_payment_timeout()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+            DateTimeOffset backstop = Deadline + OrderFulfilmentSaga.PaymentTimeoutDelay;
+
+            clock.Now = backstop;
+            await Publish(harness, new PaymentAuthorisationExpired(orderId) { ArmedFor = backstop });
+
+            await ShouldHaveTimedOutAsync(harness, orderId);
+            Timers(harness, orderId)[^1].ArmedFor.ShouldBe(backstop + OrderFulfilmentSaga.PaymentTimeoutDelay);
+        }
+    }
+
+    [Fact]
+    public async Task Prices_that_moved_end_the_wait_as_a_payment_timeout()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+
+            await Publish(harness, SagaContracts.OrderPricesMoved(orderId));
+
+            await ShouldHaveTimedOutAsync(harness, orderId);
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_for_another_attempt_or_to_no_question_changes_nothing()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AwaitPaymentAsync(harness);
+            await Publish(harness, SagaContracts.OrderPricesMoved(orderId));
+            await Publish(harness, SagaContracts.OrderPriceHoldExtended(orderId, Deadline.AddMinutes(20), attempt: 2));
+
+            Timers(harness, orderId).ShouldHaveSingleItem();
+            (await NotYetSent<ReleaseStock>(harness, m => m.OrderId == orderId)).ShouldBeFalse();
+            (await Saga(harness).Exists(orderId, x => x.AwaitingPayment)).ShouldNotBeNull();
+        }
+    }
+
+    [Fact]
+    [Covers("AwaitingConfirmation", "OrderPriceHoldExtended")]
+    [Covers("AwaitingConfirmation", "OrderPricesMoved")]
+    [Covers("Confirmed", "OrderPriceHoldExtended")]
+    [Covers("Confirmed", "OrderPricesMoved")]
+    public async Task A_payment_authorised_while_the_prices_are_compared_goes_on_and_the_answer_is_ignored()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+
+            await Publish(harness, SagaContracts.PaymentAuthorised(orderId, "psp-ref-held"));
+            (await Sent<ConfirmOrder>(harness, m => m.OrderId == orderId)).ShouldBeTrue();
+            await AnswersAreIgnoredAsync(harness, orderId);
+            (await Saga(harness).Exists(orderId, x => x.AwaitingConfirmation)).ShouldNotBeNull();
+
+            await Publish(harness, SagaContracts.OrderConfirmed(orderId, Customer));
+            await AnswersAreIgnoredAsync(harness, orderId);
+            (await Saga(harness).Exists(orderId, x => x.Confirmed)).ShouldNotBeNull();
+        }
+    }
+
+    [Fact]
+    [Covers("Compensating", "OrderPriceHoldExtended")]
+    [Covers("Compensating", "OrderPricesMoved")]
+    public async Task A_payment_declined_while_the_prices_are_compared_compensates_and_the_answer_is_ignored()
+    {
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AskWhetherThePriceStandsAsync(harness, clock);
+
+            await Publish(harness, SagaContracts.PaymentDeclined(orderId, "do_not_honour"));
+            await AnswersAreIgnoredAsync(harness, orderId);
+
+            (await Saga(harness).Exists(orderId, x => x.Compensating)).ShouldNotBeNull();
+            await Publish(harness, SagaContracts.StockReleased(orderId));
+            (await Sent<CancelOrder>(harness, m => m.OrderId == orderId && m.Reason == CancelReasons.PaymentDeclined))
+                .ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_that_finds_no_saga_is_discarded()
+    {
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: new SteppedClock(Start));
+        await using (provider)
+            await AnswersAreIgnoredAsync(harness, Guid.CreateVersion7());
+    }
+
+    [Fact]
+    public async Task An_order_whose_stock_was_released_asks_nothing_when_its_deadline_comes()
+    {
+        // Its cancellation was observed (§9.6), so an extension would hold a price nobody will pay.
+        SteppedClock clock = new(Start);
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync(clock: clock);
+        await using (provider)
+        {
+            Guid orderId = await AwaitPaymentAsync(harness);
+            await Publish(harness, SagaContracts.StockReleased(orderId));
+
+            clock.Now = Deadline;
+            await Publish(harness, new PaymentAuthorisationExpired(orderId) { ArmedFor = Deadline });
+
+            (await Sent<ReleaseStock>(harness, m => m.OrderId == orderId)).ShouldBeTrue();
+            (await NotYetSent<CheckHeldPrices>(harness, m => m.OrderId == orderId)).ShouldBeFalse();
+        }
+    }
+
+    /// <summary>An order whose deadline has come, with <c>CheckHeldPrices</c> out for it.</summary>
+    private static async Task<Guid> AskWhetherThePriceStandsAsync(
+        ITestHarness harness,
+        SteppedClock clock,
+        DateTimeOffset? limit = null)
+    {
+        Guid orderId = await AwaitPaymentAsync(harness, Deadline, limit ?? Limit);
+
+        clock.Now = Deadline;
+        await Publish(harness, new PaymentAuthorisationExpired(orderId) { ArmedFor = Deadline });
+        (await Sent<CheckHeldPrices>(harness, m => m.OrderId == orderId && m.Attempt == 1)).ShouldBeTrue();
+
+        return orderId;
+    }
+
+    private static async Task ShouldHaveTimedOutAsync(ITestHarness harness, Guid orderId)
+    {
+        (await Sent<ReleaseStock>(harness, m => m.OrderId == orderId)).ShouldBeTrue();
+        (await Saga(harness).Exists(orderId, x => x.Compensating)).ShouldNotBeNull();
+
+        await Publish(harness, SagaContracts.StockReleased(orderId));
+        (await Sent<CancelOrder>(harness, m => m.OrderId == orderId && m.Reason == CancelReasons.PaymentTimeout))
+            .ShouldBeTrue();
+    }
+
+    private static async Task AnswersAreIgnoredAsync(ITestHarness harness, Guid orderId)
+    {
+        int asked = Asked(harness, orderId).Length;
+
+        await Publish(harness, SagaContracts.OrderPriceHoldExtended(orderId, Deadline.AddMinutes(20)));
+        await Publish(harness, SagaContracts.OrderPricesMoved(orderId));
+
+        ConsumeFaults<OrderPriceHoldExtended>(harness).ShouldAllBe(e => e == null);
+        ConsumeFaults<OrderPricesMoved>(harness).ShouldAllBe(e => e == null);
+        Asked(harness, orderId).Length.ShouldBe(asked);
+    }
+
+    private static AuthorisePayment[] Asked(ITestHarness harness, Guid orderId) =>
+    [
+        .. harness.Sent
+            .Select<AuthorisePayment>(m => m.Context.Message.OrderId == orderId, Spent())
+            .Select(m => m.Context.Message)
+    ];
 
     private static async Task<Guid> AwaitPaymentAsync(ITestHarness harness) =>
         await AwaitPaymentAsync(harness, Deadline, Limit);

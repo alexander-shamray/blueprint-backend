@@ -346,6 +346,72 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
     }
 
     [Fact]
+    [Covers("AwaitingPayment", "OrderPriceHoldExtended")]
+    public async Task A_price_that_stands_is_held_for_longer_twice_and_the_order_is_charged_once()
+    {
+        using IDisposable prices = world.HoldsPrices();
+        using IDisposable parcels = world.CarrierHoldsParcels();
+        using IDisposable paymentsHeld = await world.OutboxOf(JourneyWorld.Payments).HoldAsync(Ct);
+        JourneyOrder order = await PlaceAsync(UnitPrice, Quantity, Stocked);
+        await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
+        await trace.UntilAsync(
+            s => s is { SagaState: "AwaitingPayment", PaymentStatus: "Authorised" },
+            Deadlines.Legs(5),
+            "the card authorised and Payments silent");
+
+        await ExtendAsync(order);
+        await ExtendAsync(order);
+        paymentsHeld.Dispose();
+
+        await trace.UntilAsync(
+            s => s is { OrderStatus: "Confirmed" or "Packed", SagaState: "Confirmed" },
+            Deadlines.Confirmed,
+            "the payment taken inside the last extension");
+
+        world.Provider.LogEntries
+            .Where(e =>
+                e.RequestMessage?.Body?.Contains(order.Customer.ToString("D"), StringComparison.Ordinal) == true)
+            .Select(e => e.RequestMessage!.Headers!["Idempotency-Key"].Single())
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe([$"start:{order.Id}"], "a request repeated by an extension is the same charge");
+        trace.ShouldHaveBeenLegal();
+        await AssertNothingDeadLetteredAsync();
+    }
+
+    [Fact]
+    [Covers("AwaitingPayment", "OrderPricesMoved")]
+    public async Task A_price_that_moved_ends_the_wait_as_its_lapse_does()
+    {
+        using IDisposable prices = world.HoldsPrices();
+        using IDisposable paymentsHeld = await world.OutboxOf(JourneyWorld.Payments).HoldAsync(Ct);
+        JourneyOrder order = await PlaceAsync(UnitPrice, Quantity, Stocked);
+        await using OrderTrace trace = OrderTrace.Start(world, order, Stocked);
+        await trace.UntilAsync(
+            s => s is { SagaState: "AwaitingPayment", PaymentStatus: "Authorised" },
+            Deadlines.Legs(5),
+            "the card authorised and Payments silent");
+
+        await world.ChangePriceAsync(order.Product, UnitPrice + 1);
+        await world.ExpireAsync(new PaymentAuthorisationExpired(order.Id) { ArmedFor = await WaitEndAsync(order) });
+        await trace.UntilAsync(
+            s => s is { OrderStatus: "Cancelled", SagaState: "Compensating", Reserved: 0 },
+            Deadlines.Compensated,
+            "the order cancelled and the stock released, the saga still owed Payments' verdict");
+        paymentsHeld.Dispose();
+
+        await trace.UntilAsync(Cancelled, Deadlines.Compensated, "the late verdict taken and the saga finished");
+        await RefundedAsync(order);
+        await NoticesAsync(
+            order,
+            Sent(TemplateKeys.OrderPlaced),
+            Sent(TemplateKeys.OrderCancelled),
+            Sent(TemplateKeys.PaymentRefunded));
+        await AssertToldWhyAsync(order, CancelReasons.PaymentTimeout);
+        trace.ShouldHaveBeenLegal();
+        await AssertNothingDeadLetteredAsync();
+    }
+
+    [Fact]
     public async Task A_payment_that_waits_on_its_customer_is_approved_by_a_notification_and_the_order_is_confirmed()
     {
         // ADR-241: the simulator sends nothing, so the test is the provider reporting what the customer did.
@@ -630,6 +696,28 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
     }
 
     /// <summary>The cancellation notice says why, in the customer's language and the saga's own vocabulary.</summary>
+    /// <summary>The deadline reached, and the order's answer moving it on.</summary>
+    private async Task ExtendAsync(JourneyOrder order)
+    {
+        DateTimeOffset before = await WaitEndAsync(order);
+        await world.ExpireAsync(new PaymentAuthorisationExpired(order.Id) { ArmedFor = before });
+        await Convergence.UntilAsync(
+            () => world.AnyAsync(
+                JourneyWorld.Ordering,
+                "SELECT 1 FROM ordering.OrderFulfilmentStates " +
+                "WHERE CorrelationId = @p0 AND PriceHeldUntil > @p1 AND PriceCheckPending = 0",
+                order.Id,
+                before),
+            Deadlines.Legs(3),
+            "the price held for longer");
+    }
+
+    private Task<DateTimeOffset> WaitEndAsync(JourneyOrder order) =>
+        world.ScalarAsync<DateTimeOffset>(
+            JourneyWorld.Ordering,
+            "SELECT PaymentWaitEndsAt FROM ordering.OrderFulfilmentStates WHERE CorrelationId = @p0",
+            order.Id);
+
     private async Task AssertToldWhyAsync(JourneyOrder order, string reason)
     {
         TemplateSet templates = TemplateSet.Embedded;

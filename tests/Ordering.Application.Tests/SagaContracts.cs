@@ -116,6 +116,28 @@ internal static class SagaContracts
         ErasedUnder = []
     };
 
+    internal static OrderPriceHoldExtended OrderPriceHoldExtended(
+        Guid orderId,
+        DateTimeOffset heldUntil,
+        int attempt = 1) => new()
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = Occurred,
+            OrderId = orderId,
+            Attempt = attempt,
+            PriceHeldUntil = heldUntil
+        };
+
+    internal static OrderPricesMoved OrderPricesMoved(Guid orderId, int attempt = 1) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = orderId,
+        OccurredAt = Occurred,
+        OrderId = orderId,
+        Attempt = attempt
+    };
+
     internal static ShipmentDispatched ShipmentDispatched(Guid orderId, string tracking) => new()
     {
         MessageId = Guid.CreateVersion7(),
