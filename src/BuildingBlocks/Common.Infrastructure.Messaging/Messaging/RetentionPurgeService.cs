@@ -110,6 +110,9 @@ public sealed class RetentionPurgeService : SwitchedPollingWorker
 
     protected override TimeSpan PassInterval => _policy.Interval;
 
+    // A pass at start, or a deployment restarting more often than Interval would never purge.
+    protected override bool PassAtStart => true;
+
     protected override Task RunPassAsync(CancellationToken stoppingToken) => PurgeAsync(stoppingToken);
 
     protected override void OnPassFailed(Exception exception) => PurgeFailed(_log, exception);

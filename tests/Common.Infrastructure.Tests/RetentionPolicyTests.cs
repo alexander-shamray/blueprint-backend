@@ -88,6 +88,17 @@ public class RetentionPolicyTests
     }
 
     [Fact]
+    public void An_interval_below_the_least_PeriodicTimer_takes_is_refused()
+    {
+        TimeSpan least = TimeSpan.FromMilliseconds(1);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => new RetentionPolicy { Interval = least - TimeSpan.FromTicks(1) });
+
+        using PeriodicTimer timer = new(new RetentionPolicy { Interval = least }.Interval);
+    }
+
+    [Fact]
     public void A_value_too_large_to_run_is_refused_as_well_as_one_too_small()
     {
         Should.Throw<ArgumentOutOfRangeException>(
