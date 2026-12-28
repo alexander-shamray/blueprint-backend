@@ -78,6 +78,11 @@ response returns leaves `asOf` where it was, so it is no longer always the
 instant of the row's last write; the capture's two columns are the one such
 fact.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+an attempt ended for a new price whose end is not yet said keeps its check past the grace whatever that check finds.
+The statement that records its money's return leaves it one check, which publishes `PaymentAttemptEnded`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
