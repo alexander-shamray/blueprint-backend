@@ -328,6 +328,19 @@ public sealed class MailFaultTests(MailpitFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_relay_that_closes_the_channel_at_the_recipient_counts_in_the_breaker()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await fixture.Plain.RefuseRecipientsAsync(421, ct);
+
+        for (int send = 0; send < MailHop.CircuitBreakerMinimumThroughput; send++)
+            await Should.ThrowAsync<MailUnavailableException>(() => Channel().SendAsync(Mail(), ct));
+
+        _host.Services.GetRequiredService<MailPipeline>().IsOpen
+            .ShouldBeTrue("a 421 speaks for the relay, whichever command it answers");
+    }
+
+    [Fact]
     public async Task An_open_circuit_makes_no_call_at_all()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
