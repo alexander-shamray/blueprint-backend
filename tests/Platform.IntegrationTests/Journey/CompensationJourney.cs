@@ -695,7 +695,6 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
             $"the {key} notice states the order's total in its currency's places");
     }
 
-    /// <summary>The cancellation notice says why, in the customer's language and the saga's own vocabulary.</summary>
     /// <summary>The deadline reached, and the order's answer moving it on.</summary>
     private async Task ExtendAsync(JourneyOrder order)
     {
@@ -718,6 +717,7 @@ public sealed class CompensationJourney(FirstJurisdictionWorld world)
             "SELECT PaymentWaitEndsAt FROM ordering.OrderFulfilmentStates WHERE CorrelationId = @p0",
             order.Id);
 
+    /// <summary>The cancellation notice says why, in the customer's language and the saga's own vocabulary.</summary>
     private async Task AssertToldWhyAsync(JourneyOrder order, string reason)
     {
         TemplateSet templates = TemplateSet.Embedded;
