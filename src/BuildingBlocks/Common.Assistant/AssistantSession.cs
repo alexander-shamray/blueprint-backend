@@ -440,6 +440,8 @@ public sealed class AssistantSession : IDisposable
             request = new TurnRequest(registry.All, core.System, catalogue, [.. history], core.Limits.MaxOutputTokens);
         }
 
+        // A cancel that came before the send leaves the round with no request, so nothing is estimated for it.
+        cancellationToken.ThrowIfCancellationRequested();
         round.Request = request;
 
         await foreach (ProviderEvent value in core.Provider.TurnAsync(request, cancellationToken))

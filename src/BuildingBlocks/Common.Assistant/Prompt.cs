@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant.Protocol;
 
@@ -48,6 +50,10 @@ public static class Prompt
         return text.ToString();
     }
 
+    // The redactor reads the composed text, and the default encoder writes a telephone number's + as \u002B.
+    private static readonly JsonSerializerOptions Plain =
+        new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>
     /// The latest user message: the caller's words, then the language rule and what they are looking at. The rule
     /// follows the language of the message itself; <paramref name="locale"/> decides only when it has none.
@@ -65,7 +71,7 @@ public static class Prompt
 
         if (context is not null)
         {
-            turn.Append("\nWhat the user is looking at: ").Append(context.ToJsonString());
+            turn.Append("\nWhat the user is looking at: ").Append(context.ToJsonString(Plain));
         }
 
         return turn.ToString();

@@ -32,6 +32,15 @@ public sealed class CustomerRedactorTests
         redacted.ShouldNotContain("5555-5555");
     }
 
+    [Fact]
+    public void A_telephone_number_a_tool_answered_with_is_replaced_with_its_plus_sign()
+    {
+        // The default encoder writes the + as an escape, which leaves the redactor a number it does not know.
+        string redacted = _redactor.Redact(ToolAnswer.Found(new { Note = "ring +44 20 7946 0958" }).Content, Customer);
+
+        redacted.ShouldBe($$"""{"note":"ring {{CustomerRedactor.Phone}}"}""");
+    }
+
     // A client tool's result is redacted at up to the body limit, so a run of many groups must cost its length. The
     // same groups are timed as one run and as several, so a starved machine slows both alike and no deadline is set.
     [Fact]
