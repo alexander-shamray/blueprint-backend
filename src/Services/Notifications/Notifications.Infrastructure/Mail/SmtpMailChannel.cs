@@ -130,8 +130,12 @@ internal sealed partial class SmtpMailChannel(
                 cause,
                 status)
             {
-                OfRecipient = e is SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } &&
-                    cause == MailFault.Transient
+                // Never a 421, which is the relay closing the channel in answer to whatever command came (RFC 5321).
+                OfRecipient = cause == MailFault.Transient && e is SmtpCommandException
+                {
+                    ErrorCode: SmtpErrorCode.RecipientNotAccepted,
+                    StatusCode: not SmtpStatusCode.ServiceNotAvailable
+                }
             };
         }
 
