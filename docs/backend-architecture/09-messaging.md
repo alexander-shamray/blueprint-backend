@@ -2337,7 +2337,11 @@ namespace Common.Contracts.Payments.V1;
 
 // No subject: whose instrument is charged is Payments' to derive from its
 // own record (ADR-028).
-public sealed record AuthorisePayment(Guid OrderId, decimal Amount, string Currency);
+public sealed record AuthorisePayment(Guid OrderId, decimal Amount, string Currency)
+{
+    // Which attempt at the order's first payment; absent means 1 (ADR-413).
+    public int? Attempt { get; init; }
+}
 ```
 
 > **An instruction travels; an authority is derived — and that is why this

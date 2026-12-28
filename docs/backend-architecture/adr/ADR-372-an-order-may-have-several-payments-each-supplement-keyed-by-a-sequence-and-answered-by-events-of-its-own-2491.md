@@ -111,6 +111,11 @@ a supplement taken in one step is authorised and captured, not refunded and
 declined. It may so be captured before it is part of the total, and an amendment
 handled then leaves it out.
 
+**Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: a
+sequence below zero is a later attempt at the first payment, asked for under `{order}-a{attempt}`. Without a sequence, a
+refund, a capture and the action read mean the live attempt, and the operator's read lists the others as
+`EarlierAttempts`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

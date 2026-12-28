@@ -122,6 +122,10 @@ holds of one. A payment "counted `unreturned` though the money is back" is so
 counted once, since the next check finds the money back and records the return.
 A refund that failed is not sent again by the checks that follow.
 
+**Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: money
+for a payment attempt ended for a new price goes back the same way, with the reason `repriced`, and publishes no
+`PaymentReportedAfterCancellation`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

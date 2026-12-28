@@ -219,6 +219,10 @@ for other money a `mismatch`. For a `Declined` intent it is a `conflict`. "A
 provider that confirms a one-step payment by notification alone is therefore not
 usable" above no longer holds.
 
+**Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: money
+reported for a payment attempt ended for a new price is `late` too, and publishes no `PaymentReportedAfterCancellation`,
+since its order goes on.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
