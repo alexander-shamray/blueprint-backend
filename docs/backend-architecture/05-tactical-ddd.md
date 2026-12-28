@@ -224,6 +224,13 @@ public sealed class Order : AggregateRoot<OrderId>
     public int Revision { get; private set; }
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
+    // How long the prices are held, as the rules said when the order was placed, and the latest any wait of the unpaid
+    // order may run to; all three null where the prices are held to no time (ADR-417).
+    public DateTimeOffset? PriceHeldUntil { get; private set; }
+    public TimeSpan? PriceWindow { get; private set; }
+    public DateTimeOffset? PriceLimit { get; private set; }
+    public int PaymentAttempt { get; private set; } = 1;
+
     // Who holds the order for packing; null where nobody does or the claim has
     // lapsed, which nothing sweeps (ADR-330).
     private PackerId? _packingClaimedBy;
@@ -289,7 +296,8 @@ public sealed class Order : AggregateRoot<OrderId>
         bool pricesIncludeTax = true,
         IReadOnlyList<ChargeItem>? charges = null,
         IReadOnlyList<DiscountItem>? discounts = null,
-        OrderId? id = null)
+        OrderId? id = null,
+        PriceHoldRules? hold = null)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one makes AddLine's
@@ -347,6 +355,9 @@ public sealed class Order : AggregateRoot<OrderId>
             .Total()
             .Amount;
 
+        if (hold is { Enabled: true })
+            order.HoldPrices(hold, now);
+
         order.Status = OrderStatus.AwaitingStock;
         // Lines travel with the event: the integration contract needs them so
         // the stock owner can reserve stock (§9.6), and a handler must not have to
@@ -361,9 +372,20 @@ public sealed class Order : AggregateRoot<OrderId>
                 now,
                 order.AuthorisationAmount,
                 order.Breakdown(),
-                order.SnapshotCharges()));
+                order.SnapshotCharges(),
+                order.PriceHeldUntil,
+                order.PriceLimit));
 
         return order;
+    }
+
+    private void HoldPrices(PriceHoldRules hold, DateTimeOffset now)
+    {
+        TimeSpan window = hold.WindowFor(_currency, _lines.Select(line => line.UnitPrice.Amount), Total.Amount);
+
+        PriceWindow = window;
+        PriceHeldUntil = now + window;
+        PriceLimit = now + hold.OverallLimit;
     }
 
     private void AddLine(OrderItem item)
@@ -819,7 +841,8 @@ public sealed record OrderChargeSnapshot(string Kind, Money Amount, Money Discou
 // The amount to authorise defaulted: an outbox row older than it
 // was placed when every bound was its quantity, so its amount is the total.
 // The breakdown and the charges last and defaulted on each event that has
-// them: an older row says none (ADR-337, ADR-339).
+// them: an older row says none (ADR-337, ADR-339). So are the hold's two
+// times, which an order held to no time has none of (ADR-417).
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -829,7 +852,9 @@ public sealed record OrderPlacedDomainEvent(
     DateTimeOffset OccurredAt,
     Money? AuthorisationAmount = null,
     OrderBreakdown? Breakdown = null,
-    IReadOnlyList<OrderChargeSnapshot>? Charges = null) : IDomainEvent;
+    IReadOnlyList<OrderChargeSnapshot>? Charges = null,
+    DateTimeOffset? PriceHeldUntil = null,
+    DateTimeOffset? PriceLimit = null) : IDomainEvent;
 
 public sealed record OrderConfirmedDomainEvent(
     OrderId OrderId,

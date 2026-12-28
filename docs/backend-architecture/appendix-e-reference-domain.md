@@ -673,6 +673,14 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddSingleton<IValidateOptions<PricingOptions>, PricingOptionsValidator>();
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<PricingOptions>>().Value);
 
+        // How long a price is held, followed as the operator's file changes.
+        services.AddSingleton(sp => new ReloadingPriceHoldRules(
+            configuration,
+            sp.GetRequiredService<IOptions<OrderFulfilmentTimeouts>>(),
+            sp.GetRequiredService<ILogger<ReloadingPriceHoldRules>>()));
+        services.AddSingleton<IPriceHoldRules>(sp => sp.GetRequiredService<ReloadingPriceHoldRules>());
+        services.AddHostedService(sp => sp.GetRequiredService<ReloadingPriceHoldRules>());
+
         // Registered whoever prices, so MetricsInitialiser can name it; the built-in rule records nothing.
         services.AddSingleton<PricingMetrics>();
 
@@ -757,6 +765,9 @@ And `src/Services/Ordering/Ordering.Api/Program.cs`, the body of its `Build`
             o.ValidateOnBuild = true;
             o.ValidateScopes = true;
         });
+
+        // Before the defaults, whose reporter logs a reload of it that failed.
+        builder.Configuration.AddPriceHoldFile();
 
         builder.AddCommonWebDefaults();                 // §13.2
         builder.Services.AddOrderingApplication();       // §6.2
@@ -1034,6 +1045,9 @@ One that names a `cartVersion` the cart is no longer at, or items the cart does
 not hold, is refused as `order.cart_changed`, and one placed from its cart
 empties it ([E.6.17](#e617-the-cart),
 [ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
+Where `Ordering:PriceHold` is on, which it is not as shipped, the order placed stores until when its prices are held, by
+`IPriceHoldRules`, the rules an operator changes while the host runs. A quote is held to no time
+([ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)).
 
 Prices are Catalog's. `IProductPriceReader` is implemented by
 `ProjectedPriceReader`, in `Ordering.Infrastructure/Persistence/`, over
@@ -1463,6 +1477,8 @@ while the price stands. `OrderPriceProposed` puts a changed one to the buyer, `O
 ended, and `OrderRepriced` brings the prices the order then has. `Web.Bff` consumes the four on `bff-amendment-events`,
 and Ordering publishes none of them yet
 ([ADR-416](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md)).
+`OrderPlaced` states no `PriceHeldUntil` unless the hold is on, and nothing acts on one that has passed
+([ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)).
 
 Receipts' worker asks the fiscal channel for each receipt that is due, and
 publishes `ReceiptIssued` once there is one. Notifications tells the customer,
@@ -3721,6 +3737,11 @@ instances of the placeholders are:
 | `broker.secretRef.name` | `ordering-rabbitmq` |
 | `redis.secretRef.name` | `ordering-redis` |
 
+It alone renders `priceHold`, the rules on how long an order's price is held, as a
+ConfigMap of each release's own, mounted as a directory and left out of the pod's
+checksum, so that changing them rolls no pod
+([ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)).
+
 Ordering calls no peer: Shipping reads its delivery address over the RPC
 ([ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)),
 its prices come from a local projection (§6.4) and the rest goes over the
@@ -3873,10 +3894,11 @@ and no chart gains them. The host refuses to start without a required one.
 | `Ordering__Fulfilment__ClaimTimeout` | Config | no chart renders it | — **Ordering only**; how long a packer's claim lasts ([ADR-330](adr/ADR-330-staff-pack-an-order-under-a-claim-on-orderings-own-routes-behind-a-permission-of-their-own-2488.md)), defaulting in `OrderFulfilmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__ConsentTimeout` | Config | no chart renders it | — **Ordering only**; how long a customer has to answer a proposed amendment ([ADR-335](adr/ADR-335-an-amendment-the-customer-must-agree-to-is-a-proposal-they-accept-or-decline-before-it-expires-2490-amending-adr-319.md)), and then to pay for one they accepted ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)), defaulting in `OrderAmendmentOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__Amendment__SupplementaryPayments` | Config | no chart renders it | — **Ordering only**; whether an amendment above the amount held is put to the customer with a payment to make, off by default in `OrderAmendmentOptions`, and switched on once every Payments, Ordering and `Web.Bff` replica runs its release ([ADR-379](adr/ADR-379-ordering-asks-for-a-supplement-when-a-customer-accepts-a-proposal-above-the-amount-held-2491.md)) |
+| `Ordering__PriceHold__File` | Config | ConfigMap, the path the chart mounts Helm `priceHold` at | — **Ordering only**; the file `Ordering:PriceHold` is read from while the host runs, `Enabled`, `DefaultWindow`, `Rules`, `ConsentTimeout` and `OverallLimit`, off by default in `PriceHoldRules`; the host refuses to start on rules outside their bounds or on a rule from any other source, and a reload that brings such a file keeps the rules last read ([ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)) |
 | `Ordering__Cart__AbandonedAfter`, `__VisitorAbandonedAfter` | Config | no chart renders it | — **Ordering only**; how long a customer's cart and a visitor's are kept after their last change ([ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md), [ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)), defaulting in `CartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__SharedCart__Window` | Config | no chart renders it | — **Ordering only**; how long the link to a shared cart works and is then said to have expired, and how long a returned copy waits ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)), defaulting in `SharedCartOptions`, and the host refuses to start on one that is not above zero |
 | `Ordering__RegularPurchases__Window`, `__MinPurchaseDays`, `__RunningOutAhead` | Config | no chart renders it | — **Ordering only**; how far back orders are read for what a customer buys regularly and how long it is kept, on how many days a product is bought to count, and how long before its estimate it is running out ([ADR-353](adr/ADR-353-ordering-derives-what-a-customer-buys-regularly-from-their-own-orders-and-they-may-switch-it-off-2510.md)), defaulting in `RegularPurchaseOptions`, and the host refuses to start on one outside its bounds |
-| `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md)) |
+| `Saga__StockTimeoutDelay`, `__PaymentTimeoutDelay`, `__ConfirmationTimeoutDelay`, `__ReleaseTimeoutDelay`, `__DespatchTimeoutDelay` | Config | no chart renders it | — **Ordering only**; §9.6's waits, defaulting in `OrderFulfilmentTimeouts`, and the host refuses to start on one outside its bounds ([ADR-128](adr/ADR-128-the-sagas-five-timeout-delays-are-options-bound-from-configuration-1072.md), and for the first [ADR-417](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)) |
 | `CarrierPacing__*` | Config | no chart renders it | — **Shipping's worker only**; the pace of the loops that wait on the carrier, defaulting in `CarrierPacingOptions` and set by the stress run's override alone, and the host refuses to start on a lease a pass can outlive ([ADR-157](adr/ADR-157-the-gateways-budgets-and-the-workers-third-party-pacing-are-options-only-a-stress-override-raises-1488.md)) |
 | `SendPacing__*` | Config | no chart renders it | — **Notifications' worker only**; the pace of the send, push and SMS status loops, defaulting in `SendPacingOptions`, on the terms of the row above |
 | `Assistant__*`, but for the two keys §15.4 lists | Config | no chart renders it | — **Web.Bff's assistant release only**; the model, its effort, the limits per customer, per conversation and per host, and the fridge scan, which is off, defaulting in `AssistantOptions`; with `Assistant__PhotoScan` on and a real provider, `Assistant__PhotoRetentionDays` is required ([ADR-369](adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md), [ADR-151](adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md), [ADR-204](adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)) |

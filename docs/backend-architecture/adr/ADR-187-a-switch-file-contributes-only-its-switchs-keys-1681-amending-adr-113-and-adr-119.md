@@ -29,6 +29,12 @@ route still passes the filter, and YARP refuses it as ADR-119 decides.
 `OperatorSwitchFileTests` and `RouteSwitchFileKeysTests` prove both files, on
 a first load and on a reload. ADR-113 and ADR-119 are otherwise unchanged.
 
+**Amended by
+[ADR-417](ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)**:
+a third file is read this way, Ordering's rules on how long a price is
+held, and contributes the five keys of `Ordering:PriceHold`. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

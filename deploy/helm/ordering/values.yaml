@@ -146,6 +146,22 @@ pricing:
       name: ordering-pricing
       key: api-key
 
+# ADR-417's price hold: how long an unpaid order's prices stand. Off, an order is
+# held to no time. Ordering follows the file this renders, so a change rolls no
+# pod. The host checks the bounds: a running pod keeps the rules before a file
+# outside them and logs an error, and one that starts on such a file stops.
+priceHold:
+  enabled: false
+  # For a line no rule matches. No window is under ten minutes.
+  defaultWindow: "00:15:00"
+  consentTimeout: "00:10:00"
+  # At least the longest window, consentTimeout and ten minutes more.
+  overallLimit: "01:00:00"
+  # The shortest window that matches a line or the total is the order's. `from` is in the band and `below` is not:
+  #   - { currency: KZT, measure: UnitPrice, from: 50000, window: "00:10:00" }
+  #   - { currency: KZT, measure: OrderTotal, below: 5000, window: "00:30:00" }
+  rules: []
+
 # The bus (§9). One Secret per service, never a shared one (§9.4): it carries a
 # connection string for the `ordering-svc` account, whose permissions
 # deploy/compose/rabbitmq/definitions.json declares and `check_permissions.py`

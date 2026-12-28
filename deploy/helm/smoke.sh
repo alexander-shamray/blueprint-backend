@@ -3781,6 +3781,64 @@ for chart in $SERVICE_CHARTS; do
 done
 
 # --------------------------------------------------------------------------
+section 'Ordering'"'"'s price rules roll no pod, and no other chart carries any (ADR-417)'
+# --------------------------------------------------------------------------
+cat >"$OUT/price-hold.values.yaml" <<'VALUES'
+priceHold:
+  enabled: true
+  defaultWindow: "00:20:00"
+  rules:
+    - { currency: KZT, measure: UnitPrice, from: 50000, window: "00:10:00" }
+    - { currency: EUR, measure: OrderTotal, from: 0, below: 99.5, window: "00:30:00" }
+VALUES
+"$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    $GATEWAY_OVERLAY $(overlay_for ordering) -f "$OUT/price-hold.values.yaml" >"$OUT/price-hold-on.txt" 2>&1 || true
+check 'ordering renders its price-hold ConfigMap' \
+    test "$(count '^  name: .*-price-hold$' "$OUT/switch-base-ordering.txt")" -eq 1
+check 'no price is held by default' \
+    grep -qF 'price-hold.json: "{\"Ordering\":{\"PriceHold\":{\"ConsentTimeout\":\"00:10:00\",\"DefaultWindow\":\"00:15:00\",\"Enabled\":false,\"OverallLimit\":\"01:00:00\"}}}"' \
+    "$OUT/switch-base-ordering.txt"
+check 'the rules land in the file Ordering reads, an amount of zero included' \
+    grep -qF '\"Enabled\":true,\"OverallLimit\":\"01:00:00\",\"Rules\":[{\"Currency\":\"KZT\",\"From\":\"50000\",\"Measure\":\"UnitPrice\",\"Window\":\"00:10:00\"},{\"Below\":\"99.5\",\"Currency\":\"EUR\",\"From\":\"0\",\"Measure\":\"OrderTotal\",\"Window\":\"00:30:00\"}]' \
+    "$OUT/price-hold-on.txt"
+check 'the host is told the file inside the directory the pod mounts' \
+    in_configmap "$OUT/switch-base-ordering.txt" \
+    '^  Ordering__PriceHold__File: /etc/commerce/price-hold/price-hold.json$'
+check 'the directory is mounted, and no subPath, which the kubelet never refreshes' \
+    test "$(grep -A2 'mountPath: /etc/commerce/price-hold$' "$OUT/switch-base-ordering.txt" | grep -c subPath)" -eq 0 \
+    -a "$(count 'mountPath: /etc/commerce/price-hold$' "$OUT/switch-base-ordering.txt")" -eq 1
+check 'ordering polls the mount, which the kubelet swaps by symlink' \
+    in_configmap "$OUT/switch-base-ordering.txt" '^  DOTNET_USE_POLLING_FILE_WATCHER: "true"$'
+check 'changing the rules leaves the pod template'"'"'s checksum alone' \
+    test "$(grep 'checksum/values:' "$OUT/switch-base-ordering.txt")" = \
+    "$(grep 'checksum/values:' "$OUT/price-hold-on.txt")"
+A_RULE='--set priceHold.rules[0].currency=KZT --set priceHold.rules[0].measure=UnitPrice --set priceHold.rules[0].from=1 --set-string priceHold.rules[0].window=00:10:00'
+while IFS='|' read -r label needle set; do
+    refuses_chart ordering "$label is refused, citing ADR-417" "$needle.*ADR-417" $A_RULE --set-string "$set"
+done <<'CASES'
+a switch that is no boolean|priceHold.enabled|priceHold.enabled=yes
+a misspelt setting|priceHold.defaultWindows|priceHold.defaultWindows=00:20:00
+a window that is no time|priceHold.defaultWindow|priceHold.defaultWindow=15 minutes
+a blank limit|priceHold.overallLimit|priceHold.overallLimit=
+a list of rules that is none|priceHold.rules|priceHold.rules=KZT
+a misspelt part of a rule|priceHold.rules\[0\].windows|priceHold.rules[0].windows=00:20:00
+a currency in lower case|priceHold.rules\[0\].currency|priceHold.rules[0].currency=kzt
+a measure the host does not know|priceHold.rules\[0\].measure|priceHold.rules[0].measure=Weight
+a rule with no window|priceHold.rules\[0\].window|priceHold.rules[0].window=
+CASES
+refuses_chart ordering 'a rule for no price is refused, citing ADR-417' 'neither from nor below.*ADR-417' \
+    $A_RULE --set 'priceHold.rules[0].from=null'
+refuses_chart ordering 'a negative amount is refused' 'priceHold.rules\[0\].from is -1' \
+    $A_RULE --set 'priceHold.rules[0].from=-1'
+for chart in $SERVICE_CHARTS; do
+    [ "$chart" = ordering ] && continue
+    refuses_chart "$chart" "$chart: price rules are refused, citing ADR-417" 'ADR-417' \
+        $GATEWAY_OVERLAY --set priceHold.enabled=true
+    check "$chart: mounts no price rules" \
+        test "$(count 'mountPath: /etc/commerce/price-hold' "$OUT/switch-base-$chart.txt")" -eq 0
+done
+
+# --------------------------------------------------------------------------
 section 'A deployment'"'"'s own routes render from the gateway'"'"'s values, beside the platform'"'"'s (ADR-280)'
 # --------------------------------------------------------------------------
 # The ids and names the chart refuses to reuse are the image's, so each list is
