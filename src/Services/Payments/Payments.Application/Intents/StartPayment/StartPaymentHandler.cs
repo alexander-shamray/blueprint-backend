@@ -110,7 +110,7 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
         if (recorded.IsFailure)
             return Result.Failure<StartedPayment>(recorded.Error);
 
-        // Not recorded: an answer to Start was applied since the read, and that unit undoes what it opened.
+        // Not recorded: another unit recorded the reference since the read, and undid the payment or owes it back.
         return Result.Success(
             recorded.Value
                 ? new StartedPayment(StartOutcomes.TakenAfterEnd, taken)
