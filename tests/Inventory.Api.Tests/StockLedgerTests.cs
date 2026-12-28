@@ -391,6 +391,23 @@ public sealed class StockLedgerTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_count_replaces_the_batches_an_import_left_at_the_location_and_no_other_locations()
+    {
+        var a = Guid.CreateVersion7();
+        Guid other = await LocationAsync("OTHER", rank: 1);
+        await Seed(a, 3);
+        await StockRows.SeedAsync(fixture, a, 15, batch: "LOT-1");
+        await StockRows.SeedAsync(fixture, a, 2, location: other, batch: "LOT-1");
+
+        ReservedLevel? level = await InTransaction(l =>
+            l.SetOnHandAsync(First, new ProductId(a), 12, TestContext.Current.CancellationToken));
+
+        level.ShouldNotBeNull().LocationAvailable.ShouldBe(12, "the count is of everything on the shelf (ADR-318)");
+        level.Available.ShouldBe(14);
+        (await OnHandOf(a, "")).ShouldBe(12);
+    }
+
+    [Fact]
     public async Task A_count_at_a_second_location_adds_to_the_product_only_once_that_location_is_enabled()
     {
         var a = Guid.CreateVersion7();
