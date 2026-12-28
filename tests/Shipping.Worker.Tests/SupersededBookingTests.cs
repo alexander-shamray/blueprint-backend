@@ -103,13 +103,30 @@ public sealed class SupersededBookingTests
         Shipment pending = Shipment.For(voided.Id, voided.OrderId, Now);
         RecordingCarrier carrier = new();
 
-        bool moved = await PassAsync(carrier, new ConflictOnceUnitOfWork(), new RecordingLogger(), pending, voided);
+        bool moved = await PassAsync(carrier, new ConflictingUnitOfWork(), new RecordingLogger(), pending, voided);
 
         moved.ShouldBeFalse();
         carrier.Cancels
             .ShouldHaveSingleItem(
                 "a conflict left to the row's backoff strands a Voided row the claim never takes again")
             .IdempotencyKey.ShouldBe($"cancel:{voided.Id.Value}");
+    }
+
+    [Fact]
+    public async Task A_booking_commit_that_loses_to_a_cancel_and_to_both_of_an_erasures_writes_is_handed_back()
+    {
+        Shipment voided = Voided();
+        Shipment[] pending = [.. Enumerable.Range(0, 3).Select(_ => Shipment.For(voided.Id, voided.OrderId, Now))];
+        RecordingCarrier carrier = new();
+
+        bool moved = await PassAsync(
+            carrier,
+            new ConflictingUnitOfWork(conflicts: 3),
+            new RecordingLogger(),
+            [.. pending, voided]);
+
+        moved.ShouldBeFalse();
+        carrier.Cancels.ShouldHaveSingleItem("the booking is live at the carrier until it is asked back");
     }
 
     [Fact]
@@ -122,7 +139,7 @@ public sealed class SupersededBookingTests
 
         // Returned rather than thrown: the row's catch would back off a Voided
         // row the claim never takes again and log it as a row that will retry.
-        bool moved = await PassAsync(carrier, new ConflictOnceUnitOfWork(), log, pending, voided);
+        bool moved = await PassAsync(carrier, new ConflictingUnitOfWork(), log, pending, voided);
 
         moved.ShouldBeFalse();
         log.Entries.ShouldBeEmpty();
@@ -140,7 +157,7 @@ public sealed class SupersededBookingTests
         bool moved = await PassAsync(
             new NoStoredAddress(),
             carrier,
-            new ConflictOnceUnitOfWork(),
+            new ConflictingUnitOfWork(),
             log,
             pending,
             voided);
@@ -525,10 +542,10 @@ public sealed class SupersededBookingTests
                 : operation(ct);
     }
 
-    /// <summary>The first unit's save loses to another writer's, as a row version refuses it.</summary>
-    private sealed class ConflictOnceUnitOfWork : InlineUnitOfWork
+    /// <summary>The first units' saves each lose to another writer's, as a row version refuses it.</summary>
+    private sealed class ConflictingUnitOfWork(int conflicts = 1) : InlineUnitOfWork
     {
-        private bool _conflicted;
+        private int _left = conflicts;
 
         public override async Task<TResult> ExecuteAsync<TResult>(
             Func<CancellationToken, Task<TResult>> operation,
@@ -536,10 +553,9 @@ public sealed class SupersededBookingTests
         {
             TResult result = await operation(ct);
 
-            if (_conflicted)
+            if (_left-- <= 0)
                 return result;
 
-            _conflicted = true;
             throw new DbUpdateConcurrencyException("the row version moved underneath the save");
         }
     }

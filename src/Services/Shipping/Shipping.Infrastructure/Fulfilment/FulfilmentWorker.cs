@@ -40,6 +40,9 @@ public sealed class FulfilmentWorker(
     /// <remarks><see cref="CarrierPacingOptions"/> carries the batch a host runs on (ADR-157).</remarks>
     public const int ClaimBatchSize = 1;
 
+    /// <summary>An erasure writes the row twice and a cancellation once, so all three may land under one pass.</summary>
+    private const int PendingCommitAttempts = 4;
+
     /// <summary>By default longer than a pass's three calls, so a slow pass is not re-claimed under itself.</summary>
     public const int LeaseSeconds = 60;
 
@@ -437,8 +440,8 @@ public sealed class FulfilmentWorker(
     }
 
     /// <summary>
-    /// A Pending row's commit, made once more when a cancellation or an erasure wrote it between
-    /// reload and save, since the strategy does not retry a conflict and each writes the row once.
+    /// A Pending row's commit, made again when a cancellation or an erasure wrote it between reload and save, since
+    /// the strategy does not retry a conflict. Bounded, as a row still written after that many tries is a fault.
     /// </summary>
     private static async Task<CommitOutcome> CommitPendingAsync(
         IServiceProvider sp,
@@ -447,13 +450,16 @@ public sealed class FulfilmentWorker(
         Func<Shipment, DateTimeOffset, bool> move,
         CancellationToken ct)
     {
-        try
+        for (int attempt = 1; ; attempt++)
         {
-            return await CommitAsync(sp, id, lease, move, ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return await CommitAsync(sp, id, lease, move, ct);
+            try
+            {
+                return await CommitAsync(sp, id, lease, move, ct);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < PendingCommitAttempts)
+            {
+                // Reloaded by the next try, which decides on what the other writer left.
+            }
         }
     }
 
