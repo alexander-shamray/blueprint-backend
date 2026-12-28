@@ -63,6 +63,8 @@ public sealed class StubIdentityProvider : IAsyncLifetime
     /// <summary>A raw 200 body for the discovery document, malformed or oversized.</summary>
     public string? DiscoveryBody { get; set; }
 
+    public int DiscoveryStatus { get; set; } = StatusCodes.Status200OK;
+
     /// <summary>Answer the token request with a 307 to this address, as a hijacked route would.</summary>
     public Uri? RedirectTokenTo { get; set; }
 
@@ -95,6 +97,9 @@ public sealed class StubIdentityProvider : IAsyncLifetime
             () =>
             {
                 Discoveries++;
+
+                if (DiscoveryStatus != StatusCodes.Status200OK)
+                    return Results.StatusCode(DiscoveryStatus);
 
                 if (DiscoveryBody is not null)
                     return Results.Content(DiscoveryBody, "application/json");

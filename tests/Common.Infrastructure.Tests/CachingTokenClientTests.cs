@@ -228,6 +228,34 @@ public sealed class CachingTokenClientTests : IAsyncLifetime
             () => Tokens.GetAsync(Scope, TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(StatusCodes.Status503ServiceUnavailable)]
+    [InlineData(StatusCodes.Status429TooManyRequests)]
+    public async Task A_discovery_refused_for_now_throws_what_the_resilience_pipeline_retries(int status)
+    {
+        _provider.DiscoveryStatus = status;
+
+        HttpRequestException thrown = await Should.ThrowAsync<HttpRequestException>(
+            () => Tokens.GetAsync(Scope, TestContext.Current.CancellationToken));
+
+        ((int?)thrown.StatusCode).ShouldBe(status);
+    }
+
+    [Theory]
+    [InlineData(StatusCodes.Status404NotFound)]
+    [InlineData(StatusCodes.Status403Forbidden)]
+    [InlineData(StatusCodes.Status302Found)]
+    public async Task A_discovery_refused_for_good_is_a_deployment_error_that_names_the_authority(int status)
+    {
+        _provider.DiscoveryStatus = status;
+
+        InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
+            () => Tokens.GetAsync(Scope, TestContext.Current.CancellationToken));
+
+        thrown.Message.ShouldContain($"{status}");
+        thrown.Message.ShouldContain("names an OpenID provider");
+    }
+
     [Fact]
     public async Task A_blank_access_token_is_refused_rather_than_cached()
     {

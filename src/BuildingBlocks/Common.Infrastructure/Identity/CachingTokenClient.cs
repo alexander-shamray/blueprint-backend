@@ -239,7 +239,19 @@ public sealed partial class CachingTokenClient(
     {
         using HttpRequestMessage request = new(HttpMethod.Get, ".well-known/openid-configuration");
         using HttpResponseMessage response = await SendBoundedAsync(client, request, ct);
-        response.EnsureSuccessStatusCode();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string message =
+                $"The identity provider answered the discovery request with {(int)response.StatusCode}. " +
+                $"'{authorityKey.Name}' names an OpenID provider (§11.3), which this host discovers to mint its " +
+                "own token (§11.5).";
+
+            // The token request's split: a transient refusal is retried, any other is a deployment error.
+            throw IsTransient(response.StatusCode)
+                ? new HttpRequestException(message, inner: null, response.StatusCode)
+                : new InvalidOperationException(message);
+        }
 
         using JsonDocument document = Parse(await response.Content.ReadAsStringAsync(ct), "discovery document");
 
