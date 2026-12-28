@@ -75,7 +75,7 @@ public sealed class OpenPaymentHandler(
         if (payment.IsSupplement)
             return OpenSupplement(command, record);
 
-        // Two live attempts would hold the order's money twice. A cancelled order opens none, so it waits for nothing.
+        // One attempt is live at a time (ADR-413). A cancelled order opens none, so it waits for nothing.
         if (record is { IsCancelled: false } && !(recorded && await IsNextAsync(payment, ct)))
         {
             throw new PaymentOrderNotYetKnownException(

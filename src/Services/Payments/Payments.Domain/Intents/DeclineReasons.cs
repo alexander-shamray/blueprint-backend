@@ -9,7 +9,7 @@ public static class DeclineReasons
     /// <summary>ADR-372's: a supplement whose proposal closed without being applied.</summary>
     public const string ProposalClosed = "proposal_closed";
 
-    /// <summary>An attempt ended so that the next may take a new amount; no decline is published for it.</summary>
+    /// <summary>ADR-413's: an attempt ended for a new amount, for which no decline is published.</summary>
     public const string Repriced = "repriced";
 
     /// <summary>Why a payment that never had its verdict was ended: a new price, or else a supplement is only waited

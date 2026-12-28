@@ -97,8 +97,7 @@ public static class PaymentEndpoints
     }
 }
 
-/// <summary>A refund an operator asks for (ADR-258), of the first payment's live attempt unless
-/// Sequence names a supplement.</summary>
+/// <summary>A refund an operator asks for (ADR-258), of the live attempt unless Sequence is above zero.</summary>
 /// <param name="RefundId">The caller's id for this refund, which makes a second try a replay of the first.</param>
 /// <param name="Amount">At most what that payment captured, less every refund made or on its way.</param>
 /// <param name="Reason">A short code for a person, kept with the refund and sent to the provider.</param>

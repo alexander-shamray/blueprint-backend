@@ -7,8 +7,7 @@ public sealed record AuthorisePayment(Guid OrderId, decimal Amount, string Curre
     public int? Attempt { get; init; }
 }
 
-/// <summary>Ends an order's unpaid attempt, so that another may be made at a new amount. No subject, as above
-/// (ADR-028).</summary>
+/// <summary>Ends an order's unpaid attempt (ADR-413). No subject, as above (ADR-028).</summary>
 public sealed record EndPaymentAttempt(Guid OrderId, int Attempt);
 
 /// <summary>Has the supplement of an accepted amendment paid, beside the order's first payment (ADR-372).</summary>

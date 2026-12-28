@@ -399,8 +399,8 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
 
     /// <summary>A provider reported this payment authorised or taken after its order's cancellation ended it.</summary>
     /// <remarks>
-    /// ADR-241: the event is for a person, through Ordering, and an ended attempt raises none, since its order goes
-    /// on. ADR-255: a check is owed at once, since the reconciliation loop is what returns the money.
+    /// ADR-241: the event is for a person, through Ordering, and an ended attempt raises none (ADR-413). ADR-255: a
+    /// check is owed at once, since the reconciliation loop is what returns the money.
     /// </remarks>
     public bool ReportPaidAfterCancellation(DateTimeOffset now)
     {

@@ -54,7 +54,8 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
             }
             else if (opened.Value.EndSaid)
             {
-                // Its answer to Start said the end, so another could only open a payment to be undone, every check.
+                // Its end was said, and with no read by key another Start could only open a payment to be undone, at
+                // every check (ADR-413).
                 return Result.Success(StartOutcomes.NothingHeld);
             }
         }
