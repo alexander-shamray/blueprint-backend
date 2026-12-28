@@ -75,11 +75,13 @@ public static class SwitchFile
         {
             try
             {
-                // Parsed apart, since a read during a reload would see a key the filter has yet to drop.
-                Data = Parsed.From(stream).Where(pair => admits(pair.Key))
+                // Parsed apart and assigned once, since a read during a reload would see a key the filter has yet to
+                // drop, or miss the one that says the file is there.
+                Dictionary<string, string?> read = Parsed.From(stream).Where(pair => admits(pair.Key))
                     .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
                 if (readKey is not null)
-                    Data[readKey] = path;
+                    read[readKey] = path;
+                Data = read;
             }
             catch (Exception ex) when (_loaded)
             {
