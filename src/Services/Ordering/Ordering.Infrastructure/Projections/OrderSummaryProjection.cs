@@ -19,6 +19,7 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
       IProjectionHandler<OrderStockConfirmedDomainEvent>,
       IProjectionHandler<OrderConfirmedDomainEvent>,
       IProjectionHandler<OrderPackedDomainEvent>,
+      IProjectionHandler<OrderRepricedDomainEvent>,
       IProjectionHandler<OrderAmendedDomainEvent>,
       IProjectionHandler<OrderShippedDomainEvent>,
       IProjectionHandler<OrderCancelledDomainEvent>
@@ -54,8 +55,11 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
         WHEN MATCHED AND target.PlacedAt IS NULL THEN
             UPDATE SET
                 CustomerId  = source.CustomerId,
-                -- An amendment that outran its placement holds the later total (ADR-319).
-                TotalAmount = CASE WHEN target.Revision IS NULL THEN @Total ELSE target.TotalAmount END,
+                -- An amendment or a new price that outran its placement holds the later total (ADR-319, ADR-420).
+                TotalAmount = CASE
+                    WHEN target.Revision IS NULL AND target.PricedAttempt IS NULL THEN @Total
+                    ELSE target.TotalAmount
+                END,
                 Currency    = @Currency,
                 LineCount   = @LineCount,
                 Products    = @Products,
@@ -97,6 +101,22 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
             UPDATE SET
                 TotalAmount = @Total,
                 Revision    = @Revision;
+        """;
+
+    /// <summary>A re-priced order's total, over a placement's or an earlier attempt's and never over an amendment's,
+    /// which follows the payment (ADR-420).</summary>
+    private const string RepricedSql =
+        """
+        MERGE ordering.OrderSummaries WITH (HOLDLOCK) AS target
+        USING (SELECT OrderId = @OrderId) AS source
+            ON target.OrderId = source.OrderId
+        WHEN NOT MATCHED THEN
+            INSERT (OrderId, Status, UpdatedAt, TotalAmount, PricedAttempt)
+            VALUES (@OrderId, @Status, @OccurredAt, @Total, @Attempt)
+        WHEN MATCHED AND (target.PricedAttempt IS NULL OR target.PricedAttempt < @Attempt) THEN
+            UPDATE SET
+                TotalAmount   = CASE WHEN target.Revision IS NULL THEN @Total ELSE target.TotalAmount END,
+                PricedAttempt = @Attempt;
         """;
 
     /// <summary>Each claim flips its flag and returns the values in one statement, so it fires once (§13.3).</summary>
@@ -154,6 +174,8 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
     private const string StatusBatchSql = Begin + StatusSql + ClaimsThenCommit;
 
     private const string AmendedBatchSql = Begin + AmendedSql + ClaimsThenCommit;
+
+    private const string RepricedBatchSql = Begin + RepricedSql + ClaimsThenCommit;
 
     public async Task HandleAsync(OrderPlacedDomainEvent domainEvent, CancellationToken ct)
     {
@@ -214,6 +236,25 @@ public sealed class OrderSummaryProjection(IDbConnectionFactory connections, Ord
                     domainEvent.OccurredAt,
                     Total = domainEvent.Total.Amount,
                     domainEvent.Revision
+                },
+                cancellationToken: ct));
+
+        await RecordPendingFactsAsync(claims);
+    }
+
+    public async Task HandleAsync(OrderRepricedDomainEvent domainEvent, CancellationToken ct)
+    {
+        using IDbConnection connection = connections.Create();
+        using SqlMapper.GridReader claims = await connection.QueryMultipleAsync(
+            new CommandDefinition(
+                RepricedBatchSql,
+                new
+                {
+                    OrderId = domainEvent.OrderId.Value,
+                    Status = nameof(OrderStatus.AwaitingPayment),
+                    domainEvent.OccurredAt,
+                    Total = domainEvent.Total.Amount,
+                    domainEvent.Attempt
                 },
                 cancellationToken: ct));
 

@@ -68,6 +68,7 @@ internal sealed class OrderSummary
     public DateTimeOffset? ConfirmedAt { get; set; }
     public string? CancelReason { get; set; }
     public int? Revision { get; set; }
+    public int? PricedAttempt { get; set; }
     public bool PlacedCounted { get; set; }
     public bool CancelledCounted { get; set; }
     public bool FulfilmentCounted { get; set; }

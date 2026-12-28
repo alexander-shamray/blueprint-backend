@@ -1181,6 +1181,9 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<int?>("PricedAttempt")
+                        .HasColumnType("int");
+
                     b.Property<string>("Products")
                         .HasColumnType("nvarchar(max)");
 
