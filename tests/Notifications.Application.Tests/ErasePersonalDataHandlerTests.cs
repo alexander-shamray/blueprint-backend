@@ -29,23 +29,34 @@ public class ErasePersonalDataHandlerTests
         _store.EndedDeliveries = 6;
         _store.Orders = 3;
         _store.Contacts = 1;
+        _store.Allowances = 1;
         _store.Devices = 2;
         _store.Consent = 4;
 
         Result<int> result = await Handler().HandleAsync(Command, TestContext.Current.CancellationToken);
 
-        result.Value.ShouldBe(24);
+        result.Value.ShouldBe(25);
         _store.Calls.ShouldBe(
-            ["waiting", "ended", "waiting deliveries", "ended deliveries", "orders", "contact", "devices", "consent"],
+            [
+                "waiting",
+                "ended",
+                "waiting deliveries",
+                "ended deliveries",
+                "orders",
+                "contact",
+                "allowance",
+                "devices",
+                "consent"
+            ],
             "the notices are found through the order records, so those go after them");
         PersonalDataErasure row = _erasures.Added.ShouldHaveSingleItem();
         row.Id.ShouldBe(Request);
-        row.Count.ShouldBe(24, "the push design's section 6: the count includes the deliveries");
+        row.Count.ShouldBe(25, "the push design's section 6: the count includes the deliveries");
         _store.ConsentStampedAt.ShouldBe(Now, "ADR-120: the anonymising stamps when it ran");
         row.SubjectHash.ShouldBe(PersonalDataErasure.HashSubject(Request, Subject));
         _store.Requests.ShouldBe(
             Enumerable.Repeat(Request, 7),
-            "every statement but the contact's keeps what was written under the request (ADR-138)");
+            "every statement but the contact's and the allowance's keeps what was written under the request (ADR-138)");
     }
 
     [Fact]
@@ -87,6 +98,8 @@ public class ErasePersonalDataHandlerTests
         public int Orders { get; set; }
 
         public int Contacts { get; set; }
+
+        public int Allowances { get; set; }
 
         public int Devices { get; set; }
 
@@ -130,6 +143,9 @@ public class ErasePersonalDataHandlerTests
 
         public Task<int> DeleteOrderRecordAsync(Guid subjectId, Guid orderId, CancellationToken ct) =>
             throw new NotSupportedException();
+
+        public Task<int> DeleteDeviceAllowanceAsync(Guid subjectId, CancellationToken ct) =>
+            Run("allowance", Allowances);
 
         public Task<int> ClearDevicesAsync(Guid subjectId, Guid requestId, CancellationToken ct) =>
             Run("devices", Devices, requestId);

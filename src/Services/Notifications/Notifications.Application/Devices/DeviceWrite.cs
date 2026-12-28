@@ -1,6 +1,7 @@
 namespace Notifications.Application.Devices;
 
-/// <summary>What a registration or sign-out did to its row, and the row's sequence after it, or 0 if refused.</summary>
+/// <summary>What a registration or sign-out did to its row, and the row's sequence after it, or 0 if refused
+/// or limited.</summary>
 public sealed record DeviceWrite(DeviceWriteOutcome Outcome, long Sequence);
 
 /// <summary>A stale request changes nothing; the caller is told the row's sequence so the app can pass it.</summary>
@@ -19,5 +20,8 @@ public enum DeviceWriteOutcome
     Stale,
 
     /// <summary>The row is held under another key, so nothing is written and no sequence told (ADR-225).</summary>
-    Refused
+    Refused,
+
+    /// <summary>A new installation past the subject's allowance, so nothing is written (ADR-426).</summary>
+    Limited
 }

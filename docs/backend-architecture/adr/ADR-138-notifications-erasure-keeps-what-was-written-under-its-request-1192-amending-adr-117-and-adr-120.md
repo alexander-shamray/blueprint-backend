@@ -56,6 +56,10 @@ A registration's and a preference write's read asks the rows still open and
 those closed within a margin of the write, and the erasure refuses a copy of a
 request whose row Notifications already holds closed.
 
+**Amended by [ADR-426](ADR-426-a-customer-adds-a-bounded-number-of-new-installations-a-day-3014-amending-adr-117.md).**
+The erasure's delete of a subject's allowance of new installations takes no
+request either, as the contact's takes none.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

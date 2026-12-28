@@ -63,6 +63,29 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
             END;
         END;
 
+        -- A new row spends the subject's allowance, which a row cleared since still counts against (ADR-426). The
+        -- held key orders two first registrations of one subject.
+        IF @Current IS NULL
+        BEGIN
+            UPDATE notifications.DeviceAllowances WITH (UPDLOCK, HOLDLOCK)
+            SET Installations = CASE WHEN WindowStartedAt > @WindowFloor THEN Installations + 1 ELSE 1 END,
+                WindowStartedAt = CASE WHEN WindowStartedAt > @WindowFloor THEN WindowStartedAt ELSE @Now END
+            WHERE SubjectId = @SubjectId
+                AND (WindowStartedAt <= @WindowFloor OR Installations < @MaxNewInstallations);
+
+            IF @@ROWCOUNT = 0
+            BEGIN
+                IF EXISTS (SELECT 1 FROM notifications.DeviceAllowances WHERE SubjectId = @SubjectId)
+                BEGIN
+                    SELECT Outcome = 'Limited', Sequence = CAST(0 AS bigint);
+                    RETURN;
+                END;
+
+                INSERT notifications.DeviceAllowances (SubjectId, WindowStartedAt, Installations)
+                VALUES (@SubjectId, @Now, 1);
+            END;
+        END;
+
         UPDATE notifications.DeviceInstallations WITH (UPDLOCK, HOLDLOCK)
         SET {Cleared}
         WHERE Platform = @Platform
@@ -165,6 +188,8 @@ internal sealed class SqlDeviceStore(NotificationsDbContext db, DeviceTokenOptio
                 Now = now,
                 options.MaxSequenceStep,
                 options.MaxPerSubject,
+                WindowFloor = now - options.NewInstallationWindow,
+                options.MaxNewInstallations,
                 ErasedUnder = JsonSerializer.Serialize(erasedUnder)
             },
             ct);

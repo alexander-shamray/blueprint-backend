@@ -12,7 +12,7 @@ using Notifications.Infrastructure.Push;
 
 namespace Notifications.Infrastructure.Retention;
 
-/// <summary>ADR-053's three windows, ADR-117's stale window over the device rows and ADR-120's journal.</summary>
+/// <summary>ADR-053's three windows, ADR-117's and ADR-426's over the devices, and ADR-120's journal.</summary>
 /// <remarks>
 /// Apart from <c>RetentionPurgeService</c>, whose windows are housekeeping (ADR-053). An order record goes only once
 /// no pending notice names its order, since that notice waits on it; a push delivery ages with its notice.
@@ -153,6 +153,22 @@ public sealed class NotificationsRetentionService : SwitchedPollingWorker
             AND LastSeenAt < @Before;
         """;
 
+    private const string EndedAllowances =
+        """
+        SELECT TOP (@BatchSize) SubjectId
+        FROM notifications.DeviceAllowances
+        WHERE WindowStartedAt < @Before
+        ORDER BY WindowStartedAt;
+        """;
+
+    // Guarded by the window, so a count a registration started again since the select is kept.
+    private const string DeleteAllowances =
+        """
+        DELETE FROM notifications.DeviceAllowances
+        WHERE SubjectId IN @Keys
+            AND WindowStartedAt < @Before;
+        """;
+
     // When an entry stopped being current: the first entry written after it in its pair, or its erasure when none
     // survives to say (ADR-120). A pair's newest has neither, so it is never aged.
     private const string Later =
@@ -247,7 +263,7 @@ public sealed class NotificationsRetentionService : SwitchedPollingWorker
 
     protected override void OnPassFailed(Exception exception) => PurgeFailed(_log, exception);
 
-    /// <summary>One pass over the five tables, public so tests drive it rather than race a timer (§12.4).</summary>
+    /// <summary>One pass over each table, public so tests drive it rather than race a timer (§12.4).</summary>
     public async Task<(int Notifications, int Contacts, int Orders, int Devices, int Consent)> PurgeAsync(
         CancellationToken ct)
     {
@@ -296,6 +312,15 @@ public sealed class NotificationsRetentionService : SwitchedPollingWorker
             ct);
         Purged(_log, devices, "device installations", null);
         _metrics.DevicesRemoved(PushMetrics.Stale, devices);
+
+        int allowances = await PurgeWindowAsync(
+            connection,
+            EndedAllowances,
+            DeleteAllowances,
+            now - _devices.NewInstallationWindow,
+            null,
+            ct);
+        Purged(_log, allowances, "device allowances", null);
 
         // After the log's own window, so an entry the pass just freed of its last send goes in the same pass.
         int consent = await PurgeWindowAsync(

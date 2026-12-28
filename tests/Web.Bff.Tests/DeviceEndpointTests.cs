@@ -139,6 +139,20 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_new_installation_past_the_allowance_is_a_429_carrying_its_code()
+    {
+        _notifications.AnswerNextWith.Enqueue(new(Outcome.Limited, 0));
+        using HttpClient client = Caller();
+
+        using HttpResponseMessage response = await client.PutAsJsonAsync(Path, Registration(), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+
+        JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe(DeviceEndpoints.TooManyInstallationsCode);
+    }
+
+    [Fact]
     public async Task A_sign_out_names_the_installation_and_its_sequence_and_answers_204()
     {
         using HttpClient client = Caller();
@@ -316,6 +330,7 @@ public sealed class DeviceEndpointTests : IAsyncLifetime
     [InlineData(Outcome.Repeated, 6L)]
     [InlineData(Outcome.Stale, 0L)]
     [InlineData(Outcome.Refused, 7L)]
+    [InlineData(Outcome.Limited, 7L)]
     public async Task A_reply_the_contract_forbids_is_a_500(Outcome outcome, long? sequence)
     {
         _notifications.AnswerNextWith.Enqueue(new(outcome, sequence));

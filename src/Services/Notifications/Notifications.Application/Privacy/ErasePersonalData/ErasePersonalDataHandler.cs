@@ -24,6 +24,8 @@ public sealed class ErasePersonalDataHandler(
             await store.AnonymiseEndedDeliveriesAsync(subject, request, ct) +
             await store.DeleteOrderRecordsAsync(subject, request, ct) +
             await store.DeleteContactAsync(subject, ct) +
+            // Before the subject's device rows, which a registration's cap also takes after the allowance.
+            await store.DeleteDeviceAllowanceAsync(subject, ct) +
             await store.ClearDevicesAsync(subject, request, ct) +
             await store.AnonymiseConsentAsync(subject, request, now, ct);
 

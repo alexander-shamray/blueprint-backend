@@ -17,6 +17,9 @@ public static class DeviceEndpoints
     /// <summary>The 409's code for a row held under another key: the app mints a new installation (ADR-225).</summary>
     public const string InstallationClaimedCode = "device.installation_claimed";
 
+    /// <summary>The 429's code for a new installation past the customer's allowance (ADR-426).</summary>
+    public const string TooManyInstallationsCode = "device.too_many_installations";
+
     public static void MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app
@@ -80,7 +83,7 @@ public static class DeviceEndpoints
 
     /// <summary>
     /// 204 for a write applied or repeated, 409 with the row's sequence for a stale one (ADR-117), and 409 with none
-    /// for one refused under another key (ADR-225).
+    /// for one refused under another key (ADR-225). A new installation past the allowance is a 429 (ADR-426).
     /// </summary>
     /// <remarks>Checked rather than trusted, as §9.7's rule 6 has every reply; a violation is a 500.</remarks>
     private static IResult Answer(DeviceReply reply, long sequence)
@@ -110,12 +113,19 @@ public static class DeviceEndpoints
                     statusCode: StatusCodes.Status409Conflict,
                     extensions: new Dictionary<string, object?> { ["code"] = InstallationClaimedCode });
 
+            case DeviceReply.Types.Outcome.Limited when reply.Sequence == 0:
+                return Results.Problem(
+                    detail: "This customer has registered as many new installations as a day allows. Send the " +
+                            "registration again when the app next starts.",
+                    statusCode: StatusCodes.Status429TooManyRequests,
+                    extensions: new Dictionary<string, object?> { ["code"] = TooManyInstallationsCode });
+
             default:
                 throw new InvalidOperationException(
                     $"Notifications answered a device write of sequence {sequence} with outcome " +
                     $"{reply.Outcome} and sequence {reply.Sequence}. devices.proto gives an applied or repeated " +
-                    "write the request's own sequence, a stale one the row's and a refused one 0, so this is a " +
-                    "contract violation rather than an answer.");
+                    "write the request's own sequence, a stale one the row's and a refused or limited one 0, so " +
+                    "this is a contract violation rather than an answer.");
         }
     }
 }

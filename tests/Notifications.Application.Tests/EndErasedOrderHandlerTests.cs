@@ -71,6 +71,8 @@ public class EndErasedOrderHandlerTests
 
         public Task<int> DeleteOrderRecordsAsync(Guid subjectId, Guid requestId, CancellationToken ct) => Refuse();
 
+        public Task<int> DeleteDeviceAllowanceAsync(Guid subjectId, CancellationToken ct) => Refuse();
+
         public Task<int> ClearDevicesAsync(Guid subjectId, Guid requestId, CancellationToken ct) => Refuse();
 
         public Task<int> AnonymiseConsentAsync(

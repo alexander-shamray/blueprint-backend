@@ -468,6 +468,24 @@ namespace Notifications.Infrastructure.Persistence.Migrations
                     b.ToTable("ContactRecords", "notifications");
                 });
 
+            modelBuilder.Entity("Notifications.Infrastructure.Persistence.DeviceAllowanceRow", b =>
+                {
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Installations")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("WindowStartedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.HasKey("SubjectId");
+
+                    b.HasIndex("WindowStartedAt");
+
+                    b.ToTable("DeviceAllowances", "notifications");
+                });
+
             modelBuilder.Entity("Notifications.Infrastructure.Persistence.DeviceInstallationRow", b =>
                 {
                     b.Property<Guid>("InstallationId")

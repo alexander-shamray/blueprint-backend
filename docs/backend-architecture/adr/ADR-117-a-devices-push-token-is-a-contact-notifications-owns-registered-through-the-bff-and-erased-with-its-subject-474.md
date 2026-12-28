@@ -215,6 +215,10 @@ A registration moves a row only under the installation's key, which the row
 keeps for its life, and one under another key is refused with no sequence, so
 the installation id alone no longer moves its row to a subject.
 
+**Amended by [ADR-426](ADR-426-a-customer-adds-a-bounded-number-of-new-installations-a-day-3014-amending-adr-117.md).**
+The cap bounds a subject's live rows and not a client that registers in a loop,
+which a day's allowance of new installations now does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
