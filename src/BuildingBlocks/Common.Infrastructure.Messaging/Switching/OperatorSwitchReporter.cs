@@ -5,8 +5,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Common.Infrastructure.Switching;
 
 /// <summary>Logs the names switched off whenever they change, and any that nothing declares (ADR-113).</summary>
-/// <remarks>A hosted service, so a host with no bus reports too. The logger is optional, as the endpoint switch's
-/// is.</remarks>
+/// <remarks>A hosted service, so a host with no bus reports too. The logger is optional, as
+/// <see cref="ReceiveEndpointSwitch"/>'s is.</remarks>
 internal sealed class OperatorSwitchReporter(OperatorSwitches switches, ILogger<OperatorSwitchReporter>? log = null)
     : IHostedService, IDisposable
 {

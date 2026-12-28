@@ -59,12 +59,14 @@ public sealed class OperatorSwitchFileTests : IDisposable
         IConfigurationRoot? root = null;
         List<string?> seen = [];
         root = new ConfigurationBuilder()
-            .AddSwitchFile(FilePath, key =>
-            {
-                if (root is not null)
-                    seen.Add(root[LeftOut]);
-                return key != LeftOut;
-            })
+            .AddSwitchFile(
+                FilePath,
+                key =>
+                {
+                    if (root is not null)
+                        seen.Add(root[LeftOut]);
+                    return key != LeftOut;
+                })
             .Build();
 
         root.Reload();

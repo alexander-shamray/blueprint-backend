@@ -131,16 +131,20 @@ public sealed class PushChannelTests : IClassFixture<PushSimulator>, IDisposable
     {
         // FCM answers so for an iOS or web registration whose key the project lacks, and takes the rest.
         const string Device = "device-keyless";
-        Answer(FcmPushProvider.Name, Device, 401, new
-        {
-            error = new
+        Answer(
+            FcmPushProvider.Name,
+            Device,
+            401,
+            new
             {
-                code = 401,
-                message = "Simulated.",
-                status = "UNAUTHENTICATED",
-                details = new[] { new { errorCode = "THIRD_PARTY_AUTH_ERROR" } }
-            }
-        });
+                error = new
+                {
+                    code = 401,
+                    message = "Simulated.",
+                    status = "UNAUTHENTICATED",
+                    details = new[] { new { errorCode = "THIRD_PARTY_AUTH_ERROR" } }
+                }
+            });
 
         for (int i = 0; i < FcmHop.CircuitBreakerMinimumThroughput * 2; i++)
         {

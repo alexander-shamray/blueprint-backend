@@ -32,9 +32,8 @@ internal sealed class ImportCycle(
     /// <see cref="ImportLease.LeaseSeconds"/>.</summary>
     internal static readonly TimeSpan PageBudget = TimeSpan.FromSeconds(150);
 
-    /// <summary>What one flow may take of a cycle before the next has its turn; its read goes on in the next cycle.
-    /// </summary>
-    /// <remarks>A connector whose cursors never end would otherwise hold the lease for good.</remarks>
+    /// <summary>What a flow may take of one cycle; its read goes on in the next. A connector whose cursors never end
+    /// would otherwise hold the lease for good.</summary>
     internal static readonly TimeSpan FlowTurn = TimeSpan.FromMinutes(5);
 
     private static readonly Action<ILogger, string, Exception?> PageFailed =

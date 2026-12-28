@@ -25,8 +25,8 @@ internal sealed class ShipmentStats(IDbConnectionFactory connections) : IShipmen
     private const int CommandTimeoutSeconds = 2;
 
     /// <summary>Live rows past a worker's first failed pass (ADR-054); <c>Attempts</c> only if claimable.</summary>
-    /// <remarks>Each half rides its claim's filtered index, as the table is never purged; a row both passes failed on
-    /// is one row of the <c>UNION</c>. A live row that was polled always has a <c>NextPollAt</c>.</remarks>
+    /// <remarks>Each half rides its claim's filtered index, as the table is never purged (§13.6); a row both passes
+    /// failed on is one row of the <c>UNION</c>. A live row that was polled always has a <c>NextPollAt</c>.</remarks>
     private const string WaitingSql =
         """
         SELECT State = w.Status, Shipments = COUNT(*)
