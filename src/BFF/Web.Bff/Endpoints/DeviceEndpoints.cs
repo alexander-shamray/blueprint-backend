@@ -79,6 +79,19 @@ public static class DeviceEndpoints
                 })
             .RetrySafe(RetrySafety.Convergent)
             .WithName("DeleteDevice");
+
+        group
+            .MapDelete(
+                "",
+                async (DevicesGrpc.DevicesClient devices, CancellationToken ct) =>
+                {
+                    await devices.SignOutAllAsync(new SignOutAllRequest(), cancellationToken: ct);
+
+                    return Results.NoContent();
+                })
+            // A repeat clears only what was registered since, which its app registers again (ADR-427).
+            .RetrySafe(RetrySafety.Convergent)
+            .WithName("DeleteDevices");
     }
 
     /// <summary>

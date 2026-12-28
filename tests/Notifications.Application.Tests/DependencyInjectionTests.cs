@@ -159,7 +159,13 @@ public class DependencyInjectionTests
         ];
 
         Handlers(api).ShouldBe(
-            ["GetPreferencesHandler", "RegisterDeviceHandler", "SetPreferenceHandler", "SignOutDeviceHandler"]);
+            [
+                "GetPreferencesHandler",
+                "RegisterDeviceHandler",
+                "SetPreferenceHandler",
+                "SignOutAllDevicesHandler",
+                "SignOutDeviceHandler"
+            ]);
         Handlers(worker).ShouldContain("OrderPlacedHandler");
         Handlers(worker).ShouldContain("RegisterDeviceHandler", "the store is shared, so the worker may dispatch both");
         api.ShouldNotContain(d => d.ServiceType == typeof(Intake.ErasedIntake));

@@ -38,6 +38,7 @@ public sealed class InProcessParityTests(CompositeWorld world)
     public const string GetAvailability = "/inventory.stock.v1.Stock/GetAvailability";
     public const string RegisterDevice = "/notifications.devices.v1.Devices/Register";
     public const string SignOutDevice = "/notifications.devices.v1.Devices/SignOut";
+    public const string SignOutAllDevices = "/notifications.devices.v1.Devices/SignOutAll";
     public const string GetPreferences = "/notifications.preferences.v1.Preferences/Get";
     public const string SetPreference = "/notifications.preferences.v1.Preferences/Set";
     public const string GetDeliveryAddress = "/ordering.delivery.v1.DeliveryAddresses/Get";
@@ -141,6 +142,20 @@ public sealed class InProcessParityTests(CompositeWorld world)
             "a sequence the owner's validator refuses",
             "InvalidArgument: Sequence",
             (world, _, run) => SignOutAsync(world, run, sequence: 0)),
+
+        new(
+            SignOutAllDevices,
+            "every device of a buyer's is signed out",
+            "{ }",
+            async (world, _, run) =>
+            {
+                await RegisterAsync(world, run, run.Installation.ToString("D"), "fcm");
+
+                return await world.AsBuyerAsync(
+                    run.Buyer,
+                    async bff => Shown(
+                        await bff.GetRequiredService<DevicesClient>().SignOutAllAsync(new SignOutAllRequest())));
+            }),
 
         new(
             GetPreferences,

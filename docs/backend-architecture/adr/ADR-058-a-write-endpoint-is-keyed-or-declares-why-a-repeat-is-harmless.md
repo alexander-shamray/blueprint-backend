@@ -107,6 +107,12 @@ for a barcode that a later record of the page gave up.
 a customer's own erasure request is `Convergent`, though a repeat that arrives
 after the first has closed opens another, and the caller is no operator.
 
+**Amended by
+[ADR-427](ADR-427-a-customer-signs-every-device-out-at-once-and-a-registration-outlives-its-session-until-they-do-3014-amending-adr-117.md)**:
+a customer's sign-out of every device is `Convergent`, though a repeat that
+arrives after a device has registered again clears that device until its app
+next starts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

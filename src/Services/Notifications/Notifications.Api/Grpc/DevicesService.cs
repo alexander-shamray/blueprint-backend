@@ -3,13 +3,14 @@ using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
 using Notifications.Application.Devices;
 using Notifications.Application.Devices.RegisterDevice;
+using Notifications.Application.Devices.SignOutAllDevices;
 using Notifications.Application.Devices.SignOutDevice;
 using Notifications.Devices.V1;
 using DevicesGrpc = Notifications.Devices.V1.Devices;
 
 namespace Notifications.Api.Grpc;
 
-/// <summary>ADR-117's registration and sign-out, a transport adapter under §4.2's gate.</summary>
+/// <summary>ADR-117's registration and sign-outs, a transport adapter under §4.2's gate.</summary>
 /// <remarks>
 /// Under the caller's own token, which the BFF forwards, so no credential the BFF holds can register a device to
 /// anyone else; no permission, since any signed-in subject registers its own devices (ADR-117, §11.5).
@@ -43,6 +44,15 @@ internal sealed class DevicesService(IDispatcher dispatcher, ICurrentUser user) 
             context.CancellationToken);
 
         return Reply(written.Value);
+    }
+
+    public override async Task<SignOutAllReply> SignOutAll(SignOutAllRequest request, ServerCallContext context)
+    {
+        await dispatcher.SendAsync(
+            new SignOutAllDevicesCommand(user.TryGetId(out Guid subject) ? subject : null),
+            context.CancellationToken);
+
+        return new SignOutAllReply();
     }
 
     // Parsed here, as a wire concern; "D" only, since the contract says canonical text form.

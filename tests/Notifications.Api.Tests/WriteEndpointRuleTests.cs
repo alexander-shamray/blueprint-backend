@@ -29,6 +29,7 @@ public class WriteEndpointRuleTests(NotificationsApiFactory factory) : IClassFix
             [
                 "gRPC - /notifications.devices.v1.Devices/Register",
                 "gRPC - /notifications.devices.v1.Devices/SignOut",
+                "gRPC - /notifications.devices.v1.Devices/SignOutAll",
                 "gRPC - /notifications.preferences.v1.Preferences/Get",
                 "gRPC - /notifications.preferences.v1.Preferences/Set"
             ]);
