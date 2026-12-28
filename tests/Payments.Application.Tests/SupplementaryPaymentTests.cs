@@ -797,14 +797,23 @@ public sealed class SupplementaryPaymentTests : IDisposable
                 Ct);
 
     [Fact]
-    public void A_later_attempt_makes_no_refund_id_the_first_attempt_could_have()
+    public void The_first_attempt_keeps_its_orders_refund_ids_and_each_later_one_has_its_own()
     {
         Guid key = Guid.NewGuid();
-        PaymentIntentId later = PaymentIntentId.First(_order, 2);
+        Guid otherKey = Guid.NewGuid();
+        PaymentIntentId first = PaymentIntentId.First(_order);
+        PaymentIntentId second = PaymentIntentId.First(_order, 2);
+        PaymentIntentId third = PaymentIntentId.First(_order, 3);
 
-        RefundIds.OneStep(later, key).ShouldNotBe(RefundIds.OneStep(PaymentIntentId.First(_order), key));
-        RefundIds.Late(later, key).ShouldNotBe(RefundIds.Late(PaymentIntentId.First(_order), key));
-        RefundIds.Cancellation(later, key).ShouldNotBe(RefundIds.Cancellation(PaymentIntentId.First(_order), key));
+        RefundIds.OneStep(first, key).ShouldBe(RefundRequest.OneStepRefundId(_order.Value));
+        RefundIds.Late(first, key).ShouldBe(RefundRequest.LateRefundId(_order.Value));
+        RefundIds.Cancellation(first, key).ShouldBe(RefundRequest.CancellationRefundId(_order.Value));
+        RefundIds.OneStep(second, key).ShouldNotBe(RefundIds.OneStep(third, otherKey));
+        RefundIds.Late(second, key).ShouldNotBe(RefundIds.Late(third, otherKey));
+        RefundIds.Cancellation(second, key).ShouldNotBe(RefundIds.Cancellation(third, otherKey));
+        RefundIds.OneStep(second, key).ShouldNotBe(RefundRequest.OneStepRefundId(_order.Value));
+        RefundIds.Late(second, key).ShouldNotBe(RefundRequest.LateRefundId(_order.Value));
+        RefundIds.Cancellation(second, key).ShouldNotBe(RefundRequest.CancellationRefundId(_order.Value));
     }
 
     private RecordOrderAmendedHandler Amender() =>
