@@ -103,6 +103,10 @@ public sealed class NeutralProtocolTests : IDisposable
         200,
         "{\"reference\":\"psp_x\",\"status\":\"lost\",\"authorisedMinor\":1,\"capturedMinor\":0," +
             "\"currency\":\"EUR\"}")]
+    [InlineData(
+        200,
+        "{\"reference\":\"..\",\"status\":\"captured\",\"authorisedMinor\":1,\"capturedMinor\":1," +
+            "\"currency\":\"EUR\"}")]
     public async Task A_find_answered_outside_the_protocol_is_a_fault(int status, string body)
     {
         Answers("/v2/starts/start:x", status, body, get: true);
