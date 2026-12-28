@@ -31,6 +31,7 @@ class SettingsTest {
         assertEquals(5, settings.numberSends());
         assertEquals(20, settings.addressSends());
         assertEquals(500, settings.realmSends());
+        assertEquals(20, settings.numberAttempts());
         assertEquals(Duration.ofDays(90), settings.proofLifespan());
     }
 
