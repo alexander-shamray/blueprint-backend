@@ -12,17 +12,24 @@ namespace Ordering.Infrastructure.Projections;
 /// Public, because §6.2's scan is public-only and an internal handler registers as nothing with the endpoint
 /// still bound. It has no rebuild path of its own: Catalog's republish is the one (§6.6, ADR-090).
 /// </remarks>
-public sealed class ProductPriceProjection(IDbConnectionFactory connections)
+public sealed class ProductPriceProjection(
+    IDbConnectionFactory connections,
+    PriceCopyMetrics metrics,
+    TimeProvider clock)
     : IIntegrationEventHandler<ProductPublished>,
       IIntegrationEventHandler<PriceChanged>,
       IIntegrationEventHandler<ProductDiscontinued>,
       IIntegrationEventHandler<ProductSuspended>,
       IIntegrationEventHandler<ProductResumed>
 {
-    /// <summary>§6.6's upsert; each <c>WITH (HOLDLOCK)</c> guards a different absence (§6.6).</summary>
+    /// <summary>§6.6's upsert, which answers whether a row it already held changed its amount; each
+    /// <c>WITH (HOLDLOCK)</c> guards a different absence (§6.6).</summary>
     private const string UpsertSql =
         """
         SET XACT_ABORT ON;
+
+        DECLARE @Written TABLE (Previous decimal(19, 4) NULL, Amount decimal(19, 4) NOT NULL);
+
         BEGIN TRANSACTION;
 
         -- The watermark is read FIRST, and under HOLDLOCK, and both halves are
@@ -75,9 +82,20 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
         -- in the order they committed, so a tie that reaches this line is a
         -- redelivery, outside the window ADR-075 names.
         WHEN MATCHED AND target.UpdatedAt < @OccurredAt THEN
-            UPDATE SET Amount = @Amount, IsAvailable = @IsAvailable, UpdatedAt = @OccurredAt;
+            UPDATE SET Amount = @Amount, IsAvailable = @IsAvailable, UpdatedAt = @OccurredAt
+        OUTPUT deleted.Amount, inserted.Amount INTO @Written (Previous, Amount);
 
         COMMIT;
+
+        -- After COMMIT, so the answer is about a write that landed. An insert
+        -- has no previous amount, and NULL differs from nothing. Both sides are
+        -- the column's, so a parameter's own scale is not read as a change.
+        SELECT AmountChanged = CAST(
+            CASE
+                WHEN EXISTS (SELECT 1 FROM @Written WHERE Previous <> Amount)
+                THEN 1
+                ELSE 0
+            END AS bit);
         """;
 
     /// <summary>§6.6's discontinue: a product-level watermark and the existing rows, in one transaction.</summary>
@@ -190,13 +208,19 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
     private static string? TaxCategoryOf(ProductPublished integrationEvent) =>
         integrationEvent.TaxCategory is { } category && TaxRate.IsCategory(category) ? category : null;
 
-    public Task HandleAsync(PriceChanged integrationEvent, CancellationToken ct) =>
-        UpsertAsync(
+    public async Task HandleAsync(PriceChanged integrationEvent, CancellationToken ct)
+    {
+        bool changed = await UpsertAsync(
             integrationEvent.ProductId,
             integrationEvent.Currency,
             integrationEvent.Amount,
             integrationEvent.OccurredAt,
             ct);
+
+        // Only here, and only for an amount that moved: a republish of a healthy row is days old (ADR-415).
+        if (changed)
+            metrics.Changed(clock.GetUtcNow() - integrationEvent.OccurredAt);
+    }
 
     public Task HandleAsync(ProductDiscontinued integrationEvent, CancellationToken ct) =>
         ExecuteAsync(
@@ -218,22 +242,28 @@ public sealed class ProductPriceProjection(IDbConnectionFactory connections)
 
     /// <summary>One statement for both price-bearing events, so neither can end up without the guard (§6.6).</summary>
     /// <remarks>Upper-cased on both sides, since nothing upstream normalises it (§6.4, §6.6).</remarks>
-    private Task UpsertAsync(
+    /// <returns>Whether the amount of a row already there changed.</returns>
+    private async Task<bool> UpsertAsync(
         Guid productId,
         string currency,
         decimal amount,
         DateTimeOffset occurredAt,
-        CancellationToken ct) =>
-        ExecuteAsync(
-            UpsertSql,
-            new
-            {
-                ProductId = productId,
-                Currency = currency.ToUpperInvariant(),
-                Amount = amount,
-                OccurredAt = occurredAt
-            },
-            ct);
+        CancellationToken ct)
+    {
+        using IDbConnection connection = connections.Create();
+
+        return await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                UpsertSql,
+                new
+                {
+                    ProductId = productId,
+                    Currency = currency.ToUpperInvariant(),
+                    Amount = amount,
+                    OccurredAt = occurredAt
+                },
+                cancellationToken: ct));
+    }
 
     /// <summary>Its own connection, never the write transaction (§6.6, §7.5).</summary>
     private async Task ExecuteAsync(string sql, object parameters, CancellationToken ct)

@@ -676,6 +676,9 @@ line fails `ValidateOnBuild` rather than failing silently.
         // Registered whoever prices, so MetricsInitialiser can name it; the built-in rule records nothing.
         services.AddSingleton<PricingMetrics>();
 
+        // How late a changed price reaches §6.6's copy (§13.3).
+        services.AddSingleton<PriceCopyMetrics>();
+
         // The bus (§9); AddMassTransit registers its own readiness check.
         services.AddMassTransitMessaging(configuration);
 

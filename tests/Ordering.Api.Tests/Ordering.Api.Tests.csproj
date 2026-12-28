@@ -26,6 +26,8 @@
     <PackageReference Include="MassTransit.EntityFrameworkCore" />
     <!-- Captures the IPipe<PublishContext> the dispatcher hands IPublishEndpoint, for §9.1's single identity. -->
     <PackageReference Include="NSubstitute" />
+    <!-- FakeTimeProvider, so the age of a price change (§13.3) is a value the test chose. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <!-- Named although transitive, for GrpcChannel and StatusCode against the gRPC server. -->
     <PackageReference Include="Grpc.Net.ClientFactory" />
   </ItemGroup>
