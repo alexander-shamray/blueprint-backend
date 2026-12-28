@@ -1496,7 +1496,8 @@ Three commands make `Order` decide what becomes of the price: `CheckHeldPrices` 
 extends the hold, cancels the order as a payment timeout where its limit leaves no time to, or publishes
 `OrderPricesMoved`; `RepriceOrder` once the payment at the old price has ended, which
 applies the current prices, proposes them, or cancels the order where it can do neither; and `ExpirePriceWait` once
-nobody has answered in time. Each is a no-op for an order that is paid or has no hold, and for any attempt but the order's own, or for `RepriceOrder` the one after it
+nobody has answered in time. Each is a no-op for an order that is paid or has no hold, and for any
+attempt but the order's own, or for `RepriceOrder` the one after it
 ([ADR-420](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md)).
 
 The saga sends the first of them when the hold ends. `OrderPriceHoldExtended` moves its wait to the new deadline, and it
