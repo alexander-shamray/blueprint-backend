@@ -71,8 +71,8 @@ public static class SwitchFile
         {
             try
             {
-                base.Load(stream);
-                Data = Data.Where(pair => admits(pair.Key))
+                // Parsed apart, since a read during a reload would see a key the filter has yet to drop.
+                Data = Parsed.From(stream).Where(pair => admits(pair.Key))
                     .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
             }
             catch (Exception ex) when (_loaded)
@@ -107,6 +107,17 @@ public static class SwitchFile
                 Volatile.Write(ref _unreported, failure);
             _failure = failure;
             _kept = Data;
+        }
+    }
+
+    /// <summary>The framework's JSON parse, whose keys no configuration has seen.</summary>
+    private sealed class Parsed() : JsonConfigurationProvider(new JsonConfigurationSource())
+    {
+        public static IDictionary<string, string?> From(Stream stream)
+        {
+            using Parsed parsed = new();
+            parsed.Load(stream);
+            return parsed.Data;
         }
     }
 }
