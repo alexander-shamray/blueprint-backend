@@ -14,7 +14,13 @@ public sealed class SetStockSourceHandler(ILocationRepository locations, IStockL
 {
     public async Task<Result> HandleAsync(SetStockSourceCommand command, CancellationToken ct)
     {
-        Location? location = await locations.GetAsync(new LocationId(command.LocationId), ct);
+        var id = new LocationId(command.LocationId);
+
+        // Before the load: an amendment may take stock at a disabled location, and holds this row while it does, so
+        // the open lines read below are every one there is (ADR-321).
+        await locations.LockAsync(id, ct);
+
+        Location? location = await locations.GetAsync(id, ct);
         if (location is null)
             return Result.Failure(LocationErrors.NotFound);
 

@@ -2,9 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using Common.Application;
 using Inventory.Application.Locations.GetLocations;
+using Inventory.Application.Reservations;
 using Inventory.Application.Reservations.ReserveStock;
+using Inventory.Domain.Locations;
+using Inventory.Domain.Reservations;
 using Inventory.Domain.Stock;
+using Inventory.Infrastructure.Persistence;
 using Inventory.TestSupport;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -215,6 +220,31 @@ public sealed class LocationEndpointsTests(ServiceFixture fixture) : IAsyncLifet
         LocationDto listed = (await ListAsync(client)).ShouldHaveSingleItem();
         listed.StockSource.ShouldBe("External");
         listed.StockAsOf.ShouldBeNull("the figures are the new owner's to confirm");
+    }
+
+    [Fact]
+    public async Task A_source_change_waits_for_an_amendment_taking_stock_at_the_disabled_location()
+    {
+        using HttpClient client = Admin();
+        Guid north = await CreateAsync(client, "WH-NORTH", "North", 1);
+        var product = Guid.CreateVersion7();
+        await StockRows.SeedAsync(fixture, product, 5, location: north);
+
+        await using AsyncServiceScope amending = fixture.Factory.Services.CreateAsyncScope();
+        await using IDbContextTransaction held = await amending.ServiceProvider
+            .GetRequiredService<InventoryDbContext>()
+            .Database.BeginTransactionAsync(Ct);
+        await amending.ServiceProvider
+            .GetRequiredService<IStockLedger>()
+            .MoveAsync([], [new ReservationLine(new ProductId(product), 1, new LocationId(north))], Ct);
+
+        Task<HttpResponseMessage> change = SetSourceAsync(client, north, "External");
+        await Task.WhenAny(change, Task.Delay(TimeSpan.FromSeconds(2), Ct));
+        await held.CommitAsync(Ct);
+
+        HttpResponseMessage changed = await change;
+        changed.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await changed.Content.ReadAsStringAsync(Ct)).ShouldContain("location.committed");
     }
 
     [Fact]
