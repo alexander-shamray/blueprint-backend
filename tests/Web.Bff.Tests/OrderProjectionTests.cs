@@ -402,6 +402,8 @@ public sealed class OrderProjectionTests(BffServiceFixture fixture) : IAsyncLife
             StoredBreakdown stored = (await StoredAsync(order)).ShouldNotBeNull(came);
             stored.Subtotal.ShouldBe(59.97m, came);
             stored.ChargeLines.ShouldHaveSingleItem().Kind.ShouldBe("delivery", came);
+            BreakdownFacts shown = (await DetailAsync(order)).Breakdown.ShouldNotBeNull(came);
+            shown.Subtotal.Amount.ShouldBe(74.97m, came);
         }
     }
 
