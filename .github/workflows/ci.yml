@@ -75,7 +75,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # The secret scan runs ahead of the licence steps. Both are cheap and
       # neither gates the other, so the order is about what each failure costs:
@@ -123,7 +123,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # The harness's shard runner, not one serial discover, which made this the
       # slowest check on a harness-only pull request; it places every
@@ -178,7 +178,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # `-v` for the link-primitive line the module prints: a green run does
       # not say whether the junction fallback was reached or whether symbolic
@@ -210,7 +210,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Test the gate
         working-directory: .github/pipeline-gate
@@ -400,7 +400,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Test the scaffold against this repository
         working-directory: tools/new-service
@@ -446,7 +446,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # `Yankee` is the probe docs/repo-map.md documents and the scaffold's own suite
       # already uses — never a real service's name, because the create refuses
@@ -580,7 +580,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Test the token-usage report
         working-directory: tools/token-usage
@@ -600,7 +600,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Test the quality sets
         working-directory: tools/quality-sets
@@ -617,7 +617,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Test the dead-letter tool
         working-directory: tools/dead-letters
@@ -1004,7 +1004,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.changes.outputs.code != 'false'
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # An advisory is an error here only for a change that could move a package;
       # one published since the last push is nuget-audit.yml's to hear, so it
@@ -1155,7 +1155,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - run: dotnet restore Platform.slnx
 
@@ -1189,7 +1189,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # A commit whose diff from its parent no stage reads builds what that parent
       # did, so it is skipped by name. Decided ahead of the loop, whose checkouts
@@ -1352,7 +1352,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.changes.outputs.code != 'false'
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # The shard's own test projects and what they reference. Taking the `build`
       # job's output instead would start each shard after that build, which is no
@@ -1607,7 +1607,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.changes.outputs.code != 'false'
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.changes.outputs.code != 'false'

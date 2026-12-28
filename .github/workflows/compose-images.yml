@@ -31,10 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The floor every Python job here pins, for the reason .harness/agent-rules.md gives.
+      # The version .harness/python-version names (.github/python-version-gate/README.md).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: The mirror names the stack's images, the broker keeps its hostname and volume, and SQL Server starts first
         run: python -m unittest discover -s deploy/compose/images

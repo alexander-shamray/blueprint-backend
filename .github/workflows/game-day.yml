@@ -61,7 +61,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: The harness, and every runbook has a script or a reason
         working-directory: tools/game-day
@@ -78,7 +78,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # A name without a script fails here, before any stack is started for it.
       - name: The runbooks to run, one job each
@@ -102,7 +102,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # Before `up`, which would build with no cache named.
       - name: Build the images from the layer cache
