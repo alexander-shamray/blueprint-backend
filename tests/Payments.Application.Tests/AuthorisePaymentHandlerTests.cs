@@ -37,6 +37,19 @@ public class AuthorisePaymentHandlerTests
     }
 
     [Fact]
+    public async Task A_later_attempt_starts_a_payment_of_its_own()
+    {
+        await new AuthorisePaymentHandler(_dispatcher).HandleAsync(
+            new AuthorisePaymentCommand(Order, 56m, "EUR", 2),
+            TestContext.Current.CancellationToken);
+
+        _dispatcher.Sent.ShouldHaveSingleItem().ShouldBe(new StartPaymentCommand(
+            PaymentIntentId.First(new OrderId(Order), 2),
+            56m,
+            "EUR"));
+    }
+
+    [Fact]
     public async Task A_refusal_is_the_commands_refusal()
     {
         Error refused = Error.Rule("payments.refused", "Refused.");

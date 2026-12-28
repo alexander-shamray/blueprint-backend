@@ -39,11 +39,12 @@ public sealed class RefundPaymentHandler(
     public async Task<Result> HandleAsync(RefundPaymentCommand command, CancellationToken ct)
     {
         OrderId order = new(command.OrderId);
-        PaymentIntentId payment = new(order, command.Sequence);
+        PaymentIntentId named = new(order, command.Sequence);
         RefundId id = new(command.RefundId);
 
         // First, and held to commit, so a second refund, a cancellation and a report each see what this left.
-        await orders.LockAsync(order, ct);
+        PaymentOrderRecord? record = await orders.LockAsync(order, ct);
+        PaymentIntentId payment = record?.Current(named) ?? named;
 
         PaymentIntent? intent = await intents.GetAsync(payment, ct);
         IReadOnlyList<Refund> held = await refunds.ListAsync(payment, ct);

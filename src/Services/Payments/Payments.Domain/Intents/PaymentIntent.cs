@@ -53,6 +53,9 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     public bool IsEndedAttempt =>
         Status == PaymentIntentStatus.Cancelled && DeclineReason == DeclineReasons.Repriced;
 
+    /// <summary>An ended attempt that is known to hold nothing, so the next may open.</summary>
+    public bool IsSettledAttempt => IsEndedAttempt && (Reference is not null || NextCheckAt is null);
+
     /// <summary>Money was reported after the cancellation and its return is not recorded.</summary>
     public bool OwesReturn =>
         Status == PaymentIntentStatus.Cancelled &&
@@ -363,7 +366,7 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     /// <summary>An ended attempt's provider turned out to hold nothing, which is said once.</summary>
     public bool SettleEndedAttempt(DateTimeOffset now)
     {
-        if (!IsEndedAttempt || Reference is not null || NextCheckAt is null)
+        if (!IsEndedAttempt || IsSettledAttempt)
             return false;
 
         NextCheckAt = null;

@@ -26,14 +26,21 @@ public sealed class OpenPaymentHandler(
         // First, and held to commit, so a cancellation sees the pending intent or is seen by it (ADR-049).
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
+        // The record's amounts are one attempt's, and no other's command is held to them.
+        bool recorded = record is not null && record.Attempt == payment.Attempt;
+
         PaymentIntent? existing = await intents.GetAsync(payment, ct);
         if (existing is not null)
         {
             // A resend is answered only when it asks for what was decided, so other money inherits nothing: the
             // saga asks for the authorisation amount again, a reconciliation for what the intent holds, the total
-            // on a channel that does not hold (ADR-315).
+            // on a channel that does not hold (ADR-315). An ended attempt takes no money, whatever is asked.
             bool asked = command.Amount == existing.Amount ||
-                (!payment.IsSupplement && record is { IsPlaced: true } && command.Amount == record.AmountToAuthorise);
+                existing.IsEndedAttempt ||
+                (!payment.IsSupplement &&
+                    recorded &&
+                    record is { IsPlaced: true } &&
+                    command.Amount == record.AmountToAuthorise);
             if (!asked || !string.Equals(command.Currency, existing.Currency, StringComparison.Ordinal))
             {
                 throw new PaymentMismatchException(
@@ -45,9 +52,11 @@ public sealed class OpenPaymentHandler(
                 throw new PaymentMismatchException(UnreturnedPayment.Fault(existing));
 
             // No reference means no answer was recorded: pending, the provider is still to be asked; cancelled, a
-            // payment it may have opened is still to be undone. Anything else has its answer and is acknowledged.
+            // payment it may have opened is still to be undone. Anything else has its answer and is acknowledged, an
+            // attempt that ended with nothing held too.
             bool unanswered =
                 existing.Reference is null &&
+                !existing.IsSettledAttempt &&
                 existing.Status is PaymentIntentStatus.Pending or PaymentIntentStatus.Cancelled;
 
             StartRequest? again = unanswered && record is { IsPlaced: true } ? Start(record, existing.Amount) : null;
@@ -62,8 +71,16 @@ public sealed class OpenPaymentHandler(
         if (payment.IsSupplement)
             return OpenSupplement(command, record);
 
+        // Two live attempts would hold the order's money twice. A cancelled order opens none, so it waits for nothing.
+        if (record is { IsCancelled: false } && !(recorded && await IsNextAsync(payment, ct)))
+        {
+            throw new PaymentOrderNotYetKnownException(
+                $"{payment} waits for the attempt before it to hold nothing, and for its own amount.");
+        }
+
         // Money first: disagreeing with a placed order's authorisation amount, even a cancelled one's, is a fault.
-        if (record is { IsPlaced: true } &&
+        if (recorded &&
+            record is { IsPlaced: true } &&
             (command.Amount != record.AmountToAuthorise ||
                 !string.Equals(command.Currency, record.Currency, StringComparison.Ordinal)))
         {
@@ -108,6 +125,12 @@ public sealed class OpenPaymentHandler(
         StartRequest Start(PaymentOrderRecord placed, decimal asked) =>
             new(payment.Key, order.Value, placed.CustomerId!.Value, asked, command.Currency);
     }
+
+    /// <summary>Whether the attempt before this one has ended and is known to hold nothing.</summary>
+    private async Task<bool> IsNextAsync(PaymentIntentId payment, CancellationToken ct) =>
+        payment.Attempt == 1 ||
+        await intents.GetAsync(PaymentIntentId.First(payment.Order, payment.Attempt - 1), ct)
+            is { IsSettledAttempt: true };
 
     /// <summary>Opens a supplement for what its customer agreed to, whatever its channel holds (ADR-372).</summary>
     private Result<OpenedPayment> OpenSupplement(OpenPaymentCommand command, PaymentOrderRecord? record)

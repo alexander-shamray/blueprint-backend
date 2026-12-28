@@ -65,6 +65,24 @@ public sealed class PaymentSharesTests
     }
 
     [Fact]
+    public async Task An_ended_attempt_has_no_share_and_takes_none_from_the_live_one()
+    {
+        PaymentIntent ended = PaymentIntent.NeverOpened(_first.Id, 40m, "EUR", "default", Now);
+        PaymentIntent live = PaymentIntent.Authorised(
+            PaymentIntentId.First(_order, 2),
+            45m,
+            "EUR",
+            "default",
+            "psp_a2",
+            Now);
+        PaymentIntent[] payments = [live, ended, _supplement];
+        _orders.Record = _orders.Record! with { Attempt = 2, EndedAttempt = 1, AttemptEndedAt = Now };
+
+        (await PaymentShares.OfAsync(ended, payments, _orders.Record, 60m, _refunds, Ct)).ShouldBe(0m);
+        (await PaymentShares.OfAsync(live, payments, _orders.Record, 60m, _refunds, Ct)).ShouldBe(40m);
+    }
+
+    [Fact]
     public async Task A_total_above_what_the_payments_hold_is_still_the_callers_to_refuse()
     {
         Returned(10m, DeclineReasons.OrderAmended);
