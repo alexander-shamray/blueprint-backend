@@ -349,6 +349,38 @@ class Gh(unittest.TestCase):
             ci_cost.gh("repos/owner/repo")
         slept.assert_not_called()
 
+    def log_from(self, knows_option, log):
+        """A job's log read from a gh that refuses its colour codes, or from one too old to know the option."""
+        def run(command, **_):
+            if ci_cost.ALLOW_ESCAPES in command and not knows_option:
+                return mock.Mock(returncode=1, stdout="", stderr=f"unknown flag: {ci_cost.ALLOW_ESCAPES}")
+            if knows_option and ci_cost.ALLOW_ESCAPES not in command:
+                return mock.Mock(
+                    returncode=1,
+                    stdout="",
+                    stderr="the response contains terminal escape sequences; pass --allow-escape-sequences to output "
+                           "it anyway")
+            return mock.Mock(returncode=0, stdout=log, stderr="")
+
+        with mock.patch("subprocess.run", side_effect=run) as called, mock.patch("time.sleep") as slept:
+            text = ci_cost.gh_text("repos/owner/repo/actions/jobs/1/logs")
+        slept.assert_not_called()
+        return text, called.call_count
+
+    def test_a_log_refused_for_its_escape_sequences_is_asked_for_again_with_them_allowed(self):
+        log = "\x1b[36;1mpython prune.py\x1b[0m"
+        self.assertEqual(self.log_from(True, log), (log, 2))
+
+    def test_a_gh_that_does_not_know_the_option_is_never_handed_it(self):
+        log = "\x1b[36;1mpython prune.py\x1b[0m"
+        self.assertEqual(self.log_from(False, log), (log, 1))
+
+    def test_a_log_refused_with_the_option_too_ends_the_call(self):
+        refusal = mock.Mock(returncode=1, stdout="", stderr=f"pass {ci_cost.ALLOW_ESCAPES} to output it anyway")
+        with mock.patch("subprocess.run", return_value=refusal), mock.patch("time.sleep"), \
+                self.assertRaisesRegex(LookupError, "output it anyway"):
+            ci_cost.gh_text("repos/owner/repo/actions/jobs/1/logs")
+
 
 class Registry(unittest.TestCase):
     def read(self, *answers, env=None):
