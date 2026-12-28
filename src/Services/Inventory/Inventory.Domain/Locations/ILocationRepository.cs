@@ -6,6 +6,12 @@ public interface ILocationRepository
 {
     Task<Location?> GetAsync(LocationId id, CancellationToken ct);
 
+    /// <summary>
+    /// Keeps the location from every other writer and every hold until the transaction ends (ADR-321); taken before
+    /// the load, and before any product's lock.
+    /// </summary>
+    Task LockAsync(LocationId id, CancellationToken ct);
+
     /// <summary>The one location there is, or null when there are more, which a count must then name.</summary>
     Task<LocationId?> GetSoleAsync(CancellationToken ct);
 

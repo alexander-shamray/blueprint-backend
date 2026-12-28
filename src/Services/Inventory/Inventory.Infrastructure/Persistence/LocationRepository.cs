@@ -10,6 +10,13 @@ internal sealed class LocationRepository(InventoryDbContext db) : ILocationRepos
     public Task<Location?> GetAsync(LocationId id, CancellationToken ct) =>
         db.Locations.SingleOrDefaultAsync(l => l.Id == id, ct);
 
+    // XLOCK, since the ledger's hold is a shared lock, which an update lock would let through.
+    public Task LockAsync(LocationId id, CancellationToken ct) =>
+        db.Database
+            .SqlQuery<Guid>(
+                $"SELECT Value = l.Id FROM inventory.Locations l WITH (XLOCK, HOLDLOCK) WHERE l.Id = {id.Value}")
+            .ToListAsync(ct);
+
     public void Add(Location location) => db.Locations.Add(location);
 
     public async Task<LocationId?> GetSoleAsync(CancellationToken ct)
@@ -50,8 +57,8 @@ internal sealed class LocationRepository(InventoryDbContext db) : ILocationRepos
         return holders.Count > 0;
     }
 
-    // Read as committed: a disable waits on every product the location holds, so no take there is still in flight once
-    // it has committed, and only a disabled location's lines are asked about (ADR-321).
+    // Read as committed: a disable waits on every product the location holds, so no reservation's take there is still
+    // in flight once it has committed, and LockAsync keeps an amendment's out (ADR-321).
     public async Task<bool> HasOpenLinesAsync(LocationId id, CancellationToken ct) =>
         await db.Database
             .SqlQuery<bool>(
