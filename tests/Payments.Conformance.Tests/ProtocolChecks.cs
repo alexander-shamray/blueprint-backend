@@ -19,6 +19,7 @@ public static partial class ProtocolChecks
         new("capabilities state the four a channel must", CapabilitiesAsync),
         new("a start answers authorised with a reference a path carries, and its read agrees", AuthorisedAsync),
         new("a start replayed under its key answers the same payment", StartReplayedAsync),
+        new("a start replayed for a payer erased since answers the same payment", ErasedPayerAsync),
         new("a declined start answers 402 with a code, and the same when replayed", DeclinedAsync),
         new("a one-step start answers captured, and its read agrees", OneStepAsync),
         new("a start that needs its payer names an action, reads pending and can be voided", UnansweredAsync),
@@ -72,6 +73,18 @@ public static partial class ProtocolChecks
         string again = Opened(await target.Channel.StartAsync(start, ct), "authorised");
 
         Expect(first == again, $"A start replayed under its key opened {again} beside {first}.");
+    }
+
+    private static async Task ErasedPayerAsync(Target target, CancellationToken ct)
+    {
+        if (target.Amount(Profile.Authorised) is not { } amount)
+            return;
+
+        Start start = Start.Of(amount);
+        string first = Opened(await target.Channel.StartAsync(start, ct), "authorised");
+        string again = Opened(await target.Channel.StartAsync(start with { PayerId = Guid.Empty }, ct), "authorised");
+
+        Expect(first == again, $"A start replayed for a payer erased since opened {again} beside {first}.");
     }
 
     private static async Task DeclinedAsync(Target target, CancellationToken ct)

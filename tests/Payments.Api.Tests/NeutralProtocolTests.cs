@@ -127,6 +127,23 @@ public sealed class NeutralProtocolTests : IDisposable
         waiting.ExpiresAt.ShouldBeGreaterThan(DateTimeOffset.UtcNow);
     }
 
+    [Theory]
+    [InlineData("http://pay.example/p")]
+    [InlineData("https://pay.example@elsewhere.example/p")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/p")]
+    public async Task A_redirect_that_is_no_https_address_is_a_fault(string payload)
+    {
+        Answers(
+            "/v2/payments",
+            201,
+            $"{{\"status\":\"action_required\",\"reference\":\"psp_x\"," +
+                $"\"action\":{{\"kind\":\"redirect\",\"payload\":\"{payload}\"}}," +
+                "\"expiresAt\":\"2099-01-01T00:00:00Z\"}");
+
+        await Should.ThrowAsync<PaymentProviderUnavailableException>(() => Provider.StartAsync(Start(42.03m), Ct));
+    }
+
     [Fact]
     public async Task A_one_step_start_is_captured()
     {

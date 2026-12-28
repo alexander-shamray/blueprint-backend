@@ -389,9 +389,16 @@ internal sealed class HttpPaymentProvider(HttpClient http, ProviderMetrics metri
         currency.Length == 3 && currency.All(char.IsAsciiLetterUpper);
 
     private static bool Usable(ActionAnswer action) =>
-        action.Kind is ProviderAction.Redirect or ProviderAction.Display &&
         !string.IsNullOrWhiteSpace(action.Payload) &&
-        action.Payload.Length <= ProviderLimits.MaxActionPayloadLength;
+        action.Payload.Length <= ProviderLimits.MaxActionPayloadLength &&
+        (action.Kind == ProviderAction.Display ||
+         (action.Kind == ProviderAction.Redirect && IsLink(action.Payload)));
+
+    // Opened by the customer's client, so it is https and carries no credential, as a fiscal receipt's link is.
+    private static bool IsLink(string payload) =>
+        Uri.TryCreate(payload, UriKind.Absolute, out Uri? parsed) &&
+        parsed.Scheme == Uri.UriSchemeHttps &&
+        parsed.UserInfo.Length == 0;
 
     private string Decline(StatusAnswer? answer, string act) =>
         answer is { Status: "declined", Code: { } code } &&

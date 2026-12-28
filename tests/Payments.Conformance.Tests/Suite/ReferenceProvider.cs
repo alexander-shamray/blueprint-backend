@@ -15,6 +15,8 @@ public enum Flaw
     None,
     ReplayOpensAnother,
     KeyReuseTaken,
+    ErasedPayerRefused,
+    RedirectsInClear,
     ReadForgetsWrites,
     DeclineHasNoCode,
     UnknownReferenceReads,
@@ -187,7 +189,10 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
             if (_answers.TryGetValue(key, out (string Figures, int Status, JsonObject Body) before)
                 && _flaw != Flaw.ReplayOpensAnother)
             {
-                return before.Figures == figures || _flaw == Flaw.KeyReuseTaken
+                bool erased = act == "start" && _flaw != Flaw.ErasedPayerRefused &&
+                    IsErasedReplay(before.Figures, body);
+
+                return before.Figures == figures || erased || _flaw == Flaw.KeyReuseTaken
                     ? Results.Json(before.Body, statusCode: before.Status)
                     : Results.StatusCode(StatusCodes.Status409Conflict);
             }
@@ -199,6 +204,17 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
 
             return Results.Json(answer, statusCode: status);
         }
+    }
+
+    // The document's one exception: the nil payer, with every other figure as the first start had it.
+    private static bool IsErasedReplay(string first, JsonObject body)
+    {
+        if (body["payerId"]?.GetValue<string>() != Guid.Empty.ToString())
+            return false;
+
+        JsonObject before = JsonNode.Parse(first)!.AsObject();
+        before["payerId"] = Guid.Empty.ToString();
+        return JsonNode.DeepEquals(before, body);
     }
 
     private (int, JsonObject) Start(JsonObject body)
@@ -239,7 +255,7 @@ public sealed class ReferenceProvider : IProviderDriver, IAsyncDisposable
         };
         if (status == "pending")
         {
-            string payload = $"https://pay.invalid/{reference}";
+            string payload = $"{(_flaw == Flaw.RedirectsInClear ? "http" : "https")}://pay.invalid/{reference}";
             answer["action"] = new JsonObject { ["kind"] = "redirect", ["payload"] = payload };
             answer["expiresAt"] = DateTimeOffset.UtcNow.AddHours(1).ToString("O");
         }
