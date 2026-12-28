@@ -49,7 +49,7 @@ public sealed record RetentionPolicy
     public TimeSpan Interval
     {
         get => _interval;
-        init => _interval = InRange(value, MaxInterval);
+        init => _interval = InRange(value, MaxInterval, MinInterval);
     }
 
     /// <summary>A ceiling per table per pass, so a backlog drains over several bounded passes.</summary>
@@ -59,7 +59,9 @@ public sealed record RetentionPolicy
         init => _maxBatchesPerPass = Positive(value);
     }
 
-    /// <summary><c>PeriodicTimer</c>'s largest period, refused here rather than on a background thread.</summary>
+    /// <summary><c>PeriodicTimer</c>'s bounds, refused here rather than on a background thread.</summary>
+    private static readonly TimeSpan MinInterval = TimeSpan.FromMilliseconds(1);
+
     private static readonly TimeSpan MaxInterval = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     /// <summary>Ten years: past that a configuration error, and within <c>DATEADD</c>'s <c>int</c> seconds.</summary>
@@ -68,12 +70,14 @@ public sealed record RetentionPolicy
     private static TimeSpan InRange(
         TimeSpan value,
         TimeSpan maximum,
+        TimeSpan minimum = default,
         [CallerMemberName] string member = "") =>
-        value > TimeSpan.Zero && value <= maximum ? value
+        value > TimeSpan.Zero && value >= minimum && value <= maximum ? value
             : throw new ArgumentOutOfRangeException(
                 member,
                 value,
-                $"{member} must be positive and at most {maximum}. A retention setting outside " +
+                $"{member} must be {(minimum > TimeSpan.Zero ? $"at least {minimum}" : "positive")} and at most " +
+                $"{maximum}. A retention setting outside " +
                 "that range does not fail where it is set — it deletes rows that were just " +
                 "written, purges nothing at all, or throws where the exception is swallowed.");
 

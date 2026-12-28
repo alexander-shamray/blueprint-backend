@@ -4,6 +4,7 @@ using Common.Infrastructure.Idempotency;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
+using Common.Infrastructure.Switching;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Shouldly;
@@ -88,6 +89,30 @@ public class RetentionPurgeServiceTests
             () => provider.GetRequiredService<RetentionPurgeService>());
 
         thrown.Message.ShouldContain("both halves");
+    }
+
+    [Fact]
+    public async Task A_host_purges_as_it_starts_and_not_first_an_interval_later()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TaskCompletionSource purged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ServiceCollection services = Registrations([], withOutbox: false, withMarkers: false, withClaims: false);
+        IDbConnectionFactory opened = Substitute.For<IDbConnectionFactory>();
+        opened.Create().Returns(_ =>
+        {
+            purged.TrySetResult();
+            return new RecordingDbConnection([]);
+        });
+        services.AddSingleton(opened);
+        services.AddOptions<OperatorSwitchOptions>();
+        services.AddSingleton<OperatorSwitches>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        RetentionPurgeService purge = provider.GetRequiredService<RetentionPurgeService>();
+
+        // The policy's own interval, an hour, which this wait is far short of.
+        await purge.StartAsync(ct);
+        await purged.Task.WaitAsync(TimeSpan.FromMinutes(1), ct);
+        await purge.StopAsync(ct);
     }
 
     private static ServiceCollection Registrations(
