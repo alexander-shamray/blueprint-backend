@@ -139,7 +139,8 @@ WHERE l.ProductId = @ProductId
 ORDER BY o.PlacedAt;
 ```
 
-What to do about them is the shop's decision, and not this page's: each buyer was shown and agreed to that amount.
+What to do about them is the shop's decision, and not this page's. A buyer may have been shown Catalog's new price and
+charged the old one: only an order sent with the total it was quoted is held to not costing more than that.
 **Do not edit a price in `ordering.ProductPrices` by hand.** The next event overwrites it, or is refused for being
 older than the edit.
 
