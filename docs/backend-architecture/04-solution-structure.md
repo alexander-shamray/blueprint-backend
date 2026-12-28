@@ -502,18 +502,17 @@ dependency.
 > whose types the compiled code actually names. A forbidden reference that
 > nothing *uses* emits nothing — so a project may declare one and every gate
 > here stays green. Each fires the moment code names a type across that edge,
-> which makes these gates **late rather than absent**: the escape needs the
-> reference to be both forbidden and entirely unused, and it stops being an
-> escape the first time anybody relies on it.
+> which makes these gates **late rather than absent**, and the change that
+> finally fails is not the one that added the edge.
 >
-> **Closing it means reading the declared graph rather than the compiled one**
-> — the restore assets, or a reference list MSBuild emits into an assembly
-> attribute — and that is a repo-wide build change carrying the failure this
-> repository repeats most: a target that quietly stops emitting leaves every
-> gate passing vacuously, so it would owe a companion test whose subject is
-> what the gate is looking at. It is **owed rather than done**, and stated here
-> rather than only in a test comment because it is a property of this table's
-> enforcement and not of one service's file.
+> **[`.github/declared-reference-gate/`](../../.github/declared-reference-gate/README.md)
+> reads the declared graph beside the compiled one**, from what a restore
+> records for each project, and holds every row to it: project references in
+> all of them, packages in the rows that are allow-lists. It finds the projects
+> by walking `src/Services/`, so a new service is covered without being listed,
+> and it fails on a project it cannot read, because a gate that quietly stops
+> reading passes vacuously. The two graphs differ on purpose, so its lists are
+> its own, and its README owns what it reads and refuses.
 
 ### What the composition root composes
 
