@@ -198,7 +198,7 @@ public class TemplateRendererTests
     private static string AnswerBy(string language, string zone) =>
         Filled("{AnswerBy}", language, zone, Everything);
 
-    /// <summary>A set whose proposal mail is <paramref name="text"/> alone, so a value is read apart from the shipped texts.</summary>
+    /// <summary>A set whose proposal mail is <paramref name="text"/> alone, apart from the shipped texts.</summary>
     private static string Filled(string text, string language, string zone, NotificationParameters parameters)
     {
         List<TemplateFile> files =
