@@ -101,6 +101,27 @@ public sealed class OrderProjection(
         """;
 
     /// <summary>
+    /// An event published after Ordering anonymised its order carries the empty id: the order is erased here as well,
+    /// whoever the row still names, and its id is kept (E.6.9, ADR-098).
+    /// </summary>
+    private const string DeleteAnonymisedSql =
+        """
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        INSERT INTO bff.ErasedOrders (OrderId, ErasedAt)
+        SELECT @OrderId, @Now
+        WHERE NOT EXISTS (
+            SELECT 1 FROM bff.ErasedOrders WITH (UPDLOCK, HOLDLOCK)
+            WHERE OrderId = @OrderId);
+
+        DELETE FROM bff.Orders
+        WHERE OrderId = @OrderId;
+
+        COMMIT;
+        """;
+
+    /// <summary>
     /// Run after a write that names no customer: an order already erased is not given an ownerless row, whichever
     /// of the erasure and the event came first (ADR-098).
     /// </summary>
@@ -848,6 +869,16 @@ public sealed class OrderProjection(
         CancellationToken ct)
     {
         using IDbConnection connection = connections.Create();
+
+        if (customerId == Guid.Empty)
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    DeleteAnonymisedSql,
+                    new { OrderId = orderId, Now = clock.GetUtcNow() },
+                    cancellationToken: ct));
+            return;
+        }
 
         Guid? kept = await connection.ExecuteScalarAsync<Guid?>(
             new CommandDefinition(sql, parameters, cancellationToken: ct));
