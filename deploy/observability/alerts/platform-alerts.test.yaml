@@ -274,6 +274,115 @@ tests:
           - labels: '{alertname="PaymentNotCaptured"}'
             value: 1
 
+  - name: no changed price is no ticket
+    interval: 1m
+    input_series:
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="120"}
+        values: 0x60
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="+Inf"}
+        values: 0x60
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="a"}
+        values: 0x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PriceCopyLate"})
+        eval_time: 55m
+        exp_samples: []
+
+  - name: one price changed late is no ticket
+    interval: 1m
+    input_series:
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="120"}
+        values: 5x60
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="+Inf"}
+        values: 5x40 6x20
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="a"}
+        values: 5x40 6x20
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="b", le="120"}
+        values: _x40 0x20
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="b", le="+Inf"}
+        values: _x40 0x20
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="b"}
+        values: _x40 0x20
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PriceCopyLate"})
+        eval_time: 55m
+        exp_samples: []
+
+  - name: twenty prices changed in time are no ticket
+    interval: 1m
+    input_series:
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="120"}
+        values: 5x40 25x20
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="+Inf"}
+        values: 5x40 25x20
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="a"}
+        values: 5x40 25x20
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PriceCopyLate"})
+        eval_time: 55m
+        exp_samples: []
+
+  - name: two prices changed late ten minutes apart are a ticket until the window has passed them
+    interval: 1m
+    input_series:
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="120"}
+        values: 5x100
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="+Inf"}
+        values: 5x40 6x9 7x49
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="a"}
+        values: 5x40 6x9 7x49
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PriceCopyLate"})
+        eval_time: 45m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="PriceCopyLate", alertstate="firing"})
+        eval_time: 55m
+        exp_samples:
+          - value: 1
+      - expr: count(ALERTS{alertname="PriceCopyLate"})
+        eval_time: 85m
+        exp_samples: []
+
+  - name: two late prices in a first export are a ticket
+    interval: 1m
+    input_series:
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="120"}
+        values: _x40 0x60
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="+Inf"}
+        values: _x40 2x60
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="a"}
+        values: _x40 2x60
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PriceCopyLate", alertstate="firing"})
+        eval_time: 45m
+        exp_samples:
+          - value: 1
+      - expr: count(ALERTS{alertname="PriceCopyLate"})
+        eval_time: 75m
+        exp_samples: []
+
+  # Three replicas share the queue, so two late changes seldom land on one.
+  - name: a late price on a new pod adds to one on an old pod
+    interval: 1m
+    input_series:
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="120"}
+        values: 5x60
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="a", le="+Inf"}
+        values: 5x40 6x20
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="a"}
+        values: 5x40 6x20
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="b", le="120"}
+        values: _x40 0x20
+      - series: pricing_copy_lag_seconds_bucket{service_name="Ordering.Api", instance="b", le="+Inf"}
+        values: _x40 1x20
+      - series: pricing_copy_lag_seconds_count{service_name="Ordering.Api", instance="b"}
+        values: _x40 1x20
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="PriceCopyLate", alertstate="firing"})
+        eval_time: 45m
+        exp_samples:
+          - value: 1
+
   # orders-events is down, notifications-events switched off, and Shipping
   # suspended; Privacy's replicas are wanted and its queue is unread.
   - name: a queue nobody reads is a ticket unless an operator switched it off

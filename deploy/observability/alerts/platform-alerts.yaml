@@ -137,8 +137,8 @@ groups:
           summary: "Local outbox lane stalled on {{ $labels.service_name }}"
           description: >-
             Read models this service feeds from its own events are stale. Not
-            the ones another service's contract feeds — those never touch this
-            lane, and §13.7 records that their staleness has no signal yet.
+            the ones another service's contract feeds: those never touch this
+            lane, and §13.7 says which of them has a signal of its own.
           runbook_url: docs/runbooks/projection-lag.md
 
       # `max by (…, lane)` INSIDE, then sum the two lanes. Every replica reads
@@ -569,6 +569,35 @@ groups:
             discount was never recorded as spent. The orders themselves are
             unharmed, so this count is the only sign of it here.
           runbook_url: docs/runbooks/pricing-reservation-unsettled.md
+
+      # Two late changes and never one, since a republish that mends one wrong
+      # price is aged from its original stamp (ADR-415). A series born inside
+      # the window counts at its value and is added to the others, as
+      # ErrorRateService does it: the late changes may be on two pods.
+      - alert: PriceCopyLate
+        expr: |
+          sum by (service_name) (
+            (last_over_time(pricing_copy_lag_seconds_count[30m]) unless last_over_time(pricing_copy_lag_seconds_count[1d] offset 30m))
+            or increase(pricing_copy_lag_seconds_count[30m])
+          )
+          -
+          sum by (service_name) (
+            (last_over_time(pricing_copy_lag_seconds_bucket{le=~"120(\\.0)?"}[30m]) unless last_over_time(pricing_copy_lag_seconds_bucket{le=~"120(\\.0)?"}[1d] offset 30m))
+            or increase(pricing_copy_lag_seconds_bucket{le=~"120(\\.0)?"}[30m])
+          )
+          > 1.5
+        labels:
+          severity: ticket
+          owner: service
+        annotations:
+          summary: "Changed prices reach {{ $labels.service_name }} more than two minutes late"
+          description: >-
+            At least two prices Catalog changed took over two minutes to reach
+            ordering.ProductPrices. Until each arrived, orders for its product
+            were priced at the amount before the change. A price that never
+            arrives is not counted here: ErrorQueueDepth, QueueWithoutConsumer
+            and OutboxBrokerLaneStalled are what see that.
+          runbook_url: docs/runbooks/price-copy-late.md
 
   - name: platform-receipts
     rules:

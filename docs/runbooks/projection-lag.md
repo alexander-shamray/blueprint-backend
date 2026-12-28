@@ -56,13 +56,13 @@ it before anything else.
   packing search, and the same republish fills it. If its rows were lost and
   those of `ordering.ProductBarcodeStamps` were not, empty the stamps first, or
   the republish is refused as already applied.
-  [§13.7](../backend-architecture/13-observability.md) records that their
-  staleness has no direct signal yet, and that gap is real: if prices are stale,
-  this alert will not fire and neither will anything else.
 
-For a stale `ProductPrices`, work [`outbox-broker.md`](outbox-broker.md) on the
-*Catalog* side instead, and read §13.7's paragraph on why
-`messaging.delivery.lag` does not cover it.
+This alert never fires for any of the three. A price that reached
+`ordering.ProductPrices` late has an alert of its own, `PriceCopyLate`, and
+[`price-copy-late.md`](price-copy-late.md) is its procedure, which also names
+the alerts that see a price still on its way. The other two have no direct
+signal, as [§13.7](../backend-architecture/13-observability.md) records: if
+their rows are stale, nothing says so.
 
 ## Find the throwing handler
 

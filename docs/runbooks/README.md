@@ -49,6 +49,7 @@ clock.
 | [`business-volume.md`](business-volume.md) | `BusinessVolumeDrop` | yes |
 | [`default-tax-category.md`](default-tax-category.md) | `LinesTaxedByDefault` | yes |
 | [`pricing-reservation-unsettled.md`](pricing-reservation-unsettled.md) | `PricingReservationsGivenUp` | yes |
+| [`price-copy-late.md`](price-copy-late.md) | `PriceCopyLate` | yes |
 | [`receipt-failed.md`](receipt-failed.md) | `ReceiptFailed` | yes |
 | [`receipt-overdue.md`](receipt-overdue.md) | `ReceiptOverdue` | yes |
 | [`exchange-import-stale.md`](exchange-import-stale.md) | `ExchangeImportStale` | yes |

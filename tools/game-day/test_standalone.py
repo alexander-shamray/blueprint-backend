@@ -24,6 +24,7 @@ import runbook_coverage as coverage
 
 SERVICES = ("rabbitmq", "sql", "ordering-api", "web-bff", "shipping-worker", "notifications-worker")
 BACKLOG_QUEUE = "bff-order-events"
+PRICES_QUEUE = "ordering-catalog-events"
 # What a cause leaves that a restore cannot take back, per script: the orders it placed, and the contacts it dropped.
 ORDERS_PLACED = {"outbox_broker:0", "projection_lag:0", "address_refused:0", "contact_refused:0", "queue_backlog:0"}
 CONTACTS_DROPPED = {"contact_refused"}
@@ -54,7 +55,9 @@ class Stack:
         self.queues = {
             "ordering-commands_error": [("real-1", "elsewhere")],
             "ordering-stock-events_skipped": [("real-2", "elsewhere")],
-            BACKLOG_QUEUE: []}
+            BACKLOG_QUEUE: [],
+            PRICES_QUEUE: []}
+        self.prices = []
         self.account_open = False
         self.orders = 0
         self.deliveries = 0
@@ -103,6 +106,14 @@ class Stack:
     def _set(self, service, state, verb=None):
         self.calls.append((verb or {"stopped": "stop", "running": "start", "paused": "pause"}[state], service))
         self.services[service] = state
+        self._deliver_prices()
+
+    def _deliver_prices(self):
+        # Ordering reads what waited as soon as it runs, and writes the row again where it is gone.
+        if self.services["ordering-api"] == "running":
+            self.rows |= {("ordering.ProductPrices", product) for product in self.prices}
+            self.prices = []
+            self.queues[PRICES_QUEUE] = []
 
     def _sql(self, sql):
         self.calls.append(("sql",))
@@ -187,6 +198,11 @@ class Stack:
                 if "CapturePayment" in message_type:
                     # Payments consumes it and publishes the refusal, off which Ordering raises a review.
                     outer.rows.add(("ordering.OrderReviews", message["orderId"]))
+                    return f"game-day-{outer.serial}"
+                if "PriceChanged" in message_type:
+                    outer.prices.append(message["productId"])
+                    outer.queues[exchange].append((f"game-day-{outer.serial}", harness.SOURCE_ADDRESS))
+                    outer._deliver_prices()
                     return f"game-day-{outer.serial}"
                 queue = (f"{exchange}_error" if "CancelOrder" in message_type
                          else f"{exchange}_skipped" if "Unrouted" in message_type else exchange)
@@ -329,6 +345,17 @@ class Apart(unittest.TestCase):
         self.assertEqual("running", stack.services["web-bff"])
         self.assertEqual([("real-3", "elsewhere")], stack.queues[BACKLOG_QUEUE])
         self.assertNotIn("purge", stack.verbs())
+
+    def test_a_price_restore_after_a_kill_mid_hold_lets_ordering_read_before_it_deletes(self):
+        stack = Stack()
+        before = stack.snapshot()
+        module = fresh("price_copy_late")
+        with mock.patch.object(harness.time, "sleep", side_effect=Killed), contextlib.suppress(Killed):
+            module.cause(stack.world)
+        self.assertEqual("paused", stack.services["ordering-api"])
+        self.assertEqual(2, len(stack.queues[PRICES_QUEUE]))
+        self.assertEqual([], game_day.restore_only(fresh("price_copy_late"), stack.world, end=lambda runbook: None))
+        self.assertEqual(before, stack.snapshot())
 
     def test_a_backlog_restore_purges_only_when_the_cause_stopped_the_consumer(self):
         stack = Stack()
