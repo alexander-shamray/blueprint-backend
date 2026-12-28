@@ -18,12 +18,15 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         SELECT
             OrderId         = o.OrderId,
             PlacedAt        = o.PlacedAt,
-            CancelledAt     = o.CancelledAt
+            CancelledAt     = o.CancelledAt,
+            Attempt         = o.Attempt
         FROM payments.PaymentOrders o
         WHERE o.OrderId = @OrderId;
 
+        -- An attempt is stored as sequence 1 - n, and answered as sequence zero with its number.
         SELECT
-            Sequence        = i.Sequence,
+            Sequence        = CASE WHEN i.Sequence < 0 THEN 0 ELSE i.Sequence END,
+            Attempt         = CASE WHEN i.Sequence < 0 THEN 1 - i.Sequence ELSE 1 END,
             Status          = i.Status,
             Reference       = i.Reference,
             Amount          = i.Amount,
@@ -54,7 +57,8 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
             RequestedAt   = r.VoidedAt,
             SettledAt     = r.SettledAt,
             FailureReason = r.FailureReason,
-            Sequence      = r.Sequence
+            Sequence      = CASE WHEN r.Sequence < 0 THEN 0 ELSE r.Sequence END,
+            Attempt       = CASE WHEN r.Sequence < 0 THEN 1 - r.Sequence ELSE 1 END
         FROM payments.Refunds r
         WHERE r.OrderId = @OrderId
         ORDER BY r.VoidedAt, r.RefundId;
@@ -101,9 +105,10 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         return new PaymentView(
             order.OrderId,
             new OrderView(order.PlacedAt, order.CancelledAt),
-            payments.FirstOrDefault(i => i.Sequence == 0),
+            payments.FirstOrDefault(i => i.Sequence == 0 && i.Attempt == order.Attempt),
             refunds,
-            [.. payments.Where(i => i.Sequence > 0)]);
+            [.. payments.Where(i => i.Sequence > 0)],
+            [.. payments.Where(i => i.Sequence == 0 && i.Attempt != order.Attempt).OrderBy(i => i.Attempt)]);
     }
 
     private static IntentView View(IntentRow row) => new(
@@ -122,14 +127,16 @@ public sealed class GetPaymentHandler(IDbConnectionFactory connections)
         row.CapturedAt,
         row.CaptureFailedAt,
         row.CaptureFailure,
-        row.Sequence);
+        row.Sequence,
+        row.Attempt);
 
     private sealed record LineRow(Guid RefundId, Guid LineId, decimal Quantity, decimal Amount);
 
-    private sealed record OrderRow(Guid OrderId, DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt);
+    private sealed record OrderRow(Guid OrderId, DateTimeOffset? PlacedAt, DateTimeOffset? CancelledAt, int Attempt);
 
     private sealed record IntentRow(
         int Sequence,
+        int Attempt,
         string Status,
         string? Reference,
         decimal Amount,

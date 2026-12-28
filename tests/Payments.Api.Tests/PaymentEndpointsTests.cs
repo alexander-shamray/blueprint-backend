@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Payments.Api.Endpoints;
 using Payments.Application.Admin.GetPayment;
 using Payments.Domain.Intents;
 using Payments.TestSupport;
@@ -308,6 +309,76 @@ public sealed class PaymentEndpointsTests(ServiceFixture fixture) : IAsyncLifeti
         view.Intent.CapturedAt.ShouldBeNull();
         view.Intent.CaptureFailedAt.ShouldBe(Voided);
         view.Intent.CaptureFailureReason.ShouldBe("capture_expired");
+    }
+
+    [Fact]
+    public async Task The_admin_read_shows_the_live_attempt_and_the_ones_before_it()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid refund = Guid.CreateVersion7();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentOrders
+                (OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, Attempt, EndedAttempt)
+            VALUES ({0}, NEWID(), 50, 56, 'EUR', {2}, 3, 2);
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, DeclineReason, CreatedAt)
+            VALUES
+                ({0}, 1, 'Authorised', 5, 'EUR', 'default', 'psp_1', NULL, {2}),
+                ({0}, 0, 'Cancelled', 45, 'EUR', 'default', 'psp_a1', 'repriced', {2}),
+                ({0}, -1, 'Cancelled', 48, 'EUR', 'default', 'psp_a2', 'repriced', {2});
+            INSERT INTO payments.Refunds
+                (RefundId, OrderId, Sequence, Kind, Status, Reason, Reference, Amount, Currency, VoidedAt, SettledAt)
+            VALUES ({1}, {0}, -1, 'Refund', 'Succeeded', N'repriced', 'psp_a2', 48, 'EUR', {2}, {2});
+            """,
+            order,
+            refund,
+            Placed);
+        using HttpClient client = Admin();
+
+        PaymentView waiting = await ReadAsync();
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, CreatedAt)
+            VALUES ({0}, -2, 'Authorised', 56, 'EUR', 'default', 'psp_a3', {1});
+            """,
+            order,
+            IntentCreated);
+        PaymentView opened = await ReadAsync();
+
+        waiting.Intent.ShouldBeNull("the third attempt is not open yet");
+        IntentView live = opened.Intent.ShouldNotBeNull();
+        (live.Reference, live.Sequence, live.Attempt).ShouldBe(("psp_a3", 0, 3));
+        foreach (PaymentView view in new[] { waiting, opened })
+        {
+            // No answer carries a number below zero, which the refund route refuses.
+            view.EarlierAttempts.Select(i => (i.Reference, i.Sequence, i.Attempt))
+                .ShouldBe([("psp_a1", 0, 1), ("psp_a2", 0, 2)]);
+            view.Supplements.ShouldHaveSingleItem().Sequence.ShouldBe(1);
+            RefundView returned = view.Refunds.ShouldHaveSingleItem();
+            (returned.Sequence, returned.Attempt).ShouldBe((0, 2));
+        }
+
+        async Task<PaymentView> ReadAsync() =>
+            (await client.GetFromJsonAsync<PaymentView>(
+                $"/v1/payments/{order}",
+                TestContext.Current.CancellationToken)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_refund_of_a_sequence_below_zero_is_a_400()
+    {
+        Guid order = Guid.CreateVersion7();
+        await SeedAsync(order, authorised: true, refunded: false);
+        using HttpClient client = Admin();
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/v1/payments/{order}/refunds",
+            new RefundPaymentRequest(Guid.CreateVersion7(), 1m, "EUR", "goodwill", Sequence: -1),
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]

@@ -15,7 +15,7 @@ public sealed class AuthorisePaymentHandler(IDispatcher dispatcher)
         // Result<string> is a Result, and a delivery is done whichever outcome the work came to.
         return await dispatcher.SendAsync(
             new StartPaymentCommand(
-                PaymentIntentId.First(new OrderId(command.OrderId)),
+                PaymentIntentId.First(new OrderId(command.OrderId), command.Attempt),
                 command.Amount,
                 command.Currency),
             ct);

@@ -37,7 +37,12 @@ public sealed class AuthorisePaymentMapper : ICommandMessageMapper<AuthorisePaym
                 $"An amount beyond what Payments can record or send on {nameof(AuthorisePayment)}.");
         }
 
-        return new AuthorisePaymentCommand(message.OrderId, message.Amount, message.Currency);
+        // Absent, it is the first: a sender older than attempts names none (ADR-026).
+        int attempt = message.Attempt ?? 1;
+        if (attempt < 1)
+            throw new ContractMappingException($"An attempt below one on {nameof(AuthorisePayment)}.");
+
+        return new AuthorisePaymentCommand(message.OrderId, message.Amount, message.Currency, attempt);
     }
 }
 

@@ -12,7 +12,8 @@ namespace Payments.Application.Intents.GetPaymentAction;
 public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, ICurrentUser user, TimeProvider clock)
     : IQueryHandler<GetPaymentActionQuery, PaymentActionView?>
 {
-    // The empty id is what §16.3's erasure leaves, and it is nobody's subject.
+    // The empty id is what §16.3's erasure leaves, and it is nobody's subject. The first payment's row is its live
+    // attempt's, numbered as PaymentIntentId.First numbers it.
     private const string Sql =
         """
         SELECT
@@ -22,7 +23,7 @@ public sealed class GetPaymentActionHandler(IDbConnectionFactory connections, IC
         FROM payments.PaymentOrders o
         INNER JOIN payments.PaymentIntents i
             ON i.OrderId = o.OrderId
-            AND i.Sequence = @Sequence
+            AND i.Sequence = CASE WHEN @Sequence = 0 THEN 1 - o.Attempt ELSE @Sequence END
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @Subject
             AND o.CustomerId <> '00000000-0000-0000-0000-000000000000'

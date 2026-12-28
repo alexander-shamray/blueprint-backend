@@ -60,6 +60,29 @@ public sealed class AuthorisePaymentMapperTests
             new AuthorisePaymentMapper().Map(new AuthorisePayment(Guid.Empty, 42.10m, "EUR")));
     }
 
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    public void An_attempt_maps_as_named_and_an_absent_one_is_the_first(int? attempt, int expected)
+    {
+        Guid order = Guid.CreateVersion7();
+
+        new AuthorisePaymentMapper()
+            .Map(new AuthorisePayment(order, 42.10m, "EUR") { Attempt = attempt })
+            .ShouldBe(new AuthorisePaymentCommand(order, 42.10m, "EUR", expected));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void An_attempt_below_the_first_is_refused(int attempt)
+    {
+        AuthorisePayment message = new(Guid.CreateVersion7(), 42.10m, "EUR") { Attempt = attempt };
+
+        Should.Throw<ContractMappingException>(() => new AuthorisePaymentMapper().Map(message));
+    }
+
     [Fact]
     public void A_well_formed_contract_maps_field_for_field()
     {

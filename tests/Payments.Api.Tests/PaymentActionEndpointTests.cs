@@ -149,6 +149,52 @@ public sealed class PaymentActionEndpointTests(ServiceFixture fixture) : IAsyncL
         (await StatusAsync(client, order)).ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task A_repriced_orders_action_is_its_live_attempts()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid customer = Guid.CreateVersion7();
+        await SeedAsync(order, customer, "Pending", "redirect", Url, Later());
+        using HttpClient client = As(customer);
+        await fixture.ExecuteAsync(
+            "UPDATE payments.PaymentOrders SET Attempt = 2, EndedAttempt = 1 WHERE OrderId = {0}",
+            order);
+
+        // The first row keeps its action here, so only the attempt's number can hide it.
+        (await StatusAsync(client, order)).ShouldBe(HttpStatusCode.NotFound, "the next attempt is not open yet");
+
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO payments.PaymentIntents
+                (OrderId, Sequence, Status, Amount, Currency, Channel, Reference, ActionKind, ActionValue,
+                 ActionExpiresAt, CreatedAt)
+            VALUES ({0}, -1, 'Pending', 56, 'EUR', 'default', 'psp_a2', 'redirect', {1}, {2}, SYSDATETIMEOFFSET());
+            """,
+            order,
+            Url + "-2",
+            Later());
+        PaymentActionView? view = await client.GetFromJsonAsync<PaymentActionView>(
+            $"/v1/payments/{order}/action",
+            TestContext.Current.CancellationToken);
+
+        view.ShouldNotBeNull().Value.ShouldBe(Url + "-2");
+    }
+
+    [Fact]
+    public async Task A_sequence_below_zero_is_a_400()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid customer = Guid.CreateVersion7();
+        await SeedAsync(order, customer, "Pending", "redirect", Url, Later());
+        using HttpClient client = As(customer);
+
+        HttpResponseMessage response = await client.GetAsync(
+            $"/v1/payments/{order}/action?sequence=-1",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -27,10 +27,13 @@ public sealed class RecordOrderCancelledHandler(
         OrderId order = new(command.OrderId);
 
         await orders.RecordCancelledAsync(order, command.CancelledAt, ct);
+        PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
+        PaymentIntentId named = new(order, command.Sequence);
+        PaymentIntentId ending = record?.Current(named) ?? named;
         IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
 
-        if (payments.FirstOrDefault(i => i.Sequence == command.Sequence) is { } payment)
+        if (payments.FirstOrDefault(i => i.Id == ending) is { } payment)
         {
             await PaymentEnding.EndAsync(
                 payment,

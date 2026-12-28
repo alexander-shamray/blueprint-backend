@@ -53,7 +53,8 @@ public sealed class TakeCaptureHandler(
         PaymentOrderRecord? record = await orders.LockAsync(order, ct);
 
         IReadOnlyList<PaymentIntent> payments = await intents.ListAsync(order, ct);
-        PaymentIntent? intent = payments.FirstOrDefault(i => i.Id == command.Payment);
+        PaymentIntentId payment = record?.Current(command.Payment) ?? command.Payment;
+        PaymentIntent? intent = payments.FirstOrDefault(i => i.Id == payment);
 
         // An amendment before the despatch leaves everything held for it (ADR-373).
         if (command.AfterDespatch && record is not { IsDispatched: true })

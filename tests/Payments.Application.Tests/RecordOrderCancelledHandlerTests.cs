@@ -399,7 +399,10 @@ public class RecordOrderCancelledHandlerTests
         }
 
         public Task<PaymentOrderRecord?> LockAsync(OrderId id, CancellationToken ct) =>
-            throw new NotSupportedException("The stamp is this path's lock; it reads no record.");
+            Cancelled.Count == 0
+                ? throw new InvalidOperationException("The stamp is this path's lock, and comes first.")
+                : Task.FromResult<PaymentOrderRecord?>(
+                    new PaymentOrderRecord(id, null, null, null, null, Cancelled[0].CancelledAt));
 
         public Task RecordDispatchedAsync(OrderId id, DateTimeOffset dispatchedAt, CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the cancellation path.");
