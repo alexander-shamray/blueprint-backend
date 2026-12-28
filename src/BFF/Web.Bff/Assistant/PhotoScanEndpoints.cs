@@ -16,7 +16,7 @@ public static class PhotoScanEndpoints
     /// <summary>The largest frame, under the gateway's own ceiling (§10.1).</summary>
     public const int MaxFrameBytes = 768 * 1024;
 
-    /// <summary>A frame's time to arrive, so a slow sender neither holds a reading place nor eats the model's time.
+    /// <summary>A frame's time to arrive, so a slow sender neither keeps its place nor eats the model's time.
     /// </summary>
     /// <remarks>With <see cref="FrameReader.ReadTimeout"/> it is inside <c>ServiceOptions.OperationTimeout</c>
     /// (§9.7).</remarks>
@@ -25,13 +25,14 @@ public static class PhotoScanEndpoints
     /// <summary>The one format a frame may have, which <see cref="CleanJpeg"/> can rid of its metadata.</summary>
     public const string FrameType = "image/jpeg";
 
-    /// <summary>The 409's <c>code</c> for a frame sent while the scan's last one is read (§10.5).</summary>
+    /// <summary>The 409's <c>code</c> for a frame sent while the customer's last one is in hand (§10.5).</summary>
     public const string FrameRunningCode = "assistant.frame_running";
 
     /// <summary>The 409's <c>code</c> once a scan has taken every frame it may.</summary>
     public const string ScanSpentCode = "assistant.scan_spent";
 
-    /// <summary>The 429's <c>code</c> while the host holds as many scans, or reads as many frames, as it may.</summary>
+    /// <summary>The 429's <c>code</c> while the host holds as many scans, or takes in or reads as many
+    /// frames, as it may.</summary>
     public const string ScansFullCode = "assistant.scans_full";
 
     /// <summary>The 503's <c>code</c> for a frame the provider gave no usable answer to.</summary>
@@ -120,6 +121,9 @@ public static class PhotoScanEndpoints
                         if (CleanJpeg.Of(body.Span) is not { } jpeg)
                             return AssistantEndpoints.NotValid("frame", "A frame is the bytes of one whole JPEG.");
 
+                        if (!scans.TryRead(scan!))
+                            return HostBusy();
+
                         return await reader.ReadAsync(scan!, jpeg, ct) is { } report
                             ? TypedResults.Ok(scan!.Add(report))
                             : TypedResults.Problem(
@@ -196,9 +200,12 @@ public static class PhotoScanEndpoints
             title: "The scan is over",
             detail: $"A scan takes at most {PhotoScan.MaxFrames} frames; open another to go on.",
             extensions: Code(ScanSpentCode)),
-        FrameStart.Busy => Full("The host is reading as many frames as it may; send another shortly."),
+        FrameStart.Busy => HostBusy(),
         _ => Unknown(id)
     };
+
+    private static ProblemHttpResult HostBusy() =>
+        Full("The host is taking as many frames as it may; send another shortly.");
 
     private static ProblemHttpResult Full(string detail) =>
         TypedResults.Problem(
