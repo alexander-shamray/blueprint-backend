@@ -197,9 +197,42 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
+    "PriceHeldUntil": "System.DateTimeOffset?",
+    "PriceLimit": "System.DateTimeOffset?",
     "PricesIncludeTax": "System.Boolean?",
     "SubtotalAmount": "System.Decimal?",
     "TaxAmount": "System.Decimal?",
+    "TotalAmount": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.OrderPriceHoldExtended": {
+    "Attempt": "required System.Int32",
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "PriceHeldUntil": "required System.DateTimeOffset"
+  },
+  "Common.Contracts.Ordering.V2.OrderPriceProposalClosed": {
+    "CorrelationId": "required System.Guid",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "Outcome": "required System.String",
+    "ProposalId": "required System.Guid"
+  },
+  "Common.Contracts.Ordering.V2.OrderPriceProposed": {
+    "Attempt": "required System.Int32",
+    "AuthorisationAmount": "required System.Decimal",
+    "CorrelationId": "required System.Guid",
+    "Currency": "required System.String",
+    "ExpiresAt": "required System.DateTimeOffset",
+    "HeldAuthorisationAmount": "required System.Decimal",
+    "HeldTotalAmount": "required System.Decimal",
+    "Lines": "required System.Collections.Generic.IReadOnlyList<Common.Contracts.Ordering.V2.ProposedPrice>",
+    "MessageId": "required System.Guid",
+    "OccurredAt": "required System.DateTimeOffset",
+    "OrderId": "required System.Guid",
+    "ProposalId": "required System.Guid",
     "TotalAmount": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.OrderRepriced": {
@@ -213,7 +246,9 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
+    "PreviousTotalAmount": "System.Decimal?",
     "PriceHeldUntil": "required System.DateTimeOffset",
+    "ProposalId": "System.Guid?",
     "SubtotalAmount": "required System.Decimal",
     "TaxAmount": "required System.Decimal",
     "TotalAmount": "required System.Decimal"
@@ -286,6 +321,12 @@
     "TaxCategory": "System.String?",
     "TaxRate": "System.Decimal?",
     "Unit": "required System.String",
+    "UnitPrice": "required System.Decimal"
+  },
+  "Common.Contracts.Ordering.V2.ProposedPrice": {
+    "HeldUnitPrice": "required System.Decimal",
+    "LineId": "required System.Guid",
+    "ProductId": "required System.Guid",
     "UnitPrice": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.RegularPurchasesRunningOut": {

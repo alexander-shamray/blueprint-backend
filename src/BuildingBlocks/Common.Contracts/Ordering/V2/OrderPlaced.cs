@@ -42,6 +42,13 @@ public sealed record OrderPlaced : IIntegrationEvent
 
     /// <summary>The requests the customer was already erased under when the order was placed (ADR-099).</summary>
     public required IReadOnlyList<Guid> ErasedUnder { get; init; }
+
+    /// <summary>When the prices stop being held; absent, as the limit below is, where they are held to no time.
+    /// </summary>
+    public DateTimeOffset? PriceHeldUntil { get; init; }
+
+    /// <summary>The latest any wait of the unpaid order may run to, however often its hold is extended.</summary>
+    public DateTimeOffset? PriceLimit { get; init; }
 }
 
 /// <summary>The price is of one <c>Unit</c>, a UN/CEFACT code, and the quantity counts them (ADR-268).</summary>

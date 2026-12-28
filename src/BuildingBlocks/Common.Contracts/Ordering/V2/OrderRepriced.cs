@@ -35,6 +35,12 @@ public sealed record OrderRepriced : IIntegrationEvent
     public required DateTimeOffset PriceHeldUntil { get; init; }
 
     public required IReadOnlyList<RepricedLine> Lines { get; init; }
+
+    /// <summary>The <see cref="OrderPriceProposed"/> its customer accepted; absent where nobody was asked.</summary>
+    public Guid? ProposalId { get; init; }
+
+    /// <summary>What the order came to before; absent where the publisher did not say.</summary>
+    public decimal? PreviousTotalAmount { get; init; }
 }
 
 /// <summary>A line of the order by its id, with what it now costs.</summary>

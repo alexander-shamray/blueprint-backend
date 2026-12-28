@@ -76,6 +76,7 @@
   },
   "Common.Contracts.Payments.V1.PaymentRefundFailed": {
     "CorrelationId": "required System.Guid",
+    "EndedAttempt": "System.Int32?",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
@@ -88,6 +89,7 @@
     "Channel": "System.String?",
     "CorrelationId": "required System.Guid",
     "Currency": "required System.String",
+    "EndedAttempt": "System.Int32?",
     "Lines": "System.Collections.Generic.IReadOnlyList<Common.Contracts.Payments.V1.RefundedLine>?",
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",

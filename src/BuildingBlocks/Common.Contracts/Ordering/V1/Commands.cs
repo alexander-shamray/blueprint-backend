@@ -32,6 +32,12 @@ public static class CancelReasons
     public const string PaymentTimeout = "payment_timeout";
 
     public const string CustomerRequest = "customer_request";
+
+    /// <summary>The customer refused a changed price, or the order cannot be placed at it.</summary>
+    public const string PriceDeclined = "price_declined";
+
+    /// <summary>A changed price was put to the customer, who did not answer in time.</summary>
+    public const string PriceUnanswered = "price_unanswered";
 }
 
 /// <summary>Who asked for a cancellation, as a partition: a principal, or the platform (§9.6).</summary>
