@@ -1262,7 +1262,8 @@ price, name and barcode projections, all on `ProductPublished`
 
 Each queue name is held once, as a constant, in the owning service's
 `DependencyInjection.cs` under `*.Infrastructure/Messaging`, Catalog's being
-`StockLevelConsumer.Queue` in that folder; the saga's addresses for them are
+`StockLevelConsumer.Queue` in that folder and the BFF's in
+`Web.Bff/Messaging/DependencyInjection.cs`; the saga's addresses for them are
 `Endpoints` in `Ordering.Infrastructure/Messaging`.
 
 | Service | Command queue | Event queues it declares |
@@ -1276,6 +1277,7 @@ Each queue name is held once, as a constant, in the owning service's
 | Privacy | `privacy-completions` | |
 | Receipts | | `receipts-events`, `receipts-privacy` |
 | Exchange | | `exchange-events` |
+| Web.Bff | | `bff-order-events`, `bff-privacy`, `bff-product-names`, `bff-packing-events`, `bff-amendment-events`, `bff-receipt-events` |
 
 The three queues the saga addresses are `inventory-commands`,
 `payments-commands` and `ordering-commands`: `ReserveStock` and `ReleaseStock`
