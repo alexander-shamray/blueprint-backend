@@ -118,6 +118,11 @@ public sealed class OrderProjection(
                 END
         """;
 
+    /// <summary>The row's side of <see cref="OrderView"/>'s rule for what an unpaid order alone shows, so that a write
+    /// the read would hide leaves <c>AsOf</c> (ADR-261).</summary>
+    private const string UnpaidSql =
+        "COALESCE(o.AuthorisedAt, o.ConfirmedAt, o.DispatchedAt, o.DeliveredAt, o.CancelledAt) IS NULL";
+
     /// <summary>The owner as the row now holds it, read after the commit for the mismatch check.</summary>
     private const string OwnerSql =
         """
@@ -430,16 +435,16 @@ public sealed class OrderProjection(
     /// <summary>ADR-416: a hold that goes on, which moves nothing but its deadline.</summary>
     private const string HoldExtendedSql =
         $"""
-        MERGE bff.Orders WITH (HOLDLOCK) AS target
+        MERGE bff.Orders WITH (HOLDLOCK) AS o
         USING (SELECT OrderId = @OrderId) AS source
-            ON target.OrderId = source.OrderId
+            ON o.OrderId = source.OrderId
         WHEN NOT MATCHED THEN
             INSERT (OrderId, PriceHeldUntil, FirstSeenAt, AsOf)
             VALUES (@OrderId, @PriceHeldUntil, @Now, @Now)
-        WHEN MATCHED AND (target.PriceHeldUntil IS NULL OR target.PriceHeldUntil < @PriceHeldUntil) THEN
+        WHEN MATCHED AND (o.PriceHeldUntil IS NULL OR o.PriceHeldUntil < @PriceHeldUntil) THEN
             UPDATE SET
                 PriceHeldUntil = @PriceHeldUntil,
-                AsOf           = @Now;
+                AsOf           = CASE WHEN {UnpaidSql} THEN @Now ELSE o.AsOf END;
 
         {DeleteOwnerlessErasedSql}
         """;
@@ -531,7 +536,8 @@ public sealed class OrderProjection(
                 AND p.ProposalId = @ProposalId
             WHERE o.OrderId = @OrderId
                 AND p.ClosedAt IS NULL
-                AND p.Attempt > o.PricedAttempt;
+                AND p.Attempt > o.PricedAttempt
+                AND {UnpaidSql};
 
         COMMIT;
 
@@ -567,7 +573,8 @@ public sealed class OrderProjection(
                 ON p.OrderId = o.OrderId
                 AND p.ProposalId = @ProposalId
             WHERE o.OrderId = @OrderId
-                AND p.Attempt > o.PricedAttempt;
+                AND p.Attempt > o.PricedAttempt
+                AND {UnpaidSql};
 
         COMMIT;
 

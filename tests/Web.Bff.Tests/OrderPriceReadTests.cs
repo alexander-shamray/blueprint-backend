@@ -83,6 +83,31 @@ public sealed class OrderPriceReadTests(BffServiceFixture fixture) : IAsyncLifet
         detail.PriceHeldUntil.ShouldBe(At.AddMinutes(31));
     }
 
+    [Theory]
+    [InlineData("authorised")]
+    [InlineData("confirmed")]
+    [InlineData("cancelled")]
+    public async Task What_an_order_no_longer_waiting_on_its_payment_hides_does_not_move_its_instant(string step)
+    {
+        await (step switch
+        {
+            "authorised" => ApplyAsync(OrderEvents.Authorised(_order, At)),
+            "confirmed" => ApplyAsync(OrderEvents.Confirmed(_order, _buyer, At)),
+            _ => ApplyAsync(OrderEvents.Cancelled(_order, _buyer, At))
+        });
+        DateTimeOffset before = (await fixture.OrderAsync(_order))!.AsOf;
+
+        await ApplyAsync(OrderEvents.PriceHoldExtended(_order, At, At.AddMinutes(20)));
+        await ApplyAsync(OrderEvents.PriceProposed(_order, At));
+        (await fixture.OrderAsync(_order))!.AsOf.ShouldBe(before, "ADR-261: no response shows either");
+        await ApplyAsync(OrderEvents.PriceProposalClosed(_order, At.AddMinutes(1), PriceProposalOutcomes.Unanswered));
+
+        (await fixture.OrderAsync(_order))!.AsOf.ShouldBe(before, "ADR-261: no response shows its end");
+        OrderDetail detail = await ReadAsync();
+        detail.PriceHeldUntil.ShouldBeNull();
+        detail.PriceProposal.ShouldBeNull();
+    }
+
     [Fact]
     public async Task Another_buyer_is_shown_neither()
     {
