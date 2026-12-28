@@ -160,6 +160,21 @@ public class TakeCaptureHandlerTests
     }
 
     [Fact]
+    public async Task An_order_amended_to_nothing_gets_the_whole_back_from_a_channel_that_refunds_no_part()
+    {
+        PaymentIntent intent = Authorised();
+        _orders.Record = _orders.Record! with { TotalAmount = 0m, Revision = 1 };
+        _provider.PartialCapture = false;
+        _provider.PartialRefund = false;
+
+        (await CaptureAsync()).IsSuccess.ShouldBeTrue();
+
+        intent.CapturedAmount.ShouldBe(42.10m);
+        Stated(intent).ShouldBe(42.10m);
+        _refunds.Added.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
+    }
+
+    [Fact]
     public async Task A_whole_hold_capture_does_not_replay_a_refund_another_order_holds_under_the_amendments_id()
     {
         PaymentIntent intent = Authorised();
