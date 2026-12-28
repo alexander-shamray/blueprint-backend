@@ -35,7 +35,44 @@ public sealed class OrderViewTests
     };
 
     private static OrderDetail Detail(OrderReadRow row, IReadOnlyList<OrderLineReadRow> lines) =>
-        OrderView.Detail(row, lines, proposal: []);
+        OrderView.Detail(row, lines, proposal: [], price: null);
+
+    [Fact]
+    public void A_held_price_and_a_proposed_one_are_shown_only_while_the_order_waits_on_its_payment()
+    {
+        OrderReadRow held = Placed() with { PriceHeldUntil = At.AddMinutes(15) };
+        OrderPriceProposalReadRow price = new()
+        {
+            ProposalId = Guid.CreateVersion7(),
+            Currency = "GBP",
+            HeldTotalAmount = 59.97m,
+            TotalAmount = 62.97m,
+            HeldAuthorisationAmount = 65m,
+            AuthorisationAmount = 68m,
+            ExpiresAt = At.AddMinutes(20),
+            Lines = "[]"
+        };
+
+        OrderDetail waiting = OrderView.Detail(held, [Line()], proposal: [], price);
+        waiting.PriceHeldUntil.ShouldBe(At.AddMinutes(15));
+        PriceProposalFacts proposed = waiting.PriceProposal.ShouldNotBeNull();
+        proposed.Total.ShouldBe(new Money(62.97m, "GBP"));
+        proposed.Lines.ShouldBeEmpty("a charge alone may have moved the total");
+
+        OrderReadRow[] past =
+        [
+            held with { AuthorisedAt = At, AuthorisedAmount = 65m, PaymentCurrency = "GBP" },
+            held with { ConfirmedAt = At },
+            held with { CancelledAt = At, CancelOutcome = BuyerStatuses.Cancelled }
+        ];
+
+        foreach (OrderReadRow row in past)
+        {
+            OrderDetail detail = OrderView.Detail(row, [Line()], proposal: [], price);
+            detail.PriceHeldUntil.ShouldBeNull();
+            detail.PriceProposal.ShouldBeNull();
+        }
+    }
 
     [Fact]
     public void A_placed_order_carries_its_total_its_lines_and_the_server_s_line_total()

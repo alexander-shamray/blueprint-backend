@@ -25,9 +25,11 @@ public static class OrderView
     public static OrderDetail Detail(
         OrderReadRow row,
         IReadOnlyList<OrderLineReadRow> lines,
-        IReadOnlyList<OrderProposalReadRow> proposal)
+        IReadOnlyList<OrderProposalReadRow> proposal,
+        OrderPriceProposalReadRow? price)
     {
         string status = StatusOf(row);
+        bool unpaid = WaitsOnPayment(row, status);
 
         return new OrderDetail(
             row.OrderId,
@@ -55,12 +57,14 @@ public static class OrderView
             row.AsOf,
             PaymentOf(row),
             ShipmentOf(row),
-            ActionOf(row, status),
+            unpaid ? ActionOf(row) : null,
             row.AuthorisationAmount is { } authorisation ? new Money(authorisation, row.Currency!) : null,
             row.PackedAt,
             ProposalOf(proposal),
             BreakdownOf(row),
-            row.ReceiptIssuedAt);
+            row.ReceiptIssuedAt,
+            unpaid ? row.PriceHeldUntil : null,
+            unpaid ? PriceProposalOf(price) : null);
     }
 
     /// <summary><c>Order.Cancel</c>'s rule from a projection that lags it: a hint, not an authority (§10.7).</summary>
@@ -145,11 +149,33 @@ public static class OrderView
                 row.AuthorisedAmount is { } authorised ? new Money(authorised, row.PaymentCurrency) : null,
                 row.RefundedAmount is { } refunded ? new Money(refunded, row.PaymentCurrency) : null);
 
-    // Only while the order waits on its payment: an authorisation or any later step means nothing is left to do.
-    private static PaymentActionFacts? ActionOf(OrderReadRow row, string status) =>
-        row.PaymentActionKind is null || row.AuthorisedAt is not null || status != BuyerStatuses.Placed
+    // An authorisation or any later step means nothing is left to pay, so no price is held and none is proposed.
+    private static bool WaitsOnPayment(OrderReadRow row, string status) =>
+        row.AuthorisedAt is null && status == BuyerStatuses.Placed;
+
+    private static PaymentActionFacts? ActionOf(OrderReadRow row) =>
+        row.PaymentActionKind is null
             ? null
             : new PaymentActionFacts(row.PaymentActionKind, row.PaymentActionExpiresAt!.Value);
+
+    private static PriceProposalFacts? PriceProposalOf(OrderPriceProposalReadRow? price) =>
+        price is null
+            ? null
+            : new PriceProposalFacts(
+                price.ProposalId,
+                new Money(price.HeldTotalAmount, price.Currency),
+                new Money(price.TotalAmount, price.Currency),
+                new Money(price.HeldAuthorisationAmount, price.Currency),
+                new Money(price.AuthorisationAmount, price.Currency),
+                price.ExpiresAt,
+                [
+                    .. JsonSerializer.Deserialize<StoredProposedPrice[]>(price.Lines)!.Select(l =>
+                        new ProposedPriceFacts(
+                            l.LineId,
+                            l.ProductId,
+                            new Money(l.HeldUnitPrice, price.Currency),
+                            new Money(l.UnitPrice, price.Currency)))
+                ]);
 
     private static ProposalFacts? ProposalOf(IReadOnlyList<OrderProposalReadRow> lines) =>
         lines.Count == 0

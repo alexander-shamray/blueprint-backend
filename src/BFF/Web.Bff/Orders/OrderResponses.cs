@@ -102,6 +102,22 @@ public sealed record ProposalFacts(
     IReadOnlyList<ProposalLine> Lines,
     ProposalPayment? Payment);
 
+/// <summary>One line whose unit price the proposal would change (ADR-415).</summary>
+public sealed record ProposedPriceFacts(Guid LineId, Guid ProductId, Money HeldUnitPrice, Money UnitPrice);
+
+/// <summary>A new price waiting on the buyer once the held one lapsed, apart from an amendment's
+/// <see cref="ProposalFacts"/>: an unanswered one cancels the order (ADR-415).</summary>
+/// <param name="HeldAuthorisation">The most they may be charged today; <c>Authorisation</c>, if they accept.</param>
+/// <param name="Lines">Empty where only a discount, a charge or a tax moved the total.</param>
+public sealed record PriceProposalFacts(
+    Guid ProposalId,
+    Money HeldTotal,
+    Money Total,
+    Money HeldAuthorisation,
+    Money Authorisation,
+    DateTimeOffset ExpiresAt,
+    IReadOnlyList<ProposedPriceFacts> Lines);
+
 /// <summary>One order as the detail route carries it: the summary's members and what it adds (E.6.10).</summary>
 /// <param name="AuthorisationAmount">The most they may be charged, but for a supplement (ADR-315, ADR-379).</param>
 /// <param name="PackedAt">Null until the content is final; no status, since the status vocabulary is closed.</param>
@@ -124,4 +140,6 @@ public sealed record OrderDetail(
     DateTimeOffset? PackedAt,
     ProposalFacts? Proposal,
     BreakdownFacts? Breakdown,
-    DateTimeOffset? ReceiptIssuedAt);
+    DateTimeOffset? ReceiptIssuedAt,
+    DateTimeOffset? PriceHeldUntil,
+    PriceProposalFacts? PriceProposal);

@@ -68,14 +68,14 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         OUTER APPLY ({LocalisedName}) n;
         """;
 
-    /// <summary>The row, its lines and its pending proposal, each filtered on id and customer, so another's order reads
-    /// as none.</summary>
+    /// <summary>The row, its lines and its pending proposals, each filtered on id and customer, so another's order
+    /// reads as none.</summary>
     /// <remarks>What <c>Columns</c> leaves out is the detail's alone, so <c>IX_Orders_Owned</c> needs none of it
     /// (ADR-248, ADR-329).</remarks>
     private const string DetailSql =
         $"""
         SELECT {Columns}, o.PaymentActionKind, o.PaymentActionExpiresAt, o.AuthorisationAmount, o.PackedAt, o.Revision,
-            o.Breakdown, o.Repricing, o.ReceiptIssuedAt
+            o.Breakdown, o.Repricing, o.PriceHeldUntil, o.ReceiptIssuedAt
         FROM bff.Orders o
         WHERE o.OrderId = @OrderId
             AND o.CustomerId = @CustomerId;
@@ -123,6 +123,19 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         LEFT JOIN bff.Products p
             ON p.ProductId = l.ProductId
         OUTER APPLY ({LocalisedName}) n;
+
+        -- A re-pricing for the proposal's attempt is its acceptance, applied before its own end arrives (ADR-415).
+        SELECT TOP (1) pp.ProposalId, pp.Currency, pp.HeldTotalAmount, pp.TotalAmount, pp.HeldAuthorisationAmount,
+            pp.AuthorisationAmount, pp.ExpiresAt, pp.Lines
+        FROM bff.OrderPriceProposals pp
+        INNER JOIN bff.Orders o
+            ON o.OrderId = pp.OrderId
+            AND o.CustomerId = @CustomerId
+        WHERE pp.OrderId = @OrderId
+            AND pp.ProposedAt IS NOT NULL
+            AND pp.ClosedAt IS NULL
+            AND pp.Attempt > o.PricedAttempt
+        ORDER BY pp.Attempt DESC, pp.ProposedAt DESC, pp.ProposalId;
         """;
 
     /// <summary>What a stream asks each interval (ADR-108): one key read, and the detail only when this
@@ -189,10 +202,11 @@ public sealed class OrderReader(IDbConnectionFactory connections)
         OrderReadRow? row = await grid.ReadSingleOrDefaultAsync<OrderReadRow>();
         List<OrderLineReadRow> lines = (await grid.ReadAsync<OrderLineReadRow>()).AsList();
         List<OrderProposalReadRow> proposal = (await grid.ReadAsync<OrderProposalReadRow>()).AsList();
+        OrderPriceProposalReadRow? price = await grid.ReadSingleOrDefaultAsync<OrderPriceProposalReadRow>();
 
         return row is null
             ? Result.Failure<OrderDetail>(OrderReadErrors.NotFound)
-            : Result.Success(OrderView.Detail(row, lines, proposal));
+            : Result.Success(OrderView.Detail(row, lines, proposal, price));
     }
 
     /// <summary>The row's <c>AsOf</c> alone, filtered on id and customer; null for none, as <see cref="FindAsync"/>
