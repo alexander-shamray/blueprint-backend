@@ -78,6 +78,11 @@ and so does the refund for one already cancelled. `ApplyStartResultCommand`
 hands no fault back and `StartPaymentHandler` throws none; `OpenPaymentHandler`
 still raises it for an intent that holds the status.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+a cancelled payment that the read by key finds taken in one step is refunded as a late one, and faults no unit. The
+refund this record keeps is that of a Start answered `captured`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

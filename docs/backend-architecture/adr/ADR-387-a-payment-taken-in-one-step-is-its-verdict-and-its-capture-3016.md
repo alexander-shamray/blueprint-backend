@@ -80,6 +80,11 @@ An adopter's channel that states it holds and does not is found only by the
 error line, one order at a time. `PaymentNeedsAPerson` still matches
 `unapplied`, for a worker of the release before.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+a cancelled payment that the read by key finds taken in one step is refunded under the late id. One whose Start answers
+`captured` is still refunded under the one-step id.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

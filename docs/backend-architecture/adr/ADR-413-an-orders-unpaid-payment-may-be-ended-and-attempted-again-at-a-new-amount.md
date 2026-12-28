@@ -102,6 +102,10 @@ whose `Sequence` numbered the first payment and its supplements alone.
 both refund events carry an optional `EndedAttempt`, and the BFF leaves the order as it was on such a refund. Receipts
 does not take such a refund for one of the order's own payment, contrary to what is said above.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+an attempt with no reference whose payment was taken says its end once that money is back.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

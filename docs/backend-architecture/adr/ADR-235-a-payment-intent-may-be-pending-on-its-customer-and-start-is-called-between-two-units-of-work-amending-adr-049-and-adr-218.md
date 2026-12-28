@@ -128,6 +128,12 @@ order's first payment may be attempted again, each attempt an intent of its own.
 without the `PaymentDeclined` a cancellation publishes, and an answer to Start that finds it so ended says that it
 ended.
 
+**Amended by
+[ADR-417](ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md)**:
+an answer of `authorised` or `action_required` that finds the intent cancelled is not always voided. A payment read as
+captured, under its start key or by the reference in that answer, is recorded, reported and refunded by the
+reconciliation loop, and one read so under its key is not started again.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
