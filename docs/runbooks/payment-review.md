@@ -24,7 +24,7 @@ The alert's `outcome` label says which it is:
 | `mismatch` | It authorised, or took in one step, another amount or currency than the payment's own, or took it and has returned some of it, or shows a refund for other money than the refund's own (ADR-258) |
 | `conflict` | A status that contradicts the verdict recorded, or one the protocol does not name |
 | `unapplied` | A kind of report nothing applies, which no check meets now that money taken in one step pays for its order ([ADR-387](../backend-architecture/adr/ADR-387-a-payment-taken-in-one-step-is-its-verdict-and-its-capture-3016.md)) |
-| `unreturned` | Money paid for an order already cancelled did not all go back ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)) |
+| `unreturned` | Money paid for a payment already ended, by its order's cancellation or by a new price, did not all go back ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)) |
 
 ## What is *not* affected
 
@@ -34,7 +34,9 @@ The alert's `outcome` label says which it is:
   published and Ordering has been told nothing false. An order still waiting
   for this payment ends at its own timeout.
 - **`late`.** Money found for a cancelled payment is reported once, by
-  `PaymentReportedAfterCancellation`, and is not counted here.
+  `PaymentReportedAfterCancellation`, and is not counted here. For an attempt
+  ended for a new price it publishes nothing
+  ([ADR-413](../backend-architecture/adr/ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)).
 
 ## Telling it from a notification the ingress recorded
 
@@ -126,7 +128,7 @@ learns of it, and the next check finds the same disagreement.
 The alert clears when no check in its window has counted the outcome. A
 payment that is still pending is asked about again and counted again, so the
 alert stays while the disagreement does. **It also clears when the order is
-cancelled**: the loop then voids or refunds what the provider holds and
+cancelled**, or the attempt ended for a new price: the loop then voids or refunds what the provider holds and
 counts what that came to, and only `unreturned` among those is this alert's
 ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)).
 An `unreturned` payment is asked about and counted again until the provider

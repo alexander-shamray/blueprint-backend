@@ -1,4 +1,4 @@
-# ADR-413 — An order's unpaid payment may be ended and attempted again at a new amount, amending ADR-235, ADR-241, ADR-253, ADR-255 and ADR-372
+# ADR-413 — An order's unpaid payment may be ended and attempted again at a new amount, amending ADR-235, ADR-241, ADR-252, ADR-253, ADR-255 and ADR-372
 
 **Decision.** An order's first payment may be attempted more than once, one attempt at a time and each for an amount of
 its own. `EndPaymentAttempt` ends an unpaid attempt, `PaymentAttemptEnded` answers that it has ended, `OrderRepriced`
@@ -27,7 +27,7 @@ brings the amounts of the next, and `AuthorisePayment` names the attempt it asks
 5. **The next attempt waits** until the one before it was said to have ended and its own amount has arrived.
    `AuthorisePayment` is redelivered until then, so one attempt is live whatever a sender does.
 
-An attempt with a provider's reference is ended in two units with the provider asked between them
+An attempt with a provider's reference is ended once its provider was asked, between units of work and with none open
 ([ADR-235](ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 An attempt found paid is kept. One the provider reads as `voided` is ended with no second void. An unpaid one is voided,
 and the end is said in the unit that voided it. A capture of another amount than the attempt's faults, because a void
@@ -37,11 +37,14 @@ An attempt with no reference is one whose Start is unanswered. Its end is record
 whichever comes first: Start's own answer, once whatever it opened is undone, or a read by key that finds nothing held.
 Such a read counts only when begun `PaymentIntent.StartInFlight` after the end, which is one minute.
 
-**The end is said once**, and `PaymentIntent.EndSaidAt` records when. The attempt stays checked after that, until the
-grace
+**The end is said once**, and `PaymentIntent.EndSaidAt` records when. After that, an attempt that was never opened is
+checked no more, nor is one whose payment was undone or is read as voided. Any other stays checked until
+`ReconciliationOptions.CancelledGrace`
+([ADR-252](ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md))
+after its opening, one with no reference as
 [ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md)
-gives a cancelled order's payment. Money that lands in between is undone and raises no second event. Once the end was
-said, a channel with no read by key is sent no further Start for the attempt.
+has it. Money that lands in between is undone and raises no second event. Once the end was said, a channel with no read
+by key is sent no further Start for the attempt.
 
 Wherever a caller names the first payment, it is the live attempt: a capture, a refund, a cancellation and the action
 read. The action read refuses a `sequence` below zero with a `400`. The operator's read answers the live attempt as its
@@ -88,6 +91,8 @@ whose pending payment ended only with its order and as a decline,
 [ADR-241](ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md) and
 [ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md),
 under which money after an end always raised a review,
+[ADR-252](ADR-252-payments-worker-asks-a-provider-about-unreported-payments-and-may-be-switched-off-amending-adr-104-adr-235-adr-241-and-adr-250.md),
+on whose worker no order waited,
 [ADR-253](ADR-253-a-provider-may-be-asked-what-it-holds-under-a-start-key-amending-adr-234-adr-235-adr-241-adr-245-adr-246-and-adr-252.md),
 under which a channel with no read by key was started again at every check, and
 [ADR-372](ADR-372-an-order-may-have-several-payments-each-supplement-keyed-by-a-sequence-and-answered-by-events-of-its-own-2491.md),

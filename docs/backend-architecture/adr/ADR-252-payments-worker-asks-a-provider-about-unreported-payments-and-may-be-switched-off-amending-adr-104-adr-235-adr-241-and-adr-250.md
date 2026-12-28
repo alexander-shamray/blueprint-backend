@@ -177,6 +177,11 @@ money taken in one step is no longer among the answers a person must look at. A
 read of a `Pending` payment as captured settles it, for its own amount less what
 the provider shows returned.
 
+**Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: an
+order may wait on this worker. "Nothing an order waits on runs there" above no longer holds of an attempt ended for a
+new price while its Start was unanswered: where that Start's own answer was lost, a check says that it ended. The
+worker's row gains a line: while it is off, such an end is not said and its order is not attempted again.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
