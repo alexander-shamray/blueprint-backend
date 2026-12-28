@@ -4,7 +4,7 @@ using Notifications.Application.Rendering;
 
 namespace Notifications.Application.Intake;
 
-/// <summary>§3.2's subscription; the customer is told that a lower price was applied (ADR-418).</summary>
+/// <summary>§3.2's subscription; the customer is told that a lower price was applied (ADR-419).</summary>
 public sealed class OrderRepricedHandler(IDispatcher dispatcher) : IIntegrationEventHandler<OrderRepriced>
 {
     public async Task HandleAsync(OrderRepriced integrationEvent, CancellationToken ct)

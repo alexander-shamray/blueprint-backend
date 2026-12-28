@@ -11,10 +11,10 @@ namespace Notifications.Application.Rendering;
 public static class ParametersFormat
 {
     /// <summary>What every row is written as unless it uses a member the version lacks.</summary>
-    /// <remarks>So a replica of the release before still reads every notice it knows (ADR-418).</remarks>
+    /// <remarks>So a replica of the release before still reads every notice it knows (ADR-419).</remarks>
     private const int First = 1;
 
-    /// <summary>Adds the time to answer by and the previous amount (ADR-418).</summary>
+    /// <summary>Adds the time to answer by and the previous amount (ADR-419).</summary>
     private const int Second = 2;
 
     private const string VersionMember = "v";

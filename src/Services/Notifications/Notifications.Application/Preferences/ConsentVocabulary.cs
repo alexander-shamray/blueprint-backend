@@ -57,7 +57,7 @@ public static class ConsentVocabulary
     public static bool IsService(string topic) => ServiceTopics.Contains(topic);
 
     /// <summary>A topic no preference switches off, in any deployment.</summary>
-    /// <remarks>One that asks for an answer (ADR-336), or that says an unpaid order's price moved (ADR-418).</remarks>
+    /// <remarks>One that asks for an answer (ADR-336), or that says an unpaid order's price moved (ADR-419).</remarks>
     public static bool IsAlwaysSent(string topic) =>
         topic is TemplateKeys.OrderAmendmentProposed
             or TemplateKeys.OrderPriceProposed

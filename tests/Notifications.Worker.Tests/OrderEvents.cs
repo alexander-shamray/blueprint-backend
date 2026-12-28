@@ -77,7 +77,7 @@ internal static class OrderEvents
         Lines = []
     };
 
-    /// <summary>Priced lower with nobody asked, so it owes a notice (ADR-418).</summary>
+    /// <summary>Priced lower with nobody asked, so it owes a notice (ADR-419).</summary>
     public static OrderRepriced Repriced(Guid order, DateTimeOffset at) => new()
     {
         MessageId = Guid.CreateVersion7(),

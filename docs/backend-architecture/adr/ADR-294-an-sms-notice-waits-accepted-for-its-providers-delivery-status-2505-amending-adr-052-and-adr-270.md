@@ -64,7 +64,7 @@ where a second provider is named, a `failed` text is handed to it under the
 same id rather than ended, and its reads go to the second from then on.
 
 **Amended by
-[ADR-418](ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
+[ADR-419](ADR-419-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
 the instant a provider is told to drop a price proposal's text is when its answer is due, where that comes before the
 give-up age, and the reads end `readAfterExpiry` past it. An erased proposal's text ends `Sent` at its next pass,
 unread.
