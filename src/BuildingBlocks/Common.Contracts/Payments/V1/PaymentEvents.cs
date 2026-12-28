@@ -210,6 +210,10 @@ public sealed record PaymentRefundFailed : IIntegrationEvent
 
     /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
     public int? Sequence { get; init; }
+
+    /// <summary>The attempt at the order's first payment that was ended, whose money this is; absent for a refund of
+    /// the order's own payment (ADR-415).</summary>
+    public int? EndedAttempt { get; init; }
 }
 
 /// <summary>Published because Notifications consumes it, and §3.2 closes in both directions.</summary>
@@ -244,4 +248,8 @@ public sealed record PaymentRefunded : IIntegrationEvent
 
     /// <summary>As <see cref="PaymentCaptured.Sequence"/>.</summary>
     public int? Sequence { get; init; }
+
+    /// <summary>As <see cref="PaymentRefundFailed.EndedAttempt"/>, so its amount is no part of what the order got
+    /// back.</summary>
+    public int? EndedAttempt { get; init; }
 }

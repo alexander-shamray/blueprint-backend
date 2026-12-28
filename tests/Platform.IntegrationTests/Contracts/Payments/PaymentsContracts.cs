@@ -41,7 +41,8 @@ internal sealed class PaymentsContracts : ContractContext
             RefundId = Refund,
             Channel = "wallet",
             Lines = [new RefundedLine(Line, 1.25m, 120.50m)],
-            Sequence = 2
+            Sequence = 2,
+            EndedAttempt = 1
         },
         [typeof(PaymentRefundFailed)] = () => new PaymentRefundFailed
         {
@@ -51,7 +52,8 @@ internal sealed class PaymentsContracts : ContractContext
             OrderId = Order,
             RefundId = Refund,
             Reason = "refund_window_closed",
-            Sequence = 2
+            Sequence = 2,
+            EndedAttempt = 1
         },
         [typeof(PaymentActionRequired)] = () => new PaymentActionRequired
         {
@@ -164,7 +166,11 @@ internal sealed class PaymentsContracts : ContractContext
 
         // Absent means the order's first attempt, which was its only one before a repricing.
         "Common.Contracts.Payments.V1.AuthorisePayment.Attempt",
-        "Common.Contracts.Payments.V1.PaymentActionRequired.Attempt"
+        "Common.Contracts.Payments.V1.PaymentActionRequired.Attempt",
+
+        // Absent means the refund is of the order's own payment, or comes from a version before that could not say.
+        "Common.Contracts.Payments.V1.PaymentRefunded.EndedAttempt",
+        "Common.Contracts.Payments.V1.PaymentRefundFailed.EndedAttempt"
     ];
 
     public override Type[] CommandRoots =>

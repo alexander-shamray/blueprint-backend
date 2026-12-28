@@ -29,7 +29,9 @@ internal sealed class OrderingContracts : ContractContext
             Charges = [SamplePlacedCharge()],
             Currency = "EUR",
             Lines = [SamplePlaced()],
-            ErasedUnder = [Request]
+            ErasedUnder = [Request],
+            PriceHeldUntil = Occurred.AddMinutes(15),
+            PriceLimit = Occurred.AddMinutes(60)
         },
         [typeof(PlacedLine)] = () => SamplePlaced(),
         [typeof(OrderRepriced)] = () => new OrderRepriced
@@ -47,9 +49,46 @@ internal sealed class OrderingContracts : ContractContext
             TaxAmount = 108.33m,
             Currency = "EUR",
             PriceHeldUntil = Occurred.AddMinutes(30),
-            Lines = [SampleRepriced()]
+            Lines = [SampleRepriced()],
+            ProposalId = Proposal,
+            PreviousTotalAmount = 624.99m
         },
         [typeof(RepricedLine)] = () => SampleRepriced(),
+        [typeof(OrderPriceHoldExtended)] = () => new OrderPriceHoldExtended
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Attempt = 1,
+            PriceHeldUntil = Occurred.AddMinutes(30)
+        },
+        [typeof(OrderPriceProposed)] = () => new OrderPriceProposed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            ProposalId = Proposal,
+            Attempt = 2,
+            HeldTotalAmount = 624.99m,
+            TotalAmount = 649.99m,
+            HeldAuthorisationAmount = 687.49m,
+            AuthorisationAmount = 714.99m,
+            Currency = "EUR",
+            ExpiresAt = Occurred.AddMinutes(10),
+            Lines = [SampleProposedPrice()]
+        },
+        [typeof(ProposedPrice)] = () => SampleProposedPrice(),
+        [typeof(OrderPriceProposalClosed)] = () => new OrderPriceProposalClosed
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            ProposalId = Proposal,
+            Outcome = PriceProposalOutcomes.Unanswered
+        },
         [typeof(OrderConfirmed)] = () => new OrderConfirmed
         {
             MessageId = Message,
@@ -297,7 +336,17 @@ internal sealed class OrderingContracts : ContractContext
         "Common.Contracts.Ordering.V2.ConfirmedLine.DiscountAmount",
         "Common.Contracts.Ordering.V2.PackedLine.DiscountAmount",
         "Common.Contracts.Ordering.V2.AmendedLine.DiscountAmount",
-        "Common.Contracts.Ordering.V2.ProposedLine.DiscountAmount"
+        "Common.Contracts.Ordering.V2.ProposedLine.DiscountAmount",
+
+        // Absent means an order whose price is held to no time, as every one was before a hold had an end.
+        "Common.Contracts.Ordering.V2.OrderPlaced.PriceHeldUntil",
+        "Common.Contracts.Ordering.V2.OrderPlaced.PriceLimit",
+
+        // Absent means a repricing nobody was asked about.
+        "Common.Contracts.Ordering.V2.OrderRepriced.ProposalId",
+
+        // Absent means the publisher did not say what the total was.
+        "Common.Contracts.Ordering.V2.OrderRepriced.PreviousTotalAmount"
     ];
 
     public override Type[] CommandRoots =>
@@ -317,6 +366,7 @@ internal sealed class OrderingContracts : ContractContext
     [
         typeof(PlacedLine),         // OrderPlaced — exempt, only an event reaches it
         typeof(RepricedLine),       // OrderRepriced — the same
+        typeof(ProposedPrice),      // OrderPriceProposed — the same
         typeof(ConfirmedLine),      // OrderConfirmed — the same
         typeof(PackedLine),         // OrderPacked — the same
         typeof(AmendedLine),        // OrderAmended — the same
@@ -375,6 +425,8 @@ internal sealed class OrderingContracts : ContractContext
     };
 
     private static RepricedLine SampleRepriced() => new(Line, Product, 519.99m, 10m, 108.33m);
+
+    private static ProposedPrice SampleProposedPrice() => new(Line, Product, 499.99m, 519.99m);
 
     private static ConfirmedLine SampleConfirmed() => new ConfirmedLine(Line, Product, "KGM", 1.25m, 499.99m)
     {
