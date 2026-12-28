@@ -92,8 +92,8 @@ ORDER BY OverdueMinutes DESC;
 ```
 
 **The minutes are the limits the gauge uses**, each the state's longest timer,
-or for `AwaitingPrice` its two waits together, and `FulfilmentProcessStats.Margin`; a host that sets a delay under `Saga`, or
-`Ordering:PriceHold:OverallLimit`, has moved its own limit with it, and the list here has
+or for `AwaitingPrice` its two waits together, and `FulfilmentProcessStats.Margin`; a host that sets a
+delay under `Saga`, or `Ordering:PriceHold:OverallLimit`, has moved its own limit with it, and the list here has
 not moved. `StateEnteredAt`
 is `NULL` for an instance an older release wrote. The gauge and this query then
 count from `StartedAt`, which is early by at most the waits before the state
@@ -132,9 +132,10 @@ state is a dependency.
 
 ## Read the state, then ask what it is waiting for
 
-Every state but one waits on a single answer with a single timeout behind it,
-and that timeout should already have fired. `Compensating` is the exception,
-and the table says so.
+Every state but one waits on a single answer, and the timeout behind it should
+already have fired. Two may arm a second timeout after the first: `AwaitingPrice`,
+and `AwaitingPayment` where the price is held. `Compensating` is the exception,
+waiting on two answers at once, and the table says so.
 
 | State | Waiting for | Timeout | If the timeout fires |
 |---|---|---|---|
