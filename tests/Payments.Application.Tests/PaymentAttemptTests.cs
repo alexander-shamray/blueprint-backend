@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V2;
 using Microsoft.Extensions.Logging.Abstractions;
 using Payments.Application.Intents;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.OpenPayment;
 using Payments.Application.Intents.TakeCapture;
 using Payments.Application.Orders;
@@ -225,6 +226,38 @@ public class PaymentAttemptTests
         declined.Status.ShouldBe(PaymentIntentStatus.Declined);
         declined.DeclineReason.ShouldBe(DeclineReasons.OrderCancelled);
     }
+
+    [Fact]
+    public async Task An_end_sent_out_of_turn_never_leaves_two_attempts_live()
+    {
+        PaymentIntent first = Waiting(1, 45m);
+
+        await RepriceAsync(2, 56m);
+        await Should.ThrowAsync<PaymentOrderNotYetKnownException>(() => EndAsync(2));
+        await RepriceAsync(3, 67m);
+        await WaitsAsync(3, 67m);
+
+        first.Status.ShouldBe(PaymentIntentStatus.Pending);
+        _orders.Record!.EndedBecause(first.Id).ShouldBeNull("nobody ended attempt 1");
+
+        // Each redelivery after attempt 1 is ended then goes through, and attempt 3 alone is live.
+        await EndAsync(1);
+        await EndAsync(2);
+        (await OpenAsync(3, 67m)).Value.Start.ShouldNotBeNull();
+
+        IReadOnlyList<PaymentIntent> payments = await _intents.ListAsync(_order, Ct);
+        payments.Where(i => i.Status != PaymentIntentStatus.Cancelled)
+            .ShouldHaveSingleItem()
+            .Id.ShouldBe(Attempt(3));
+    }
+
+    private Task<Result> RepriceAsync(int attempt, decimal amount) =>
+        new RecordOrderRepricedHandler(_orders)
+            .HandleAsync(new RecordOrderRepricedCommand(_order.Value, attempt, amount, amount, "EUR"), Ct);
+
+    private Task<Result<AttemptStep>> EndAsync(int attempt) =>
+        new SettleAttemptHandler(_orders, _intents, Channels, new FixedClock(Now))
+            .HandleAsync(new SettleAttemptCommand(Attempt(attempt), AttemptReading.Unpaid), Ct);
 
     [Fact]
     public async Task An_attempt_asked_for_again_while_its_customer_pays_is_left_alone()

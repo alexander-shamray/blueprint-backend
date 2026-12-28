@@ -76,7 +76,8 @@ public sealed class OpenPaymentHandler(
             return OpenSupplement(command, record);
 
         // One attempt is live at a time (ADR-413). A cancelled order opens none, so it waits for nothing.
-        if (record is { IsCancelled: false } && !(recorded && await IsNextAsync(payment, ct)))
+        if (record is { IsCancelled: false } &&
+            !(recorded && await PreviousAttempt.IsSettledAsync(intents, payment, ct)))
         {
             throw new PaymentOrderNotYetKnownException(
                 $"{payment} waits for the attempt before it to hold nothing, and for its own amount.");
@@ -129,12 +130,6 @@ public sealed class OpenPaymentHandler(
         StartRequest Start(PaymentOrderRecord placed, decimal asked) =>
             new(payment.Key, order.Value, placed.CustomerId!.Value, asked, command.Currency);
     }
-
-    /// <summary>Whether the attempt before this one has ended and is known to hold nothing.</summary>
-    private async Task<bool> IsNextAsync(PaymentIntentId payment, CancellationToken ct) =>
-        payment.Attempt == 1 ||
-        await intents.GetAsync(PaymentIntentId.First(payment.Order, payment.Attempt - 1), ct)
-            is { IsSettledAttempt: true };
 
     /// <summary>Opens a supplement for what its customer agreed to, whatever its channel holds (ADR-372).</summary>
     private Result<OpenedPayment> OpenSupplement(OpenPaymentCommand command, PaymentOrderRecord? record)

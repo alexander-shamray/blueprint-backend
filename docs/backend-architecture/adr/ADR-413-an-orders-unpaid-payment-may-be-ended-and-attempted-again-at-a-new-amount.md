@@ -21,8 +21,9 @@ brings the amounts of the next, and `AuthorisePayment` names the attempt it asks
    [ADR-255](ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)
    has it, with the reason `repriced`.
 4. **An end may have to wait** for an order Payments has not heard of, or for the amount of a later attempt. It is
-   redelivered, as an authorisation is. The end of an attempt that was never opened is recorded and said at once, so an
-   `AuthorisePayment` that comes after it opens nothing.
+   redelivered, as an authorisation is. The end of a later attempt that was never opened waits also until the attempt
+   before it was said to have ended. It is then recorded and said at once, as attempt 1's is, so an `AuthorisePayment`
+   that comes after it opens nothing.
 5. **The next attempt waits** until the one before it was said to have ended and its own amount has arrived.
    `AuthorisePayment` is redelivered until then, so one attempt is live whatever a sender does.
 
