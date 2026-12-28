@@ -3,8 +3,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Ordering.Application.Orders;
 using Ordering.Domain.Orders;
+using Ordering.Infrastructure.Messaging;
+using Ordering.Infrastructure.PriceHold;
 using Ordering.TestSupport;
 using Shouldly;
 using Xunit;
@@ -75,6 +78,25 @@ public sealed class PriceHoldFileTests : IDisposable
         Write(Changed);
         await EventuallyAsync(() => Current(factory).DefaultWindow == TimeSpan.FromMinutes(25));
         factory.Errors.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_file_that_goes_while_its_rules_are_read_keeps_the_rules_last_read()
+    {
+        VanishingFile file = new();
+        using FileErrors errors = new();
+        using ILoggerFactory logs = LoggerFactory.Create(logging => logging.AddProvider(errors));
+        IConfigurationRoot configuration = new ConfigurationBuilder().Add(file).Build();
+        using ReloadingPriceHoldRules rules = new(
+            configuration,
+            Options.Create(new OrderFulfilmentTimeouts()),
+            logs.CreateLogger<ReloadingPriceHoldRules>());
+        rules.Current.Enabled.ShouldBeTrue();
+
+        file.GoesAtTheNextRead();
+
+        rules.Current.Enabled.ShouldBeTrue("no reload may take the defaults for the rules of a file that is gone");
+        errors.Errors.ShouldHaveSingleItem().ShouldContain("gone");
     }
 
     [Fact]
@@ -149,6 +171,34 @@ public sealed class PriceHoldFileTests : IDisposable
         bounded.CancelAfter(TimeSpan.FromSeconds(30));
         while (!condition())
             await Task.Delay(TimeSpan.FromMilliseconds(50), bounded.Token);
+    }
+
+    /// <summary>A file gone between two keys of one read, as a reload another event raised can find it.</summary>
+    private sealed class VanishingFile : ConfigurationProvider, IConfigurationSource
+    {
+        private bool _going;
+
+        public VanishingFile()
+        {
+            Data[PriceHoldOptions.FileReadKey] = "true";
+            Data[$"{PriceHoldOptions.SectionName}:Enabled"] = "true";
+        }
+
+        public IConfigurationProvider Build(IConfigurationBuilder builder) => this;
+
+        public void GoesAtTheNextRead()
+        {
+            _going = true;
+            OnReload();
+            OnReload();
+        }
+
+        public override bool TryGet(string key, out string? value)
+        {
+            if (_going && key != PriceHoldOptions.FileReadKey)
+                Data.Clear();
+            return base.TryGet(key, out value);
+        }
     }
 
     private sealed class HoldFactory(string path, params (string Key, string Value)[] settings)

@@ -65,12 +65,15 @@ internal sealed class ReloadingPriceHoldRules : IPriceHoldRules, IHostedService,
             string? failure = null;
             try
             {
-                if (_fileRead && !FileIsThere)
+                // Read before the file is asked for, or one that goes between the two leaves the defaults in force.
+                PriceHoldRules read = Read();
+                bool there = FileIsThere;
+                if (_fileRead && !there)
                     failure = "Their file is gone.";
                 else
                 {
-                    _current = Read();
-                    _fileRead = FileIsThere;
+                    _current = read;
+                    _fileRead = there;
                 }
             }
             catch (OptionsValidationException ex)
