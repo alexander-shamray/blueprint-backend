@@ -18,14 +18,14 @@ public static class SendRules
     public static bool HasGivenUp(DateTimeOffset createdAt, DateTimeOffset now, TimeSpan giveUpAge) =>
         now - createdAt >= giveUpAge;
 
-    /// <summary>When the answer a price proposal asks for is due; null for every other notice (ADR-417).</summary>
+    /// <summary>When the answer a price proposal asks for is due; null for every other notice (ADR-418).</summary>
     /// <remarks>
-    /// The key is asked first, so no other row's parameters are read before its send needs them (ADR-417).
+    /// The key is asked first, so no other row's parameters are read before its send needs them (ADR-418).
     /// </remarks>
     public static DateTimeOffset? AnswerBy(string templateKey, string parameters) =>
         templateKey == TemplateKeys.OrderPriceProposed ? ParametersFormat.Read(parameters).AnswerBy : null;
 
-    /// <summary>Whether the time to answer has passed, when asking for one would mislead (ADR-417).</summary>
+    /// <summary>Whether the time to answer has passed, when asking for one would mislead (ADR-418).</summary>
     public static bool HasExpired(DateTimeOffset? answerBy, DateTimeOffset now) => now >= answerBy;
 
     /// <summary>When a provider is to drop what it could not deliver: the give-up age, or the answer's time.</summary>
@@ -42,7 +42,7 @@ public static class SendRules
 
     /// <summary>
     /// A decline is never sent to a customer who cancelled (ADR-049) or whose order the workflow ended over a lapsed
-    /// payment wait (ADR-244) or a price nobody agreed (ADR-417); nothing else is held back.
+    /// payment wait (ADR-244) or a price nobody agreed (ADR-418); nothing else is held back.
     /// </summary>
     public static bool Suppresses(string templateKey, OrderRecord order)
     {

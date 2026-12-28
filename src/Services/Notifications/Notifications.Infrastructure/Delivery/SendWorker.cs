@@ -107,7 +107,7 @@ public sealed class SendWorker(
             LogLevel.Information,
             new EventId(9, nameof(Suppressed)),
             "Notification {NotificationId} on order {OrderId} declined a payment customer {CustomerId} had " +
-            "cancelled, let lapse or not agreed the price of; it is suppressed (ADR-049, ADR-244, ADR-417).");
+            "cancelled, let lapse or not agreed the price of; it is suppressed (ADR-049, ADR-244, ADR-418).");
 
     private static readonly Action<ILogger, Guid, Guid, Guid, Exception?> NoSuchCustomer =
         LoggerMessage.Define<Guid, Guid, Guid>(
@@ -240,7 +240,7 @@ public sealed class SendWorker(
             return ended;
         }
 
-        // On every claim, so a resend and a second provider's text are held to it too (ADR-417).
+        // On every claim, so a resend and a second provider's text are held to it too (ADR-418).
         DateTimeOffset? answerBy = SendRules.AnswerBy(work.TemplateKey, work.Parameters);
 
         if (SendRules.HasExpired(answerBy, clock.GetUtcNow()))

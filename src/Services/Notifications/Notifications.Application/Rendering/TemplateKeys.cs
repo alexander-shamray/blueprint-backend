@@ -12,10 +12,10 @@ public static class TemplateKeys
     /// <summary>An amendment waits for the customer to accept or decline it (ADR-336).</summary>
     public const string OrderAmendmentProposed = "order-amendment-proposed";
 
-    /// <summary>A new price waits for the customer to agree to it, until a time it names (ADR-417).</summary>
+    /// <summary>A new price waits for the customer to agree to it, until a time it names (ADR-418).</summary>
     public const string OrderPriceProposed = "order-price-proposed";
 
-    /// <summary>A lower price was applied to an unpaid order, which asks for no answer (ADR-417).</summary>
+    /// <summary>A lower price was applied to an unpaid order, which asks for no answer (ADR-418).</summary>
     public const string OrderPriceLowered = "order-price-lowered";
 
     /// <summary>An amended order's final total, owed only above revision zero (ADR-327).</summary>

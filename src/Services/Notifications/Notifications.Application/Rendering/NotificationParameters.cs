@@ -22,7 +22,7 @@ public sealed record NotificationParameters
     /// <summary>A <c>CancelReasons</c> code; a code the map does not know renders its generic phrase.</summary>
     public string? CancelReason { get; init; }
 
-    /// <summary>The instant an answer is due by, after which the notice is not sent (ADR-417).</summary>
+    /// <summary>The instant an answer is due by, after which the notice is not sent (ADR-418).</summary>
     public DateTimeOffset? AnswerBy { get; init; }
 
     /// <summary>What the order came to before, in <see cref="Currency"/> as <see cref="Amount"/> is.</summary>

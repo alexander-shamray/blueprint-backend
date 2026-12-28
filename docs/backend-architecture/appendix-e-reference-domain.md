@@ -2542,7 +2542,7 @@ amendment waiting for the customer's answer
 ([ADR-336](adr/ADR-336-a-customer-is-told-that-an-amendment-waits-for-their-answer-by-a-notice-no-preference-switches-off-2738.md)),
 `order-price-proposed` a new price of an unpaid order waiting for the same,
 `order-price-lowered` a lower one already applied
-([ADR-417](adr/ADR-417-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md))
+([ADR-418](adr/ADR-418-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md))
 and `order-packed` an amended order's final total
 ([ADR-327](adr/ADR-327-an-amended-orders-final-total-is-an-eighth-notice-sent-on-orderpacked-above-revision-zero-2488.md))
 — and `running-out` last, a reminder about something the subject buys regularly

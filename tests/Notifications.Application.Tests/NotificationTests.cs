@@ -275,7 +275,7 @@ public class NotificationTests
     {
         // ADR-052's outcomes, the relay's two refusals, §11.7's erasure, an SMS notice with no number or a failed
         // status (ADR-294), a mail one with no mailbox (ADR-313), a push one with no device, one whose time to answer
-        // passed (ADR-417), and nothing a caller could misspell.
+        // passed (ADR-418), and nothing a caller could misspell.
         NotificationReasons.All.ShouldBe(
             [
                 "no_such_customer",
