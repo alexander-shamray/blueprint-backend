@@ -29,9 +29,15 @@ public class GrantCheckedTokenCacheTests
         using ServiceProvider services = Metrics();
         using OutboundCount counted = OutboundCounter.Refused(services);
 
+        string issued = Jwt(permissions);
+        FixedTokenCache inner = new(issued);
+
         AddressSourceRefusedException thrown = await Should.ThrowAsync<AddressSourceRefusedException>(
-            () => Cache(services, new FixedTokenCache(Jwt(permissions)))
-                .GetAsync("commerce-api", TestContext.Current.CancellationToken));
+            () => Cache(services, inner).GetAsync("commerce-api", TestContext.Current.CancellationToken));
+
+        inner.Evicted.ShouldBe(
+            [("commerce-api", issued)],
+            "a mended grant is asked for at the next read, not at expiry");
 
         // The count, never the values: a permission set in a message is a
         // configuration detail, and the message is what a log carries.
@@ -46,9 +52,11 @@ public class GrantCheckedTokenCacheTests
         using OutboundCount counted = OutboundCounter.Refused(services);
         string issued = Jwt(["orders:delivery-address"]);
 
-        (await Cache(services, new FixedTokenCache(issued))
-                .GetAsync("commerce-api", TestContext.Current.CancellationToken))
+        FixedTokenCache inner = new(issued);
+
+        (await Cache(services, inner).GetAsync("commerce-api", TestContext.Current.CancellationToken))
             .ShouldBe(issued);
+        inner.Evicted.ShouldBeEmpty();
 
         counted.Value.ShouldBe(0);
     }
@@ -93,9 +101,12 @@ public class GrantCheckedTokenCacheTests
         using ServiceProvider services = Metrics();
         using OutboundCount counted = OutboundCounter.Refused(services);
 
+        FixedTokenCache inner = new("an-opaque-token-value");
+
         AddressSourceRefusedException thrown = await Should.ThrowAsync<AddressSourceRefusedException>(() =>
-            Cache(services, new FixedTokenCache("an-opaque-token-value"))
-                .GetAsync("commerce-api", TestContext.Current.CancellationToken));
+            Cache(services, inner).GetAsync("commerce-api", TestContext.Current.CancellationToken));
+
+        inner.Evicted.ShouldBe([("commerce-api", "an-opaque-token-value")]);
 
         // The token is a credential, and the message is what a log carries.
         thrown.Message.ShouldNotContain("an-opaque-token-value");

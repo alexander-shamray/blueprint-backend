@@ -49,7 +49,7 @@ public sealed partial class GrantCheckedTokenCache(
 
         string[] granted =
         [
-            .. Read(token)
+            .. Read(scope, token)
                 .Claims
                 .Where(c => c.Type == "permission")
                 .Select(c => c.Value)
@@ -58,6 +58,8 @@ public sealed partial class GrantCheckedTokenCache(
 
         if (!granted.SequenceEqual(Grant, StringComparer.Ordinal))
         {
+            // Else the cache hands the same token to every caller until it expires, after the realm is put right.
+            inner.Evict(scope, token);
             metrics.Refused();
             GrantIsWrong(log);
 
@@ -72,7 +74,7 @@ public sealed partial class GrantCheckedTokenCache(
 
     /// <summary>Read, never validated: this host is not the token's audience, and a signature sizes no grant.</summary>
     /// <remarks>The parser's exception is dropped, as its message can quote the token (§13.4).</remarks>
-    private JwtSecurityToken Read(string token)
+    private JwtSecurityToken Read(string scope, string token)
     {
         try
         {
@@ -80,6 +82,7 @@ public sealed partial class GrantCheckedTokenCache(
         }
         catch (ArgumentException)
         {
+            inner.Evict(scope, token);
             metrics.Refused();
             TokenIsUnreadable(log);
 
