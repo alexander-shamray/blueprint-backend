@@ -40,7 +40,7 @@ public sealed class FulfilmentWorker(
     /// <remarks><see cref="CarrierPacingOptions"/> carries the batch a host runs on (ADR-157).</remarks>
     public const int ClaimBatchSize = 1;
 
-    /// <summary>An erasure writes the row twice and a cancellation once, so all three may land under one pass.</summary>
+    /// <summary>An erasure writes the row twice and a cancellation once, and all may land in one pass.</summary>
     private const int PendingCommitAttempts = 4;
 
     /// <summary>By default longer than a pass's three calls, so a slow pass is not re-claimed under itself.</summary>

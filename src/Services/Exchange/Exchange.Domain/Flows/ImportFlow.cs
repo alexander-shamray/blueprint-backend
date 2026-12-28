@@ -43,8 +43,8 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
 
     /// <summary>When the flow was first tried, whatever came of it: the age of one that has never been read to its end
     /// counts from here, since each first page moves <see cref="FullStartedAt"/>.</summary>
-    /// <remarks>Products or prices tried again after a long silence, before any page, start over: the connector may have
-    /// stopped offering them meanwhile.</remarks>
+    /// <remarks>Products or prices tried again after a silence past <see cref="FlowPace.StaleAfter"/>, before any page,
+    /// start over: the connector may have stopped offering them.</remarks>
     public DateTimeOffset? FirstTriedAt { get; private set; }
 
     /// <summary>When the read of everything under way began.</summary>
