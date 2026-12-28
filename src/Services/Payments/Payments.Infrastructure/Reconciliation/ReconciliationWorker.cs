@@ -111,7 +111,15 @@ public sealed class ReconciliationWorker(
             try
             {
                 DateTimeOffset next = now + ReconciliationSchedule.Delay(work.CheckAttempts, outcome, pacing);
-                await claims.ReleaseAsync(work.Payment, work.LockedUntil, next, ct);
+
+                // The outcomes of a pass that found late money and has asked for its return, or been refused it.
+                bool answered = outcome is ReconciliationOutcomes.Returning or ReconciliationOutcomes.Unreturned;
+                await claims.ReleaseAsync(
+                    work.Payment,
+                    work.LockedUntil,
+                    answered ? null : work.NextCheckAt,
+                    next,
+                    ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
