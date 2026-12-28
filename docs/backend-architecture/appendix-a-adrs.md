@@ -427,6 +427,7 @@ decision looks wrong.
 | **ADR-418** | [How long an order's price is held follows rules from a file that reloads (#3192), amending ADR-113, ADR-128, ADR-187 and ADR-402](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md) |
 | **ADR-419** | [A customer is told that the price of an unpaid order changed, and by when to answer (#3191), amending ADR-120, ADR-244, ADR-270, ADR-294, ADR-336 and ADR-416](adr/ADR-419-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md) |
 | **ADR-420** | [An unpaid order's held price is compared with the current one, and a higher one is its customer's to accept (#3193), amending ADR-335 and ADR-345](adr/ADR-420-an-unpaid-orders-held-price-is-compared-and-a-higher-one-is-its-customers-to-accept-3193.md) |
+| **ADR-421** | [A telephone code signs in no holder of a role, and a number has a day's allowance of typed codes (#3014), amending ADR-303](adr/ADR-421-a-telephone-code-signs-in-no-holder-of-a-role-and-a-number-has-a-days-allowance-of-typed-codes-3014-amending-adr-303.md) |
 
 ---
 
