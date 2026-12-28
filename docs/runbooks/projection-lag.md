@@ -60,9 +60,10 @@ it before anything else.
 This alert never fires for any of the three. A price that reached
 `ordering.ProductPrices` late has an alert of its own, `PriceCopyLate`, and
 [`price-copy-late.md`](price-copy-late.md) is its procedure, which also names
-the alerts that see a price still on its way. The other two have no direct
-signal, as [§13.7](../backend-architecture/13-observability.md) records: if
-their rows are stale, nothing says so.
+the alerts that see a price still on its way. Those see the other two's events
+as well, since all three come over `ordering-catalog-events`, but nothing
+measures how late their rows are
+([§13.7](../backend-architecture/13-observability.md)).
 
 ## Find the throwing handler
 
