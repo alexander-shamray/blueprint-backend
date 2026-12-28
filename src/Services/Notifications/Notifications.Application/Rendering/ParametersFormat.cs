@@ -5,13 +5,17 @@ namespace Notifications.Application.Rendering;
 
 /// <summary>The parameters as a row stores them: a JSON object whose <c>v</c> member is its version.</summary>
 /// <remarks>
-/// A stored row outlives the code that wrote it, so the reader refuses any version but its own rather than guess, and
-/// a new member is a new version beside this one, as §9.2 versions a contract (ADR-053 rule 4).
+/// A stored row outlives the code that wrote it, so the reader refuses a version it does not know rather than guess,
+/// and a new member is a new version beside the others, as §9.2 versions a contract (ADR-053 rule 4).
 /// </remarks>
 public static class ParametersFormat
 {
-    /// <summary>The one version this code writes and the only one it reads.</summary>
-    public const int Version = 1;
+    /// <summary>What every row is written as unless it uses a member the version lacks.</summary>
+    /// <remarks>So a replica of the release before still reads every notice it knows (ADR-417).</remarks>
+    private const int First = 1;
+
+    /// <summary>Adds the time to answer by and the previous amount (ADR-417).</summary>
+    private const int Second = 2;
 
     private const string VersionMember = "v";
     private const string OrderIdMember = "orderId";
@@ -20,16 +24,20 @@ public static class ParametersFormat
     private const string CurrencyMember = "currency";
     private const string TrackingNumberMember = "trackingNumber";
     private const string CancelReasonMember = "cancelReason";
+    private const string AnswerByMember = "answerBy";
+    private const string PreviousAmountMember = "previousAmount";
 
     public static string Write(NotificationParameters parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
 
+        int version = parameters.AnswerBy is null && parameters.PreviousAmount is null ? First : Second;
+
         using MemoryStream buffer = new();
         using (Utf8JsonWriter json = new(buffer))
         {
             json.WriteStartObject();
-            json.WriteNumber(VersionMember, Version);
+            json.WriteNumber(VersionMember, version);
             json.WriteString(OrderIdMember, parameters.OrderId);
             json.WriteString(OccurredAtMember, parameters.OccurredAt);
 
@@ -40,6 +48,13 @@ public static class ParametersFormat
             WriteIfPresent(json, CurrencyMember, parameters.Currency);
             WriteIfPresent(json, TrackingNumberMember, parameters.TrackingNumber);
             WriteIfPresent(json, CancelReasonMember, parameters.CancelReason);
+
+            if (parameters.AnswerBy is DateTimeOffset answerBy)
+                json.WriteString(AnswerByMember, answerBy);
+
+            if (parameters.PreviousAmount is decimal previous)
+                json.WriteNumber(PreviousAmountMember, previous);
+
             json.WriteEndObject();
         }
 
@@ -57,13 +72,13 @@ public static class ParametersFormat
             JsonElement root = document.RootElement;
 
             int version = VersionOf(root);
-            if (version != Version)
+            if (version is not (First or Second))
             {
                 throw new UnreadableParametersException(
-                    $"The stored parameters are version {version}; this code reads version {Version} alone.");
+                    $"The stored parameters are version {version}; this code reads versions {First} and {Second}.");
             }
 
-            return new NotificationParameters
+            NotificationParameters parameters = new()
             {
                 OrderId = root.GetProperty(OrderIdMember).GetGuid(),
                 OccurredAt = root.GetProperty(OccurredAtMember).GetDateTimeOffset(),
@@ -72,12 +87,22 @@ public static class ParametersFormat
                 TrackingNumber = StringOrNull(root, TrackingNumberMember),
                 CancelReason = StringOrNull(root, CancelReasonMember),
             };
+
+            return version == First
+                ? parameters
+                : parameters with
+                {
+                    AnswerBy = root.TryGetProperty(AnswerByMember, out JsonElement by) ? by.GetDateTimeOffset() : null,
+                    PreviousAmount = root.TryGetProperty(PreviousAmountMember, out JsonElement previous)
+                        ? previous.GetDecimal()
+                        : null,
+                };
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or
             InvalidOperationException)
         {
             // Not chained: the reader's message can quote the stored text, and none may reach a log.
-            throw new UnreadableParametersException($"The stored parameters are not version {Version}'s shape.");
+            throw new UnreadableParametersException("The stored parameters are not their version's shape.");
         }
     }
 

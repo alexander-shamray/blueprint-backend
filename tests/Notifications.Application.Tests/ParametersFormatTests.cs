@@ -20,10 +20,36 @@ public class ParametersFormatTests
         CancelReason = "payment_timeout"
     };
 
+    private static readonly NotificationParameters Repriced = Full with
+    {
+        AnswerBy = new DateTimeOffset(2026, 10, 3, 0, 4, 59, TimeSpan.Zero),
+        PreviousAmount = 40.00m
+    };
+
     [Fact]
     public void Every_member_round_trips()
     {
         ParametersFormat.Read(ParametersFormat.Write(Full)).ShouldBe(Full);
+        ParametersFormat.Read(ParametersFormat.Write(Repriced)).ShouldBe(Repriced);
+    }
+
+    [Fact]
+    public void A_row_stored_before_version_two_reads_as_it_did()
+    {
+        const string stored =
+            """
+            {"v":1,"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02T23:59:59+00:00",
+            "amount":42.10,"currency":"KZT"}
+            """;
+
+        ParametersFormat.Read(stored).ShouldBe(
+            new NotificationParameters
+            {
+                OrderId = Guid.Parse("0199a9a0-0000-7000-8000-000000000001"),
+                OccurredAt = Full.OccurredAt,
+                Amount = 42.10m,
+                Currency = "KZT"
+            });
     }
 
     [Fact]
@@ -48,13 +74,19 @@ public class ParametersFormatTests
     }
 
     [Fact]
-    public void The_stored_object_names_its_version()
+    public void Only_a_row_that_uses_a_newer_member_is_written_as_version_two()
     {
-        JsonNode.Parse(ParametersFormat.Write(Full))!["v"]!.GetValue<int>().ShouldBe(ParametersFormat.Version);
+        // Every other notice stays readable by a replica of the release before, which reads version one alone.
+        VersionOf(Full).ShouldBe(1);
+        VersionOf(Full with { AnswerBy = Repriced.AnswerBy }).ShouldBe(2);
+        VersionOf(Full with { PreviousAmount = 40m }).ShouldBe(2);
+
+        static int VersionOf(NotificationParameters parameters) =>
+            JsonNode.Parse(ParametersFormat.Write(parameters))!["v"]!.GetValue<int>();
     }
 
     [Theory]
-    [InlineData("""{"v":2,"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02T09:00Z"}""")]
+    [InlineData("""{"v":3,"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02T09:00Z"}""")]
     [InlineData("""{"v":0,"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02T09:00Z"}""")]
     [InlineData("""{"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02T09:00:00+00:00"}""")]
     [InlineData("""{"v":"1","orderId":"0199a9a0-0000-7000-8000-000000000001"}""")]
@@ -70,7 +102,9 @@ public class ParametersFormatTests
     [InlineData("""{"v":1,"orderId":"not-a-guid","occurredAt":"2026-10-02T09:00:00+00:00"}""")]
     [InlineData("""{"v":1,"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02","amount":"1"}""")]
     [InlineData("""{"v":1,""")]
-    public void Version_one_s_shape_broken_is_refused_as_unreadable(string stored)
+    [InlineData(
+        """{"v":2,"orderId":"0199a9a0-0000-7000-8000-000000000001","occurredAt":"2026-10-02","answerBy":"soon"}""")]
+    public void A_known_version_s_shape_broken_is_refused_as_unreadable(string stored)
     {
         Should.Throw<UnreadableParametersException>(() => ParametersFormat.Read(stored));
     }
@@ -79,9 +113,10 @@ public class ParametersFormatTests
     public void The_widest_values_the_intake_keeps_fit_the_column()
     {
         // Every bounded member at its bound, and an amount at decimal's full precision.
-        NotificationParameters widest = Full with
+        NotificationParameters widest = Repriced with
         {
             Amount = decimal.MinValue,
+            PreviousAmount = decimal.MinValue,
             TrackingNumber = new string('Ә', InboundValues.MaxTrackingNumberLength),
             CancelReason = new string('r', InboundValues.MaxCodeLength)
         };
