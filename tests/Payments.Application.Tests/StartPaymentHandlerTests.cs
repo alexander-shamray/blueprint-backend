@@ -1,5 +1,6 @@
 using Common.Application;
 using Payments.Application.Intents.ApplyStartResult;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.StartPayment;
 using Payments.Application.Intents.OpenPayment;
 using Payments.Application.Provider;
@@ -167,6 +168,43 @@ public class StartPaymentHandlerTests
     }
 
     [Fact]
+    public async Task An_ended_attempt_its_provider_holds_nothing_for_has_its_end_settled()
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true));
+        _provider.ReadByKey = true;
+
+        (await Authorise()).Value.ShouldBe(StartOutcomes.NothingHeld);
+
+        _steps.ShouldBe(["open", "find", "settle"]);
+        _dispatcher.Sent.OfType<SettleUnansweredAttemptCommand>()
+            .ShouldHaveSingleItem()
+            .ShouldBe(new SettleUnansweredAttemptCommand(PaymentIntentId.First(new OrderId(Order))));
+    }
+
+    [Fact]
+    public async Task An_ended_attempt_its_provider_holds_is_undone_and_not_settled_as_unheld()
+    {
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true));
+        _provider.ReadByKey = true;
+        _provider.Held = new ProviderPayment("psp_1", ProviderPayment.Authorised, 42.10m, 0m, "EUR", []);
+
+        (await Authorise()).Value.ShouldBe(StartOutcomes.Started);
+
+        _steps.ShouldBe(["open", "find", "start", "apply"]);
+    }
+
+    [Fact]
+    public async Task A_refused_settlement_is_the_commands_refusal()
+    {
+        Error refused = Error.Rule("payments.refused", "Refused.");
+        _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true, EndIsDue: true));
+        _dispatcher.Settled = Result.Failure(refused);
+        _provider.ReadByKey = true;
+
+        (await Authorise()).Error.ShouldBe(refused);
+    }
+
+    [Fact]
     public async Task A_cancelled_payment_its_provider_holds_is_started_again_to_be_undone()
     {
         _dispatcher.Opened = Result.Success(new OpenedPayment("second", Start, true));
@@ -234,6 +272,8 @@ public class StartPaymentHandlerTests
 
         public Result Applied { get; set; } = Result.Success();
 
+        public Result Settled { get; set; } = Result.Success();
+
         public List<object> Sent { get; } = [];
 
         public Task<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct = default)
@@ -244,6 +284,7 @@ public class StartPaymentHandlerTests
             {
                 OpenPaymentCommand => Step("open", OpenedInTurn.TryDequeue(out var next) ? next : Opened),
                 ApplyStartResultCommand => Step("apply", Applied),
+                SettleUnansweredAttemptCommand => Step("settle", Settled),
                 _ => throw new NotSupportedException($"{command.GetType().Name} is not this handler's to send.")
             };
 

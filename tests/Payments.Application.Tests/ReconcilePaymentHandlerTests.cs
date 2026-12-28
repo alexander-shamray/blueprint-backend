@@ -31,7 +31,7 @@ public class ReconcilePaymentHandlerTests
         _channels = new OneChannel(_provider);
     }
 
-    private async Task<string> Reconcile(string? reference, bool closing = false)
+    private async Task<string> Reconcile(string? reference, bool closing = false, string? endedReason = null)
     {
         Result<string> result = await new ReconcilePaymentHandler(_dispatcher, _channels).HandleAsync(
             new ReconcilePaymentCommand(
@@ -41,7 +41,8 @@ public class ReconcilePaymentHandlerTests
                 42.10m,
                 "EUR",
                 closing,
-                RefundIdKey),
+                RefundIdKey,
+                endedReason),
             TestContext.Current.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
@@ -159,7 +160,8 @@ public class ReconcilePaymentHandlerTests
                 42.10m,
                 "EUR",
                 false,
-                RefundIdKey),
+                RefundIdKey,
+                null),
             TestContext.Current.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
@@ -225,6 +227,20 @@ public class ReconcilePaymentHandlerTests
                 "psp_1",
                 null,
                 new LateRefund(42.10m, "EUR", ProviderRefund.Succeeded)));
+    }
+
+    [Theory]
+    [InlineData(DeclineReasons.Repriced, DeclineReasons.Repriced)]
+    [InlineData(DeclineReasons.OrderCancelled, DeclineReasons.OrderCancelled)]
+    [InlineData(null, DeclineReasons.OrderCancelled)]
+    public async Task A_late_refund_says_why_its_payment_was_ended(string? ended, string reason)
+    {
+        _provider.Payment = Held(ProviderPayment.Captured);
+        _dispatcher.Applied = ReconciliationOutcomes.Late;
+
+        await Reconcile("psp_1", endedReason: ended);
+
+        _provider.Refunds.ShouldHaveSingleItem().Reason.ShouldBe(reason);
     }
 
     [Fact]

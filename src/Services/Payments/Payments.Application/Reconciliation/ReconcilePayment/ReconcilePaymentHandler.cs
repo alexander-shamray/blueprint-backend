@@ -83,7 +83,8 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
         return await ReturnAsync(provider, command, answer, refused, ct);
     }
 
-    /// <summary>Undoes a payment its order's cancellation, or its proposal's, ended, and records the outcome.</summary>
+    /// <summary>Undoes a payment its order's cancellation, its proposal's or a new price ended, and records the
+    /// outcome.</summary>
     /// <remarks>No unit is open (ADR-255).</remarks>
     /// <param name="refused">The refund under this service's id has failed, so none is sent again.</param>
     private async Task<Result<string>> ReturnAsync(
@@ -136,8 +137,9 @@ public sealed class ReconcilePaymentHandler(IDispatcher dispatcher, IPaymentChan
             {
                 // Less what a person already returned by hand, which is not returned twice.
                 decimal owed = held.CapturedAmount - back;
+                string reason = DeclineReasons.Ending(payment, command.EndedReason);
                 RefundResult refund = await provider.RefundAsync(
-                    new RefundRequest(refundId, held.Reference, owed, held.Currency, DeclineReasons.Ending(payment)),
+                    new RefundRequest(refundId, held.Reference, owed, held.Currency, reason),
                     ct);
 
                 if (refund is RefundResult.Accepted)

@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Payments.Application;
+using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
 using Payments.Domain.Orders;
@@ -448,6 +449,15 @@ public sealed class HttpPaymentProviderTests : IClassFixture<HttpPaymentProvider
         worst.ShouldBeLessThan(
             ProviderHop.TotalRequestTimeout,
             "the Web.Bff's PricingHop argument: a total that cancels the last retry makes the retry count a fiction");
+    }
+
+    [Fact]
+    public void An_ended_attempts_wait_outlasts_any_start_begun_before_it()
+    {
+        PaymentOrderRecord.StartInFlight.ShouldBe(TimeSpan.FromMinutes(1));
+        PaymentOrderRecord.StartInFlight.ShouldBeGreaterThan(
+            ProviderHop.TotalRequestTimeout * 2,
+            "a Start that lands after the attempt was said to have ended holds money nothing is asked about");
     }
 
     [Fact]

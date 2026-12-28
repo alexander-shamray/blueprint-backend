@@ -73,6 +73,19 @@ public class EndUnansweredChecksHandlerTests
     }
 
     [Fact]
+    public async Task An_ended_attempt_that_has_not_said_so_keeps_its_checks()
+    {
+        // The last check by the payment's age may come seconds after the end, while a Start is still in flight.
+        PaymentIntent intent = Opened();
+        intent.EndAttempt(Now, settled: false).ShouldBeTrue();
+
+        (await End(intent)).ShouldBe(ReconciliationOutcomes.Stale);
+
+        intent.NextCheckAt.ShouldBe(Now);
+        intent.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_payment_that_owes_no_check_is_left_as_it_is()
     {
         PaymentIntent intent = Opened();

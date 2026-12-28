@@ -7,7 +7,7 @@ namespace Payments.Application.Reconciliation.ReconcilePayment;
 /// <remarks>Opens no unit, as the provider is asked with none open (ADR-235); not keyed, the lock guards it.</remarks>
 /// <param name="Reference">Null for an intent with no answer to Start, which is started again or asked about.</param>
 /// <param name="Closing">The last check of a cancelled payment: nothing found ends its checks.</param>
-/// <param name="RefundIdKey">The payment's own, which a supplement's late refund is named by (ADR-372).</param>
+/// <param name="EndedReason">Why the payment was ended, which its late refund says; null for one that was not.</param>
 public sealed record ReconcilePaymentCommand(
     PaymentIntentId Payment,
     string Channel,
@@ -15,5 +15,6 @@ public sealed record ReconcilePaymentCommand(
     decimal Amount,
     string Currency,
     bool Closing,
-    Guid RefundIdKey)
+    Guid RefundIdKey,
+    string? EndedReason)
     : ICommand<Result<string>>, ISpansUnitsOfWork;

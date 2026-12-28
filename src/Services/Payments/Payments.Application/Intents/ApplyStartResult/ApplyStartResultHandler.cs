@@ -11,8 +11,8 @@ namespace Payments.Application.Intents.ApplyStartResult;
 
 /// <summary>Applies the provider's answer to Start under the order's lock, by the intent's status (ADR-235).</summary>
 /// <remarks>
-/// The order may have been cancelled while the provider was asked. The cancellation raised the verdict
-/// (ADR-049), so an answer found then is undone at the provider and raises nothing.
+/// An answer for an order cancelled meanwhile is undone and raises nothing, since the cancellation raised the
+/// verdict (ADR-049). An attempt ended meanwhile has not said so, and does here once nothing is held.
 /// </remarks>
 public sealed class ApplyStartResultHandler(
     IPaymentOrderStore orders,
@@ -122,8 +122,12 @@ public sealed class ApplyStartResultHandler(
             _ => null
         };
 
+        // Nothing was opened, and a repeat of the key is given this same answer, so an ended attempt holds nothing.
         if (undone is null)
+        {
+            intent.SettleEndedAttempt(now);
             return Result.Success();
+        }
 
         // The void key and the refund id make a retry of this unit a replay at the provider. The cancellation's
         // decline is already out, so a failed return rolls back and faults; a replay from the error queue asks again.

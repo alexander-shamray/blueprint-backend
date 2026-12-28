@@ -132,7 +132,8 @@ public sealed class ReconciliationRaceTests(ServiceFixture fixture) : IAsyncLife
                     42.10m,
                     "EUR",
                     false,
-                    Guid.NewGuid()),
+                    Guid.NewGuid(),
+                    null),
                 Ct);
 
         result.IsSuccess.ShouldBeTrue();

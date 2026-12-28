@@ -1,5 +1,6 @@
 using Common.Application;
 using Payments.Application.Intents.ApplyStartResult;
+using Payments.Application.Intents.EndAttempt;
 using Payments.Application.Intents.OpenPayment;
 using Payments.Application.Provider;
 
@@ -45,6 +46,15 @@ public sealed class StartPaymentHandler(IDispatcher dispatcher, IPaymentChannels
             (await provider.CapabilitiesAsync(ct)).ReadByKey &&
             await provider.FindAsync(start.IdempotencyKey, ct) is null)
         {
+            // Before then the read may be ahead of a Start still in flight, and the check it owes asks again.
+            if (opened.Value.EndIsDue)
+            {
+                Result settled = await dispatcher.SendAsync(new SettleUnansweredAttemptCommand(command.Payment), ct);
+
+                if (settled.IsFailure)
+                    return Result.Failure<string>(settled.Error);
+            }
+
             return Result.Success(StartOutcomes.NothingHeld);
         }
 

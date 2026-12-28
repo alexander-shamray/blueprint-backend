@@ -148,7 +148,8 @@ public sealed class ReconciliationWorker(
                     work.Amount,
                     work.Currency,
                     closing,
-                    work.RefundIdKey),
+                    work.RefundIdKey,
+                    work.EndedReason),
                 ct);
 
             if (result.IsSuccess)
