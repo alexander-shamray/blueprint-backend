@@ -146,7 +146,15 @@ public sealed class ApplyStartResultHandler(
             await provider.VoidAsync(new VoidRequest(intent.Id.Key, undone), ct);
         }
 
-        intent.RecordSettledReference(undone, now);
+        // An answer that waited for the customer held nothing, so a hold reported after its void is news (ADR-255).
+        UndoneStart? how = command.Answer switch
+        {
+            StartResult.Captured => UndoneStart.Refunded,
+            StartResult.Authorised => UndoneStart.Voided,
+            _ => null
+        };
+
+        intent.RecordSettledReference(undone, now, how);
         UndoneAfterCancellation(log, order.Value, undone, null);
 
         return Result.Success();

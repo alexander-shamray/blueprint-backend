@@ -223,6 +223,14 @@ usable" above no longer holds.
 reported for a payment attempt ended for a new price is `late` too, and publishes no `PaymentReportedAfterCancellation`,
 since its order goes on.
 
+**Note, 2026-12-29.** A `late` report is news of money nobody has dealt with, and not every report for a `Cancelled`
+intent is. Where Start's answer, a hold or money, came after the order was cancelled, the unit that applied it voided
+the hold or refunded the money at once, and the intent now records which. The provider's own delayed notification of
+that hold or that money is then a `repeat` and raises no review, since nothing is left for a person to deal with. A
+capture reported after a void stays `late`, as does any report of an attempt that Start answered by waiting for its
+customer, of one its provider was only read about and showed voided, since that view does not say whether it was ever
+held, and of an intent from before the record was kept (#3014).
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -35,6 +35,10 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     /// <summary>When the provider is next asked about this payment; null once nothing is left to learn.</summary>
     public DateTimeOffset? NextCheckAt { get; private set; }
 
+    /// <summary>What was done with the hold or the money Start answered with; null where that is not known.</summary>
+    /// <remarks>ADR-241: its provider may still report that hold or that money, which is then nothing new.</remarks>
+    public UndoneStart? UndoneStart { get; private set; }
+
     /// <summary>When money paid after the cancellation was reported, which is done once (ADR-252).</summary>
     public DateTimeOffset? PaidAfterCancellationReportedAt { get; private set; }
 
@@ -387,7 +391,7 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
     }
 
     /// <summary>The provider's payment that was undone after the cancellation, so it is not undone twice.</summary>
-    public bool RecordSettledReference(string reference, DateTimeOffset now)
+    public bool RecordSettledReference(string reference, DateTimeOffset now, UndoneStart? undone = null)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new DomainException("A settled payment needs the provider's reference.");
@@ -396,6 +400,7 @@ public sealed class PaymentIntent : AggregateRoot<PaymentIntentId>
             return false;
 
         Reference = reference;
+        UndoneStart = undone;
         NextCheckAt = null;
         SettleEndedAttempt(now);
         return true;

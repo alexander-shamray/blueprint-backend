@@ -1381,7 +1381,8 @@ decline `Compensating` waits on
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md));
 no command undoes an authorisation, so the saga escalates through
 `FlagOrderForReview` instead. A payment a provider reports after that
-cancellation is not the saga's to see: Payments publishes
+cancellation, and that was not already given back when Start's answer was
+applied, is not the saga's to see: Payments publishes
 `PaymentReportedAfterCancellation`, which Ordering consumes on
 `ordering-commands` and raises as a review of its own
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)),

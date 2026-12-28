@@ -124,6 +124,45 @@ public class ProviderVerdictTests
         intent.DomainEvents.ShouldHaveSingleItem();
     }
 
+    private static PaymentIntent Undone(UndoneStart? how)
+    {
+        PaymentIntent intent =
+            PaymentIntent.Open(PaymentIntentId.First(OrderId.New()), 42.10m, "EUR", "default", Now);
+        intent.Cancel(Now).ShouldBeTrue();
+        intent.RecordSettledReference("psp_1", Now, how).ShouldBeTrue();
+        intent.ClearDomainEvents();
+        return intent;
+    }
+
+    [Theory]
+    [InlineData(UndoneStart.Voided, ProviderNotification.Authorised)]
+    [InlineData(UndoneStart.Refunded, ProviderNotification.Authorised)]
+    [InlineData(UndoneStart.Refunded, ProviderNotification.Captured)]
+    public void A_delayed_report_of_what_was_already_given_back_is_a_repeat(UndoneStart how, string kind)
+    {
+        PaymentIntent intent = Undone(how);
+
+        ProviderVerdict.Apply(intent, Reported(kind), true, null, Now).ShouldBe(NotificationOutcomes.Repeat);
+
+        intent.DomainEvents.ShouldBeEmpty("nobody is told of money that is already back");
+        intent.NextCheckAt.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(UndoneStart.Voided, ProviderNotification.Captured, 42.10)]
+    [InlineData(UndoneStart.Refunded, ProviderNotification.Captured, 50.00)]
+    [InlineData(null, ProviderNotification.Authorised, 42.10)]
+    [InlineData(null, ProviderNotification.Captured, 42.10)]
+    public void Money_the_undoing_did_not_give_back_is_still_late(UndoneStart? how, string kind, decimal amount)
+    {
+        PaymentIntent intent = Undone(how);
+
+        ProviderVerdict.Apply(intent, Reported(kind, amount), true, null, Now).ShouldBe(NotificationOutcomes.Late);
+
+        intent.DomainEvents.ShouldHaveSingleItem();
+        intent.NextCheckAt.ShouldBe(Now, "the reconciliation loop returns it");
+    }
+
     [Fact]
     public void A_capture_of_an_authorisation_its_cancelled_order_voided_is_late()
     {
