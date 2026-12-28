@@ -40,20 +40,22 @@ armed for, so an old one is told from a live one. A changed price takes today's 
 
 **Files:**
 - Modify: `src/Services/Ordering/Ordering.Infrastructure/Messaging/OrderFulfilmentSaga.cs`, `OrderFulfilmentState.cs`,
-  the `PaymentTimeoutExpired` message; `Persistence/OrderFulfilmentStateConfiguration.cs`; the migration
-  `AddSagaPriceHold`
+  `PaymentAuthorisationExpired` in `FulfilmentTimeouts.cs`; `Persistence/OrderFulfilmentStateConfiguration.cs`; the
+  migration `AddSagaPriceHold`
 - Test: `tests/Ordering.Application.Tests/OrderFulfilmentSagaPriceHoldTests.cs` over `OrderFulfilmentSagaHarness`;
   `tests/Ordering.Api.Tests/ScheduledPriceHoldTests.cs` beside `ScheduledStockTimeoutTests`
 
-**Interfaces, produced:** `OrderFulfilmentState` gains `PriceHeldUntil`, `PriceLimit`, `PaymentAttempt` (1) and
-`PriceCheckPending`. `PaymentTimeoutExpired` gains optional `DateTimeOffset? HeldUntil`.
+**Interfaces, produced:** `OrderFulfilmentState` gains `PriceHeldUntil`, `PriceLimit`, `PaymentAttempt` (1),
+`PriceCheckPending` and `PaymentWaitEndsAt`. `PaymentAuthorisationExpired` gains optional `DateTimeOffset? ArmedFor`.
+The series' *The timers* gives the rule; the limit and the deadline come from `OrderPlaced`.
 
 - [ ] **Step 1: Prove what the package does.** A test on the real broker: arm, re-arm in the same state, and see which
   messages reach the saga and which token they carry. Confirm the overload of `Schedule` that takes a delay for each
   message on the pinned MassTransit version, from its documentation or source. Write both answers in the ADR.
 - [ ] **Step 2: Write the failing tests.** `OrderPlaced` with a deadline arms the payment timer for it once stock is
   reserved, and one already past fires at once; without one the delay is `PaymentTimeoutDelay`. An expiry whose
-  `HeldUntil` is not the saga's current deadline changes nothing.
+  `ArmedFor` is not `PaymentWaitEndsAt` changes nothing, in `AwaitingPayment` and in `Compensating`; the one armed on
+  entering `Compensating` ends that wait as today's does.
 - [ ] **Step 3: See them fail, implement, see them pass. Commit** —
   `feat(ordering): the saga waits for a payment until the order's price is no longer held`
 
@@ -76,7 +78,7 @@ armed for, so an old one is told from a live one. A changed price takes today's 
   | `OrderPricesMoved` | Today's payment timeout |
   | `PaymentAuthorised`, `PaymentDeclined`, check pending | As without a check |
   | `OrderCancelled` | `Compensating`, with the timer armed for `PaymentTimeoutDelay` |
-  | `OrderPriceHoldExtended` in `Compensating` or later | Ignored |
+  | `OrderPriceHoldExtended` or `OrderPricesMoved` in `AwaitingConfirmation`, `Compensating` or later | Ignored; discarded where the saga is gone |
 
 - [ ] **Step 2: See them fail, implement, see them pass.** Every (state, event) pair that `SagaCoverageTests` lists is
   covered or named.
@@ -108,7 +110,8 @@ armed for, so an old one is told from a live one. A changed price takes today's 
 ### Task 4: The ADR and the chapter
 
 - [ ] **Step 1: Write the ADR** (amends ADR-021 on its volume rule and on reading an expiry's own instant, and ADR-128).
-- [ ] **Step 2: Amend §9's saga**: diagram, waits table, state columns, the buyer-status table, and Appendix E's E.5.3.
+- [ ] **Step 2: Amend §9's saga**: diagram, waits table, state columns, the buyer-status table, and Appendix E's E.5.3
+  and E.1.1, whose Ordering *Consumes* cell gains `OrderPriceHoldExtended` and `OrderPricesMoved`.
 - [ ] **Step 3: Run what `docs/harness-local.md` *Ship checks* names for class C, the Ordering and Payments suites,
   `Platform.IntegrationTests` and the game-day suite.** Expected: pass.
 - [ ] **Step 4: Commit** — `docs(ordering): the saga's wait for a payment follows the order's own deadline`

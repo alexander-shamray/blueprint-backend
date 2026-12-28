@@ -86,10 +86,11 @@ public PriceComparison Compare(IReadOnlyDictionary<ProductId, CurrentPrice> pric
 ```csharp
 // Order; each returns without effect unless AwaitingPayment with a hold, on the attempt named
 public void CheckHeldPrices(int attempt, PriceComparison comparison, DateTimeOffset now);
-public void Reprice(int attempt, PriceComparison comparison, TimeSpan consentTimeout, decimal ceiling, DateTimeOffset now);
+public void Reprice(int attempt, PriceComparison comparison, TimeSpan consentTimeout, decimal ceiling,
+    DateTimeOffset now);
 public void ExpirePriceWait(int attempt, DateTimeOffset now);
-public Result AcceptPrice(ProposalId proposal, DateTimeOffset now);
-public Result DeclinePrice(ProposalId proposal, DateTimeOffset now);
+public void AcceptPrice(ProposalId proposal, DateTimeOffset now);
+public void DeclinePrice(ProposalId proposal, DateTimeOffset now);
 ```
 
   Domain events, one for each contract: hold extended, prices moved, price proposed, price proposal closed, repriced.
@@ -101,8 +102,8 @@ public Result DeclinePrice(ProposalId proposal, DateTimeOffset now);
     ended, so a new one is needed.
   - A new total at the ceiling or above cancels as `price_declined`, with no proposal.
   - An acceptance applies the proposal's own prices, whatever is current by then, and sets the deadline by `NewWindow`.
-  - The same answer again succeeds and raises nothing. The other answer, or one after `ExpiresAt`, is
-    `OrderErrors.ProposalClosed`.
+  - The same answer again succeeds and raises nothing. The other answer, or one after `ExpiresAt`, throws
+    `DomainException`, as the amendment's does; Task 3's handler returns `OrderErrors.ProposalClosed`.
   - `Cancel` with a proposal open closes it as `cancelled`. `ConfirmPayment` with one open is a defect and throws.
   - *Repriced* carries `PreviousTotalAmount`, and `ProposalId` only after an acceptance.
 - [ ] **Step 2: See them fail, implement, see them pass.** `_authorisationAmount` moves with the prices, since

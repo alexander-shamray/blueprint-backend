@@ -30,7 +30,7 @@ last.
 
 | Contract | Members |
 |---|---|
-| `OrderPlaced` | gains optional `DateTimeOffset? PriceHeldUntil` |
+| `OrderPlaced` | gains optional `DateTimeOffset? PriceHeldUntil` and `DateTimeOffset? PriceLimit`; both or neither |
 | `OrderPriceHoldExtended` | `OrderId`, `int Attempt`, `PriceHeldUntil` |
 | `OrderPriceProposed` | `OrderId`, `ProposalId`, `int Attempt` (the attempt an acceptance starts), `HeldTotalAmount`, `TotalAmount`, `HeldAuthorisationAmount`, `AuthorisationAmount`, `Currency`, `ExpiresAt`, `IReadOnlyList<ProposedPrice> Lines` |
 | `ProposedPrice` | `LineId`, `ProductId`, `HeldUnitPrice`, `UnitPrice`; changed lines only |
@@ -89,8 +89,19 @@ AwaitingPrice
    OrderCancelled --------> Compensating, with no payment verdict owed
 ```
 
-`OrderCancelled` leads to `Compensating` from every state. Until 3d merges, 3c sends `OrderPricesMoved` down today's
-payment-timeout path.
+`OrderCancelled` leads to `Compensating` from each of these three; the later states keep what they do today,
+`Confirmed`'s review among it. Until 3d merges, 3c sends `OrderPricesMoved` down today's payment-timeout path.
+
+**The timers.** A message once armed always arrives (ADR-021), so for a saga with a deadline each arming of any timer
+stores the instant it ends at on the saga, and the message carries the same instant as `ArmedFor`. An expiry whose
+`ArmedFor` is not the stored instant changes nothing, in whatever state it lands. The hold's deadline, the backstops
+and the wait in `Compensating` are all armed this way. A message with no `ArmedFor` belongs to a saga with no deadline
+and is taken as today. Every way into `Compensating` arms the payment timer for `PaymentTimeoutDelay`.
+
+**What arrives late.** An event with no transition in its state faults. So `OrderPriceHoldExtended`,
+`OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced` are ignored in every state that has no row for them, and
+discarded where the saga is gone. `StockReleased` may come before `OrderCancelled` (§9.6): in the two new states it
+sets `CancellationObserved`, as in `AwaitingPayment`.
 
 ## Rules from ADR-413 that bind 3b, 3c and 3d
 

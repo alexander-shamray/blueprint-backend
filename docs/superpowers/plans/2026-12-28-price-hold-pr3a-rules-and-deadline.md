@@ -48,9 +48,11 @@ part 3c.
 
 ```csharp
 public enum PriceMeasure { UnitPrice, OrderTotal }
-public sealed record PriceHoldRule(string Currency, PriceMeasure Measure, decimal? From, decimal? Below, TimeSpan Window);
+public sealed record PriceHoldRule(string Currency, PriceMeasure Measure, decimal? From, decimal? Below,
+    TimeSpan Window);
 public sealed record PriceHoldRules(
-    bool Enabled, TimeSpan DefaultWindow, IReadOnlyList<PriceHoldRule> Rules, TimeSpan ConsentTimeout, TimeSpan OverallLimit)
+    bool Enabled, TimeSpan DefaultWindow, IReadOnlyList<PriceHoldRule> Rules, TimeSpan ConsentTimeout,
+    TimeSpan OverallLimit)
 {
     public static readonly TimeSpan MinimumWindow = TimeSpan.FromMinutes(10);
     public static PriceHoldRules Off { get; }
@@ -119,9 +121,9 @@ public static class PriceHoldTimes
 **Interfaces, produced:** `Order.PriceHeldUntil`, `PriceWindow`, `PriceLimit`, all null without a hold;
 `Order.PaymentAttempt`, 1. `Order.Place` gains `PriceHoldRules? hold = null`.
 
-- [ ] **Step 1: Write the failing tests.** Off: all three are null and `OrderPlaced` carries no deadline. On: `now` plus
-  the window, and the limit at `now` plus `OverallLimit`; `OrderPlaced.PriceHeldUntil` equals the stored one. The rules
-  change between two placements: the first order keeps its own. A refused `QuotedTotal` stores nothing.
+- [ ] **Step 1: Write the failing tests.** Off: all three are null and `OrderPlaced` carries neither. On: `now` plus
+  the window, and the limit at `now` plus `OverallLimit`; `OrderPlaced` carries both, equal to the stored ones. The
+  rules change between two placements: the first order keeps its own. A refused `QuotedTotal` stores nothing.
 - [ ] **Step 2: See them fail, then implement.** The window is judged on each line's `UnitPrice` and the order's
   `Total`, after the `QuotedTotal` check. Columns are nullable, or defaulted for the attempt, so a pod of the release
   before still inserts.
