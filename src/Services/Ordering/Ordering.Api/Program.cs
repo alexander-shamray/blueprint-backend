@@ -26,6 +26,8 @@ public partial class Program
             o.ValidateScopes = true;
         });
 
+        // Before the defaults, whose reporter logs a reload of it that failed.
+        builder.Configuration.AddPriceHoldFile();
         builder.AddCommonWebDefaults();                 // §13.2
         builder.Services.AddOrderingApplication();       // §6.2
         builder.Services.AddOrderingInfrastructure(builder.Configuration);   // §4.2, §7.1

@@ -12,13 +12,15 @@ public static class SwitchFile
 {
     /// <summary>Optional and followed while the host runs, as ADR-113 and ADR-119 decide.</summary>
     /// <remarks><paramref name="unreadKey"/> holds why the file cannot be read, for as long as a reload has kept the
-    /// switches last read in its place (§13.5).</remarks>
+    /// switches last read in its place (§13.5), and <paramref name="readKey"/> the path for as long as the file is
+    /// there, for a caller that is not to take a removed file for an empty one.</remarks>
     public static IConfigurationBuilder AddSwitchFile(
         this IConfigurationBuilder configuration,
         string path,
         Func<string, bool> admits,
-        string? unreadKey = null) =>
-        configuration.Add(new Source(path, admits, unreadKey) { Optional = true, ReloadOnChange = true });
+        string? unreadKey = null,
+        string? readKey = null) =>
+        configuration.Add(new Source(path, admits, unreadKey, readKey) { Optional = true, ReloadOnChange = true });
 
     /// <summary>The failed reloads nobody has reported yet, each handed out once.</summary>
     internal static IReadOnlyCollection<string> TakeFailures(IConfiguration configuration) =>
@@ -26,7 +28,8 @@ public static class SwitchFile
             ? [.. root.Providers.OfType<Provider>().Select(p => p.TakeFailure()).OfType<string>()]
             : [];
 
-    private sealed class Source(string path, Func<string, bool> admits, string? unreadKey) : JsonConfigurationSource
+    private sealed class Source(string path, Func<string, bool> admits, string? unreadKey, string? readKey)
+        : JsonConfigurationSource
     {
         /// <remarks>
         /// The file provider is resolved on each build, since a <see cref="ConfigurationManager"/> disposes the
@@ -40,7 +43,7 @@ public static class SwitchFile
             var watched = FileProvider as IDisposable;
             EnsureDefaults(builder);
 
-            return new Provider(this, watched, path, admits, unreadKey);
+            return new Provider(this, watched, path, admits, unreadKey, readKey);
         }
     }
 
@@ -49,7 +52,8 @@ public static class SwitchFile
         IDisposable? watched,
         string path,
         Func<string, bool> admits,
-        string? unreadKey)
+        string? unreadKey,
+        string? readKey)
         : JsonConfigurationProvider(source)
     {
         private bool _loaded;
@@ -74,6 +78,8 @@ public static class SwitchFile
                 // Parsed apart, since a read during a reload would see a key the filter has yet to drop.
                 Data = Parsed.From(stream).Where(pair => admits(pair.Key))
                     .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+                if (readKey is not null)
+                    Data[readKey] = path;
             }
             catch (Exception ex) when (_loaded)
             {
