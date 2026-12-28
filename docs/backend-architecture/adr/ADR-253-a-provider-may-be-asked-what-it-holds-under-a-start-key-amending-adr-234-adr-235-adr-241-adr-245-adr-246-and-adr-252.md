@@ -137,6 +137,11 @@ owed" above no longer holds for them.
 raises it for an intent that is `Unreturned`, and `ApplyStartResultHandler` for a
 payment already cancelled whose refund was not made at once.
 
+**Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: an
+attempt ended for a new price is checked as a cancelled order's payment is, but once its end was said a channel that
+does not offer the read is sent no further Start for it. A payment read as voided under the key once no Start is in
+flight is recorded and not started again.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -123,6 +123,11 @@ customer and is started between two units as the first payment is.
 a start answered `captured` no longer keeps ADR-234's rule of a refund and a
 decline. It is the verdict and the capture at once.
 
+**Amended by [ADR-413](ADR-413-an-orders-unpaid-payment-may-be-ended-and-attempted-again-at-a-new-amount.md)**: an
+order's first payment may be attempted again, each attempt an intent of its own. An unpaid one is ended as `Cancelled`
+without the `PaymentDeclined` a cancellation publishes, and an answer to Start that finds it so ended says that it
+ended.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
