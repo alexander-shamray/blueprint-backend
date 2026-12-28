@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Every check in the realm gate, against a realm built to fail it, with one positive control on the fixture. Three
-cases ask what the gate was looking at instead: the lifetime's source, the paths it reads, a realm with no clients.
+"""Every check in the realm gate, against a realm built to fail it from a fixture shown clean first. Some cases ask
+what the gate was looking at instead, as the lifetime's source, the paths it reads and a realm with no clients.
 
     py -3.14 -m unittest discover -s deploy/keycloak"""
 

@@ -54,9 +54,9 @@ SOURCE_INPUTS = [
 
 # A service's broker account is its name plus this suffix, and the contract
 # namespace it OWNS follows from the same name: `catalog-svc` owns
-# `Common.Contracts.Catalog.V1:`. Derived rather than listed, for the reason
-# the docstring gives. The floors in main() assert the derivation resolves, so
-# a misnamed account fails loudly instead of matching nothing.
+# `Common.Contracts.Catalog.V1:`. Derived rather than listed, since a list
+# would miss a service the scaffold adds. The floors in main() assert the
+# derivation resolves, so a misnamed account fails instead of matching nothing.
 USER_SUFFIX = "-svc"
 
 # MassTransit's own exchanges, which every service declares and writes. Fault
