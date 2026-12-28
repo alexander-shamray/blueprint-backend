@@ -92,8 +92,8 @@ public sealed class SmsReceiptWorker(
         LoggerMessage.Define<Guid, Guid>(
             LogLevel.Information,
             new EventId(7, nameof(Unconfirmed)),
-            "Notification {NotificationId} on order {OrderId} was read past its horizon with no final status; it is " +
-            "sent, and nothing is known of the handset.");
+            "Notification {NotificationId} on order {OrderId} ended its status reads with no final status; it " +
+            "is sent, and nothing is known of the handset.");
 
     private static readonly Action<ILogger, Guid, Guid, Exception?> Outgrown =
         LoggerMessage.Define<Guid, Guid>(
