@@ -14,6 +14,9 @@ namespace Common.Assistant.Anthropic;
 /// </summary>
 internal sealed class StreamMapper
 {
+    // A repeated name parses by default and throws at the first read of the object, once the call is in the history.
+    private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
+
     private readonly Dictionary<long, Pending> blocks = [];
 
     private long fresh;
@@ -199,12 +202,17 @@ internal sealed class StreamMapper
 
         try
         {
-            return JsonNode.Parse(json.ToString()) as JsonObject
+            JsonObject input = JsonNode.Parse(json.ToString(), documentOptions: Strict) as JsonObject
                 ?? throw new JsonException("A tool call's input was not an object.");
+
+            // Written once here: an unpaired surrogate parses and throws at the first read, by then in the history.
+            _ = input.ToJsonString();
+
+            return input;
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            malformed ??= e;
+            malformed ??= e as JsonException ?? new JsonException("A tool call's input holds text no reader takes.", e);
 
             return null;
         }

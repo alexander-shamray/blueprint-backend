@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant.Protocol;
 using Common.Assistant.Providers;
@@ -84,6 +85,29 @@ public sealed class StreamTests
 
         events.OfType<ToolCall>().ShouldBeEmpty();
         events.Last().ShouldBe(new RoundEnd(ProviderStop.Refused, "cyber"));
+    }
+
+    // Each parses, and throws at the first read of the object: by then the call would be in the history for good.
+    [Theory]
+    [InlineData("tool-input-repeats-a-name")]
+    [InlineData("tool-input-half-character")]
+    public async Task A_tool_input_no_later_read_would_take_fails_the_round_and_is_never_a_call(string stream)
+    {
+        FakeHttp http = new FakeHttp().Stream(stream);
+        List<ProviderEvent> events = [];
+
+        await Should.ThrowAsync<JsonException>(async () =>
+        {
+            await foreach (ProviderEvent value in Provider(http).TurnAsync(
+                Given.Request(new UserMessage("open the logs")),
+                TestContext.Current.CancellationToken))
+            {
+                events.Add(value);
+            }
+        });
+
+        events.OfType<ToolCall>().ShouldBeEmpty();
+        events.OfType<RoundEnd>().ShouldBeEmpty();
     }
 
     [Fact]
