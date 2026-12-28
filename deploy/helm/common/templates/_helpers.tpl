@@ -586,7 +586,7 @@ Jurisdiction__{{ upper (substr 0 1 $key) }}{{ substr 1 (len $key) $key }}: {{ $v
 {{- end }}
 {{- end }}
 {{- if .Values.priceHold }}
-{{- /* Where the chart that renders ADR-417's file mounts it. */}}
+{{- /* Where the chart that renders ADR-418's file mounts it. */}}
 Ordering__PriceHold__File: /etc/commerce/price-hold/price-hold.json
 {{- end }}
 {{- if .Values.pricing }}

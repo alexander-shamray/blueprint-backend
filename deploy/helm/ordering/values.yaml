@@ -146,7 +146,7 @@ pricing:
       name: ordering-pricing
       key: api-key
 
-# ADR-417's price hold: how long an unpaid order's prices stand. Off, an order is
+# ADR-418's price hold: how long an unpaid order's prices stand. Off, an order is
 # held to no time. Ordering follows the file this renders, so a change rolls no
 # pod. The host checks the bounds: a running pod keeps the rules before a file
 # outside them and logs an error, and one that starts on such a file stops.

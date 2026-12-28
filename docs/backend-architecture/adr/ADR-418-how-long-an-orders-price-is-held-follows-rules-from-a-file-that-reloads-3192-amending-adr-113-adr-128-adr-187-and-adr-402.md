@@ -1,4 +1,4 @@
-# ADR-417 — How long an order's price is held follows rules from a file that reloads (#3192), amending ADR-113, ADR-128, ADR-187 and ADR-402
+# ADR-418 — How long an order's price is held follows rules from a file that reloads (#3192), amending ADR-113, ADR-128, ADR-187 and ADR-402
 
 **Decision.** An order is placed with a time until which its prices are held, by rules an operator changes while
 Ordering runs. The hold is off as shipped, and an order placed while it is off is held to no time.

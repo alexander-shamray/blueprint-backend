@@ -424,7 +424,7 @@ decision looks wrong.
 | **ADR-415** | [A changed price records how late it reached Ordering](adr/ADR-415-a-changed-price-records-how-late-it-reached-ordering.md) |
 | **ADR-416** | [The buyer's order shows until when its price is held and the new price put to them (#3190), amending ADR-248, ADR-258, ADR-324, ADR-329, ADR-341 and ADR-413](adr/ADR-416-the-buyers-order-shows-until-when-its-price-is-held-and-the-new-price-put-to-them-3190.md) |
 | **ADR-417** | [A cancelled payment found taken is refunded as a late one, though its reference was never recorded (#3189), amending ADR-235, ADR-246, ADR-253, ADR-255, ADR-387 and ADR-413](adr/ADR-417-a-cancelled-payment-found-taken-is-refunded-as-a-late-one-though-its-reference-was-never-recorded-3189.md) |
-| **ADR-417** | [How long an order's price is held follows rules from a file that reloads (#3192), amending ADR-113, ADR-128, ADR-187 and ADR-402](adr/ADR-417-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md) |
+| **ADR-418** | [How long an order's price is held follows rules from a file that reloads (#3192), amending ADR-113, ADR-128, ADR-187 and ADR-402](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md) |
 
 ---
 
