@@ -43,6 +43,8 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
 
     /// <summary>When the flow was first tried, whatever came of it: the age of one that has never been read to its end
     /// counts from here, since each first page moves <see cref="FullStartedAt"/>.</summary>
+    /// <remarks>Products or prices tried again after a long silence, before any page, start over: the connector may have
+    /// stopped offering them meanwhile.</remarks>
     public DateTimeOffset? FirstTriedAt { get; private set; }
 
     /// <summary>When the read of everything under way began.</summary>
@@ -69,20 +71,20 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
 
         // A read under way goes on to its end, but one of changes confirms no location that has lost its figures.
         if (More && (Full || !unconfirmed))
-            return new FlowRead(Cursor, Full, ReadId, now);
+            return new FlowRead(Cursor, Full, ReadId, now, Began());
 
         if (unconfirmed || FullRequestedAt is not null || LastFullAt is not { } full || full < pace.LastFullDue(now))
-            return new FlowRead(null, Full: true, ReadId: null, now);
+            return new FlowRead(null, Full: true, ReadId: null, now, now);
 
         return LastReadAt is { } last && now < last + pace.Interval
             ? null
-            : new FlowRead(Cursor, Full: false, ReadId: null, now);
+            : new FlowRead(Cursor, Full: false, ReadId: null, now, now);
     }
 
     /// <summary>Records a page that was handed over and answered, refusals included.</summary>
     public void Took(FlowRead read, string next, bool more, Guid? readId, DateTimeOffset now, FlowPace pace)
     {
-        FirstTriedAt ??= read.At;
+        Tried(read.At, pace);
 
         if (read.After is null)
         {
@@ -114,9 +116,9 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
     /// <summary>Records a try that moved nothing.</summary>
     /// <param name="cursorLost">Whether the connector no longer holds the read or the cursor, so that everything is
     /// read again from none.</param>
-    public void Failed(DateTimeOffset now, bool cursorLost = false)
+    public void Failed(DateTimeOffset now, FlowPace pace, bool cursorLost = false)
     {
-        FirstTriedAt ??= now;
+        Tried(now, pace);
         FailingSince ??= now;
         LastFailedAt = now;
 
@@ -128,5 +130,15 @@ public sealed class ImportFlow : AggregateRoot<FlowKey>
         Full = false;
         ReadId = null;
         FullRequestedAt ??= now;
+    }
+
+    // A read of changes keeps no start of its own, and the end of the read before it is earlier.
+    private DateTimeOffset Began() => (Full ? FullStartedAt : LastReadAt) ?? DateTimeOffset.MinValue;
+
+    private void Tried(DateTimeOffset at, FlowPace pace)
+    {
+        bool silent = Kind is not FlowKind.Stock && FullStartedAt is null && at - LastFailedAt > pace.StaleAfter;
+        if (silent || FirstTriedAt is null)
+            FirstTriedAt = at;
     }
 }

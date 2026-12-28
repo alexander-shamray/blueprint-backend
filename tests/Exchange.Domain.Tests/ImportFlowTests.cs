@@ -32,13 +32,13 @@ public sealed class ImportFlowTests
     [Fact]
     public void The_first_read_is_of_everything_and_the_next_goes_on_from_its_end_once_due()
     {
-        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, Noon));
+        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, Noon, Noon));
 
         ReadWhole(Noon, "c1");
 
         _flow.NextRead(Noon.AddMinutes(5).AddTicks(-1), Pace).ShouldBeNull();
         _flow.NextRead(Noon.AddMinutes(5), Pace)
-            .ShouldBe(new FlowRead("c1", Full: false, ReadId: null, Noon.AddMinutes(5)));
+            .ShouldBe(new FlowRead("c1", Full: false, ReadId: null, Noon.AddMinutes(5), Noon.AddMinutes(5)));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class ImportFlowTests
         Guid read = Guid.CreateVersion7();
         Take(Noon, "p2", more: true, read);
 
-        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead("p2", Full: true, read, Noon));
+        _flow.NextRead(Noon, Pace).ShouldBe(new FlowRead("p2", Full: true, read, Noon, Noon));
         _flow.LastFullAt.ShouldBeNull("a read that has not ended has read nothing whole");
 
         Take(Noon.AddMinutes(2), "c1", more: false, read);
@@ -65,7 +65,7 @@ public sealed class ImportFlowTests
         DateTimeOffset due = new(2026, 12, 24, 1, 0, 0, TimeSpan.Zero);
 
         _flow.NextRead(due.AddTicks(-1), Pace)!.Full.ShouldBeFalse();
-        _flow.NextRead(due, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, due));
+        _flow.NextRead(due, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, due, due));
 
         ReadWhole(due, "c2");
 
@@ -84,7 +84,7 @@ public sealed class ImportFlowTests
     public void A_failed_try_waits_and_asks_for_the_same_page()
     {
         Take(Noon, "p2", more: true);
-        _flow.Failed(Noon);
+        _flow.Failed(Noon, Pace);
 
         _flow.NextRead(Noon + FlowPace.RetryDelay - TimeSpan.FromTicks(1), Pace).ShouldBeNull();
         _flow.NextRead(Noon + FlowPace.RetryDelay, Pace)!.After.ShouldBe("p2");
@@ -94,10 +94,10 @@ public sealed class ImportFlowTests
     public void A_lost_cursor_starts_the_flow_from_nothing()
     {
         ReadWhole(Noon, "c1");
-        _flow.Failed(Noon.AddMinutes(5), cursorLost: true);
+        _flow.Failed(Noon.AddMinutes(5), Pace, cursorLost: true);
 
         DateTimeOffset retry = Noon.AddMinutes(5) + FlowPace.RetryDelay;
-        _flow.NextRead(retry, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, retry));
+        _flow.NextRead(retry, Pace).ShouldBe(new FlowRead(null, Full: true, ReadId: null, retry, retry));
     }
 
     [Theory]
@@ -107,8 +107,8 @@ public sealed class ImportFlowTests
     {
         ReadWhole(Noon, "c1");
         DateTimeOffset failed = Noon.AddMinutes(5);
-        _flow.Failed(failed);
-        _flow.Failed(failed.AddMinutes(1));
+        _flow.Failed(failed, Pace);
+        _flow.Failed(failed.AddMinutes(1), Pace);
 
         DateTimeOffset back = failed.AddMinutes(minutes);
         Take(back, "c2", more: false);
@@ -121,7 +121,7 @@ public sealed class ImportFlowTests
     public void The_first_try_is_remembered_however_often_the_first_read_starts_over()
     {
         Take(Noon, "p2", more: true);
-        _flow.Failed(Noon.AddMinutes(1), cursorLost: true);
+        _flow.Failed(Noon.AddMinutes(1), Pace, cursorLost: true);
 
         Take(Noon.AddMinutes(8), "p2", more: true);
 
@@ -132,10 +132,57 @@ public sealed class ImportFlowTests
     [Fact]
     public void A_try_that_failed_is_the_first_try_too()
     {
-        _flow.Failed(Noon);
+        _flow.Failed(Noon, Pace);
         Take(Noon.AddMinutes(1), "c1", more: false);
 
         _flow.FirstTriedAt.ShouldBe(Noon);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Products_tried_again_after_a_long_silence_and_no_page_are_first_tried_then(bool fails)
+    {
+        _flow.Failed(Noon, Pace);
+        _flow.Failed(Noon + Pace.StaleAfter, Pace);
+        _flow.FirstTriedAt.ShouldBe(Noon, "a flow that goes on failing grows older");
+
+        DateTimeOffset offeredAgain = Noon + (Pace.StaleAfter * 2) + TimeSpan.FromTicks(1);
+        if (fails)
+            _flow.Failed(offeredAgain, Pace);
+        else
+            Take(offeredAgain, "p2", more: true);
+
+        _flow.FirstTriedAt.ShouldBe(offeredAgain);
+    }
+
+    [Fact]
+    public void A_silence_after_a_page_or_of_a_locations_stock_is_no_new_start()
+    {
+        Take(Noon, "p2", more: true);
+        _flow.Failed(Noon, Pace);
+        _flow.Failed(Noon.AddHours(1), Pace);
+        _flow.FirstTriedAt.ShouldBe(Noon);
+
+        Guid location = Guid.CreateVersion7();
+        ImportFlow stock = new(FlowKey.Stock(location), FlowKind.Stock, location);
+        stock.Failed(Noon, Pace);
+        stock.Failed(Noon.AddHours(1), Pace);
+        stock.FirstTriedAt.ShouldBe(Noon);
+    }
+
+    [Fact]
+    public void A_later_page_says_when_its_read_began_and_never_later()
+    {
+        Take(Noon, "p2", more: true);
+        _flow.NextRead(Noon.AddMinutes(3), Pace)!.Began.ShouldBe(Noon);
+        Take(Noon.AddMinutes(3), "c1", more: false);
+
+        Take(Noon.AddMinutes(9), "c2", more: true);
+
+        _flow.NextRead(Noon.AddMinutes(10), Pace)!.Began.ShouldBe(
+            Noon.AddMinutes(3),
+            "a read of changes is known to have begun after the last one ended");
     }
 
     [Fact]
@@ -149,7 +196,7 @@ public sealed class ImportFlowTests
         DateTimeOffset now = Noon.AddMinutes(6).AddSeconds(1);
 
         _flow.NextRead(now, Pace)!.After.ShouldBe("c2");
-        _flow.NextRead(now, Pace, unconfirmed: true).ShouldBe(new FlowRead(null, Full: true, ReadId: null, now));
+        _flow.NextRead(now, Pace, unconfirmed: true).ShouldBe(new FlowRead(null, Full: true, ReadId: null, now, now));
     }
 
     [Fact]
