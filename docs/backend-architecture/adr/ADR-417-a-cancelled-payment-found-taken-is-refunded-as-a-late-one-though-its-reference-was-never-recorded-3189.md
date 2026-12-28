@@ -42,7 +42,8 @@ A channel without the read by key takes one read more for each Start of a cancel
 `authorised` or `action_required`. A read that faults there leaves the payment for the next check.
 
 An ended attempt found taken before it said its end does not say it while its money is held. Where the refund is
-refused, the next attempt waits until a person has returned the money, and the checks go on past the grace until then.
+refused, the next attempt waits until the provider shows that a person has returned the money, and the checks go on past
+the grace until then. Money returned where the provider cannot show it leaves the end unsaid, which #3207 is to mend.
 
 ---
 
