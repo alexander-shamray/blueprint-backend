@@ -93,6 +93,11 @@ This amends ADR-332's consequence that no settled order is named, ADR-367's that
 nothing sends a document, and ADR-368's that Exchange exchanges no message,
 sends no sale and is not for production.
 
+**Amended by
+[ADR-423](ADR-423-a-sale-closed-by-hand-is-settled-by-a-read-that-began-after-the-close-3014.md)**:
+a closed document is settled only by a read that began after its close by the
+platform's clock too, and not by the figures' `asOf` alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

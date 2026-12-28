@@ -288,6 +288,32 @@ public sealed class ExportCycleTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_document_closed_during_a_read_waits_for_the_next_whatever_the_source_s_clock_says()
+    {
+        _erp.Answer = _ => No;
+        Guid order = await PackAsync(Line(FakeStock.Shop));
+        await DrainAsync();
+        Guid document = (await RefusedAsync()).ShouldHaveSingleItem().DocumentId;
+
+        // The read stops after its first page, and the close comes before it goes on.
+        _erp.Stock = (after, _) => after is null
+            ? FakeErp.StockPage("p2") with { More = true }
+            : throw new HttpRequestException("The connector is down.");
+        await ImportAsync();
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await SendAsync(new CloseDocumentCommand(document));
+
+        DateTimeOffset fast = _clock.GetUtcNow().AddHours(1);
+        _erp.Stock = (_, _) => FakeErp.StockPage("s") with { AsOf = fast };
+        await ImportAsync(TimeSpan.FromMinutes(1));
+        _stock.Pages.Count.ShouldBe(2);
+        _stock.Pages[^1].Settled.ShouldBeEmpty("the read began before the close");
+
+        await ImportAsync(TimeSpan.FromMinutes(1));
+        _stock.Pages[^1].Settled.ShouldBe([order]);
+    }
+
+    [Fact]
     public async Task A_number_the_source_has_counted_is_never_given_again()
     {
         _erp.Stock = (_, _) => FakeErp.StockPage("s") with { DocumentsThrough = 41 };

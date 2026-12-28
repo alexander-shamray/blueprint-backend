@@ -66,7 +66,11 @@ internal sealed class StockPages(
         // Settled with the page that ends the read: an earlier one would show a sold unit as available (ADR-332).
         IReadOnlyList<ExportState.CountedSale> counted = page.More
             ? []
-            : await sales.CountedAsync(location.LocationId, page.DocumentsThrough, page.AsOf, ct);
+            : await sales.CountedAsync(
+                location.LocationId,
+                page.DocumentsThrough,
+                page.AsOf < read.Began ? page.AsOf : read.Began,
+                ct);
 
         // Sent with no records too: the last page confirms the figures Inventory holds (ADR-332).
         IReadOnlyList<RefusedStock> answered = await stock.ImportAsync(
