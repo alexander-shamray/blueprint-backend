@@ -12,6 +12,7 @@ using Catalog.TestSupport;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Common.Infrastructure.Outbox;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -77,6 +78,64 @@ public sealed class DraftAndSuspensionHandlerTests(ServiceFixture fixture) : IAs
                 Operator,
                 SetSuspensionHandler.OperatorPermission)
             : SendAsync(new SetSuspensionCommand(Guid.CreateVersion7(), productId, side, suspended));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_barcode_written_while_a_draft_is_published_or_withdrawn_is_in_what_it_loads(bool publish)
+    {
+        Guid productId = await DraftedAsync(19.99m, "EUR");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // The writer holds what an identify holds, and has not yet written its barcode.
+        await using SqlConnection writer = new(fixture.ConnectionString);
+        await writer.OpenAsync(ct);
+        await using SqlTransaction held = (SqlTransaction)await writer.BeginTransactionAsync(ct);
+        await using SqlCommand hold = new(
+            """
+            SELECT CAST(@@SPID AS int)
+            FROM catalog.Products WITH (UPDLOCK, HOLDLOCK)
+            WHERE Id = @product;
+            """,
+            writer,
+            held);
+        hold.Parameters.AddWithValue("@product", productId);
+        int session = (int)(await hold.ExecuteScalarAsync(ct))!;
+
+        Task<Result> ending = publish
+            ? SendAsync(new PublishDraftCommand(Guid.CreateVersion7(), productId))
+            : SendAsync(new WithdrawProductCommand(Guid.CreateVersion7(), productId));
+        while (!ending.IsCompleted &&
+            await fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = {0}",
+                session) == 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+        }
+
+        await using SqlCommand write = new(
+            "INSERT INTO catalog.ProductBarcodes (ProductId, Barcode, SellerId) VALUES (@product, N'123', @seller);",
+            writer,
+            held);
+        write.Parameters.AddWithValue("@product", productId);
+        write.Parameters.AddWithValue("@seller", Seller);
+        await write.ExecuteNonQueryAsync(ct);
+        await held.CommitAsync(ct);
+
+        (await ending).IsSuccess.ShouldBeTrue();
+        if (publish)
+        {
+            OutboxMessage row = (await fixture.OutboxAsync()).Single(r => r.Lane == OutboxLane.Broker);
+            JsonSerializer.Deserialize<ProductPublished>(row.Payload, fixture.OutboxJson.Options)!
+                .Barcodes.ShouldBe(["123"]);
+        }
+        else
+        {
+            (await fixture.ScalarAsync<int>(
+                    "SELECT Value = COUNT(*) FROM catalog.ProductBarcodes WHERE SellerId IS NOT NULL"))
+                .ShouldBe(0, "a withdrawn product releases every barcode it holds (ADR-283)");
+        }
+    }
 
     [Fact]
     public async Task A_draft_is_the_callers_with_no_price_and_its_writes_stage_nothing()
