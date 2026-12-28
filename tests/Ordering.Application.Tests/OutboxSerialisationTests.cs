@@ -58,6 +58,11 @@ public class OutboxSerialisationTests
                 typeof(OrderAmendmentProposedDomainEvent),
                 typeof(OrderAmendmentAcceptedDomainEvent),
                 typeof(OrderAmendmentClosedDomainEvent),
+                typeof(OrderPriceHoldExtendedDomainEvent),
+                typeof(OrderPricesMovedDomainEvent),
+                typeof(OrderPriceProposedDomainEvent),
+                typeof(OrderPriceProposalClosedDomainEvent),
+                typeof(OrderRepricedDomainEvent),
                 typeof(PackingClaimLapsedDomainEvent),
                 typeof(OrderShippedDomainEvent),
                 typeof(OrderCancelledDomainEvent),
@@ -292,6 +297,42 @@ public class OutboxSerialisationTests
                 ProposalState.Withdrawn,
                 Raised,
                 2),
+            [typeof(OrderPriceHoldExtendedDomainEvent)] =
+                new OrderPriceHoldExtendedDomainEvent(Order, 2, Raised.AddMinutes(15), Raised),
+            [typeof(OrderPricesMovedDomainEvent)] = new OrderPricesMovedDomainEvent(Order, 2, Raised),
+            [typeof(OrderPriceProposedDomainEvent)] = new OrderPriceProposedDomainEvent(
+                Order,
+                new ProposalId(Guid.CreateVersion7()),
+                2,
+                Money.Of(17.25m, "EUR"),
+                Total,
+                Money.Of(18.25m, "EUR"),
+                Money.Of(21.50m, "EUR"),
+                [
+                    new ProposedPriceSnapshot(
+                        OrderLineId.New(),
+                        ProductId.New(),
+                        Money.Of(9.995m, "EUR"),
+                        Money.Of(10.995m, "EUR"))
+                ],
+                Raised.AddMinutes(10),
+                Raised),
+            [typeof(OrderPriceProposalClosedDomainEvent)] = new OrderPriceProposalClosedDomainEvent(
+                Order,
+                new ProposalId(Guid.CreateVersion7()),
+                ProposalState.Declined,
+                Raised),
+            [typeof(OrderRepricedDomainEvent)] = new OrderRepricedDomainEvent(
+                Order,
+                2,
+                Total,
+                Money.Of(21.50m, "EUR"),
+                Breakdown,
+                Lines,
+                Raised.AddMinutes(15),
+                Money.Of(17.25m, "EUR"),
+                new ProposalId(Guid.CreateVersion7()),
+                Raised),
             [typeof(PackingClaimLapsedDomainEvent)] =
                 new PackingClaimLapsedDomainEvent(Order, Raised.AddMinutes(-30), Raised),
             [typeof(OrderShippedDomainEvent)] =

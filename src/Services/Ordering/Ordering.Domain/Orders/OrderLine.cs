@@ -188,9 +188,8 @@ public sealed class OrderLine : Entity<OrderLineId>
     /// (ADR-339).</remarks>
     internal Money DiscountOn(Money amount) => DiscountOn(amount, UnitPrice);
 
-    /// <summary>The same with the line at <paramref name="unitPrice"/>, which <paramref name="amount"/> is at.</summary>
-    /// <remarks>At most what was ordered then costs; the grant itself stays, so a price that rises again finds it
-    /// whole.</remarks>
+    /// <summary>The same with the line at <paramref name="unitPrice"/>, which <paramref name="amount"/> is at: at most
+    /// what was ordered then costs. The grant itself stays, so a price that rises again finds it whole.</summary>
     internal Money DiscountOn(Money amount, Money unitPrice)
     {
         Money ordered = unitPrice * OrderedQuantity;

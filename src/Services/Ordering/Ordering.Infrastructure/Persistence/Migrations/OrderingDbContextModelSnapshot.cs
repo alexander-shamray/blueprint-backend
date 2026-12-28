@@ -931,6 +931,49 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderLines", "ordering");
                 });
 
+            modelBuilder.Entity("Ordering.Domain.Orders.PriceProposal", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AuthorisationAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("ProposedAt")
+                        .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("State")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("OrderId", "Id");
+
+                    b.ToTable("OrderPriceProposals", "ordering");
+                });
+
             modelBuilder.Entity("Ordering.Domain.RegularPurchases.RunningOutReminder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1512,11 +1555,22 @@ namespace Ordering.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Ordering.Domain.Orders.PriceProposal", b =>
+                {
+                    b.HasOne("Ordering.Domain.Orders.Order", null)
+                        .WithMany("PriceProposals")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ordering.Domain.Orders.Order", b =>
                 {
                     b.Navigation("Charges");
 
                     b.Navigation("Lines");
+
+                    b.Navigation("PriceProposals");
 
                     b.Navigation("Proposals");
                 });

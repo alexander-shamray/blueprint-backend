@@ -6,14 +6,20 @@ using Ordering.Application.Orders;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.CancelUnfilledOrder;
+using Ordering.Application.Orders.CheckHeldPrices;
 using Ordering.Application.Orders.ConfirmOrder;
+using Ordering.Application.Orders.ExpirePriceWait;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
+using Ordering.Application.Orders.RepriceOrder;
 using Ordering.Domain.Orders;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using CancelUnfilledOrder = Common.Contracts.Ordering.V2.CancelUnfilledOrder;
+using CheckHeldPrices = Common.Contracts.Ordering.V2.CheckHeldPrices;
+using ExpirePriceWait = Common.Contracts.Ordering.V2.ExpirePriceWait;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
+using RepriceOrder = Common.Contracts.Ordering.V2.RepriceOrder;
 
 namespace Ordering.Infrastructure.Messaging;
 
@@ -77,6 +83,24 @@ public sealed class MarkOrderShippedMapper : ICommandMessageMapper<MarkOrderShip
             throw new ContractMappingException($"Unusable tracking number on {nameof(MarkOrderShipped)}.", e);
         }
     }
+}
+
+/// <inheritdoc cref="CancelOrderMapper"/>
+public sealed class CheckHeldPricesMapper : ICommandMessageMapper<CheckHeldPrices, CheckHeldPricesCommand>
+{
+    public CheckHeldPricesCommand Map(CheckHeldPrices message) => new(message.OrderId, message.Attempt);
+}
+
+/// <inheritdoc cref="CancelOrderMapper"/>
+public sealed class RepriceOrderMapper : ICommandMessageMapper<RepriceOrder, RepriceOrderCommand>
+{
+    public RepriceOrderCommand Map(RepriceOrder message) => new(message.OrderId, message.Attempt);
+}
+
+/// <inheritdoc cref="CancelOrderMapper"/>
+public sealed class ExpirePriceWaitMapper : ICommandMessageMapper<ExpirePriceWait, ExpirePriceWaitCommand>
+{
+    public ExpirePriceWaitCommand Map(ExpirePriceWait message) => new(message.OrderId, message.Attempt);
 }
 
 /// <inheritdoc cref="CancelOrderMapper"/>

@@ -8,15 +8,21 @@ using Common.Infrastructure.Messaging;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.CancelUnfilledOrder;
+using Ordering.Application.Orders.CheckHeldPrices;
 using Ordering.Application.Orders.ConfirmOrder;
+using Ordering.Application.Orders.ExpirePriceWait;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
+using Ordering.Application.Orders.RepriceOrder;
 using Ordering.Infrastructure.Messaging;
 using Ordering.Infrastructure.Persistence;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using CancelUnfilledOrder = Common.Contracts.Ordering.V2.CancelUnfilledOrder;
+using CheckHeldPrices = Common.Contracts.Ordering.V2.CheckHeldPrices;
+using ExpirePriceWait = Common.Contracts.Ordering.V2.ExpirePriceWait;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
+using RepriceOrder = Common.Contracts.Ordering.V2.RepriceOrder;
 using System.Data;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -185,6 +191,9 @@ public class MessagingRegistrationTests
                 typeof(CommandConsumer<ConfirmOrder, ConfirmOrderCommand>),
                 typeof(CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>),
                 typeof(CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>),
+                typeof(CommandConsumer<CheckHeldPrices, CheckHeldPricesCommand>),
+                typeof(CommandConsumer<RepriceOrder, RepriceOrderCommand>),
+                typeof(CommandConsumer<ExpirePriceWait, ExpirePriceWaitCommand>),
                 typeof(CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>),
                 typeof(CommandConsumer<AmendOrder, AmendOrderCommand>),
                 typeof(CommandConsumer<CancelUnfilledOrder, CancelUnfilledOrderCommand>),

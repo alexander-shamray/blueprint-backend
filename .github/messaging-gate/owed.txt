@@ -2,8 +2,5 @@
 # line as `<host> <column> <name> #<issue>`, the issue being what builds it.
 # Only a name the table has and the code lacks can be owed; a line that stops
 # being a difference fails the gate until it is deleted.
-Ordering publishes OrderRepriced #3187
-Ordering publishes OrderPriceHoldExtended #3193
-Ordering publishes OrderPriceProposed #3193
-Ordering publishes OrderPriceProposalClosed #3193
+Ordering consumes OrderPricesMoved #3195
 Ordering consumes PaymentAttemptEnded #3187

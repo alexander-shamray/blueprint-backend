@@ -3,7 +3,7 @@ using Common.Domain;
 namespace Ordering.Domain.Orders;
 
 /// <summary>A changed price put to the customer of an unpaid order, and what became of it.</summary>
-/// <remarks>No subject beside the answer: only the order's own customer may give one.</remarks>
+/// <remarks>It keeps no subject, as <see cref="AmendmentProposal"/> keeps none: only the customer may answer.</remarks>
 public sealed class PriceProposal : Entity<ProposalId>
 {
     /// <summary>The payment attempt an acceptance starts.</summary>

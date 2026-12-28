@@ -31,10 +31,13 @@ public class RedeliveryCaseRuleTests(ConsumerCallRuleTests.ComposedFactory facto
                 "AmendOrder",
                 "CancelOrder",
                 "CancelUnfilledOrder",
+                "CheckHeldPrices",
                 "ConfirmOrder",
+                "ExpirePriceWait",
                 "FlagOrderForReview",
                 "MarkOrderPacked",
-                "MarkOrderShipped"
+                "MarkOrderShipped",
+                "RepriceOrder"
             ]);
 
         // And the rule can fail: with no cases, every command is an offender.

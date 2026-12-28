@@ -5,6 +5,7 @@ using Common.Infrastructure.Outbox;
 using Common.Infrastructure.Persistence;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ordering.Application;
@@ -48,6 +49,24 @@ public sealed class OrderingDbContext(DbContextOptions<OrderingDbContext> option
 
     /// <summary>§11.7's audit rows: a hash, a count and two times per request, holding no personal data.</summary>
     public DbSet<PersonalDataErasure> PersonalDataErasures => Set<PersonalDataErasure>();
+
+    /// <summary>Opening a price proposal writes its order too: the order changes in no column of its own, so a
+    /// cancellation or a second opening in the same moment would otherwise commit beside it.</summary>
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        if (ChangeTracker.Entries<PriceProposal>().Any(p => p.State is EntityState.Added))
+        {
+            foreach (EntityEntry<Order> order in ChangeTracker.Entries<Order>())
+            {
+                if (order.State is EntityState.Unchanged && order.Entity.OpenPriceProposal is not null)
+                    order.Property(o => o.PaymentAttempt).IsModified = true;
+            }
+        }
+
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

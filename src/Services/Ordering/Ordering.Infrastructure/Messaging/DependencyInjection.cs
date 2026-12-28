@@ -21,14 +21,20 @@ using Microsoft.Extensions.Options;
 using Ordering.Application.Orders.AmendOrder;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.CancelUnfilledOrder;
+using Ordering.Application.Orders.CheckHeldPrices;
 using Ordering.Application.Orders.ConfirmOrder;
+using Ordering.Application.Orders.ExpirePriceWait;
 using Ordering.Application.Orders.FlagOrderForReview;
 using Ordering.Application.Orders.MarkOrderPacked;
 using Ordering.Application.Orders.MarkOrderShipped;
+using Ordering.Application.Orders.RepriceOrder;
 using Ordering.Infrastructure.Persistence;
 using AmendOrder = Common.Contracts.Ordering.V2.AmendOrder;
 using CancelUnfilledOrder = Common.Contracts.Ordering.V2.CancelUnfilledOrder;
+using CheckHeldPrices = Common.Contracts.Ordering.V2.CheckHeldPrices;
+using ExpirePriceWait = Common.Contracts.Ordering.V2.ExpirePriceWait;
 using MarkOrderPacked = Common.Contracts.Ordering.V2.MarkOrderPacked;
+using RepriceOrder = Common.Contracts.Ordering.V2.RepriceOrder;
 
 namespace Ordering.Infrastructure.Messaging;
 
@@ -158,6 +164,9 @@ public static class DependencyInjection
             x.AddConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>();
             x.AddConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>();
             x.AddConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>();
+            x.AddConsumer<CommandConsumer<CheckHeldPrices, CheckHeldPricesCommand>>();
+            x.AddConsumer<CommandConsumer<RepriceOrder, RepriceOrderCommand>>();
+            x.AddConsumer<CommandConsumer<ExpirePriceWait, ExpirePriceWaitCommand>>();
 
             // A picking service's, never the saga's (ADR-314, ADR-338, ADR-394).
             x.AddConsumer<CommandConsumer<MarkOrderPacked, MarkOrderPackedCommand>>();
@@ -270,6 +279,9 @@ public static class DependencyInjection
                         e.ConfigureConsumer<CommandConsumer<ConfirmOrder, ConfirmOrderCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<MarkOrderShipped, MarkOrderShippedCommand>>(context);
                         e.ConfigureConsumer<CommandConsumer<FlagOrderForReview, FlagOrderForReviewCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<CheckHeldPrices, CheckHeldPricesCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<RepriceOrder, RepriceOrderCommand>>(context);
+                        e.ConfigureConsumer<CommandConsumer<ExpirePriceWait, ExpirePriceWaitCommand>>(context);
 
                         // An event on the commands' queue, since all it does is raise the command above (ADR-241);
                         // off the saga's, whose instance for a cancelled order may be gone.

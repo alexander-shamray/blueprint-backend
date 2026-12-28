@@ -2,6 +2,7 @@ using Common.Application;
 using Common.Contracts.Ordering.V1;
 using Common.Domain;
 using Ordering.Application.Orders;
+using Ordering.Domain.Orders;
 using Ordering.Domain.Orders.Events;
 using Ordering.Domain.RegularPurchases.Events;
 using V2 = Common.Contracts.Ordering.V2;
@@ -25,6 +26,11 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         [typeof(OrderAmendmentProposedDomainEvent)] = e => ToContract((OrderAmendmentProposedDomainEvent)e),
         [typeof(OrderAmendmentAcceptedDomainEvent)] = e => ToContract((OrderAmendmentAcceptedDomainEvent)e),
         [typeof(OrderAmendmentClosedDomainEvent)] = e => ToContract((OrderAmendmentClosedDomainEvent)e),
+        [typeof(OrderPriceHoldExtendedDomainEvent)] = e => ToContract((OrderPriceHoldExtendedDomainEvent)e),
+        [typeof(OrderPricesMovedDomainEvent)] = e => ToContract((OrderPricesMovedDomainEvent)e),
+        [typeof(OrderPriceProposedDomainEvent)] = e => ToContract((OrderPriceProposedDomainEvent)e),
+        [typeof(OrderPriceProposalClosedDomainEvent)] = e => ToContract((OrderPriceProposalClosedDomainEvent)e),
+        [typeof(OrderRepricedDomainEvent)] = e => ToContract((OrderRepricedDomainEvent)e),
         [typeof(OrderCancelledDomainEvent)] = e => ToContract((OrderCancelledDomainEvent)e),
         [typeof(RegularPurchasesRunningOutDomainEvent)] = e => ToContract((RegularPurchasesRunningOutDomainEvent)e)
     };
@@ -270,6 +276,89 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         ProposalId = e.ProposalId.Value,
         Outcome = ProposalStates.ToCode(e.Outcome),
         SupplementSequence = e.SupplementSequence
+    };
+
+    private static V2.OrderPriceHoldExtended ToContract(OrderPriceHoldExtendedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Attempt = e.Attempt,
+        PriceHeldUntil = e.PriceHeldUntil
+    };
+
+    private static V2.OrderPricesMoved ToContract(OrderPricesMovedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Attempt = e.Attempt
+    };
+
+    private static V2.OrderPriceProposed ToContract(OrderPriceProposedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ProposalId = e.ProposalId.Value,
+        Attempt = e.Attempt,
+        HeldTotalAmount = e.HeldTotal.Amount,
+        TotalAmount = e.Total.Amount,
+        HeldAuthorisationAmount = e.HeldAuthorisationAmount.Amount,
+        AuthorisationAmount = e.AuthorisationAmount.Amount,
+        Currency = e.Total.Currency,
+        ExpiresAt = e.ExpiresAt,
+        Lines = [.. e.Lines.Select(l => new V2.ProposedPrice(
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.HeldUnitPrice.Amount,
+            l.UnitPrice.Amount))]
+    };
+
+    private static V2.OrderPriceProposalClosed ToContract(OrderPriceProposalClosedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        ProposalId = e.ProposalId.Value,
+        // Its own words and not ProposalStates', whose "expired" leaves an order standing.
+        Outcome = e.Outcome switch
+        {
+            ProposalState.Accepted => V2.PriceProposalOutcomes.Accepted,
+            ProposalState.Declined => V2.PriceProposalOutcomes.Declined,
+            ProposalState.Expired => V2.PriceProposalOutcomes.Unanswered,
+            ProposalState.Cancelled => V2.PriceProposalOutcomes.Cancelled,
+            _ => throw new InvalidOperationException($"No price proposal ends as {e.Outcome}.")
+        }
+    };
+
+    private static V2.OrderRepriced ToContract(OrderRepricedDomainEvent e) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = e.OrderId.Value,
+        OccurredAt = e.OccurredAt,
+        OrderId = e.OrderId.Value,
+        Attempt = e.Attempt,
+        TotalAmount = e.Total.Amount,
+        AuthorisationAmount = e.AuthorisationAmount.Amount,
+        SubtotalAmount = e.Breakdown.Subtotal.Amount,
+        DiscountAmount = e.Breakdown.Discounts?.Amount ?? 0m,
+        ChargesAmount = e.Breakdown.Charges?.Amount ?? 0m,
+        TaxAmount = e.Breakdown.Tax.Amount,
+        Currency = e.Total.Currency,
+        PriceHeldUntil = e.PriceHeldUntil,
+        Lines = [.. e.Lines.Select(l => new V2.RepricedLine(
+            l.LineId.Value,
+            l.ProductId.Value,
+            l.UnitPrice.Amount,
+            l.Discount?.Amount ?? 0m,
+            l.Tax?.Amount.Amount ?? 0m))],
+        ProposalId = e.ProposalId?.Value,
+        PreviousTotalAmount = e.PreviousTotal.Amount
     };
 
     private static OrderCancelled ToContract(OrderCancelledDomainEvent e) => new()

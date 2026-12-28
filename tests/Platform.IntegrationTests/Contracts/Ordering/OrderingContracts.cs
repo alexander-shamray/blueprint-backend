@@ -63,6 +63,14 @@ internal sealed class OrderingContracts : ContractContext
             Attempt = 1,
             PriceHeldUntil = Occurred.AddMinutes(30)
         },
+        [typeof(OrderPricesMoved)] = () => new OrderPricesMoved
+        {
+            MessageId = Message,
+            CorrelationId = Correlation,
+            OccurredAt = Occurred,
+            OrderId = Order,
+            Attempt = 1
+        },
         [typeof(OrderPriceProposed)] = () => new OrderPriceProposed
         {
             MessageId = Message,
@@ -232,7 +240,10 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(LineQuantity)] = () => new LineQuantity(Line, 1.2m) { LocationId = Location },
         [typeof(AddedLine)] = () => new AddedLine(Product, 1.5m, Replaced) { LocationId = Location },
         [typeof(FlagOrderForReview)] = () =>
-            new FlagOrderForReview(Order, ReviewReasons.NotDespatched)
+            new FlagOrderForReview(Order, ReviewReasons.NotDespatched),
+        [typeof(CheckHeldPrices)] = () => new CheckHeldPrices(Order, 1),
+        [typeof(RepriceOrder)] = () => new RepriceOrder(Order, 2),
+        [typeof(ExpirePriceWait)] = () => new ExpirePriceWait(Order, 1)
     };
 
     public override string[] AdditiveMembers =>
@@ -357,7 +368,10 @@ internal sealed class OrderingContracts : ContractContext
         typeof(MarkOrderPacked),
         typeof(CancelUnfilledOrder),
         typeof(AmendOrder),
-        typeof(FlagOrderForReview)
+        typeof(FlagOrderForReview),
+        typeof(CheckHeldPrices),
+        typeof(RepriceOrder),
+        typeof(ExpirePriceWait)
     ];
 
     public override Type[] JudgedPayloads => [typeof(LineQuantity), typeof(AddedLine)];   // AmendOrder reaches both
@@ -389,6 +403,12 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(MarkOrderShipped), "OrderId"),
         (typeof(MarkOrderShipped), "TrackingNumber"),
         (typeof(MarkOrderPacked), "OrderId"),
+        (typeof(CheckHeldPrices), "OrderId"),
+        (typeof(CheckHeldPrices), "Attempt"),
+        (typeof(RepriceOrder), "OrderId"),
+        (typeof(RepriceOrder), "Attempt"),
+        (typeof(ExpirePriceWait), "OrderId"),
+        (typeof(ExpirePriceWait), "Attempt"),
         (typeof(CancelUnfilledOrder), "OrderId"),
         (typeof(AmendOrder), "OrderId"),
         (typeof(AmendOrder), "AmendmentId"),
