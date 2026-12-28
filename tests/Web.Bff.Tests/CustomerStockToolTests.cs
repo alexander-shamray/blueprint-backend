@@ -4,6 +4,7 @@ using Common.Assistant;
 using Common.Assistant.Tools;
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 using Web.Bff.Assistant;
 using Web.Bff.TestSupport;
@@ -122,6 +123,45 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
 
         outcome.Ok.ShouldBeFalse();
         outcome.Content.ShouldBe(InventoryUnavailable);
+    }
+
+    [Fact]
+    public async Task A_failure_behind_a_refusal_is_logged_by_its_type_and_without_its_text()
+    {
+        _inventory.FailNextWith.Enqueue(StatusCode.Internal);
+        RecordedLines lines = new();
+        CustomerReadTools tools = ActivatorUtilities.CreateInstance<CustomerReadTools>(_factory.Services, lines);
+
+        await tools.InvokeAsync(
+            CustomerReadTools.GetStock,
+            new JsonObject { ["product_id"] = Chair.ToString() },
+            Context,
+            Ct);
+
+        lines.Written.ShouldBe(
+            [(LogLevel.Warning, "The assistant's tool get_stock answered a refusal after a RpcException (Internal).")]);
+    }
+
+    private sealed class RecordedLines : ILogger<CustomerReadTools>
+    {
+        public List<(LogLevel Level, string Message)> Written { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull =>
+            null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            exception.ShouldBeNull("its text would reach the log");
+            Written.Add((logLevel, formatter(state, exception)));
+        }
     }
 
     // gRPC reports a cancelled call as an RpcException, which would otherwise read as Inventory being down.

@@ -16,7 +16,10 @@ namespace Web.Bff.Assistant;
 /// The order tools read ADR-051's projection by subject and the others use §9.7's hops, the regular purchases alone
 /// under the customer's own token (ADR-365). A refusal is a result, never an exception.
 /// </remarks>
-public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clients) : IToolSource
+public sealed partial class CustomerReadTools(
+    OrderReader orders,
+    GrpcClientFactory clients,
+    ILogger<CustomerReadTools> log) : IToolSource
 {
     public const string ListOrders = "list_orders";
 
@@ -45,6 +48,13 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         DestructiveHint: false,
         IdempotentHint: true,
         OpenWorldHint: false);
+
+    // CA1848 (ADR-019). The type and not the exception: its message can carry the customer's data (§13.4).
+    [LoggerMessage(
+        EventId = 1,
+        Level = LogLevel.Warning,
+        Message = "The assistant's tool {Tool} answered a refusal after a {Fault}.")]
+    private static partial void ToolFailed(ILogger logger, string tool, string fault);
 
     public IReadOnlyList<ToolDescriptor> Tools { get; } =
     [
@@ -191,6 +201,8 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            ToolFailed(log, name, Fault(e));
+
             // A code, not the message the core would pass on: a database's text is no customer's to send (ADR-151).
             return Refused(
                 (name, e) switch
@@ -202,6 +214,10 @@ public sealed class CustomerReadTools(OrderReader orders, GrpcClientFactory clie
                 });
         }
     }
+
+    // The status too, since every hop's failure is the one type.
+    private static string Fault(Exception e) =>
+        e is RpcException rpc ? $"{nameof(RpcException)} ({rpc.StatusCode})" : e.GetType().Name;
 
     private async Task<ToolOutcome> StockAsync(JsonObject input, CancellationToken cancellationToken)
     {
