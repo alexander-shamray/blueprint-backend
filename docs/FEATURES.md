@@ -108,7 +108,7 @@ is designed and not running, or is off until a deployment turns it on, says so.
 - Notices by mail, push and SMS on the topics `ConsentVocabulary` names, the
   order events and a reminder, off until asked for, that something bought
   regularly is running out, with a preference per topic and channel and push
-  devices registered per installation. Push and SMS wait for a deployment to
+  devices registered per installation and signed out all at once. Push and SMS wait for a deployment to
   name a provider
   ([`PreferenceEndpoints`](../src/BFF/Web.Bff/Endpoints/PreferenceEndpoints.cs),
   [`DeviceEndpoints`](../src/BFF/Web.Bff/Endpoints/DeviceEndpoints.cs),

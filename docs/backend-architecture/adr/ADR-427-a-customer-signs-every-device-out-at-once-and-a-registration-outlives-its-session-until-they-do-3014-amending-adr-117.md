@@ -1,4 +1,4 @@
-# ADR-427 — A customer signs every device out at once, and a registration outlives its session until they do (#3014), amending ADR-117
+# ADR-427 — A customer signs every device out at once, and a registration outlives its session until they do (#3014), amending ADR-058 and ADR-117
 
 **Decision.** `DELETE /bff/v1/devices`, with no installation id and no sequence, clears every device row of the caller.
 It answers 204 whether or not there was one. This adds a route to the two
