@@ -9,15 +9,16 @@ namespace Inventory.Application.Locations;
 internal static class LocationRules
 {
     // No space at an end: another system finds the location by its code and may compare it exactly, where SQL
-    // Server's comparison takes 'A' and 'A ' as one code (ADR-317).
+    // Server's comparison takes 'A' and 'A ' as one code (ADR-317). A dot segment names no route there (ADR-212).
     public static void Code<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> code) =>
         validator
             .RuleFor(code)
             .NotEmpty()
             .MaximumLength(Location.MaxCodeLength)
             .Must(value => value is null || (ThirdPartyText.Recordable(value, int.MaxValue) &&
-                value.Trim().Length == value.Length))
-            .WithMessage("'{PropertyName}' must be visible characters with no space at either end.");
+                value.Trim().Length == value.Length &&
+                (value.Length == 0 || PathSegment.Holds(value))))
+            .WithMessage("'{PropertyName}' must be visible characters with no space at either end, not '.' or '..'.");
 
     public static void Name<T>(AbstractValidator<T> validator, Expression<Func<T, string?>> name) =>
         validator
