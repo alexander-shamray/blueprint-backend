@@ -113,13 +113,14 @@ public sealed class ReconciliationWorker(
                 DateTimeOffset next = now + ReconciliationSchedule.Delay(work.CheckAttempts, outcome, pacing);
 
                 // A pass that finds late money makes its own row due before it asks for the return, and may fault
-                // there; only a cancelled payment has such money (ADR-255).
-                bool answered = outcome is ReconciliationOutcomes.Returning or ReconciliationOutcomes.Unreturned ||
+                // there. Only a cancelled payment has such money (ADR-255), so any fault on one backs off, whoever
+                // made it due: its provider is not answering.
+                bool paced = outcome is ReconciliationOutcomes.Returning or ReconciliationOutcomes.Unreturned ||
                     (cancelled && outcome == Fault);
                 await claims.ReleaseAsync(
                     work.Payment,
                     work.LockedUntil,
-                    answered ? null : work.NextCheckAt,
+                    paced ? null : work.NextCheckAt,
                     next,
                     ct);
             }

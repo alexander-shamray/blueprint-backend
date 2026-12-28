@@ -62,7 +62,7 @@ internal sealed class ReconciliationClaims(IDbConnectionFactory connections, IOp
         """;
 
     // Only while the lease is still this pass's. A row whose check is no longer owed keeps none, and one made due
-    // under the lease keeps that time, unless @Claimed is null: the pass has already answered what made it due.
+    // under the lease keeps that time, unless @Claimed is null: the pass answered what made it due, or faulted on it.
     private const string ReleaseSql =
         """
         UPDATE payments.PaymentIntents
