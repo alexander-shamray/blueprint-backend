@@ -657,8 +657,9 @@ public sealed class Order : AggregateRoot<OrderId>
     // changes nothing. CheckHeldPrices holds unchanged prices for longer or says
     // they moved; Reprice takes them, or puts them to the customer where the
     // order would cost more; AcceptPrice, DeclinePrice and ExpirePriceWait end
-    // that question. Taking the current prices, changed or not, begins the next
-    // PaymentAttempt and nothing else does; none of them moves Revision (ADR-420).
+    // that question. Taking the current prices, changed or not, or accepting the
+    // proposed ones begins the next PaymentAttempt, and nothing else does; none
+    // of them moves Revision (ADR-420).
 
     private void Apply(IReadOnlyList<ProposedLine> changes, DateTimeOffset now, int? supplement = null)
     {
