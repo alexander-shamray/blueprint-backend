@@ -17,4 +17,10 @@ public static class PlaceholderNames
 
     /// <summary>The cancellation's phrase from its version's map, never the code itself.</summary>
     public const string CancelReason = "CancelReason";
+
+    /// <summary>A date and a time to the minute, in the zone of <see cref="Date"/> and naming it (ADR-417).</summary>
+    public const string AnswerBy = "AnswerBy";
+
+    /// <summary>Shown as <see cref="Amount"/> is.</summary>
+    public const string PreviousAmount = "PreviousAmount";
 }

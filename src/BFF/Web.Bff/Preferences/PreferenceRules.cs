@@ -13,6 +13,8 @@ public static class PreferenceRules
         "order-placed",
         "order-confirmed",
         "order-amendment-proposed",
+        "order-price-proposed",
+        "order-price-lowered",
         "order-packed",
         "order-cancelled",
         "payment-declined",

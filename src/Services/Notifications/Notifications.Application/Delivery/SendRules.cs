@@ -18,19 +18,40 @@ public static class SendRules
     public static bool HasGivenUp(DateTimeOffset createdAt, DateTimeOffset now, TimeSpan giveUpAge) =>
         now - createdAt >= giveUpAge;
 
+    /// <summary>When the answer a price proposal asks for is due; null for every other notice (ADR-417).</summary>
+    /// <remarks>
+    /// The key is asked first, so no other row's parameters are read before its send needs them. An erasure empties an
+    /// accepted text's, which leaves it no time to answer by (ADR-294).
+    /// </remarks>
+    public static DateTimeOffset? AnswerBy(string templateKey, string parameters) =>
+        templateKey == TemplateKeys.OrderPriceProposed && !string.IsNullOrEmpty(parameters)
+            ? ParametersFormat.Read(parameters).AnswerBy
+            : null;
+
+    /// <summary>Whether the time to answer has passed, when asking for one would mislead (ADR-417).</summary>
+    public static bool HasExpired(DateTimeOffset? answerBy, DateTimeOffset now) => now >= answerBy;
+
+    /// <summary>When a provider is to drop what it could not deliver: the give-up age, or the answer's time.</summary>
+    public static DateTimeOffset GiveUpAt(DateTimeOffset createdAt, TimeSpan giveUpAge, DateTimeOffset? answerBy)
+    {
+        DateTimeOffset aged = createdAt + giveUpAge;
+
+        return answerBy < aged ? answerBy.Value : aged;
+    }
+
     /// <summary>A row waits for Ordering's record, and a decline for its cancellation too (ADR-049).</summary>
     public static bool AwaitsOrderRecord(string templateKey, [NotNullWhen(false)] OrderRecord? order) =>
         order is null || (templateKey == TemplateKeys.PaymentDeclined && order.CancelledAt is null);
 
     /// <summary>
-    /// A decline is never sent to a customer who cancelled (ADR-049) or whose payment wait lapsed (ADR-244); nothing
-    /// else is held back.
+    /// A decline is never sent to a customer who cancelled (ADR-049) or whose order the workflow ended over a lapsed
+    /// payment wait (ADR-244) or a price nobody agreed (ADR-417); nothing else is held back.
     /// </summary>
     public static bool Suppresses(string templateKey, OrderRecord order)
     {
         ArgumentNullException.ThrowIfNull(order);
 
-        return templateKey == TemplateKeys.PaymentDeclined && (CustomerCancelled(order) || PaymentWaitLapsed(order));
+        return templateKey == TemplateKeys.PaymentDeclined && (CustomerCancelled(order) || EndedUnpaid(order));
     }
 
     /// <summary>Whether the customer cancelled: any origin but the workflow's, never the reason (ADR-049).</summary>
@@ -43,15 +64,17 @@ public static class SendRules
         return order.CancelledAt is not null && order.CancelOrigin != CancelOrigins.Workflow;
     }
 
-    /// <summary>Whether the workflow cancelled for a lapsed payment wait (ADR-244).</summary>
-    public static bool PaymentWaitLapsed(OrderRecord order)
+    /// <summary>Whether the workflow cancelled for a reason that is no bank's: a lapsed wait or a price.</summary>
+    public static bool EndedUnpaid(OrderRecord order)
     {
         ArgumentNullException.ThrowIfNull(order);
 
         // Only the workflow's origin makes the reason a fact (ADR-087).
         return order.CancelledAt is not null &&
                order.CancelOrigin == CancelOrigins.Workflow &&
-               order.CancelReason == CancelReasons.PaymentTimeout;
+               order.CancelReason is CancelReasons.PaymentTimeout
+                   or CancelReasons.PriceDeclined
+                   or CancelReasons.PriceUnanswered;
     }
 
     /// <summary>Whether a delivery's device still reaches its customer on the platform it was fanned out for.</summary>

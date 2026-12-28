@@ -238,17 +238,30 @@ public sealed class TemplateRenderer
         {
             PlaceholderNames.OrderId => parameters.OrderId.ToString("D"),
             PlaceholderNames.Date => TimeZoneInfo.ConvertTime(parameters.OccurredAt, _zone).ToString("D", culture),
-
-            // The decimal's own scale, so 10.125 renders three places and 42.10 two: nothing here rounds (ADR-053).
-            PlaceholderNames.Amount => parameters.Amount is decimal amount
-                ? amount.ToString("N" + amount.Scale.ToString(CultureInfo.InvariantCulture), culture)
-                : Absent,
+            PlaceholderNames.AnswerBy => parameters.AnswerBy is DateTimeOffset by ? Minute(by, culture) : Absent,
+            PlaceholderNames.Amount => Money(parameters.Amount, culture),
+            PlaceholderNames.PreviousAmount => Money(parameters.PreviousAmount, culture),
             PlaceholderNames.Currency => parameters.Currency ?? Absent,
             PlaceholderNames.TrackingNumber => parameters.TrackingNumber ?? Absent,
             PlaceholderNames.CancelReason => Phrase(template, parameters.CancelReason),
             _ => throw new InvalidOperationException($"{template.Key} names {placeholder}, which no value fills."),
         };
     }
+
+    // The offset always, as nothing here knows the customer's own zone; the seconds are dropped, never rounded up.
+    private string Minute(DateTimeOffset instant, CultureInfo culture)
+    {
+        DateTimeOffset local = TimeZoneInfo.ConvertTime(instant, _zone);
+
+        return $"{local.ToString("D", culture)}, " +
+            local.ToString("HH:mm '(UTC'zzz')'", CultureInfo.InvariantCulture);
+    }
+
+    // The decimal's own scale, so 10.125 renders three places and 42.10 two: nothing here rounds (ADR-053).
+    private static string Money(decimal? value, CultureInfo culture) =>
+        value is decimal amount
+            ? amount.ToString("N" + amount.Scale.ToString(CultureInfo.InvariantCulture), culture)
+            : Absent;
 
     private string Phrase(Template template, string? code)
     {

@@ -71,7 +71,7 @@ public class ConsentRulesTests
     [InlineData(ConsentVocabulary.Sms)]
     public void A_proposal_is_on_by_every_channel_though_no_deployment_requires_it_and_an_entry_opts_out(string channel)
     {
-        ConsentPair proposed = new(TemplateKeys.OrderAmendmentProposed, channel);
+        ConsentPair proposed = new(TemplateKeys.OrderPriceProposed, channel);
 
         PreferenceState state = ConsentRules.StateOf(proposed, new RequiredPairs([]), Entry(false));
 
@@ -79,9 +79,14 @@ public class ConsentRulesTests
     }
 
     [Fact]
-    public void A_proposal_is_the_only_topic_no_preference_switches_off()
+    public void A_proposal_or_a_lowered_price_is_a_topic_no_preference_switches_off_and_no_other_is()
     {
-        ConsentVocabulary.Topics.Where(ConsentVocabulary.IsAlwaysSent).ShouldBe([TemplateKeys.OrderAmendmentProposed]);
+        ConsentVocabulary.Topics.Where(ConsentVocabulary.IsAlwaysSent).ShouldBe(
+        [
+            TemplateKeys.OrderAmendmentProposed,
+            TemplateKeys.OrderPriceProposed,
+            TemplateKeys.OrderPriceLowered
+        ]);
     }
 
     [Fact]
@@ -99,6 +104,8 @@ public class ConsentRulesTests
     [InlineData("shipment-delivered/push", true)]
     [InlineData("order-packed/email", true)]
     [InlineData("order-amendment-proposed/push", true)]
+    [InlineData("order-price-proposed/sms", true)]
+    [InlineData("order-price-lowered/email", true)]
     [InlineData("order-placed", false)]
     [InlineData("order-placed/sms", true)]
     [InlineData("order-placed/fax", false)]

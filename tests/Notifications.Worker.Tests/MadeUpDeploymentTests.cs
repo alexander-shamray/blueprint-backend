@@ -33,6 +33,12 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
         await fixture.DeliverAsync(
             OrderEvents.Proposed(order, LateInTheDay),
             MessagingRegistration.AmendmentsQueue);
+        await fixture.DeliverAsync(
+            OrderEvents.PriceProposed(order, LateInTheDay),
+            MessagingRegistration.AmendmentsQueue);
+        await fixture.DeliverAsync(
+            OrderEvents.Repriced(order, LateInTheDay),
+            MessagingRegistration.AmendmentsQueue);
         await fixture.DeliverAsync(OrderEvents.Packed(order, LateInTheDay));
         await fixture.DeliverAsync(
             OrderEvents.Cancelled(order, customer, LateInTheDay, CancelReasons.OutOfStock, CancelOrigins.Workflow));
@@ -80,6 +86,9 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
         await fixture.DeliverAsync(
             OrderEvents.Proposed(order, LateInTheDay),
             MessagingRegistration.AmendmentsQueue);
+        await fixture.DeliverAsync(
+            OrderEvents.Repriced(order, LateInTheDay),
+            MessagingRegistration.AmendmentsQueue);
         await fixture.DeliverAsync(OrderEvents.Packed(order, LateInTheDay));
         await fixture.DeliverAsync(
             OrderEvents.Cancelled(order, customer, LateInTheDay, CancelReasons.OutOfStock, CancelOrigins.Workflow));
@@ -94,8 +103,10 @@ public sealed class MadeUpDeploymentTests(ServiceFixture fixture) : IAsyncLifeti
         await fixture.SendUntilSettledAsync();
 
         IReadOnlyList<Notification> rows = await fixture.NotificationsAsync(order);
+
+        // All but a new price's, whose answer was due on that day: it ends unsent, as SendWorkerTests shows (ADR-417).
         rows.Count.ShouldBe(
-            AboutAnOrder,
+            AboutAnOrder - 1,
             "the workflow's cancellation sends the decline beside it (ADR-049)");
         rows.ShouldAllBe(n => n.Status == NotificationStatus.Sent && n.Languages == "kk,en");
 

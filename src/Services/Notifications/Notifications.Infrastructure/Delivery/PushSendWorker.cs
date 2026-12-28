@@ -196,6 +196,23 @@ public sealed class PushSendWorker(
             return ended;
         }
 
+        // Its fan-out was in time, and a delivery may wait out hours of backoff since (ADR-417).
+        DateTimeOffset? answerBy = SendRules.AnswerBy(notice.TemplateKey, notice.Parameters);
+
+        if (SendRules.HasExpired(answerBy, clock.GetUtcNow()))
+        {
+            bool expired = await CommitAsync(
+                sp,
+                work,
+                (d, now) => d.MarkUndeliverable(NotificationReasons.Expired, now),
+                ct);
+
+            if (expired)
+                Refused(log, work.DeliveryId, NotificationReasons.Expired, null);
+
+            return expired;
+        }
+
         // Asked again at the send, as a delivery may wait out hours of backoff; a resend was decided at its intent.
         Guid? consentEntry = work.ConsentEntryId;
 
@@ -274,7 +291,7 @@ public sealed class PushSendWorker(
             notice.EventId.ToString("N"),
             work.DeliveryId,
             work.CorrelationId,
-            notice.CreatedAt + giveUpAge);
+            SendRules.GiveUpAt(notice.CreatedAt, giveUpAge, answerBy));
         PushResult result;
 
         try

@@ -60,6 +60,43 @@ internal static class OrderEvents
         Lines = [new ProposedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "KGM", 0m, 1.1m, 11000.45m, null)]
     };
 
+    public static OrderPriceProposed PriceProposed(Guid order, DateTimeOffset at) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = at,
+        OrderId = order,
+        ProposalId = Guid.CreateVersion7(),
+        Attempt = 2,
+        HeldTotalAmount = 12345.60m,
+        TotalAmount = 13000.10m,
+        HeldAuthorisationAmount = 12345.60m,
+        AuthorisationAmount = 13000.10m,
+        Currency = "KZT",
+        ExpiresAt = at.AddMinutes(30),
+        Lines = []
+    };
+
+    /// <summary>Priced lower with nobody asked, so it owes a notice (ADR-417).</summary>
+    public static OrderRepriced Repriced(Guid order, DateTimeOffset at) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = order,
+        OccurredAt = at,
+        OrderId = order,
+        Attempt = 2,
+        TotalAmount = 11000.10m,
+        AuthorisationAmount = 11000.10m,
+        SubtotalAmount = 11000.10m,
+        DiscountAmount = 0m,
+        ChargesAmount = 0m,
+        TaxAmount = 0m,
+        Currency = "KZT",
+        PriceHeldUntil = at.AddHours(1),
+        Lines = [],
+        PreviousTotalAmount = 12345.60m
+    };
+
     /// <summary>Ordering's reminder, which is about no order (ADR-364).</summary>
     public static RegularPurchasesRunningOut RunningOut(
         Guid reminder,

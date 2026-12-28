@@ -1,0 +1,12 @@
+Subject: The price in your order has changed
+
+Hello,
+
+The price of your order changed before it was paid for. Open the order to agree to the new price and pay, or to cancel it. Without an answer in time, the order will be cancelled.
+
+Order: {OrderId}
+Previous total: {PreviousAmount} {Currency}
+New total: {Amount} {Currency}
+Answer by: {AnswerBy}
+
+This is a service message about an order you placed with us.
