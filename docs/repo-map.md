@@ -317,11 +317,13 @@ Platform.slnx                the solution, and the only list of its projects
                              Environment, opted in by the repository variable
                              OBJECT_STORE_CHECK_SCHEDULED
 .github/workflows/ghcr-prune.yml  runs tools/ci-cost/ghcr_prune.py (ADR-199):
-                             on a schedule once the repository variable
-                             GHCR_PRUNE_SCHEDULED opts it in, and on
+                             on a schedule and after CI's push runs on `main`,
+                             once the repository variable
+                             GHCR_PRUNE_SCHEDULED opts both in, and on
                              dispatch, which only reports unless asked to
-                             delete; a red scheduled run files a tracker
-                             issue, or comments on the open one
+                             delete; a red run nobody dispatched files a
+                             tracker issue, and a scheduled one comments on
+                             the open one
 .github/workflows/nuget-audit.yml  NuGet's audit as an error over the
                              whole solution, daily and on dispatch, filing a
                              tracker issue when red, or commenting on the

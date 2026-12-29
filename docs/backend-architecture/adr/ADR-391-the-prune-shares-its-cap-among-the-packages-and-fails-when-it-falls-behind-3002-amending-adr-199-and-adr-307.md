@@ -39,6 +39,10 @@ grown over two days, or where a read that would say was refused, as
 [ADR-422](ADR-422-a-prune-whose-earlier-runs-hold-no-backlog-warns-and-fails-only-where-a-read-was-refused-3217-amending-adr-414.md)
 amends it.
 
+**Amended by
+[ADR-432](ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md)**:
+the end of `CI` on `main` starts a run too, and a run stands down where the hour's requests cannot pay for it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

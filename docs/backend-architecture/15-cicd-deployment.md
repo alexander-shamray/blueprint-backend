@@ -785,8 +785,10 @@ they are set; the rollout passes the digest `cosign verify` reported, and
 GHCR has no tag immutability: this pinning is what answers a tag overwritten
 after the rollout verified it, and the checks above are what answer one
 overwritten before.
-**What ADR-199 does not keep is pruned, once opted in.** A scheduled run deletes
-the container versions outside what
+**What ADR-199 does not keep is pruned, once opted in.** A run on a
+schedule, or after `CI` ends a push on `main`
+([ADR-432](adr/ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md)),
+deletes the container versions outside what
 [ADR-199](adr/ADR-199-a-scheduled-prune-keeps-what-a-rollout-named-1900-amending-adr-071-and-adr-134.md)
 keeps, walking the manifests so that an image's untagged children, signature
 and attestations go only after it. Its packages are the image matrix's

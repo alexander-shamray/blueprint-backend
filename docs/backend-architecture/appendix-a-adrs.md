@@ -438,6 +438,7 @@ decision looks wrong.
 | **ADR-429** | [What nobody's customer asks of the pricing service is bounded apart from what customers ask (#3014), amending ADR-157, ADR-347 and ADR-350](adr/ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md) |
 | **ADR-430** | [A customer has a bounded number of requests waiting for their lock (#3014), amending ADR-137](adr/ADR-430-a-customer-has-a-bounded-number-of-requests-waiting-for-their-lock-3014-amending-adr-137.md) |
 | **ADR-431** | [A service's Application project is cut by use case, and no slice names another's handler](adr/ADR-431-a-services-application-project-is-cut-by-use-case-and-no-slice-names-anothers-handler.md) |
+| **ADR-432** | [The prune also starts when CI ends on main, and stands down where the hour's requests cannot pay for it (#3233), amending ADR-391 and ADR-414](adr/ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md) |
 
 ---
 

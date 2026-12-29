@@ -38,6 +38,10 @@ whose run failed whenever it left more than the next could delete.
 where no earlier run gives a figure, the run passes with a warning if all of them were read, and fails if a read was
 refused.
 
+**Amended by
+[ADR-432](ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md)**:
+the earlier figure may be that of a run a push started.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

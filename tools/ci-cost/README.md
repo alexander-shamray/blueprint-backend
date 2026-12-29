@@ -102,8 +102,12 @@ only reports, so this reads the registry and changes nothing:
 py -3.14 tools/ci-cost/ghcr_prune.py
 ```
 
-A `--delete` run that leaves more than the next one can delete reads an earlier
-scheduled run's log, and exits 1 where the backlog has grown since, or where a
+A `--delete` run spends the hour's requests that every job of the repository
+shares, so it asks what is left of them: below `RUN_REQUESTS` it exits 0 having
+read nothing, and it deletes no more than leaves `RESERVE`
+([ADR-432](../../docs/backend-architecture/adr/ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md)).
+One that leaves more than the next one can delete reads the log of an earlier
+run that a schedule or a push started, and exits 1 where the backlog has grown since, or where a
 read was refused and no run gives a figure, by
 [ADR-414](../../docs/backend-architecture/adr/ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md)
 as [ADR-422](../../docs/backend-architecture/adr/ADR-422-a-prune-whose-earlier-runs-hold-no-backlog-warns-and-fails-only-where-a-read-was-refused-3217-amending-adr-414.md)
