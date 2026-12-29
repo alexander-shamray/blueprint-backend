@@ -10,11 +10,11 @@ public interface IPersonalDataErasureRepository
     /// <summary>True once Privacy's close of the request has reached its row here (ADR-139).</summary>
     Task<bool> IsClosedAsync(Guid requestId, CancellationToken ct);
 
-    /// <summary>
-    /// Holds the subject until the unit commits, so a placement, a customer's own change of their cart, a derivation
-    /// of their regular purchases, their switch for it and an erasure run one after another (ADR-137, ADR-353).
-    /// </summary>
-    /// <exception cref="CustomerLockNotTakenException">The lock stayed held past the wait.</exception>
+    /// <summary>Holds the subject until the unit commits, so a placement, a customer's own change of their cart, a
+    /// derivation of their regular purchases, their switch for it and an erasure run one after another (ADR-137,
+    /// ADR-353).</summary>
+    /// <exception cref="CustomerLockNotTakenException">The lock stayed held past the wait, or too many of the caller's
+    /// requests waited for it already (ADR-430).</exception>
     Task LockSubjectAsync(Guid subjectId, CancellationToken ct);
 
     /// <summary>The requests this holder has already erased the subject under, for an order to carry

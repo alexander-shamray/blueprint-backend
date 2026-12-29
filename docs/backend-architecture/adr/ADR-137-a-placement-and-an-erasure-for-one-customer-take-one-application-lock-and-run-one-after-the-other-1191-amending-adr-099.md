@@ -60,6 +60,11 @@ back, each under its own caller's lock alone.
 so does a reminder that something is running out, one customer at a time. One
 that waits too long is tried again by a later pass.
 
+**Amended by [ADR-430](ADR-430-a-customer-has-a-bounded-number-of-requests-waiting-for-their-lock-3014-amending-adr-137.md)**:
+a customer's requests that wait for the lock are bounded in number, because each
+held a pooled connection and other customers did wait for one. One request more
+is refused at once with a 429. A consumer and a worker wait as before.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

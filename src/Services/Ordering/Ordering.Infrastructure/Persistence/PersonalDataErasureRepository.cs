@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Common.Application;
 using Common.Domain;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,11 @@ using Ordering.Application.Privacy;
 
 namespace Ordering.Infrastructure.Persistence;
 
-internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPersonalDataErasureRepository
+internal sealed class PersonalDataErasureRepository(
+    OrderingDbContext db,
+    ICurrentUser currentUser,
+    CustomerLockQueue queue)
+    : IPersonalDataErasureRepository
 {
     // A name, not a range on IX_Orders_CustomerId, whose locks depend on the plan each statement gets (ADR-137).
     // Owned by the transaction, so commit or rollback releases it; outside one it is refused and THROW stops the work.
@@ -41,6 +46,29 @@ internal sealed class PersonalDataErasureRepository(OrderingDbContext db) : IPer
     public async Task LockSubjectAsync(Guid subjectId, CancellationToken ct)
     {
         string resource = $"ordering.erasure.subject.{subjectId:N}";
+
+        // A message or a worker's pass always waits: an erasure must not be refused because its subject is busy.
+        if (!currentUser.IsAuthenticated)
+        {
+            await TakeLockAsync(resource, ct);
+            return;
+        }
+
+        if (!queue.TryEnter(subjectId))
+            throw CustomerLockNotTakenException.ForFullQueue(resource);
+
+        try
+        {
+            await TakeLockAsync(resource, ct);
+        }
+        finally
+        {
+            queue.Leave(subjectId);
+        }
+    }
+
+    private async Task TakeLockAsync(string resource, CancellationToken ct)
+    {
         long asked = Stopwatch.GetTimestamp();
         TimeSpan left = LockWait;
 

@@ -34,6 +34,25 @@ public class CustomerLockNotTakenExceptionHandlerTests
         body.RootElement.GetProperty("detail").GetString()!.ShouldNotContain("ordering.erasure");
     }
 
+    /// <summary>The caller's own requests fill the queue, so it is no fault of the service's (ADR-430).</summary>
+    [Fact]
+    public async Task A_full_queue_for_the_lock_becomes_a_429_with_the_same_code()
+    {
+        using IHost host = await StartThrowingAsync(
+            CustomerLockNotTakenException.ForFullQueue("ordering.erasure.subject.x"));
+        using HttpClient client = host.GetTestClient();
+
+        HttpResponseMessage response = await client.GetAsync("/x", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        response.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldBe(TimeSpan.FromSeconds(5));
+
+        using JsonDocument body = JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        body.RootElement.GetProperty("code").GetString().ShouldBe("order.customer_busy");
+        body.RootElement.GetProperty("detail").GetString()!.ShouldNotContain("ordering.erasure");
+    }
+
     [Fact]
     public async Task Any_other_exception_still_falls_through_to_the_500()
     {

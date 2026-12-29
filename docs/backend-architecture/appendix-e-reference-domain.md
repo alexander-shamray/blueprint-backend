@@ -522,6 +522,7 @@ line fails `ValidateOnBuild` rather than failing silently.
         services.AddScoped<IRegularPurchaseReader, SqlRegularPurchaseReader>();     // §6.5
         services.AddScoped<IRunningOutReminderRepository, RunningOutReminderRepository>();   // ADR-364
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
+        services.AddSingleton<CustomerLockQueue>();                          // ADR-430
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
 
@@ -1811,6 +1812,10 @@ one is running out, each step of a cart's sharing and an erasure alike
 [ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md),
 [ADR-364](adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
 They are the only two services that take such a lock.
+
+A caller whose own requests already fill `CustomerLockQueue` is refused without
+waiting, with the same header and `code` under a 429
+([ADR-430](adr/ADR-430-a-customer-has-a-bounded-number-of-requests-waiting-for-their-lock-3014-amending-adr-137.md)).
 
 ### E.6.3 Notice mail correlation
 

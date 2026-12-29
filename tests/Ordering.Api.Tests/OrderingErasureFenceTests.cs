@@ -183,7 +183,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                     new CartRepository(db),
                     new SharedCartRepository(db),
                     new ReturnedCartRepository(db),
-                    new PersonalDataErasureRepository(db),
+                    new PersonalDataErasureRepository(db, new Caller(recipient.Value), new CustomerLockQueue()),
                     new Caller(recipient.Value),
                     TimeProvider.System)
                 .HandleAsync(new ReturnSharedCartCommand(Token: null), token),
@@ -233,6 +233,54 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         Stopwatch.GetElapsedTime(asked).ShouldBeGreaterThanOrEqualTo(PersonalDataErasureRepository.LockWait);
     }
 
+    /// <summary>What one customer can take of the pool is bounded, and their erasure is not refused for it (ADR-430).
+    /// </summary>
+    [Fact]
+    public async Task A_customers_requests_past_the_queue_for_their_lock_are_refused_at_once_and_an_erasure_waits()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        CustomerLockQueue queue = new();
+        TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> holder = LockAsync(
+            queue,
+            new Caller(Subject),
+            () =>
+            {
+                held.TrySetResult();
+                return release.Task;
+            },
+            ct);
+
+        try
+        {
+            await held.Task.WaitAsync(Deadline, ct);
+            Task<bool>[] waiting =
+            [
+                .. Enumerable
+                    .Range(0, CustomerLockQueue.MaxWaiting)
+                    .Select(_ => LockAsync(queue, new Caller(Subject), () => Task.CompletedTask, ct))
+            ];
+            await FullAsync(queue, ct);
+
+            CustomerLockNotTakenException refused = await Should.ThrowAsync<CustomerLockNotTakenException>(
+                () => LockAsync(queue, new Caller(Subject), () => Task.CompletedTask, ct));
+            refused.QueueFull.ShouldBeTrue();
+            Task<bool> message = LockAsync(queue, new Caller(subject: null), () => Task.CompletedTask, ct);
+            await StillWaitingAsync(message, ct);
+
+            release.SetResult();
+            (await holder.WaitAsync(Deadline, ct)).ShouldBeTrue();
+            (await Task.WhenAll(waiting).WaitAsync(Deadline, ct)).ShouldAllBe(taken => taken);
+            (await message.WaitAsync(Deadline, ct)).ShouldBeTrue();
+            queue.Customers.ShouldBe(0, "an entry kept for each customer served would never be freed");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
     [Fact]
     public async Task A_wait_the_engine_ends_early_is_asked_for_again()
     {
@@ -249,6 +297,31 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
         await holder.WaitAsync(Deadline, ct);
         (await waiter.WaitAsync(Deadline, ct)).IsSuccess.ShouldBeTrue("its transaction outlived the refusal");
         shorten.AskedAgain.Task.IsCompletedSuccessfully.ShouldBeTrue("the first wait ended while the lock was held");
+    }
+
+    /// <summary>One unit that takes the subject's lock and holds it for as long as the work runs.</summary>
+    private Task<bool> LockAsync(CustomerLockQueue queue, Caller caller, Func<Task> work, CancellationToken ct) =>
+        InUnitAsync(
+            pause: null,
+            async (db, token) =>
+            {
+                await new PersonalDataErasureRepository(db, caller, queue).LockSubjectAsync(Subject, token);
+                await work();
+                return true;
+            },
+            ct);
+
+    /// <summary>Returns once the subject's queue is full, since the units reach it in their own time.</summary>
+    private static async Task FullAsync(CustomerLockQueue queue, CancellationToken ct)
+    {
+        DateTimeOffset deadline = DateTimeOffset.UtcNow + Deadline;
+
+        while (queue.TryEnter(Subject))
+        {
+            queue.Leave(Subject);
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the units never filled the queue");
+            await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+        }
     }
 
     /// <summary>Fails with the unit's own fault when it ends early, since that names the lock's result.</summary>
@@ -300,7 +373,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
                         new OrderRepository(db),
                         pricing,
                         step,
-                        new PersonalDataErasureRepository(db),
+                        new PersonalDataErasureRepository(db, new Caller(Subject), new CustomerLockQueue()),
                         new CartRepository(db),
                         new Caller(Subject),
                         fixture.Factory.Services.GetRequiredService<IPriceHoldRules>(),
@@ -315,7 +388,7 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
             pause,
             (db, token) => new ErasePersonalDataHandler(
                     new SqlOrderPersonalDataStore(db),
-                    new PersonalDataErasureRepository(db),
+                    new PersonalDataErasureRepository(db, new Caller(subject: null), new CustomerLockQueue()),
                     TimeProvider.System)
                 .HandleAsync(new ErasePersonalDataCommand(request, Subject), token),
             ct);
@@ -356,21 +429,6 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
             product);
 
         return product;
-    }
-
-    private sealed class Caller(Guid subject) : ICurrentUser
-    {
-        public bool IsAuthenticated => true;
-
-        public Guid Id => subject;
-
-        public bool TryGetId(out Guid id)
-        {
-            id = subject;
-            return true;
-        }
-
-        public bool HasPermission(string permission) => true;
     }
 
     /// <summary>Has the engine end a unit's first wait for the lock at once, as SQL Server can.</summary>

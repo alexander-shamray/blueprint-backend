@@ -173,7 +173,7 @@ public sealed class OrderTaxTests(ServiceFixture fixture) : IAsyncLifetime
             new OrderRepository(db),
             pricing,
             step,
-            new PersonalDataErasureRepository(db),
+            new PersonalDataErasureRepository(db, new Caller(), new CustomerLockQueue()),
             new CartRepository(db),
             new Caller(),
             fixture.Factory.Services.GetRequiredService<IPriceHoldRules>(),
