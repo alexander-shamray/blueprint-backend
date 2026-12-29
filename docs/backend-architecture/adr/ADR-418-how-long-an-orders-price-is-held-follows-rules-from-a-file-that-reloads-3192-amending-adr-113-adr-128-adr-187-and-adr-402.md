@@ -68,6 +68,11 @@ whose files were two, and
 under which only a file that did not parse kept what was last read, and a removed one kept nothing. Each is
 otherwise unchanged.
 
+**Amended by
+[ADR-428](ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)**:
+`PriceLimit` is the latest a hold or a proposal may run to. The saga's wait for a payment's end, and for the order's
+answer to an expired price, may pass it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

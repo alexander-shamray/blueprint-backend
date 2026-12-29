@@ -75,6 +75,11 @@ whose refund of an ended attempt named no attempt.
 [ADR-419](ADR-419-a-customer-is-told-that-the-price-of-an-unpaid-order-changed-3191.md)**:
 Notifications does not read a refund's `EndedAttempt`. A refund of an ended attempt's money is told as any refund is.
 
+**Amended by
+[ADR-428](ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md)**:
+`PriceLimit` is the latest a hold or a proposal may run to. The saga's wait for a payment's end, and for the order's
+answer to an expired price, may pass it.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

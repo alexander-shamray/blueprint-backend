@@ -26,7 +26,7 @@ public sealed record PriceHoldRule(
 /// <summary>How long an order's prices are held, as an operator says.</summary>
 /// <param name="DefaultWindow">For a line no rule matches.</param>
 /// <param name="ConsentTimeout">How long the customer has to answer a new price.</param>
-/// <param name="OverallLimit">From placing the order to the end of its last wait.</param>
+/// <param name="OverallLimit">From placing the order to the latest a hold or a proposal may run to.</param>
 public sealed record PriceHoldRules(
     bool Enabled,
     TimeSpan DefaultWindow,
