@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<IRegularPurchaseReader, SqlRegularPurchaseReader>();     // §6.5
         services.AddScoped<IRunningOutReminderRepository, RunningOutReminderRepository>();   // ADR-364
         services.AddScoped<IPersonalDataErasureRepository, PersonalDataErasureRepository>();   // §11.7
+        services.AddSingleton<CustomerLockQueue>();                          // ADR-430
         services.AddScoped<IOrderPersonalDataStore, SqlOrderPersonalDataStore>();               // §11.7
         services.AddScoped<IErasureReporter, ErasureReporter>();                                // ADR-094
 

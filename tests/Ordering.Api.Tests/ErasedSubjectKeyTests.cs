@@ -162,7 +162,10 @@ public sealed class ErasedSubjectKeyTests(ServiceFixture fixture) : IAsyncLifeti
         await using OrderingDbContext db = new(
             new DbContextOptionsBuilder<OrderingDbContext>().UseSqlServer(connection).Options);
 
-        IReadOnlyList<Guid> under = await new PersonalDataErasureRepository(db)
+        IReadOnlyList<Guid> under = await new PersonalDataErasureRepository(
+                db,
+                new Caller(subject: null),
+                new CustomerLockQueue())
             .RequestsErasingAsync(subject ?? _subject, Now, Ct);
 
         return (under, (long)connection.RetrieveStatistics()["SelectRows"]!);
