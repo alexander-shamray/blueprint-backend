@@ -102,6 +102,17 @@ public sealed class PaymentChannelsTests : IDisposable
     }
 
     [Fact]
+    public void The_configured_channels_are_listed_by_name_with_what_is_paid_on_delivery()
+    {
+        Dictionary<string, string?> settings = OnDelivery("cash");
+        Merge(settings, Channel("default", _first.Urls[0]));
+        using ServiceProvider services = Build(settings);
+
+        services.GetRequiredService<IPaymentChannels>().Configured
+            .ShouldBe([new PaymentChannel("cash", true), new PaymentChannel("default", false)]);
+    }
+
+    [Fact]
     public async Task Each_channel_calls_its_own_address_with_its_own_key()
     {
         Approves(_first, "psp_first");

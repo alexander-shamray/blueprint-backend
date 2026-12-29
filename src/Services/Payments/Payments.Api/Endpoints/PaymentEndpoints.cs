@@ -1,6 +1,7 @@
 using Common.Application;
 using Common.Web;
 using Payments.Application.Admin.GetPayment;
+using Payments.Application.Channels.GetPaymentChannels;
 using Payments.Application.Intents.GetPaymentAction;
 using Payments.Application.Refunds.RefundPayment;
 using Payments.Domain.Refunds;
@@ -94,6 +95,18 @@ public static class PaymentEndpoints
                     return action is null ? Results.NotFound() : Results.Ok(action);
                 })
             .WithName("GetPaymentAction");
+
+        // What a client offers at checkout, for whoever may place an order; one a customer names is judged later.
+        app
+            .MapGroup("/v1/payments")
+            .WithTags("Payments")
+            .RequireAuthorization()
+            .MapGet(
+                "/channels",
+                async (IDispatcher dispatcher, CancellationToken ct) =>
+                    Results.Ok(await dispatcher.QueryAsync(new GetPaymentChannelsQuery(), ct)))
+            .Produces<IReadOnlyList<PaymentChannelView>>()
+            .WithName("GetPaymentChannels");
     }
 }
 
