@@ -44,6 +44,11 @@ Ordering that has this release: an older one parks it in
 `ordering-picking-commands_skipped`. Staff who pack over HTTP have no such
 route, and cancel as before.
 
+**Amended by
+[ADR-433](ADR-433-a-picking-service-says-which-revision-it-found-nothing-of-3239.md)**:
+the command may name the revision its sender decided on, and a confirmed order
+at another is not ended.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
