@@ -90,6 +90,18 @@ public partial class Program
                         QueueLimit = 0
                     }));
 
+            // On its own count too, since each change may try a discount code (ADR-429).
+            options.AddPolicy(
+                GatewayRateLimiterPolicies.VisitorCartTerms,
+                context => RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: RateLimitPartitionKey.ForAddress(context.Connection.RemoteIpAddress),
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = Budgets(context).VisitorCartTermsPermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+
             // The address fallback is for an anonymous caller on an authenticated route, not cover for pipeline order.
             options.AddPolicy(
                 GatewayRateLimiterPolicies.Authenticated,

@@ -93,6 +93,10 @@ No chart renders `Ordering:Cart:VisitorAbandonedAfter`, on
 [ADR-343](ADR-343-a-key-with-a-default-in-code-may-stay-out-of-the-charts-until-a-deployment-needs-another-value-2766.md)'s
 terms.
 
+**Amended by [ADR-429](ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md)**:
+a change of a visitor's cart's terms has a limit of its own at the edge, since
+each may try a discount code.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

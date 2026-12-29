@@ -56,6 +56,10 @@ and push loops'.
 `GatewayRateLimitOptions` holds a third budget, `VisitorCartPermitLimit`, on
 the same terms.
 
+**Amended by [ADR-429](ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md)**:
+`GatewayRateLimitOptions` holds a fourth budget, `VisitorCartTermsPermitLimit`,
+on the same terms.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

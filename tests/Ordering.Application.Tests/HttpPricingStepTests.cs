@@ -138,6 +138,40 @@ public sealed class HttpPricingStepTests : IDisposable
         _outcomes.ShouldBe([PricingMetrics.Unavailable]);
     }
 
+    /// <summary>A visitor has no account to answer for what they ask, so their failures stay among visitors' quotes
+    /// (ADR-429).</summary>
+    [Fact]
+    public async Task Quotes_that_fail_for_visitors_leave_a_customers_quote_and_reservation_priced()
+    {
+        for (int i = 0; i < ExternalPricingHop.CircuitBreakerMinimumThroughput; i++)
+            (await QuoteAsync(Visitors("SIM-DOWN"))).Error.ShouldBe(OrderErrors.PricingUnavailable);
+
+        int asked = _server.LogEntries.Count;
+        (await QuoteAsync(Visitors())).Error.ShouldBe(OrderErrors.PricingUnavailable);
+        _server.LogEntries.Count.ShouldBe(asked, "the visitors' circuit is open");
+
+        (await QuoteAsync(Request())).IsSuccess.ShouldBeTrue();
+        (await ReserveAsync(OrderId.New(), Request())).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Visitors_have_so_many_quotes_open_and_one_more_is_refused_unasked()
+    {
+        using CancellationTokenSource gone = new();
+        Task[] open =
+        [
+            .. Enumerable
+                .Range(0, ExternalPricingHop.VisitorMaxConcurrentCalls)
+                .Select(_ => Step().QuoteAsync(Visitors("SIM-SLOW"), gone.Token))
+        ];
+
+        (await QuoteAsync(Visitors())).Error.ShouldBe(OrderErrors.PricingUnavailable);
+        (await QuoteAsync(Request())).IsSuccess.ShouldBeTrue();
+
+        await gone.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => Task.WhenAll(open));
+    }
+
     [Fact]
     public async Task A_service_that_is_slow_is_given_up_on_before_it_answers()
     {
@@ -464,7 +498,7 @@ public sealed class HttpPricingStepTests : IDisposable
                 ("ApiKey", Key))
             .Where(d => d.ServiceType == typeof(IPricingStep))
             .ShouldHaveSingleItem()
-            .ImplementationType.ShouldBeNull("the typed client is built by its factory");
+            .ImplementationType.ShouldBe(typeof(HttpPricingStep));
 
     private void Answer(int status, string body, string contentType = "application/json") => _server
         .Given(WireMock.RequestBuilders.Request.Create().WithPath("/v1/quotes").UsingPost())
@@ -501,6 +535,9 @@ public sealed class HttpPricingStepTests : IDisposable
             new PricingDestination(postalCode, "Almaty", "KZ", 43.25m, 76.9m),
             codes);
 
+    private static PricingRequest Visitors(string postalCode = "050000") =>
+        Request(postalCode) with { Customer = null };
+
     /// <summary>The order itself over an answer the adapter passed, which is what its checks are for.</summary>
     private static Order Placed(PricingAnswer answer) =>
         Order.Place(
@@ -532,7 +569,14 @@ public sealed class HttpPricingStepTests : IDisposable
     /// <remarks>The generators, as <c>Timeout</c> is range-checked (§9.7); the client's own is the third.</remarks>
     private static ServiceCollection Patient(ServiceCollection services)
     {
-        foreach (string client in (string[])[ExternalPricingHop.ClientName, ExternalPricingHop.SettlementClientName])
+        string[] clients =
+        [
+            ExternalPricingHop.ClientName,
+            ExternalPricingHop.VisitorClientName,
+            ExternalPricingHop.SettlementClientName
+        ];
+
+        foreach (string client in clients)
         {
             services.PostConfigure<HttpStandardResilienceOptions>(
                 $"{client}-standard",

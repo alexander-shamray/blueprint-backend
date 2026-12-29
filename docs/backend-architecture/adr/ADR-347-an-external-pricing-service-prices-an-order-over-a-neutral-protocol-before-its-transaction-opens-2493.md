@@ -90,6 +90,10 @@ the protocol has a call that says an order is being placed, and one that ends
 it. The service reserves what the order consumes, and a code that may be used
 once is no longer refused.
 
+**Amended by [ADR-429](ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md)**:
+a quote for nobody the platform knows as a customer goes through a client of its
+own, with its own circuit and a bound on how many are open at once.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

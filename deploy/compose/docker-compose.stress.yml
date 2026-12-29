@@ -25,6 +25,7 @@ services:
       <<: *trace-sampling
       RateLimits__AnonymousPermitLimit: "1000000"
       RateLimits__VisitorCartPermitLimit: "1000000"
+      RateLimits__VisitorCartTermsPermitLimit: "1000000"
       RateLimits__AuthenticatedTokenLimit: "1000000"
       RateLimits__AuthenticatedTokensPerPeriod: "1000000"
       Logging__LogLevel__Microsoft.AspNetCore.Hosting: "Warning"

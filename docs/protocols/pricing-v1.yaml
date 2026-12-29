@@ -252,7 +252,10 @@ components:
           maxItems: 10
           uniqueItems: true
           items: { type: string, minLength: 1, maxLength: 50 }
-          description: What the customer typed, as they typed it.
+          description: >
+            What the customer typed, as they typed it. Where customerId is null
+            it may be anybody trying codes, so a code worth something is too
+            long to guess, or the service counts what it refuses (ADR-429).
     Line:
       type: object
       required: [productId, quantity, unit, amountMinor]

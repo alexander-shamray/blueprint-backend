@@ -129,7 +129,8 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
                     "catalog-public GET anonymous",
                     "ordering-shared-cart GET anonymous",
                     "ordering-visitor-cart GET,PUT,DELETE anonymous",
-                    "ordering-visitor-cart-open POST visitor-cart"
+                    "ordering-visitor-cart-open POST visitor-cart",
+                    "ordering-visitor-cart-terms PUT visitor-cart-terms"
                 ],
                 ignoreOrder: true);
     }

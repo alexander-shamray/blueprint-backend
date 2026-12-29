@@ -142,9 +142,9 @@ itself, and this quote stays beside its own for a release of overlap
 The route file is the `ReverseProxy` section of
 `src/Gateway/Gateway.Api/appsettings.json`. Four of its routes carry the
 rules below; `catalog-write` and `catalog-own` are described after them,
-`ordering-cart` has `ordering`'s shape, `ordering-visitor-cart` and
-`ordering-visitor-cart-open` are public, as described below, and so is
-`ordering-shared-cart`, one path and method; `privacy-erase`,
+`ordering-cart` has `ordering`'s shape, `ordering-visitor-cart`,
+`ordering-visitor-cart-open` and `ordering-visitor-cart-terms` are public, as
+described below, and so is `ordering-shared-cart`, one path and method; `privacy-erase`,
 `exchange-admin` and `ordering-packing` have `inventory-admin`'s,
 `payments-admin` has it for `GET` alone, so that the one write under its path
 the edge forwards is `payments-refund`'s single path and method
@@ -257,6 +257,10 @@ the other route names the methods it takes, with that one left out. In the
 reference domain these are the visitor's cart's, whose contract is
 [E.6.18](appendix-e-reference-domain.md#e618-the-visitors-cart)
 ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md)).
+So is a public write that may try a secret of somebody else's: the visitor's
+cart's discount codes come in one request, whose path and method are a third
+route under a limiter of its own
+([ADR-429](adr/ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md)).
 A public read by a secret makes no row and needs no limit of its own, so a
 shared cart's is one route under `anonymous`
 ([ADR-355](adr/ADR-355-a-shared-cart-is-an-exchange-of-copies-behind-a-link-and-the-sender-settles-each-difference-2502.md)).
@@ -496,12 +500,15 @@ evidence.
 
 ## 10.3 Rate limiting
 
-`src/Gateway/Gateway.Api/Program.cs` registers three policies, under the names
+`src/Gateway/Gateway.Api/Program.cs` registers four policies, under the names
 `GatewayRateLimiterPolicies` holds. `anonymous` is a fixed window per address
 with no queue, for the routes that admit an anonymous caller; `visitor-cart` is
 the same window on a smaller count of its own, for the one route on which such
 a caller makes a row that is kept
 ([ADR-350](adr/ADR-350-a-visitors-cart-is-named-by-a-secret-its-client-holds-opened-under-a-limit-of-its-own-and-merged-at-sign-in-2501.md));
+`visitor-cart-terms` is a third count, for the one on which such a caller may
+try discount codes
+([ADR-429](adr/ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md));
 `authenticated` is a token bucket per subject. Each budget is a
 `GatewayRateLimitOptions` property whose default is the platform's number, and
 no deployment sets the section: only the stress run's override raises them

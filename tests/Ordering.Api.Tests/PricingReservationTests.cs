@@ -56,6 +56,9 @@ public sealed class PricingReservationTests : IAsyncLifetime
                     .AddHttpClient(ExternalPricingHop.ClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => _engine);
                 services
+                    .AddHttpClient(ExternalPricingHop.VisitorClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => _engine);
+                services
                     .AddHttpClient(ExternalPricingHop.SettlementClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => _engine);
 

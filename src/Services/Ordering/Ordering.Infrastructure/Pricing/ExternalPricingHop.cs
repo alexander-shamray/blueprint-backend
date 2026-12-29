@@ -11,6 +11,10 @@ public static class ExternalPricingHop
     /// </summary>
     public const string SettlementClientName = "ordering-pricing-settlement";
 
+    /// <summary>The same budget under a circuit of its own, for a quote asked for by nobody the platform knows as a
+    /// customer (ADR-429).</summary>
+    public const string VisitorClientName = "ordering-pricing-visitors";
+
     /// <summary>The name the resilience options are filed under, so the pipeline can be read back (§9.7).</summary>
     public const string ResilienceOptionsName = $"{ClientName}-standard";
 
@@ -38,6 +42,10 @@ public static class ExternalPricingHop
     public const int SettlementMinimumThroughput = 4;
 
     public static readonly TimeSpan SettlementSamplingDuration = TimeSpan.FromSeconds(60);
+
+    /// <summary>Such quotes one replica has open at once, repeats and waits included; one more is answered at once as
+    /// a service that is down (ADR-429).</summary>
+    public const int VisitorMaxConcurrentCalls = 20;
 
     /// <summary>Room for every charge and discount below, so a larger answer is refused unread.</summary>
     public const int MaxAnswerBytes = 128 * 1024;
