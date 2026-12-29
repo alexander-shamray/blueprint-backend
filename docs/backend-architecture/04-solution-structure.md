@@ -333,12 +333,12 @@ file, asserts that it has not grown.
 > against *outgrowing* it.
 
 > **One gap belongs to NetArchTest rather than to the rule.** The library does
-> not analyse compiler-generated nested types, so a forbidden reference used
-> *only* inside an endpoint lambda is invisible to it.
-> Measured rather than inferred: a `DbContextOptionsBuilder` in an endpoint
-> method's own body fails the gate and names the endpoint class; the identical
-> line inside that method's lambda leaves it green — with no selector at all,
-> which is what rules out a narrowing predicate as the cause.
+> not analyse a compiler-generated type nested in another, so a forbidden
+> reference used *only* inside an `async` lambda is invisible to it.
+> Measured rather than inferred: a `DbContextOptionsBuilder` in a method's own
+> body, or in a lambda that awaits nothing, fails the gate and names the
+> class; the identical line inside an `async` lambda leaves it green — with no
+> selector at all, which is what rules out a narrowing predicate as the cause.
 >
 > State it rather than close it. A reference written in a method body is
 > caught, which is where references are written; **a gate believed to be total

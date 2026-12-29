@@ -10,7 +10,7 @@ using TestResult = NetArchTest.Rules.TestResult;
 namespace Ordering.Api.Tests;
 
 /// <summary>§4.2's composition-root rule, over the whole assembly with the root subtracted afterwards.</summary>
-/// <remarks>NetArchTest cannot see a reference used only inside an endpoint lambda (§4.2).</remarks>
+/// <remarks>NetArchTest cannot see a reference used only inside an async lambda (§4.2).</remarks>
 public class ArchitectureTests
 {
     private static readonly string[] Forbidden =
