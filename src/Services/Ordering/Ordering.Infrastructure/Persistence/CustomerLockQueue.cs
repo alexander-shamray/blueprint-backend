@@ -37,6 +37,13 @@ internal sealed class CustomerLockQueue
         }
     }
 
+    /// <summary>How many of the customer's requests wait now.</summary>
+    internal int Waiting(Guid customer)
+    {
+        lock (_gate)
+            return _waiting.GetValueOrDefault(customer);
+    }
+
     /// <summary>How many customers it holds an entry for.</summary>
     internal int Customers
     {
