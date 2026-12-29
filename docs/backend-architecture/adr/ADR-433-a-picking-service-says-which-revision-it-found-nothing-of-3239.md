@@ -1,6 +1,6 @@
 # ADR-433 — A picking service says which revision of the order it found nothing of, and an order at another is not ended (#3239), amending ADR-394
 
-**Decision.** `CancelUnfilledOrder` takes an optional `Revision`: the last `OrderAmended.Revision` its sender has
+**Decision.** `CancelUnfilledOrder` takes an optional `Revision`: the highest `OrderAmended.Revision` its sender has
 followed, zero where it has followed none. Where a confirmed order is at any other revision, Ordering does not end it
 and answers `order.moved_on`, a rule, so the command is acked and not retried. While a proposal waits for the customer
 the order is refused for that first, as before, and an order already cancelled answers as
