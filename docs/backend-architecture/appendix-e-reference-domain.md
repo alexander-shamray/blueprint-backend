@@ -1319,6 +1319,9 @@ from the saga, on `ordering-picking-commands`, which takes nothing else because
 an account outside the platform may be granted it
 ([ADR-338](adr/ADR-338-a-picking-services-commands-have-a-queue-of-their-own-which-an-outside-account-may-be-granted-2755.md),
 [ADR-394](adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md));
+the last may name the revision of the order its sender decided on, and a
+confirmed order at another is not ended
+([ADR-433](adr/ADR-433-a-picking-service-says-which-revision-it-found-nothing-of-3239.md));
 staff who pack send none of them, and ask for the first two over HTTP instead
 ([E.6.16](#e616-the-packing-workspace))
 ([ADR-314](adr/ADR-314-an-order-is-packed-before-it-is-shipped-shipping-creates-its-shipment-on-orderpacked-and-the-packing-step-is-off-by-default-2486.md),

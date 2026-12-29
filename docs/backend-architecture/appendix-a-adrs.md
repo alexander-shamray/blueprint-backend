@@ -439,6 +439,7 @@ decision looks wrong.
 | **ADR-430** | [A customer has a bounded number of requests waiting for their lock (#3014), amending ADR-137](adr/ADR-430-a-customer-has-a-bounded-number-of-requests-waiting-for-their-lock-3014-amending-adr-137.md) |
 | **ADR-431** | [A service's Application project is cut by use case, and no slice names another's handler](adr/ADR-431-a-services-application-project-is-cut-by-use-case-and-no-slice-names-anothers-handler.md) |
 | **ADR-432** | [The prune also starts when CI ends on main, and stands down where the hour's requests cannot pay for it (#3233), amending ADR-391 and ADR-414](adr/ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md) |
+| **ADR-433** | [A picking service says which revision of the order it found nothing of, and an order at another is not ended (#3239), amending ADR-394](adr/ADR-433-a-picking-service-says-which-revision-it-found-nothing-of-3239.md) |
 
 ---
 
