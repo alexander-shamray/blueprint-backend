@@ -440,6 +440,7 @@ decision looks wrong.
 | **ADR-431** | [A service's Application project is cut by use case, and no slice names another's handler](adr/ADR-431-a-services-application-project-is-cut-by-use-case-and-no-slice-names-anothers-handler.md) |
 | **ADR-432** | [The prune also starts when CI ends on main, and stands down where the hour's requests cannot pay for it (#3233), amending ADR-391 and ADR-414](adr/ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md) |
 | **ADR-433** | [A picking service says which revision of the order it found nothing of, and an order at another is not ended (#3239), amending ADR-394](adr/ADR-433-a-picking-service-says-which-revision-it-found-nothing-of-3239.md) |
+| **ADR-434** | [An order names the payment channel it is paid through, and Payments refuses one it does not have (#3238), amending ADR-234, ADR-251 and ADR-271](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md) |
 
 ---
 

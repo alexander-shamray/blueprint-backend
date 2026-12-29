@@ -39,6 +39,11 @@ an entry of the map may state `kind: on-delivery`, and then takes
 none of the other keys above. The network policy opens no port for it, and no
 provider rule at all where every channel is of that kind.
 
+**Amended by
+[ADR-434](ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)**:
+the default channel is the one a new intent opens on where its order names
+none.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

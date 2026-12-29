@@ -1049,6 +1049,8 @@ One that names a `cartVersion` the cart is no longer at, or items the cart does
 not hold, is refused as `order.cart_changed`, and one placed from its cart
 empties it ([E.6.17](#e617-the-cart),
 [ADR-349](adr/ADR-349-the-cart-is-a-module-inside-ordering-priced-as-the-order-is-and-named-by-its-version-2501.md)).
+One may name the payment channel it is paid through, as `paymentChannel`. Ordering refuses only a name of the wrong
+shape and hands the rest on with `OrderPlaced`; [E.5.3](#e53-the-fulfilment-saga) says what Payments makes of it.
 Where `Ordering:PriceHold` is on, which it is not as shipped, the order placed stores until when its prices are held, by
 `IPriceHoldRules`, the rules an operator changes while the host runs. A quote is held to no time
 ([ADR-418](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)).
@@ -1406,6 +1408,11 @@ MassTransit's own outbox on `OrderingDbContext`
 and `FlagOrderForReviewHandler` writes `ordering.OrderReviews` from
 `Ordering.Application/Orders/FlagOrderForReview`.
 
+Payments opens an order's payments on the channel `OrderPlaced` names, its supplements and later attempts included, and
+on the default where it names none. A payment under a name no channel has is declined as `channel_unknown` with no
+provider called: `PaymentDeclined` for the order's own, `SupplementaryPaymentDeclined` for a supplement
+([ADR-434](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)).
+
 The money is taken on the despatch, and not by the saga. Payments consumes
 `ShipmentDispatched` on `payments-events` and captures the order's total,
 and accepts `CapturePayment` on `payments-commands` from a caller that
@@ -1707,6 +1714,7 @@ routes, by cluster and policy:
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
 | `payments-admin` | `payments` | `payments:admin` | `GET /api/v1/payments/{**catch-all}` |
 | `payments-action` | `payments` | `authenticated` | `GET /api/v1/payments/{orderId}/action` |
+| `payments-channels` | `payments` | `authenticated` | `GET /api/v1/payments/channels` |
 | `payments-refund` | `payments` | `payments:admin` | `POST /api/v1/payments/{orderId:guid}/refunds` |
 | `privacy-erase` | `privacy` | `privacy:erase` | `/api/v1/privacy/{**catch-all}` |
 | `privacy-own` | `privacy` | `authenticated` | `POST /api/v1/privacy/erasure-requests/mine` |
@@ -1734,10 +1742,13 @@ path matches Catalog's imports too, as `catalog-public`'s matches their one
 `payments-admin` matches `GET` alone, so the notification ingress, which a
 channel calls on Payments' own host, is not reachable from the edge
 ([ADR-241](adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
-**The action of a pending payment is `payments-action`**, the one Payments
-path a customer may reach, since `payments:admin` is staff's; Payments
-answers only the customer the order's record names
+**The action of a pending payment is `payments-action`**, which a customer may
+reach, since `payments:admin` is staff's; Payments answers only the customer
+the order's record names
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
+**The channels an order may name are `payments-channels`**, the one other Payments path a customer may reach. Payments
+answers every signed-in caller alike, with each channel's `name`, `isDefault` and `onDelivery`
+([ADR-434](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)).
 
 **An order's receipts are `receipts`**, on the same terms: `receipts:admin` is
 nobody's by default, so the edge asks for a signed-in caller and Receipts
@@ -3941,7 +3952,7 @@ and no chart gains them. The host refuses to start without a required one.
 
 | Key | Kind | Source | Required |
 |---|---|---|---|
-| `Payments__DefaultChannel` | Config | ConfigMap | ✓ — **Payments only**; the channel a new intent is opened on (ADR-234), and the host refuses to start unless it names a configured one |
+| `Payments__DefaultChannel` | Config | ConfigMap | ✓ — **Payments only**; the channel a new intent is opened on where its order names none (ADR-234, ADR-434), and the host refuses to start unless it names a configured one |
 | `Payments__Channels__default__BaseUrl` | Config | ConfigMap | ✓ — **Payments only**; the provider's address, and the host refuses to start without it for each channel it configures that states no `Kind`; `default` is what the flat chart keys render |
 | `Payments__Channels__default__ApiKey` | Secret | External Secrets | ✓ — **Payments only**; the provider's credential, and the host refuses to start without it for each channel it configures that states no `Kind`; `default` is what the flat chart keys render |
 | `Payments__Channels__default__NotificationSecret` | Secret | External Secrets | **Payments only**; what a channel signs its notifications with, and unset the host refuses every one (ADR-241), or refuses to start where the channel states a `Kind` |
