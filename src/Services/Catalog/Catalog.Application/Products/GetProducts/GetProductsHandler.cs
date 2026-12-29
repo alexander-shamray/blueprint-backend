@@ -142,16 +142,6 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         ORDER BY p.Name ASC, p.Id ASC
         """;
 
-    // A searched page's orderings, run in memory and each tied on the id as the statements' are (ADR-309); the name's
-    // ignores case ordinally, so every replica orders alike whatever its culture data, and a cursor reads alike on all.
-    private static readonly Comparer<ProductMatch> NewestFirst = Comparer<ProductMatch>.Create(
-        (x, y) => y.PublishedAt.CompareTo(x.PublishedAt) is var at and not 0 ? at : y.Id.CompareTo(x.Id));
-
-    private static readonly Comparer<ProductMatch> ByName = Comparer<ProductMatch>.Create(
-        (x, y) => StringComparer.OrdinalIgnoreCase.Compare(x.Name, y.Name) is var name and not 0
-            ? name
-            : x.Id.CompareTo(y.Id));
-
     public async Task<ProductListPage> HandleAsync(GetProductsQuery query, CancellationToken ct)
     {
         int limit = Math.Clamp(query.Limit, 1, MaxLimit);
@@ -201,20 +191,6 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         string read = Columns + Listed + Filters;
 
         return (inCategory ? Subtree + read + InSubtree : read) + seek + order + ";";
-    }
-
-    /// <summary>
-    /// The first <paramref name="size"/> matches after <paramref name="after"/> in the page's ordering: one pass and
-    /// a partial sort over the matches, however many a common word finds, and only these go to SQL Server (ADR-309).
-    /// </summary>
-    internal static List<ProductMatch> Batch(
-        IEnumerable<ProductMatch> matches,
-        string sort,
-        ProductMatch? after,
-        int size)
-    {
-        Comparer<ProductMatch> order = sort == ProductSort.Name ? ByName : NewestFirst;
-        return [.. matches.Where(m => after is null || order.Compare(m, after) > 0).Order(order).Take(size)];
     }
 
     private async Task<List<(ProductMatch Key, ProductSummaryDto Row)>> ListedAsync(
@@ -275,7 +251,7 @@ public sealed class GetProductsHandler(IDbConnectionFactory connections, IProduc
         {
             // Each batch's pass over the matches runs in memory, so the deadline is read here as well (ADR-309).
             ct.ThrowIfCancellationRequested();
-            List<ProductMatch> batch = Batch(matches, sort, position, take - rows.Count);
+            List<ProductMatch> batch = ProductMatch.Batch(matches, sort, position, take - rows.Count);
             if (batch.Count == 0)
                 break;
 

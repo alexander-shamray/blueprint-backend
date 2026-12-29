@@ -11,23 +11,6 @@ namespace Catalog.Application.Products.GetPrices;
 public sealed class GetPricesHandler(IDbConnectionFactory connections)
     : IQueryHandler<GetPricesQuery, IReadOnlyList<ProductPriceDto>>
 {
-    internal const string Sql =
-        """
-        SELECT
-            ProductId         = p.Id,
-            Name              = p.Name,
-            Amount            = p.PriceAmount,
-            Currency          = p.PriceCurrency,
-            Unit              = p.Unit,
-            QuantityStep      = p.QuantityStep,
-            QuantityTolerance = p.QuantityTolerance
-        FROM catalog.Products p
-        WHERE p.Id IN @ProductIds
-            AND p.PriceCurrency = @Currency
-            AND p.WithdrawnAt IS NULL
-            AND p.Status = 'Published';
-        """;
-
     public async Task<IReadOnlyList<ProductPriceDto>> HandleAsync(GetPricesQuery query, CancellationToken ct)
     {
         // No ids is a legal request, answered without a round trip; the ceiling is GetPricesValidator's.
@@ -40,7 +23,7 @@ public sealed class GetPricesHandler(IDbConnectionFactory connections)
         // request does not depend on the server's collation.
         IEnumerable<ProductPriceDto> rows = await connection.QueryAsync<ProductPriceDto>(
             new CommandDefinition(
-                Sql,
+                ProductPriceDto.Sql,
                 new
                 {
                     ProductIds = query.ProductIds.Distinct(),
