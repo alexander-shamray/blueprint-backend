@@ -72,6 +72,43 @@ public class CancelUnfilledOrderHandlerTests
     }
 
     [Fact]
+    public async Task An_order_amended_since_the_sender_decided_is_a_rejection_until_it_has_followed_that()
+    {
+        Order order = Confirmed();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+
+        Result behind = await Cancel(order.Id.Value, revision: 0);
+
+        behind.Error.ShouldBe(OrderErrors.MovedOn);
+        behind.Error.Type.ShouldBe(ErrorType.Rule, "a retry would state the same revision");
+        order.Status.ShouldBe(OrderStatus.Confirmed);
+
+        (await Cancel(order.Id.Value, revision: 1)).IsSuccess.ShouldBeTrue();
+        order.Status.ShouldBe(OrderStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_sender_that_names_no_revision_ends_an_amended_order_as_before()
+    {
+        Order order = Confirmed();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+
+        (await Cancel(order.Id.Value)).IsSuccess.ShouldBeTrue();
+
+        order.Status.ShouldBe(OrderStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_cancelled_order_answers_a_revision_it_has_passed_as_it_answers_any_repeat()
+    {
+        Order order = Confirmed();
+        order.Amend(Guid.CreateVersion7(), [(order.Lines[0].Id, 1m)], Now);
+        order.Cancel(CancellationReason.CustomerRequest, CancellationOrigin.User, Now);
+
+        (await Cancel(order.Id.Value, revision: 0)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task An_order_that_does_not_exist_is_not_found() =>
         (await Cancel(Guid.CreateVersion7())).Error.ShouldBe(OrderErrors.NotFound);
 
@@ -82,9 +119,9 @@ public class CancelUnfilledOrderHandlerTests
         return order;
     }
 
-    private Task<Result> Cancel(Guid orderId) =>
+    private Task<Result> Cancel(Guid orderId, int? revision = null) =>
         new CancelUnfilledOrderHandler(_orders, new FixedClock(Now))
-            .HandleAsync(new CancelUnfilledOrderCommand(orderId), TestContext.Current.CancellationToken);
+            .HandleAsync(new CancelUnfilledOrderCommand(orderId, revision), TestContext.Current.CancellationToken);
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
@@ -100,7 +137,7 @@ public class CancelUnfilledOrderHandlerTests
             Order order = Order.Place(
                 new CustomerId(Guid.CreateVersion7()),
                 Address.Of("1 Test Street", null, "Almaty", "050000", "KZ"),
-                [new(ProductId.New(), UnitsOfMeasure.Piece, 1m, Money.Of(10m, "EUR"), 0m)],
+                [new(ProductId.New(), UnitsOfMeasure.Piece, 2m, Money.Of(10m, "EUR"), 0m)],
                 "EUR",
                 [],
                 Now);

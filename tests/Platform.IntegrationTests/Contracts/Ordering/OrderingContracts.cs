@@ -229,7 +229,7 @@ internal sealed class OrderingContracts : ContractContext
         [typeof(ConfirmOrder)] = () => new ConfirmOrder(Order, "psp_ref_9f21") { HeldAmount = 687.49m },
         [typeof(MarkOrderShipped)] = () => new MarkOrderShipped(Order, "TRK-99182"),
         [typeof(MarkOrderPacked)] = () => new MarkOrderPacked(Order),
-        [typeof(CancelUnfilledOrder)] = () => new CancelUnfilledOrder(Order),
+        [typeof(CancelUnfilledOrder)] = () => new CancelUnfilledOrder(Order) { Revision = 1 },
         [typeof(AmendOrder)] = () => new AmendOrder(
             Order,
             Amendment,
@@ -259,6 +259,9 @@ internal sealed class OrderingContracts : ContractContext
 
         // Absent means sent by a picking service that puts nothing on an order the customer did not (ADR-334).
         "Common.Contracts.Ordering.V2.AmendOrder.Added",
+
+        // Absent means sent by a picking service that does not say which revision it decided on (ADR-433).
+        "Common.Contracts.Ordering.V2.CancelUnfilledOrder.Revision",
 
         // Absent means a line that was ordered, or one packed in place of nothing (ADR-334).
         "Common.Contracts.Ordering.V2.AmendedLine.ReplacesLineId",
@@ -410,6 +413,7 @@ internal sealed class OrderingContracts : ContractContext
         (typeof(ExpirePriceWait), "OrderId"),
         (typeof(ExpirePriceWait), "Attempt"),
         (typeof(CancelUnfilledOrder), "OrderId"),
+        (typeof(CancelUnfilledOrder), "Revision"),
         (typeof(AmendOrder), "OrderId"),
         (typeof(AmendOrder), "AmendmentId"),
         (typeof(AmendOrder), "Lines"),

@@ -115,7 +115,8 @@ public sealed class MarkOrderPackedMapper
 public sealed class CancelUnfilledOrderMapper
     : ICommandMessageMapper<CancelUnfilledOrder, CancelUnfilledOrderCommand>
 {
-    public CancelUnfilledOrderCommand Map(CancelUnfilledOrder message) => new(message.OrderId);
+    public CancelUnfilledOrderCommand Map(CancelUnfilledOrder message) =>
+        new(message.OrderId, message.Revision);
 }
 
 /// <inheritdoc cref="CancelOrderMapper"/>

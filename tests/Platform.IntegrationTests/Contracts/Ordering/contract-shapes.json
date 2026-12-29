@@ -62,7 +62,8 @@
     "UnitPrice": "required System.Decimal"
   },
   "Common.Contracts.Ordering.V2.CancelUnfilledOrder": {
-    "OrderId": "required System.Guid"
+    "OrderId": "required System.Guid",
+    "Revision": "System.Int32?"
   },
   "Common.Contracts.Ordering.V2.CheckHeldPrices": {
     "Attempt": "required System.Int32",

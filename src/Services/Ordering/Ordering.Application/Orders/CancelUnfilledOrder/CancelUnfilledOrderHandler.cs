@@ -22,6 +22,10 @@ public sealed class CancelUnfilledOrderHandler(IOrderRepository orders, TimeProv
         if (order.PendingProposal is not null)
             return Result.Failure(OrderErrors.ProposalOpen);
 
+        // Only a confirmed order can have moved on: a cancelled one still answers a repeat as done (ADR-394, ADR-433).
+        if (order.Status is OrderStatus.Confirmed && command.Revision is { } followed && followed != order.Revision)
+            return Result.Failure(OrderErrors.MovedOn);
+
         try
         {
             order.CancelUnfilled(clock.GetUtcNow());

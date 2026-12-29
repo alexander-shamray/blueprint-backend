@@ -74,6 +74,26 @@ public sealed class OutsidePickingTests(ServiceFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task It_ends_an_order_amended_since_it_decided_only_once_it_has_followed_the_amendment()
+    {
+        (Guid orderId, Guid lineId) = await SeedConfirmedOrderAsync();
+
+        await RunAsync(async picking =>
+        {
+            await HandledAsync(await SendAsync(
+                picking,
+                new AmendOrder(orderId, Guid.CreateVersion7(), [new LineQuantity(lineId, 1.95m)])));
+
+            await HandledAsync(await SendAsync(picking, new CancelUnfilledOrder(orderId) { Revision = 0 }));
+            (await StatusAsync(orderId)).ShouldBe(nameof(OrderStatus.Confirmed), "it decided on an older order");
+
+            await HandledAsync(await SendAsync(picking, new CancelUnfilledOrder(orderId) { Revision = 1 }));
+        });
+
+        (await StatusAsync(orderId)).ShouldBe(nameof(OrderStatus.Cancelled));
+    }
+
+    [Fact]
     public async Task A_command_of_the_sagas_sent_to_its_queue_is_parked_unread()
     {
         (Guid orderId, _) = await SeedConfirmedOrderAsync();
