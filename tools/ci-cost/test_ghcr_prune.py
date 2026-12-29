@@ -299,8 +299,13 @@ class Main(unittest.TestCase):
     def setUp(self):
         self.versions = image_family("gone") + newer_images()
         self.deleted = []
-        # The scheduled runs, newest first: a log, an error its read meets, or None for one the variable skipped.
+        # The earlier runs, newest first: a log, an error its read meets, or None for one that was skipped.
         self.earlier = []
+        # The event of each, a schedule's where this names none.
+        self.events = []
+        # What each read of the hour's requests answers, the last one from then on.
+        self.hour = [1000]
+        self.paths = []
         self.asked = []
 
     def read_log(self, path):
@@ -310,11 +315,19 @@ class Main(unittest.TestCase):
         return answer
 
     def fetch(self, path):
+        self.paths.append(path)
+        if path == "rate_limit":
+            left = self.hour.pop(0) if len(self.hour) > 1 else self.hour[0]
+            return {"resources": {"core": {"remaining": left}}}
         page = re.search(r"[?&]page=(\d+)", path)
         first = page is None or page[1] == "1"
         if "workflows/ghcr-prune.yml" in path:
             self.asked.append(path)
-            runs = [{"id": n, "created_at": f"run-{n}", "conclusion": "skipped" if log is None else "failure"}
+            runs = [{
+                "id": n,
+                "event": self.events[n] if n < len(self.events) else "schedule",
+                "created_at": f"run-{n}",
+                "conclusion": "skipped" if log is None else "failure"}
                     for n, log in enumerate(self.earlier)]
             size = int(re.search(r"[?&]per_page=(\d+)", path)[1])
             start = (int(page[1]) - 1) * size if page else 0
@@ -477,14 +490,14 @@ class Main(unittest.TestCase):
         code, out = self.run_over_the_cap(log_of("4"))
         self.assertEqual((code, len(self.deleted)), (1, 2))
         self.assertIn("::error::3 versions left", out)
-        self.assertIn("found 5 and the scheduled run of run-0 found 4", out)
+        self.assertIn("found 5 and the run of run-0 found 4", out)
         self.assertNotIn("\x1b", out)
 
     def test_a_backlog_that_shrinks_passes_and_is_reported(self):
         code, out = self.run_over_the_cap(log_of("7,628"))
         self.assertEqual((code, len(self.deleted)), (0, 2))
         self.assertNotIn("::error::", out)
-        self.assertIn("the backlog shrinks: this run found 5 and the scheduled run of run-0 found 7,628", out)
+        self.assertIn("the backlog shrinks: this run found 5 and the run of run-0 found 7,628", out)
 
     def test_a_level_backlog_passes_and_is_reported(self):
         code, out = self.run_over_the_cap(log_of("5"))
@@ -542,10 +555,66 @@ class Main(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("run-101 found 4", out)
 
-    def test_only_scheduled_runs_as_old_as_the_span_are_asked_for(self):
+    def test_a_run_a_push_started_gives_the_earlier_backlog_and_a_dispatch_does_not(self):
+        self.events = ["workflow_dispatch", "workflow_run", "schedule"]
+        code, out = self.run_over_the_cap(log_of("9"), log_of("4"), log_of("8"))
+        self.assertEqual(code, 1)
+        self.assertIn("the run of run-1 found 4", out)
+
+    def test_a_run_that_stood_down_hands_over_to_the_one_before_it(self):
+        self.hour = [ghcr_prune.RUN_REQUESTS - 1]
+        _, stood_down = self.run_main("--delete")
+        self.hour = [1000]
+        code, out = self.run_over_the_cap(stood_down, log_of("4"))
+        self.assertEqual(code, 1)
+        self.assertIn("the run of run-1 found 4", out)
+
+    def test_a_deleting_run_the_hour_cannot_pay_for_asks_nothing_else_and_passes(self):
+        self.hour = [ghcr_prune.RUN_REQUESTS - 1]
+        code, out = self.run_main("--delete")
+        self.assertEqual((code, self.deleted, self.paths), (0, [], ["rate_limit"]))
+        self.assertIn("::notice::nothing read or deleted", out)
+
+    def test_a_run_deletes_no_more_than_the_hour_has_left_above_the_reserve(self):
+        for left, deletions in ((ghcr_prune.RESERVE + 2, 2), (ghcr_prune.RESERVE - 1, 0)):
+            with self.subTest(left=left):
+                self.deleted = []
+                self.hour = [ghcr_prune.RUN_REQUESTS, left]
+                code, out = self.run_main("--delete")
+                self.assertEqual((code, len(self.deleted)), (0, deletions))
+                self.assertIn(f"{deletions} deletions at most", out)
+
+    def test_several_runs_in_one_hour_never_spend_it(self):
+        spent = 0
+        fetch, taken = self.fetch, 0
+        self.versions = [version(f"v{n}") for n in range(2000)]
+
+        def counted(path):
+            nonlocal spent
+            if path == "rate_limit":
+                return {"resources": {"core": {"remaining": 1000 - spent}}}
+            # Each listing page stands for the hundred a real run reads.
+            spent += 100 if "/versions" in path else 1
+            return fetch(path)
+
+        def delete(path):
+            nonlocal spent, taken
+            spent += 1
+            taken += 1
+
+        self.fetch = counted
+        for _ in range(5):
+            self.assertEqual(self.run_main("--delete", delete=delete)[0], 0)
+            self.assertLess(spent, 1000)
+        self.assertEqual(taken, ghcr_prune.MAX_DELETES)
+
+    def test_a_report_never_asks_what_the_hour_has_left(self):
+        self.run_main()
+        self.assertNotIn("rate_limit", self.paths)
+
+    def test_only_runs_as_old_as_the_span_are_asked_for(self):
         self.run_over_the_cap(log_of("9"))
         self.assertEqual(len(self.asked), 1)
-        self.assertIn("event=schedule", self.asked[0])
         cut = (NOW - timedelta(days=2)).strftime("%Y-%m-%dT%H%%3A%M%%3A%SZ")
         self.assertIn(f"created=%3C%3D{cut}&", self.asked[0])
 
@@ -566,6 +635,16 @@ class Main(unittest.TestCase):
         workflow = (Path(__file__).parents[2] / ".github" / "workflows" / name).read_text(encoding="utf-8")
         self.assertRegex(workflow, rf"(?m)^  {ghcr_prune.PRUNE_JOB}:\n(?:    .*\n)+?      actions: read$")
         self.assertIn("ghcr_prune.py", workflow)
+        # And so would an event the workflow no longer starts on.
+        for event in ghcr_prune.PRUNE_EVENTS:
+            self.assertRegex(workflow, rf"(?m)^  {event}:$")
+
+    def test_a_push_run_follows_the_workflow_that_pushes_the_images(self):
+        workflows = Path(__file__).parents[2] / ".github" / "workflows"
+        workflow = (workflows / "ghcr-prune.yml").read_text(encoding="utf-8")
+        followed = re.search(r"(?m)^  workflow_run:\n    workflows: \[(.+)\]$", workflow)[1]
+        self.assertRegex(ghcr_prune.CI_WORKFLOW.read_text(encoding="utf-8"), rf"(?m)^name: {followed}$")
+        self.assertIn("github.event.workflow_run.event == 'push'", workflow)
 
     def test_a_run_that_leaves_what_the_next_can_delete_passes(self):
         self.versions = [version(f"v{n}") for n in range(4)]
