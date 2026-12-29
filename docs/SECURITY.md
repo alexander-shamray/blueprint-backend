@@ -22,5 +22,5 @@ replaced a part of it, belongs to whoever runs it, so report a fault in one
 to its operator.
 
 The credentials in the local development stack are published on purpose
-([§14.1](backend-architecture/14-local-development.md)) and are no
-finding. A credential from anywhere else in the tree is one.
+([§14.1](https://github.com/alexander-shamray/blueprint-backend/blob/main/docs/backend-architecture/14-local-development.md#141-docker-compose--the-baseline))
+and are no finding. A credential from anywhere else in the tree is one.
