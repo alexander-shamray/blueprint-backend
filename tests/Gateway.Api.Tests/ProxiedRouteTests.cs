@@ -264,6 +264,30 @@ public sealed class ProxiedRouteTests(StubDestination stub) : IClassFixture<Stub
         stub.ReceivedPaths.Count.ShouldBe(before);
     }
 
+    /// <summary>What a customer may choose is no <c>payments-admin</c> read either.</summary>
+    [Fact]
+    public async Task The_payment_channels_are_read_by_whoever_is_signed_in_and_nobody_else()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+        int before = stub.ReceivedPaths.Count;
+
+        HttpResponseMessage anonymous = await client.GetAsync(
+            "/api/v1/payments/channels",
+            TestContext.Current.CancellationToken);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+
+        using HttpRequestMessage request = new(HttpMethod.Get, "/api/v1/payments/channels");
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+
+        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        stub.ReceivedPaths.Last().ShouldBe("/v1/payments/channels");
+    }
+
     /// <summary>The action route is one path and one method, so nothing else under the group rides it.</summary>
     [Theory]
     [InlineData("GET", "")]

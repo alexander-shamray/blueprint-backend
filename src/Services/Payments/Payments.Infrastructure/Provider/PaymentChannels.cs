@@ -11,6 +11,13 @@ internal sealed class PaymentChannels(
 {
     public string Default => settings.Default;
 
+    public IReadOnlyList<PaymentChannel> Configured { get; } =
+    [
+        .. settings.Channels
+            .OrderBy(channel => channel.Key, StringComparer.Ordinal)
+            .Select(channel => new PaymentChannel(channel.Key, channel.Value.BaseAddress is null))
+    ];
+
     public bool Holds(string channel) => settings.Channels.ContainsKey(channel);
 
     public IPaymentProvider For(string channel) =>
