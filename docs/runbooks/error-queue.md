@@ -59,7 +59,7 @@ kubectl -n <ns> port-forward svc/rabbitmq 15672:15672 &
 read -rs -p 'dead-letter-operator password: ' DEAD_LETTERS_PASSWORD; echo
 export DEAD_LETTERS_PASSWORD
 
-py -3.12 tools/dead-letters/dead_letters.py list
+py -3.14 tools/dead-letters/dead_letters.py list
 ```
 
 ## Read the message before deciding anything
@@ -68,7 +68,7 @@ py -3.12 tools/dead-letters/dead_letters.py list
 every step below that moves a message:
 
 ```bash
-py -3.12 tools/dead-letters/dead_letters.py inspect <endpoint>_error --limit 5
+py -3.14 tools/dead-letters/dead_letters.py inspect <endpoint>_error --limit 5
 ```
 
 It prints the three fields this section asks for, through the same requeueing
@@ -159,8 +159,8 @@ The payload is valid and the consumer would now succeed.
 same command with `--execute` and a record file:
 
 ```bash
-py -3.12 tools/dead-letters/dead_letters.py replay <endpoint>_error --all
-py -3.12 tools/dead-letters/dead_letters.py replay <endpoint>_error --all \
+py -3.14 tools/dead-letters/dead_letters.py replay <endpoint>_error --all
+py -3.14 tools/dead-letters/dead_letters.py replay <endpoint>_error --all \
     --execute --record incident.jsonl --audit-log audit.jsonl
 ```
 
@@ -201,7 +201,7 @@ first request did, and never on the command line:
 # argument, so the encoder written to keep the password off the command line
 # put it on the command line of its own child — visible in the process list for
 # as long as Python ran.
-enc() { py -3.12 -c 'import sys,urllib.parse as u; print(u.quote(sys.stdin.read(), safe=""), end="")'; }
+enc() { py -3.14 -c 'import sys,urllib.parse as u; print(u.quote(sys.stdin.read(), safe=""), end="")'; }
 read -r -p 'replay identity: ' REPLAY_USER
 read -rs -p 'replay password: ' REPLAY_PASSWORD; echo
 user=$(printf '%s' "$REPLAY_USER" | enc); secret=$(printf '%s' "$REPLAY_PASSWORD" | enc)
@@ -287,7 +287,7 @@ the only record is whatever you saved. **The tool's discard does both**, and
 refuses to run without the record file:
 
 ```bash
-py -3.12 tools/dead-letters/dead_letters.py discard <endpoint>_error --message-id <id> \
+py -3.14 tools/dead-letters/dead_letters.py discard <endpoint>_error --message-id <id> \
     --execute --record incident.jsonl --audit-log audit.jsonl
 ```
 

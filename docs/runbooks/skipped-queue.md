@@ -44,7 +44,7 @@ kubectl -n <ns> port-forward svc/rabbitmq 15672:15672 &
 read -rs -p 'dead-letter-operator password: ' DEAD_LETTERS_PASSWORD; echo
 export DEAD_LETTERS_PASSWORD
 
-py -3.12 tools/dead-letters/dead_letters.py list
+py -3.14 tools/dead-letters/dead_letters.py list
 ```
 
 ## Read the message before deciding anything
@@ -55,7 +55,7 @@ in [`error-queue.md`](error-queue.md).
 of the body for the reason given below:
 
 ```bash
-py -3.12 tools/dead-letters/dead_letters.py inspect <endpoint>_skipped --limit 5
+py -3.14 tools/dead-letters/dead_letters.py inspect <endpoint>_skipped --limit 5
 ```
 
 By hand, it is that runbook's procedure with two words changed, and for its

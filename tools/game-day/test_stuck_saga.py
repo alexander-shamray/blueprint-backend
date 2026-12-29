@@ -1,6 +1,6 @@
 """The stuck-saga scenario against the runbook, the rule and the sources it quotes. No Docker.
 
-    cd tools/game-day && py -3.12 -m unittest test_stuck_saga
+    cd tools/game-day && py -3.14 -m unittest test_stuck_saga
 """
 
 import re
