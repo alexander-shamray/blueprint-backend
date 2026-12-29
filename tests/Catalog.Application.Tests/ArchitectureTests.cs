@@ -1,5 +1,6 @@
 using System.Reflection;
 using Catalog.Domain.Products;
+using Common.TestSupport;
 using NetArchTest.Rules;
 using Shouldly;
 using Xunit;
@@ -42,6 +43,14 @@ public class ArchitectureTests
         ];
 
         unexpected.ShouldBeEmpty($"not on §4.2's list: {string.Join(", ", unexpected)}");
+    }
+
+    [Fact]
+    public void Each_slice_holds_its_message_and_keeps_its_handler_to_itself()
+    {
+        IReadOnlyList<string> offenders = SliceRule.Offenders(typeof(DependencyInjection).Assembly);
+
+        offenders.ShouldBeEmpty($"§4.2's slice rule (ADR-431): {string.Join("; ", offenders)}");
     }
 
     [Fact]

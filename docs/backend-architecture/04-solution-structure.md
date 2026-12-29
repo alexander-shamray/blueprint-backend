@@ -516,6 +516,26 @@ that abstraction out.
 > reading passes vacuously. The two graphs differ on purpose, so its lists are
 > its own, and its README owns what it reads and refuses.
 
+### Slices inside Application
+
+The table cuts a service into layers. **Inside `*.Application` the cut is by use case**
+([ADR-431](adr/ADR-431-a-services-application-project-is-cut-by-use-case-and-no-slice-names-anothers-handler.md)): a slice is a
+namespace, and holds a command or query, its handler, and what only that use case needs, its validator and its result
+among them. The usual one is `<Service>.Application.<Area>.<UseCase>`; a small area may be one slice whole.
+
+**A slice's handler is its own**, and no other type of the project names it: a handler called directly runs without the
+pipeline of [§6.3](06-cqrs.md). A handler §6.3 lets take a dispatcher sends the other slice's message through it, and a
+command handler inside a unit of work is not one. What two slices share is lifted out of the handler, to a type beside
+the slices or to the model it builds.
+
+`SliceRule`, in `Common.TestSupport`, refuses a handler apart from its command or query, and a type that names another
+slice's handler. Each service's `tests/<Service>.Application.Tests/ArchitectureTests.cs` calls it. It is NetArchTest's,
+with the gap stated above, and it reads emitted references, so it never sees a `const`, which the compiler copies into
+the reader. A reviewer carries both.
+
+**This is not a vertical slice through the service**, which is what §4.5 means by one. An endpoint stays in `*.Api`, a
+repository in `*.Infrastructure` and an aggregate in `*.Domain`, and ADR-431 says why.
+
 ### What the composition root composes
 
 Each layer exposes exactly one registration method for what it holds, and an

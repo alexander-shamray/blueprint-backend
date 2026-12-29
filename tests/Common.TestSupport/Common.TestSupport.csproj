@@ -14,6 +14,8 @@
     <PackageReference Include="Shouldly" />
     <!-- WebApplicationFactory, which each service's factory derives from (§12.4). -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- Which type names which, for SliceRule (ADR-431). -->
+    <PackageReference Include="NetArchTest.Rules" />
     <!-- Real SQL Server, per ADR-010. -->
     <PackageReference Include="Testcontainers.MsSql" />
     <!-- Real RabbitMQ and Redis, on the same terms. -->

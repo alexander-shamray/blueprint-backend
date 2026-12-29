@@ -437,6 +437,7 @@ decision looks wrong.
 | **ADR-428** | [An order whose price changed is paid anew once its first payment has ended (#3196), amending ADR-025, ADR-128, ADR-277 and ADR-425](adr/ADR-428-an-order-whose-price-changed-is-paid-anew-3196.md) |
 | **ADR-429** | [What nobody's customer asks of the pricing service is bounded apart from what customers ask (#3014), amending ADR-157, ADR-347 and ADR-350](adr/ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md) |
 | **ADR-430** | [A customer has a bounded number of requests waiting for their lock (#3014), amending ADR-137](adr/ADR-430-a-customer-has-a-bounded-number-of-requests-waiting-for-their-lock-3014-amending-adr-137.md) |
+| **ADR-431** | [A service's Application project is cut by use case, and no slice names another's handler](adr/ADR-431-a-services-application-project-is-cut-by-use-case-and-no-slice-names-anothers-handler.md) |
 
 ---
 

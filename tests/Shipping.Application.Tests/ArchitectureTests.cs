@@ -1,4 +1,5 @@
 using System.Reflection;
+using Common.TestSupport;
 using Shipping.Domain.Shipments;
 using NetArchTest.Rules;
 using Shouldly;
@@ -43,6 +44,14 @@ public class ArchitectureTests
         ];
 
         unexpected.ShouldBeEmpty($"not on §4.2's list: {string.Join(", ", unexpected)}");
+    }
+
+    [Fact]
+    public void Each_slice_holds_its_message_and_keeps_its_handler_to_itself()
+    {
+        IReadOnlyList<string> offenders = SliceRule.Offenders(typeof(DependencyInjection).Assembly);
+
+        offenders.ShouldBeEmpty($"§4.2's slice rule (ADR-431): {string.Join("; ", offenders)}");
     }
 
     // Subsumed by the allow-list above and kept, because each names its rule in its own failure message.
