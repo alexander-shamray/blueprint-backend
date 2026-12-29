@@ -17,7 +17,7 @@ file in `*.Api`, at the price of every service's projects and of §4.2's gates.
 **Consequences.** Code two slices share has to be lifted out of a handler, to a type of its own or to the model it
 builds, and that is one more place to look. A use case still spans projects: its endpoint, and its repository or
 migration where it needs one, are not in its slice. The rule does not see a `const` read off another slice's handler,
-which the compiler copies in, nor a handler named only inside an `async` lambda, which is §4.2's gap in NetArchTest;
+which the compiler copies in, nor every handler named only inside an `async` lambda, which is §4.2's gap in NetArchTest;
 both are a reviewer's. It says nothing about a host or an Infrastructure type that reads a handler's constant, about a
 validator or a result type left outside its slice, nor about several handlers in one namespace, which is how an area
 that takes in many events, or a small one, is laid out on purpose.
