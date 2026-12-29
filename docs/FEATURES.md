@@ -22,10 +22,12 @@ is designed and not running, or is off until a deployment turns it on, says so.
   sweep
   ([ADR-318](backend-architecture/adr/ADR-318-stock-is-kept-per-location-and-batch-and-a-line-naming-no-location-goes-whole-to-the-first-enabled-one-2497.md),
   [ADR-328](backend-architecture/adr/ADR-328-a-reservation-line-names-its-location-and-a-sweep-on-one-replica-republishes-a-level-as-a-batch-passes-2497.md)).
-- **Payments**: provider channels behind one neutral protocol, capture on
-  despatch, refunds, a reconciliation worker, and payment on delivery as a
-  channel a deployment adds (`src/Services/Payments`, §3.2,
-  [ADR-271](backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
+- **Payments**: provider channels behind one neutral protocol, chosen by the
+  customer at checkout, capture on despatch, refunds, a reconciliation worker,
+  and payment on delivery as a channel a deployment adds
+  (`src/Services/Payments`, §3.2,
+  [ADR-271](backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md),
+  [ADR-434](backend-architecture/adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)).
 - **Shipping**, **Notifications** (mail, push and SMS) and **Privacy**
   (erasure across every holder): `src/Services/`, §3.2.
 - **Receipts**: a fiscal receipt for each sale and each refund, issued through a

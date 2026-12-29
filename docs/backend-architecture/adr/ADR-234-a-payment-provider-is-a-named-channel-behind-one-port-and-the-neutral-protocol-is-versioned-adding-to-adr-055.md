@@ -120,6 +120,12 @@ on cancellation" is no longer made for a payment that is still wanted: a start
 answered `captured` is recorded as authorised and captured. One for a payment
 already cancelled is refunded as before.
 
+**Amended by
+[ADR-434](ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)**:
+"A new intent is opened on `Payments:DefaultChannel`" above holds of an order
+that names no channel. One that names a channel is opened on that one, or
+declined where it is not configured.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

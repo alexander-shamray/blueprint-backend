@@ -144,6 +144,12 @@ the order's id is the reference of its first payment. A supplement due on
 delivery has its sequence after it, and what is due of each is that payment's
 share of the total.
 
+**Amended by
+[ADR-434](ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)**:
+"The customer still does not choose how to pay" above no longer holds. An order
+may name its channel, one of this kind included, and the default is for an
+order that names none.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
