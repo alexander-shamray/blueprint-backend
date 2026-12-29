@@ -168,7 +168,7 @@ confirmed and every amendment is refused.
    amendment that leaves every line at zero is refused; `OrderCancelled` with
    the reason `out_of_stock` is its answer
    ([ADR-394](../../../docs/backend-architecture/adr/ADR-394-a-picking-service-ends-an-order-nothing-of-which-was-found-as-out-of-stock-3053-amending-adr-319-and-adr-338.md)).
-   Put in its `Revision` the last `OrderAmended.Revision` you consumed for the
+   Put in its `Revision` the highest `OrderAmended.Revision` you consumed for the
    order, or zero where none came: an order amended since is then not ended, and
    you decide again once that `OrderAmended` reaches you. Leave it out for an
    order that may have been amended before you began to consume the event, whose
