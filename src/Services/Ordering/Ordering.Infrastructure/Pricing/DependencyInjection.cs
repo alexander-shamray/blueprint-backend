@@ -38,10 +38,14 @@ public static class DependencyInjection
         }
 
         services.RemoveAll<IPricingStep>();
+        services.AddTransient<IPricingStep, HttpPricingStep>();
+        Budget(services.AddHttpClient(ExternalPricingHop.ClientName), baseAddress, apiKey);
         Budget(
-            services.AddHttpClient<IPricingStep, HttpPricingStep>(ExternalPricingHop.ClientName),
+            services.AddHttpClient(ExternalPricingHop.VisitorClientName),
             baseAddress,
-            apiKey);
+            apiKey,
+            options => options.RateLimiter.DefaultRateLimiterOptions.PermitLimit =
+                ExternalPricingHop.VisitorMaxConcurrentCalls);
 
         // ADR-352's other half: what was reserved, and the worker that ends it.
         services.AddSingleton<ReservationSignal>();
@@ -52,10 +56,10 @@ public static class DependencyInjection
                 ExternalPricingHop.SettlementClientName),
             baseAddress,
             apiKey,
-            circuit =>
+            options =>
             {
-                circuit.MinimumThroughput = ExternalPricingHop.SettlementMinimumThroughput;
-                circuit.SamplingDuration = ExternalPricingHop.SettlementSamplingDuration;
+                options.CircuitBreaker.MinimumThroughput = ExternalPricingHop.SettlementMinimumThroughput;
+                options.CircuitBreaker.SamplingDuration = ExternalPricingHop.SettlementSamplingDuration;
             });
         services.AddHostedService<ReservationWorker>();
 
@@ -66,7 +70,7 @@ public static class DependencyInjection
         IHttpClientBuilder client,
         Uri baseAddress,
         string apiKey,
-        Action<HttpCircuitBreakerStrategyOptions>? circuit = null)
+        Action<HttpStandardResilienceOptions>? own = null)
     {
         client.ConfigureHttpClient(http =>
         {
@@ -97,7 +101,7 @@ public static class DependencyInjection
             options.CircuitBreaker.FailureRatio = ExternalPricingHop.CircuitBreakerFailureRatio;
             options.CircuitBreaker.MinimumThroughput = ExternalPricingHop.CircuitBreakerMinimumThroughput;
             options.CircuitBreaker.BreakDuration = ExternalPricingHop.CircuitBreakerBreakDuration;
-            circuit?.Invoke(options.CircuitBreaker);
+            own?.Invoke(options);
         });
     }
 

@@ -20,6 +20,10 @@ public sealed class GatewayRateLimitOptions
     /// <summary>Carts one address may open in a window; a household's, or an office's behind one address.</summary>
     public int VisitorCartPermitLimit { get; init; } = 10;
 
+    /// <summary>Changes of a visitor's cart's terms one address may make in a window, each of which may try a code
+    /// (ADR-429).</summary>
+    public int VisitorCartTermsPermitLimit { get; init; } = 10;
+
     /// <summary>The bucket one subject draws on.</summary>
     public int AuthenticatedTokenLimit { get; init; } = 300;
 
@@ -42,6 +46,9 @@ public sealed class GatewayRateLimitOptionsValidator : IValidateOptions<GatewayR
 
         if (options.VisitorCartPermitLimit < 1)
             failures.Add($"{nameof(options.VisitorCartPermitLimit)} must be at least one.");
+
+        if (options.VisitorCartTermsPermitLimit < 1)
+            failures.Add($"{nameof(options.VisitorCartTermsPermitLimit)} must be at least one.");
 
         if (options.AuthenticatedTokenLimit < 1)
             failures.Add($"{nameof(options.AuthenticatedTokenLimit)} must be at least one.");

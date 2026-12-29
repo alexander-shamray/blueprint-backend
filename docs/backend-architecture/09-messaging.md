@@ -3850,6 +3850,9 @@ assert in a configuration-validation test at startup.
    The worker that ends an order's reservation keeps to the same timeouts and
    retries, through a client of its own whose circuit is sized to a worker
    ([ADR-352](adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+   So does a quote for nobody known as a customer, whose client has its own
+   circuit and its own bound on calls open at once
+   ([ADR-429](adr/ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md)).
 2. **Circuit breaker.** After a threshold of failures, fail fast rather than
    queueing threads against a dead service. Each hop sizes its breaker to the
    rate it is really called at: one paced by a worker's tick or by a saga's

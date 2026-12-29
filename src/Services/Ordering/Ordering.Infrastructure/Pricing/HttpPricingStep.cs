@@ -18,7 +18,7 @@ namespace Ordering.Infrastructure.Pricing;
 /// <remarks>What it cannot read or could not place is a fault and never a guess (ADR-347), so an order costs what the
 /// service said or is not placed.</remarks>
 internal sealed class HttpPricingStep(
-    HttpClient http,
+    IHttpClientFactory clients,
     IReservationLedger ledger,
     PricingMetrics metrics,
     TimeProvider clock,
@@ -144,7 +144,12 @@ internal sealed class HttpPricingStep(
                     request.Codes))
         };
 
-        using HttpResponseMessage response = await SendAsync(message, ct);
+        // An order's reservation never shares a circuit with what an anonymous caller can make fail (ADR-429).
+        HttpClient http = clients.CreateClient(
+            reserveFor is null && request.Customer is null
+                ? ExternalPricingHop.VisitorClientName
+                : ExternalPricingHop.ClientName);
+        using HttpResponseMessage response = await SendAsync(http, message, ct);
 
         return response.StatusCode switch
         {
@@ -266,7 +271,10 @@ internal sealed class HttpPricingStep(
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken ct)
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient http,
+        HttpRequestMessage message,
+        CancellationToken ct)
     {
         try
         {

@@ -106,6 +106,29 @@ public sealed class RateLimitedRouteTests(StubDestination stub) : IClassFixture<
         async Task<HttpStatusCode> OpenAsync(string path) => (await client.PostAsync(path, null, ct)).StatusCode;
     }
 
+    /// <summary>A change of the terms may try a discount code, so it has a count of its own (ADR-429).</summary>
+    [Fact]
+    public async Task An_address_changes_so_many_terms_and_still_changes_the_lines()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        int changes = new GatewayRateLimitOptions().VisitorCartTermsPermitLimit;
+
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+
+        for (int i = 0; i < changes; i++)
+            (await PutAsync("/terms")).ShouldBe(HttpStatusCode.NoContent);
+
+        (await PutAsync("/terms")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await PutAsync("/terms/")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await PutAsync("/TERMS")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await PutAsync("/%74erms")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await PutAsync("/lines/018f4c2e")).ShouldBe(HttpStatusCode.NoContent);
+
+        async Task<HttpStatusCode> PutAsync(string path) =>
+            (await client.PutAsync(VisitorCart + path, null, ct)).StatusCode;
+    }
+
     /// <remarks>
     /// It stays green with <c>UseRateLimiter</c> above <c>UseAuthentication</c>, so it does not guard §4.2's order.
     /// </remarks>

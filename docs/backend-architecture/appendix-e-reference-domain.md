@@ -1697,6 +1697,7 @@ routes, by cluster and policy:
 | `ordering-cart` | `ordering` | `authenticated` | `/api/v1/cart/{**catch-all}` |
 | `ordering-visitor-cart` | `ordering` | `anonymous` | `GET`, `PUT` and `DELETE` on `/api/v1/visitor-cart/{**catch-all}` |
 | `ordering-visitor-cart-open` | `ordering` | `anonymous`, under the limiter `visitor-cart` | `POST /api/v1/visitor-cart` |
+| `ordering-visitor-cart-terms` | `ordering` | `anonymous`, under the limiter `visitor-cart-terms` | `PUT /api/v1/visitor-cart/terms` |
 | `ordering-shared-cart` | `ordering` | `anonymous` | `GET /api/v1/shared-cart` |
 | `ordering-packing` | `ordering` | `orders:fulfil` | `/api/v1/packing/{**catch-all}` |
 | `inventory-admin` | `inventory` | `inventory:admin` | `/api/v1/inventory/{**catch-all}` |
@@ -2936,7 +2937,7 @@ change and the codes are the same.
 | | Path |
 |---|---|
 | Client calls | `/api/v1/visitor-cart` |
-| Gateway matches | `/api/v1/visitor-cart/{**catch-all}`, and the bare path for `POST` |
+| Gateway matches | `/api/v1/visitor-cart/{**catch-all}`, the bare path for `POST`, and `/terms` for `PUT` |
 | Service receives | `/v1/visitor-cart` |
 
 | Request | Does |
@@ -2963,6 +2964,12 @@ is that the cart was merged; another is that nobody had changed it for
 first has no token anybody holds, and its window deletes it. Past
 `GatewayRateLimitOptions.VisitorCartPermitLimit` openings in a window, an
 address is answered [§10.3](10-api-gateway.md)'s 429.
+
+**So is a `PUT /terms`** past
+`GatewayRateLimitOptions.VisitorCartTermsPermitLimit` in a window, because each
+may try discount codes
+([ADR-429](adr/ADR-429-what-nobodys-customer-asks-of-the-pricing-service-is-bounded-apart-3014.md)).
+The cart's lines still change.
 
 **An order is placed by a customer**, so no order names a visitor's version.
 At sign-in the client calls `POST /api/v1/cart/merge`, with no body, the

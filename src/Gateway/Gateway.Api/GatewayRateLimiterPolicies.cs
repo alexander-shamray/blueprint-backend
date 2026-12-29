@@ -15,6 +15,10 @@ public static class GatewayRateLimiterPolicies
     /// <summary>Per-IP fixed window, for the one route on which an anonymous caller makes a row (ADR-350).</summary>
     public const string VisitorCart = "visitor-cart";
 
+    /// <summary>Per-IP fixed window, for the one route on which an anonymous caller may try discount codes (ADR-429).
+    /// </summary>
+    public const string VisitorCartTerms = "visitor-cart-terms";
+
     /// <summary>Every policy <c>Program.cs</c> registers, in one place a test can read.</summary>
-    public static readonly IReadOnlyList<string> All = [Anonymous, Authenticated, VisitorCart];
+    public static readonly IReadOnlyList<string> All = [Anonymous, Authenticated, VisitorCart, VisitorCartTerms];
 }
