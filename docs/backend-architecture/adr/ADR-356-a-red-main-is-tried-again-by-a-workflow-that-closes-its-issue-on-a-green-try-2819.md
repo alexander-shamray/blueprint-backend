@@ -94,6 +94,19 @@ say that the retry judges a job by its name alone and can close an issue with a
 publish still owed, that is no longer so. `docs/harness/working-rules.md`, *CI*,
 states the whole rule.
 
+**Note, 2026-12-29.** From the harness sync that brings a `retry.sh` whose green
+try asks `newer_green` too, a red run of another event is not the only one that
+keeps an issue open after a green try. A try speaks for the run it reran, so
+where the issue's own red run is another one, or a `Red again` comment names
+another, those reds need an answer as well. The green that must answer is the
+run tried, or the event's newest run where one of those reds came after the run
+tried. It answers under the conditions the two notes above give for a newer
+green push run, and here for a scheduled or dispatched run's issue too. Where it
+answers for every red, the script closes the issue; where it does not,
+`retry.sh` comments `Left open:`, naming the runs, and the close is the
+owner's. An issue the script closed and a person reopened stays that person's
+after a green try too.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

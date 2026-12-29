@@ -115,9 +115,9 @@ stands in only where it published the same image or package
 [ADR-400](adr/ADR-400-a-skipped-publish-is-owed-by-the-filters-its-push-matched-3102-amending-adr-396.md)).
 While that issue is open, `.github/workflows/main-red-retry.yml`, which a
 harness sync brings, tries the failed jobs again within a bound and closes the
-issue on a green try, unless a red run no push started stands; any other close,
-but for the one on a newer green push run that record's notes give, is a
-person's or a pull request's
+issue on a green try, but for the cases that record's notes give; any other
+close, but for the one on a newer green push run they give too, is a person's or
+a pull request's
 ([ADR-356](adr/ADR-356-a-red-main-is-tried-again-by-a-workflow-that-closes-its-issue-on-a-green-try-2819.md)).
 Each issue filed is also a record on one tracker, where a cause that recurs
 shows, and the stages a pull request's own run skipped are run on its merge
