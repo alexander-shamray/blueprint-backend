@@ -20,8 +20,7 @@ public sealed class SearchPricesHandler(IDbConnectionFactory connections, IProdu
     public async Task<FoundPrices> HandleAsync(SearchPricesQuery query, CancellationToken ct)
     {
         ProductSearchResult found = await products.FindAsync(query.Search.Trim(), ct);
-        List<ProductMatch> newest =
-            GetProductsHandler.Batch(found.Matches, ProductSort.Newest, after: null, MaxLimit);
+        List<ProductMatch> newest = ProductMatch.Batch(found.Matches, ProductSort.Newest, after: null, MaxLimit);
 
         if (newest.Count == 0)
             return new FoundPrices([], null);
@@ -31,7 +30,7 @@ public sealed class SearchPricesHandler(IDbConnectionFactory connections, IProdu
         // Upper-cased, as Money.Of stores it (GetPricesHandler).
         Dictionary<Guid, ProductPriceDto> priced = (await connection.QueryAsync<ProductPriceDto>(
             new CommandDefinition(
-                GetPricesHandler.Sql,
+                ProductPriceDto.Sql,
                 new { ProductIds = newest.Select(m => m.Id), Currency = query.Currency.ToUpperInvariant() },
                 cancellationToken: ct))).ToDictionary(p => p.ProductId);
 

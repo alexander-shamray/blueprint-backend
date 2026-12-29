@@ -93,9 +93,9 @@ public sealed class ProductListingPlanTests(ServiceFixture fixture)
         ];
         List<ProductMatch> ordered = [.. matches.OrderBy(m => m, Ordering(sort))];
 
-        GetProductsHandler.Batch(matches, sort, null, 21).ShouldBe(ordered.GetRange(0, 21));
-        GetProductsHandler.Batch(matches, sort, ordered[20], 21).ShouldBe(ordered.GetRange(21, 21));
-        GetProductsHandler.Batch(matches, sort, ordered[^1], 21).ShouldBeEmpty();
+        ProductMatch.Batch(matches, sort, null, 21).ShouldBe(ordered.GetRange(0, 21));
+        ProductMatch.Batch(matches, sort, ordered[20], 21).ShouldBe(ordered.GetRange(21, 21));
+        ProductMatch.Batch(matches, sort, ordered[^1], 21).ShouldBeEmpty();
     }
 
     [Theory]
