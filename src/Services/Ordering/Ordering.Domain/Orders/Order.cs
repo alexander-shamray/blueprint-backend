@@ -114,7 +114,7 @@ public sealed class Order : AggregateRoot<OrderId>
     /// <summary>How long a price is held for, as the rules said when the order was placed.</summary>
     public TimeSpan? PriceWindow { get; private set; }
 
-    /// <summary>The latest any wait of the unpaid order may run to.</summary>
+    /// <summary>The latest a hold or a proposal may run to.</summary>
     public DateTimeOffset? PriceLimit { get; private set; }
 
     /// <summary>Which payment the customer is asked for: the first, until a new price is agreed.</summary>

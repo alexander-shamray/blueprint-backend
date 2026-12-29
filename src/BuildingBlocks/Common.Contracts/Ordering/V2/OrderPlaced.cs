@@ -47,7 +47,7 @@ public sealed record OrderPlaced : IIntegrationEvent
     /// </summary>
     public DateTimeOffset? PriceHeldUntil { get; init; }
 
-    /// <summary>The latest any wait of the unpaid order may run to, however often its hold is extended.</summary>
+    /// <summary>The latest a hold or a proposal may run to, however often the hold is extended.</summary>
     public DateTimeOffset? PriceLimit { get; init; }
 }
 

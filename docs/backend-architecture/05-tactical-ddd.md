@@ -230,8 +230,8 @@ public sealed class Order : AggregateRoot<OrderId>
     public int Revision { get; private set; }
     public IReadOnlyList<Guid> Amendments { get; private set; } = [];
 
-    // How long the prices are held, as the rules said when the order was placed, and the latest any wait of the unpaid
-    // order may run to; all three null where the prices are held to no time (ADR-418).
+    // How long the prices are held, as the rules said when the order was placed, and the latest a hold or a
+    // proposal may run to; all three null where the prices are held to no time (ADR-418).
     public DateTimeOffset? PriceHeldUntil { get; private set; }
     public TimeSpan? PriceWindow { get; private set; }
     public DateTimeOffset? PriceLimit { get; private set; }
