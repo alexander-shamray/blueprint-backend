@@ -6,14 +6,14 @@ namespace Common.TestSupport;
 
 /// <summary>ADR-431's rule over an Application project: a slice holds its message and its handler is its own.</summary>
 /// <remarks>
-/// A slice is a namespace. Two references are not seen (ADR-431): a <c>const</c> read off a handler, whose value the
+/// A slice is a namespace. Two references may go unseen (ADR-431): a <c>const</c> read off a handler, whose value the
 /// compiler copies, and one made only inside an async lambda (§4.2).
 /// </remarks>
 public static class SliceRule
 {
     private static readonly Type[] MessageHandlers = [typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
 
-    /// <summary>Every type §6.2's scan would register from <paramref name="application"/>.</summary>
+    /// <summary>Every concrete type that implements one of <see cref="PluggableInterfaces"/>, public or not.</summary>
     public static IReadOnlyList<Type> Handlers(Assembly application) =>
     [
         .. application

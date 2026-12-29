@@ -334,7 +334,8 @@ file, asserts that it has not grown.
 
 > **One gap belongs to NetArchTest rather than to the rule.** The library does
 > not analyse a compiler-generated type nested in another, so a forbidden
-> reference used *only* inside an `async` lambda is invisible to it.
+> reference used *only* inside an `async` lambda is invisible to it, unless
+> `this` is all the lambda captures.
 > Measured rather than inferred: a `DbContextOptionsBuilder` in a method's own
 > body, or in a lambda that awaits nothing, fails the gate and names the
 > class; the identical line inside an `async` lambda leaves it green — with no
