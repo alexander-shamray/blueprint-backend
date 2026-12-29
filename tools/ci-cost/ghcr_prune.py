@@ -37,6 +37,10 @@ CONFORMANCE_SUFFIX = "-conformance"
 KEEP_NEWEST = 10
 # What one bad run can do. Raising it is the owner's trade-off, and a backlog that grows past it fails (ADR-414).
 MAX_DELETES = 400
+# What a deleting run asks to find of the hour's requests before it starts: about 310 of them list the versions. The
+# reserve is what its deletions leave, for the comparison after them and for the other jobs' tokens (ADR-432).
+RUN_REQUESTS = 600
+RESERVE = 100
 COMMIT_TAG = re.compile(r"[0-9a-f]{40}")
 REFERRER_TAG = re.compile(r"sha256-[0-9a-f]{64}")
 # deploy.yml's run-name, which is the one place the API keeps a dispatch's inputs.
@@ -48,8 +52,10 @@ IMAGE_LEG = re.compile(r"^\s+image: ([a-z0-9-]+)\s*$", re.MULTILINE)
 LAYER_CACHE = "compose-cache"
 # The span a backlog is judged over, and how many earlier runs may be asked for the figure at its far end (ADR-414).
 TREND = timedelta(days=2)
-TREND_RUNS = 10
-PRUNE_RUNS = "actions/workflows/ghcr-prune.yml/runs?event=schedule"
+TREND_RUNS = 20
+PRUNE_RUNS = "actions/workflows/ghcr-prune.yml/runs"
+# The events whose runs hold that figure: a dispatch is a person asking (ADR-432).
+PRUNE_EVENTS = ("schedule", "workflow_run")
 PRUNE_JOB = "prune"
 # What a run prints of its backlog and of a package it could not judge, which a later run reads back from its log.
 OWED = "versions in all, of which a run deletes at most"
@@ -193,6 +199,11 @@ def cache_plan(versions: list[dict]) -> list[dict]:
     return [v for v in versions if not tags_of(v)]
 
 
+def requests_left(fetch: Fetch) -> int:
+    """What is left of the hour's requests, which the repository's job tokens share. GitHub counts no such read."""
+    return fetch("rate_limit")["resources"]["core"]["remaining"]
+
+
 def owed_in(log: str) -> int | None:
     """The backlog a run's log gives, or None where it gives none or left a package out of it."""
     found = OWED_LINE.search(log)
@@ -200,14 +211,16 @@ def owed_in(log: str) -> int | None:
 
 
 def earlier_backlog(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime) -> tuple[int, str] | None:
-    """The newest backlog a scheduled run at least TREND old found, and when that run was created (ADR-414).
+    """The newest backlog a run at least TREND old found, of PRUNE_EVENTS, and when that run was created (ADR-414).
 
     None is where no run tried holds one, which only later runs mend. A refused read raises where none gave a figure.
     """
     before = stamp(now - TREND).replace(":", "%3A")
-    listing = paged(fetch, f"repos/{repo}/{PRUNE_RUNS}&created=%3C%3D{before}", "workflow_runs")
-    # The variable that opts the schedule in was off for a skipped run, so it owes no figure and takes no place.
-    runs = list(islice((run for run in listing if run["conclusion"] != "skipped"), TREND_RUNS))
+    listing = paged(fetch, f"repos/{repo}/{PRUNE_RUNS}?created=%3C%3D{before}", "workflow_runs")
+    # A skipped run was not opted in, or followed no push, so it owes no figure and takes no place.
+    runs = list(islice(
+        (run for run in listing if run["event"] in PRUNE_EVENTS and run["conclusion"] != "skipped"),
+        TREND_RUNS))
     refused = 0
     for run in runs:
         try:
@@ -224,7 +237,7 @@ def earlier_backlog(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime) -
             return owed, run["created_at"]
         print(f"run {run['id']}: its log gives no whole backlog")
     if refused:
-        raise LookupError(f"none of the {len(runs)} scheduled runs before {stamp(now - TREND)} gave a backlog, and "
+        raise LookupError(f"none of the {len(runs)} runs before {stamp(now - TREND)} gave a backlog, and "
                           f"{refused} of them could not be read")
     return None
 
@@ -238,10 +251,10 @@ def falls_behind(fetch: Fetch, read_log: ReadLog, repo: str, now: datetime, owed
         print(f"::error::{over}, and no earlier backlog was read to judge them by: {error}")
         return True
     if earlier is None:
-        print(f"::warning::{over}; no earlier scheduled run tried holds a figure to say whether the backlog grows")
+        print(f"::warning::{over}; no earlier run tried holds a figure to say whether the backlog grows")
         return False
     was, when = earlier
-    trend = f"this run found {owed:,} and the scheduled run of {when} found {was:,}"
+    trend = f"this run found {owed:,} and the run of {when} found {was:,}"
     if owed > was:
         print(f"::error::{over}, and the backlog grows: {trend}")
         return True
@@ -268,6 +281,11 @@ def main(
         help="only list the packages the image matrix dropped; needs a person's token, not a job's")
     args = parser.parse_args(argv)
     repo = args.repo or origin_repo()
+    # Before any other request, since one the hour cannot pay for is refused and waits for its reset.
+    if args.delete and (hour := requests_left(fetch)) < RUN_REQUESTS:
+        print(f"::notice::nothing read or deleted: {hour:,} of the hour's requests are left, and a run starts with at "
+              f"least {RUN_REQUESTS:,}")
+        return 0
     root = package_root(fetch, repo)
     if args.unmatrixed:
         try:
@@ -307,7 +325,10 @@ def main(
     deleted = 0
     # A tag that would not go keeps what it names until a later run gets past it.
     blocked: set[str] = set()
-    for package, version in within_cap(doomed, MAX_DELETES):
+    cap = min(MAX_DELETES, max(0, requests_left(fetch) - RESERVE))
+    if cap < min(MAX_DELETES, len(doomed)):
+        print(f"{cap:,} deletions at most, since the hour's requests are nearly spent")
+    for package, version in within_cap(doomed, cap):
         if package in blocked and not any(COMMIT_TAG.fullmatch(tag) for tag in tags_of(version)):
             continue
         try:
