@@ -3,9 +3,14 @@ name: GHCR prune
 # What is kept, and why nothing here deletes until it is opted in: ADR-199.
 on:
   schedule:
-    # Every two hours is what lets ADR-391's cap outpace the pushes. A run spends about 700 of the 1,000 requests an
-    # hour the repository's job tokens share, so an hourly schedule would risk spending them.
+    # For the days with few pushes. GitHub leaves most of these runs out, so a denser cron would add none (ADR-432).
     - cron: '23 */2 * * *'
+  # The push of the images is what the backlog grows by, so its end starts a run too. The script holds the runs of one
+  # hour to the requests the repository's job tokens share, and the group below keeps one run waiting at most.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       delete:
@@ -22,9 +27,12 @@ concurrency:
 
 jobs:
   prune:
-    # A schedule waits on the variable; a dispatch is a person asking, and only
-    # main's copy of the script holds the grant (ADR-197).
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.GHCR_PRUNE_SCHEDULED == 'enabled') }}
+    # A run nobody asked for waits on the variable; a dispatch is a person asking, and only
+    # main's copy of the script holds the grant (ADR-197). A pull request's head may be named main too.
+    if: >-
+      ${{ github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.GHCR_PRUNE_SCHEDULED == 'enabled') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -45,14 +53,15 @@ jobs:
           if [ "$DELETE" = "true" ]; then set -- --delete; fi
           python tools/ci-cost/ghcr_prune.py --repo "$GITHUB_REPOSITORY" "$@"
         env:
-          DELETE: ${{ github.event_name == 'schedule' || inputs.delete }}
+          DELETE: ${{ github.event_name != 'workflow_dispatch' || inputs.delete }}
           GH_TOKEN: ${{ github.token }}
 
-  # A red run is ADR-414's signal, and nobody watches a schedule's runs. A job of its own with no checkout, and an issue
-  # rather than a notification, both on nuget-audit.yml's reasoning; a dispatch has a person reading it.
+  # A red run is ADR-414's signal, and nobody watches the runs that start by themselves. A job of its own with no
+  # checkout, and an issue rather than a notification, both on nuget-audit.yml's reasoning; a dispatch has a person
+  # reading it.
   file:
     needs: prune
-    if: ${{ always() && github.event_name == 'schedule' && contains(fromJSON('["failure", "cancelled"]'), needs.prune.result) }}
+    if: ${{ always() && github.event_name != 'workflow_dispatch' && contains(fromJSON('["failure", "cancelled"]'), needs.prune.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -62,6 +71,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
           RESULT: ${{ needs.prune.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -71,13 +81,16 @@ jobs:
           LIST=$(gh issue list --state open --label bug --limit 1000 --json number,title)
           [ "$(jq length <<<"$LIST")" -lt 1000 ] || { echo "::error::the issue list reached its limit and may be cut"; exit 1; }
           EXISTING=$(jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty' <<<"$LIST")
-          if [ -n "$EXISTING" ]; then
+          if [ -n "$EXISTING" ] && [ "$EVENT" != "schedule" ]; then
+            # A comment for each push would bury the issue, and the schedule's runs still write theirs.
+            echo "Still red ($RESULT), and #$EXISTING is open."
+          elif [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --body "Still red ($RESULT): $RUN_URL"
           else
             gh issue create --title "$TITLE" --label bug --label medium --label code --body "$(cat <<EOF
           ## What happened
 
-          The scheduled prune of the container registry ended \`$RESULT\`: $RUN_URL
+          A prune of the container registry that started by itself ended \`$RESULT\`: $RUN_URL
 
           A read or a deletion was refused, the backlog grew over two days or no
           earlier one could be read to say (ADR-414), or the run did not finish.
@@ -87,8 +100,9 @@ jobs:
 
           A refusal that the next run repeats is an answer to read in the log, and
           so is a run that again does not finish. A backlog that grows wants the
-          cap or the schedule moved, which ADR-391 leaves to the owner. Close this
-          issue on a green scheduled run.
+          cap or what starts a run moved, and ADR-391 leaves the cap to the owner.
+          Close this issue on a green run whose log gives the backlog: one that
+          found too few of the hour's requests left is green and judged nothing.
 
           ## Severity
 
