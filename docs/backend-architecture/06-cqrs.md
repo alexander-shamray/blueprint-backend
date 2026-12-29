@@ -931,7 +931,8 @@ public sealed record PlaceOrderCommand(
     decimal? Tip = null,
     decimal? QuotedTotal = null,
     decimal? QuotedUpperBound = null,
-    long? CartVersion = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
+    long? CartVersion = null,
+    string? PaymentChannel = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
 {
     // The key's operation segment, declared rather than read off the type name
     // (§8.5). Spelled in the domain's vocabulary so that copying the CLR name
@@ -946,7 +947,7 @@ public sealed record PlaceOrderItem(Guid ProductId, decimal Quantity, Guid? Loca
 
 The validator's rules over the currency and the items, which
 `PlaceOrderValidator` takes from `OrderContentValidator` beside its own for the
-command id, the substitution policy and the cart version:
+command id, the substitution policy, the cart version and the payment channel:
 
 ```csharp
 RuleFor(x => x.Currency).NotEmpty().Matches(@"^[A-Za-z]{3}\z");
@@ -1029,7 +1030,8 @@ The quoted total and upper bound have no rule of their own: any figure below
 the order's is refused by the handler. The content an order shares with
 its quote, the items, the address, the currency, the codes and the tip, has its
 rules in `OrderContentValidator`, as the quote's does. A cart version, where
-one is sent, is above zero. The handler, less its parse of the substitution
+one is sent, is above zero, and a payment channel has the shape of a channel's
+name, whether or not one is configured under it. The handler, less its parse of the substitution
 policy the validator has admitted and the merge of its items into the cart's
 lines:
 
@@ -1068,7 +1070,8 @@ public sealed class PlaceOrderHandler(
             erasedUnder,
             placedAt,
             substitution,
-            hold.Current);
+            hold.Current,
+            command.PaymentChannel);
         if (placed.IsFailure)
             return Result.Failure<Guid>(placed.Error);
 

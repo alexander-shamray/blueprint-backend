@@ -16,6 +16,7 @@ public sealed class RecordOrderPlacedHandler(IPaymentOrderStore orders)
             command.Currency,
             command.PlacedAt,
             command.ErasedUnder,
+            command.Channel,
             ct);
 
         return Result.Success();

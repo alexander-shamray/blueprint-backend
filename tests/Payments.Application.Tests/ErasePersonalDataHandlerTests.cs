@@ -91,6 +91,7 @@ public class ErasePersonalDataHandlerTests
             string currency,
             DateTimeOffset placedAt,
             IReadOnlyList<Guid> erasedUnder,
+            string? channel,
             CancellationToken ct) =>
             throw new NotSupportedException("Not exercised on the erasure path.");
 

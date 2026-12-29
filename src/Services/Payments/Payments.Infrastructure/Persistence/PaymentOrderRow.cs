@@ -15,5 +15,6 @@ internal sealed class PaymentOrderRow
     public int Attempt { get; set; } = 1;
     public int? EndedAttempt { get; set; }
     public DateTimeOffset? AttemptEndedAt { get; set; }
+    public string? Channel { get; set; }
     public string ErasedUnder { get; set; } = "[]";
 }

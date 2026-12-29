@@ -19,14 +19,16 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         SET CustomerId = @CustomerId,
             TotalAmount = CASE WHEN Revision IS NULL AND Attempt = 1 THEN @TotalAmount ELSE TotalAmount END,
             AuthorisationAmount = CASE WHEN Attempt = 1 THEN @AuthorisationAmount ELSE AuthorisationAmount END,
-            Currency = @Currency, PlacedAt = @PlacedAt,
+            Currency = @Currency, PlacedAt = @PlacedAt, Channel = @Channel,
             ErasedUnder = @ErasedUnder
         WHERE OrderId = @OrderId;
 
         IF @@ROWCOUNT = 0
             INSERT INTO payments.PaymentOrders
-                (OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, ErasedUnder)
-            VALUES (@OrderId, @CustomerId, @TotalAmount, @AuthorisationAmount, @Currency, @PlacedAt, @ErasedUnder);
+                (OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, Channel, ErasedUnder)
+            VALUES
+                (@OrderId, @CustomerId, @TotalAmount, @AuthorisationAmount, @Currency, @PlacedAt, @Channel,
+                @ErasedUnder);
         """;
 
     // COALESCE keeps the first cancellation's instant, which a redelivery does not move.
@@ -98,7 +100,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
     private const string LockSql =
         """
         SELECT OrderId, CustomerId, TotalAmount, AuthorisationAmount, Currency, PlacedAt, CancelledAt, Revision,
-            DispatchedAt, Attempt, EndedAttempt, AttemptEndedAt
+            DispatchedAt, Attempt, EndedAttempt, AttemptEndedAt, Channel
         FROM payments.PaymentOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE OrderId = @OrderId;
 
@@ -192,7 +194,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         DateTimeOffset? DispatchedAt,
         int Attempt,
         int? EndedAttempt,
-        DateTimeOffset? AttemptEndedAt);
+        DateTimeOffset? AttemptEndedAt,
+        string? Channel);
 
     public async Task RecordPlacedAsync(
         OrderId id,
@@ -202,6 +205,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
         string currency,
         DateTimeOffset placedAt,
         IReadOnlyList<Guid> erasedUnder,
+        string? channel,
         CancellationToken ct)
     {
         (DbConnection connection, DbTransaction transaction) = Current();
@@ -217,6 +221,7 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                     AuthorisationAmount = authorisationAmount,
                     Currency = currency,
                     PlacedAt = placedAt,
+                    Channel = channel,
                     ErasedUnder = JsonSerializer.Serialize(erasedUnder)
                 },
                 transaction,
@@ -370,7 +375,8 @@ internal sealed class SqlPaymentOrderStore(PaymentsDbContext db) : IPaymentOrder
                 Supplements = supplements,
                 Attempt = row.Attempt,
                 EndedAttempt = row.EndedAttempt,
-                AttemptEndedAt = row.AttemptEndedAt
+                AttemptEndedAt = row.AttemptEndedAt,
+                Channel = row.Channel
             };
     }
 

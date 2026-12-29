@@ -49,6 +49,10 @@ public sealed record OrderPlaced : IIntegrationEvent
 
     /// <summary>The latest a hold or a proposal may run to, however often the hold is extended.</summary>
     public DateTimeOffset? PriceLimit { get; init; }
+
+    /// <summary>The payment channel the customer asked for, which Payments judges; absent where they named none, and
+    /// from an older publisher.</summary>
+    public string? PaymentChannel { get; init; }
 }
 
 /// <summary>The price is of one <c>Unit</c>, a UN/CEFACT code, and the quantity counts them (ADR-268).</summary>

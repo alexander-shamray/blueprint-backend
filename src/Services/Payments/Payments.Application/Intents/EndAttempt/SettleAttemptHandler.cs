@@ -81,6 +81,6 @@ public sealed class SettleAttemptHandler(
         if (!await PreviousAttempt.IsSettledAsync(intents, payment, ct))
             throw new PaymentOrderNotYetKnownException($"The end of {payment} waits for the attempt before it.");
 
-        return PaymentIntent.NeverOpened(payment, amount, currency, channels.Default, now);
+        return PaymentIntent.NeverOpened(payment, amount, currency, record.Channel ?? channels.Default, now);
     }
 }

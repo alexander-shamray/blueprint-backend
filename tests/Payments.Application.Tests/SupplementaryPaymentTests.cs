@@ -54,7 +54,7 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private OneChannel Channels => new(_provider);
+    private OneChannel Channels => new(_provider, missing: "dropped");
 
     private PaymentIntentId Payment(int sequence) => new(_order, sequence);
 
@@ -134,6 +134,22 @@ public sealed class SupplementaryPaymentTests : IDisposable
         added.Status.ShouldBe(PaymentIntentStatus.Pending);
         added.Amount.ShouldBe(5m);
         _provider.CapabilityReads.ShouldBe(0, "a supplement has no margin to hold (ADR-315)");
+    }
+
+    [Theory]
+    [InlineData("cash", null)]
+    [InlineData("dropped", DeclineReasons.ChannelUnknown)]
+    public async Task A_supplement_is_opened_on_the_channel_its_order_named(string channel, string? declined)
+    {
+        _orders.Record = _orders.Record! with { Channel = channel };
+        await AcceptAsync(1, 5m);
+
+        Result<OpenedPayment> opened = await OpenAsync(5m);
+
+        (opened.Value.Start is null).ShouldBe(declined is not null);
+        PaymentIntent added = _intents.Added.ShouldHaveSingleItem();
+        added.Channel.ShouldBe(channel);
+        added.DeclineReason.ShouldBe(declined);
     }
 
     [Fact]

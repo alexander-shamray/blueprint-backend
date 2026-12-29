@@ -206,6 +206,7 @@
     "MessageId": "required System.Guid",
     "OccurredAt": "required System.DateTimeOffset",
     "OrderId": "required System.Guid",
+    "PaymentChannel": "System.String?",
     "PriceHeldUntil": "System.DateTimeOffset?",
     "PriceLimit": "System.DateTimeOffset?",
     "PricesIncludeTax": "System.Boolean?",

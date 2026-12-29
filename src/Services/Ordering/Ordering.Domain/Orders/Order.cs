@@ -192,6 +192,7 @@ public sealed class Order : AggregateRoot<OrderId>
     }
 
     /// <summary>Under <paramref name="id"/> where its discounts were reserved for one already (ADR-352).</summary>
+    /// <param name="paymentChannel">Said on the event and not kept here: Payments keeps it.</param>
     public static Order Place(
         CustomerId customerId,
         Address shippingAddress,
@@ -204,7 +205,8 @@ public sealed class Order : AggregateRoot<OrderId>
         IReadOnlyList<ChargeItem>? charges = null,
         IReadOnlyList<DiscountItem>? discounts = null,
         OrderId? id = null,
-        PriceHoldRules? hold = null)
+        PriceHoldRules? hold = null,
+        string? paymentChannel = null)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one would make AddLine's
@@ -267,7 +269,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 order.Breakdown(),
                 order.SnapshotCharges(),
                 order.PriceHeldUntil,
-                order.PriceLimit));
+                order.PriceLimit,
+                paymentChannel));
 
         return order;
     }

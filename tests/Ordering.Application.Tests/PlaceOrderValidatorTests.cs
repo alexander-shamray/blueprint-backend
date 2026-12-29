@@ -1,5 +1,6 @@
 using System.Globalization;
 using Common.Contracts.Ordering.V1;
+using Common.Contracts.Payments.V1;
 using FluentValidation.Results;
 using Ordering.Application.Orders.PlaceOrder;
 using Ordering.Domain.Common;
@@ -90,6 +91,31 @@ public class PlaceOrderValidatorTests
         result.IsValid.ShouldBe(valid);
         result.Errors.ShouldAllBe(e => e.PropertyName == nameof(PlaceOrderCommand.Substitution));
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("default", true)]
+    [InlineData("Cash_on-delivery2", true)]
+    [InlineData("", false)]
+    [InlineData("a b", false)]
+    [InlineData("a/b", false)]
+    [InlineData("канал", false)]
+    public void A_payment_channel_is_a_channels_name_or_left_out(string? channel, bool valid)
+    {
+        ValidationResult result = Validator.Validate(WithItems(1) with { PaymentChannel = channel });
+
+        result.IsValid.ShouldBe(valid);
+        result.Errors.ShouldAllBe(e => e.PropertyName == nameof(PlaceOrderCommand.PaymentChannel));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void A_payment_channels_name_is_no_longer_than_payments_keeps(int over, bool valid) =>
+        Validator
+            .Validate(
+                WithItems(1) with { PaymentChannel = new string('a', PaymentLimits.MaxChannelNameLength + over) })
+            .IsValid.ShouldBe(valid);
 
     [Fact]
     public void The_ceiling_is_well_inside_what_the_price_query_can_ask_for()

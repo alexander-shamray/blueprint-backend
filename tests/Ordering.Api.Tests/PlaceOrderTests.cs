@@ -152,6 +152,17 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task The_payment_channel_asked_for_is_said_on_the_wire()
+    {
+        Guid product = Guid.CreateVersion7();
+        await SeedPriceAsync(product, 5m, "EUR");
+
+        (await PlaceAsync(product, channel: "cash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await PlacedOnTheWireAsync()).GetProperty("PaymentChannel").GetString().ShouldBe("cash");
+    }
+
     private async Task<JsonElement> PlacedOnTheWireAsync() =>
         JsonSerializer.Deserialize<JsonElement>(
             (await fixture.OutboxAsync())
@@ -791,6 +802,7 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
         AddressDto? address = null,
         string? substitution = null,
         Guid? location = null,
+        string? channel = null,
         WebApplicationFactory<Program>? host = null) =>
         Authenticated(caller, host).PostAsJsonAsync(
             "/v1/orders",
@@ -799,7 +811,8 @@ public sealed class PlaceOrderTests(ServiceFixture fixture) : IAsyncLifetime
                 [new PlaceOrderItem(product, quantity, location)],
                 address ?? new AddressDto("1 Test Street", null, "Almaty", "050000", "KZ"),
                 currency,
-                substitution),
+                substitution,
+                PaymentChannel: channel),
             TestContext.Current.CancellationToken);
 
     /// <summary>

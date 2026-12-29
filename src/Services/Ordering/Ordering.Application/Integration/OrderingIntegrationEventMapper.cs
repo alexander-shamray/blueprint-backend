@@ -90,7 +90,8 @@ internal sealed class OrderingIntegrationEventMapper : IIntegrationEventMapper
         })],
         ErasedUnder = e.ErasedUnder,
         PriceHeldUntil = e.PriceHeldUntil,
-        PriceLimit = e.PriceLimit
+        PriceLimit = e.PriceLimit,
+        PaymentChannel = e.PaymentChannel
     };
 
     private static V2.OrderConfirmed ToContract(OrderConfirmedDomainEvent e) => new()

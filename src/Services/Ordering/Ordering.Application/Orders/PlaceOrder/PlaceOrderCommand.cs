@@ -19,7 +19,8 @@ public sealed record PlaceOrderCommand(
     decimal? Tip = null,
     decimal? QuotedTotal = null,
     decimal? QuotedUpperBound = null,
-    long? CartVersion = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
+    long? CartVersion = null,
+    string? PaymentChannel = null) : ICommand<Result<Guid>>, IIdempotentCommand, IOrderContent
 {
     /// <summary>Declared rather than read off the type name, so a rename cannot change a live key (§8.5).</summary>
     public static string OperationName => "ordering.order.place";

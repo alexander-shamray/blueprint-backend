@@ -9,6 +9,9 @@ public static class DeclineReasons
     /// <summary>ADR-372's: a supplement whose proposal closed without being applied.</summary>
     public const string ProposalClosed = "proposal_closed";
 
+    /// <summary>The order asked for a channel by a name this deployment does not configure.</summary>
+    public const string ChannelUnknown = "channel_unknown";
+
     /// <summary>ADR-413's: an attempt ended for a new amount, for which no decline is published.</summary>
     public const string Repriced = "repriced";
 

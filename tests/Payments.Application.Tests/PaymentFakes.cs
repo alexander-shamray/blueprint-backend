@@ -28,6 +28,7 @@ internal sealed class LockingOrderStore : IPaymentOrderStore
         string currency,
         DateTimeOffset placedAt,
         IReadOnlyList<Guid> erasedUnder,
+        string? channel,
         CancellationToken ct) =>
         throw new NotSupportedException("Not exercised on the authorise path.");
 

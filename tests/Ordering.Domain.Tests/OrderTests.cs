@@ -53,6 +53,23 @@ public class OrderTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("cash")]
+    public void Place_says_the_payment_channel_that_was_asked_for(string? channel)
+    {
+        Order order = Order.Place(
+            new CustomerId(Guid.CreateVersion7()),
+            AnAddress(),
+            [AnItem()],
+            "EUR",
+            [],
+            Now,
+            paymentChannel: channel);
+
+        order.DomainEvents.OfType<OrderPlacedDomainEvent>().Single().PaymentChannel.ShouldBe(channel);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Place_holds_the_prices_to_no_time_where_no_hold_is_on(bool stated)

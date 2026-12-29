@@ -57,7 +57,8 @@ public class OrderingIntegrationEventMapperTests
                     Raised,
                     Money.Of(142.98m, "EUR"),
                     PriceHeldUntil: Raised.AddMinutes(15),
-                    PriceLimit: Raised.AddMinutes(60))
+                    PriceLimit: Raised.AddMinutes(60),
+                    PaymentChannel: "cash")
             ]);
 
         // Version 2 alone, as no message is published in both (ADR-282).
@@ -71,6 +72,7 @@ public class OrderingIntegrationEventMapperTests
         placed.OccurredAt.ShouldBe(Raised);
         placed.PriceHeldUntil.ShouldBe(Raised.AddMinutes(15));
         placed.PriceLimit.ShouldBe(Raised.AddMinutes(60));
+        placed.PaymentChannel.ShouldBe("cash");
 
         // The order, not a request id, because §9.6's saga correlates its instance on the same value.
         placed.CorrelationId.ShouldBe(Order.Value);

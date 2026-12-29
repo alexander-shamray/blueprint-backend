@@ -31,7 +31,8 @@ internal sealed class OrderingContracts : ContractContext
             Lines = [SamplePlaced()],
             ErasedUnder = [Request],
             PriceHeldUntil = Occurred.AddMinutes(15),
-            PriceLimit = Occurred.AddMinutes(60)
+            PriceLimit = Occurred.AddMinutes(60),
+            PaymentChannel = "cash"
         },
         [typeof(PlacedLine)] = () => SamplePlaced(),
         [typeof(OrderRepriced)] = () => new OrderRepriced
@@ -355,6 +356,9 @@ internal sealed class OrderingContracts : ContractContext
         // Absent means an order whose price is held to no time, as every one was before a hold had an end.
         "Common.Contracts.Ordering.V2.OrderPlaced.PriceHeldUntil",
         "Common.Contracts.Ordering.V2.OrderPlaced.PriceLimit",
+
+        // Absent means an order that asked for no channel, which Payments' default is for.
+        "Common.Contracts.Ordering.V2.OrderPlaced.PaymentChannel",
 
         // Absent means a repricing nobody was asked about.
         "Common.Contracts.Ordering.V2.OrderRepriced.ProposalId",

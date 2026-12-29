@@ -219,7 +219,8 @@ public class OutboxSerialisationTests
                     Breakdown,
                     Charges,
                     Raised.AddMinutes(15),
-                    Raised.AddMinutes(60)),
+                    Raised.AddMinutes(60),
+                    "cash"),
             [typeof(OrderStockConfirmedDomainEvent)] =
                 new OrderStockConfirmedDomainEvent(Order, Total, Raised),
             [typeof(OrderConfirmedDomainEvent)] = new OrderConfirmedDomainEvent(
