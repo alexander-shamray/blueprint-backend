@@ -316,9 +316,8 @@ public sealed class OrderingErasureFenceTests(ServiceFixture fixture) : IAsyncLi
     {
         DateTimeOffset deadline = DateTimeOffset.UtcNow + Deadline;
 
-        while (queue.TryEnter(Subject))
+        while (queue.Waiting(Subject) < CustomerLockQueue.MaxWaiting)
         {
-            queue.Leave(Subject);
             DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the units never filled the queue");
             await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
         }
