@@ -34,6 +34,10 @@ public sealed record PaymentOrderRecord(
 
     public IReadOnlyList<PaymentSupplement> Supplements { get; init; } = [];
 
+    /// <summary>The channel the order asked for, configured or not, which each of its payments is opened on; null where
+    /// it named none.</summary>
+    public string? Channel { get; init; }
+
     /// <summary>The attempt at the first payment that the record's amounts are for.</summary>
     public int Attempt { get; init; } = 1;
 

@@ -406,7 +406,8 @@ private static V2.OrderPlaced ToContract(OrderPlacedDomainEvent e) => new()
     })],
     ErasedUnder = e.ErasedUnder,
     PriceHeldUntil = e.PriceHeldUntil,
-    PriceLimit = e.PriceLimit
+    PriceLimit = e.PriceLimit,
+    PaymentChannel = e.PaymentChannel
 };
 ```
 

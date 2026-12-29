@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Payments.Application;
+using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Persistence;
 
@@ -28,6 +29,9 @@ internal sealed class PaymentOrderRowConfiguration : IEntityTypeConfiguration<Pa
 
         // char(3), not nvarchar(3): three ASCII letters by contract.
         builder.Property(r => r.Currency).HasMaxLength(3).IsFixedLength().IsUnicode(false);
+
+        // As the intent keeps it; null, on a row from before the column too, is the default at the opening.
+        builder.Property(r => r.Channel).HasMaxLength(ProviderLimits.MaxChannelNameLength).IsUnicode(false);
 
         // The requests the order was placed under, as a JSON array; an erasure by one of them leaves it (ADR-141).
         builder.Property(r => r.ErasedUnder).HasColumnType("nvarchar(max)").HasDefaultValueSql("N'[]'");

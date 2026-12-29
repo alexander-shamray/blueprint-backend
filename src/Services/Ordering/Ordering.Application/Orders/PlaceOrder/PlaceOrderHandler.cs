@@ -48,7 +48,8 @@ public sealed class PlaceOrderHandler(
             erasedUnder,
             placedAt,
             substitution,
-            hold.Current);
+            hold.Current,
+            command.PaymentChannel);
         if (placed.IsFailure)
             return Result.Failure<Guid>(placed.Error);
 

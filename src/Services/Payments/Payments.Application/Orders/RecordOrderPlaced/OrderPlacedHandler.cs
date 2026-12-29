@@ -23,7 +23,8 @@ public sealed class OrderPlacedHandler(IDispatcher dispatcher, IErasedSubjects e
             integrationEvent.AuthorisationAmount,
             integrationEvent.Currency,
             integrationEvent.OccurredAt,
-            integrationEvent.ErasedUnder);
+            integrationEvent.ErasedUnder,
+            integrationEvent.PaymentChannel);
 
         await dispatcher.SendAsync(placed, ct);
 

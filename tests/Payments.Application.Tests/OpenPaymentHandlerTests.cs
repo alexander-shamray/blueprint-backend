@@ -4,6 +4,7 @@ using Payments.Application.Intents.OpenPayment;
 using Payments.Application.Orders;
 using Payments.Application.Provider;
 using Payments.Domain.Intents;
+using Payments.Domain.Intents.Events;
 using Payments.Domain.Orders;
 using Shouldly;
 using Xunit;
@@ -24,7 +25,7 @@ public class OpenPaymentHandlerTests
     public OpenPaymentHandlerTests()
     {
         _intents = new RecordingIntents(_orders);
-        _channels = new OneChannel(_provider, "second");
+        _channels = new OneChannel(_provider, "second", missing: "dropped");
     }
 
     private Task<Result<OpenedPayment>> Open(
@@ -58,6 +59,63 @@ public class OpenPaymentHandlerTests
         intent.Status.ShouldBe(PaymentIntentStatus.Pending);
         intent.Channel.ShouldBe("second", "chosen once, and every later call for the payment goes there");
         intent.DomainEvents.ShouldBeEmpty("no verdict exists until the provider has answered");
+    }
+
+    [Fact]
+    public async Task An_order_that_names_a_channel_is_opened_on_that_one()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order) with { Channel = "cash" };
+
+        Result<OpenedPayment> opened = await Open(order);
+
+        opened.Value.Channel.ShouldBe("cash");
+        opened.Value.Start.ShouldNotBeNull();
+        _intents.Added.ShouldHaveSingleItem().Channel.ShouldBe("cash");
+    }
+
+    [Fact]
+    public async Task A_named_channel_is_the_one_asked_whether_it_holds()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = WithMargin(order) with { Channel = "cash" };
+
+        (await Open(order, 46.31m, hold: new ChannelHold("second", true)))
+            .Value.ShouldBe(new OpenedPayment("cash", null, false, HoldUnknown: true));
+        await Open(order, 46.31m, hold: new ChannelHold("cash", false));
+
+        _intents.Added.ShouldHaveSingleItem().Amount.ShouldBe(42.10m);
+    }
+
+    [Theory]
+    [InlineData(42.10)]
+    [InlineData(46.31)]
+    public async Task A_name_no_channel_has_is_declined_with_nothing_to_start(decimal authorised)
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order) with { Channel = "dropped", AuthorisationAmount = authorised };
+
+        Result<OpenedPayment> opened = await Open(order, authorised);
+
+        opened.Value.ShouldBe(new OpenedPayment("dropped", null, false), "nobody is asked whether it holds");
+        PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
+        intent.Status.ShouldBe(PaymentIntentStatus.Declined);
+        intent.DeclineReason.ShouldBe(DeclineReasons.ChannelUnknown);
+        intent.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentDeclinedDomainEvent>();
+
+        (await Open(order, authorised)).Value.Start.ShouldBeNull("a redelivery finds it decided");
+        _intents.Added.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_cancelled_order_that_named_no_known_channel_is_declined_for_its_cancellation()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order, cancelledAt: Now) with { Channel = "dropped" };
+
+        await Open(order);
+
+        _intents.Added.ShouldHaveSingleItem().DeclineReason.ShouldBe(DeclineReasons.OrderCancelled);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Common.Contracts.Payments.V1;
 using FluentValidation;
 using Ordering.Application.Orders.Pricing;
 
@@ -16,5 +17,13 @@ public sealed class PlaceOrderValidator : OrderContentValidator<PlaceOrderComman
             .WithMessage("Not a known substitution policy.");
         // Zero is the version of no cart at all, which no order is placed from (ADR-349).
         RuleFor(x => x.CartVersion).GreaterThan(0);
+        // Its shape only: which names are configured is Payments' to know, and it declines the rest.
+        RuleFor(x => x.PaymentChannel)
+            .Must(name => name is null || IsChannelName(name))
+            .WithMessage("Not a payment channel's name.");
     }
+
+    private static bool IsChannelName(string name) =>
+        name.Length is > 0 and <= PaymentLimits.MaxChannelNameLength &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }

@@ -94,7 +94,7 @@ public sealed class OpenPaymentHandler(
         }
 
         // Chosen once: the intent keeps it, and every later call for this payment goes where the first went.
-        string channel = channels.Default;
+        string channel = record?.Channel ?? channels.Default;
 
         if (record is { IsCancelled: true })
         {
@@ -112,6 +112,9 @@ public sealed class OpenPaymentHandler(
         // §3.2: a missing record is a wait, not a decline, so the endpoint's delayed redelivery takes it.
         if (record is not { IsPlaced: true })
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
+
+        if (!channels.Holds(channel))
+            return Unknown(command, channel);
 
         // ADR-315: a channel that holds is asked for the authorisation amount; one that does not for the total,
         // since a margin charged would be refunded. With no margin the two are one amount, and no provider is read.
@@ -146,7 +149,7 @@ public sealed class OpenPaymentHandler(
                 Mismatch(command, amount, accepted.Currency, "the accepted proposal"));
         }
 
-        string channel = channels.Default;
+        string channel = record?.Channel ?? channels.Default;
 
         if (record?.EndedBecause(payment) is { } ended)
         {
@@ -157,6 +160,9 @@ public sealed class OpenPaymentHandler(
 
         if (record is not { IsPlaced: true } || accepted is not { Amount: not null })
             throw new PaymentOrderNotYetKnownException($"No accepted supplement has reached Payments for {payment}.");
+
+        if (!channels.Holds(channel))
+            return Unknown(command, channel);
 
         intents.Add(PaymentIntent.Open(payment, command.Amount, command.Currency, channel, clock.GetUtcNow()));
         return Result.Success(
@@ -169,6 +175,21 @@ public sealed class OpenPaymentHandler(
                     command.Amount,
                     command.Currency),
                 false));
+    }
+
+    /// <summary>Declines a payment whose order asked for a channel nobody configured: no redelivery would find it, and
+    /// the default is not what the customer chose.</summary>
+    private Result<OpenedPayment> Unknown(OpenPaymentCommand command, string channel)
+    {
+        intents.Add(
+            PaymentIntent.Declined(
+                command.Payment,
+                command.Amount,
+                command.Currency,
+                channel,
+                DeclineReasons.ChannelUnknown,
+                clock.GetUtcNow()));
+        return Result.Success(new OpenedPayment(channel, null, false));
     }
 
     // Both sides, for the person at the error queue deciding whether the sender or the record is wrong.

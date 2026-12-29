@@ -303,7 +303,8 @@ public sealed class Order : AggregateRoot<OrderId>
         IReadOnlyList<ChargeItem>? charges = null,
         IReadOnlyList<DiscountItem>? discounts = null,
         OrderId? id = null,
-        PriceHoldRules? hold = null)
+        PriceHoldRules? hold = null,
+        string? paymentChannel = null)
     {
         // Of rather than a bare assignment: the order's currency is what every
         // line is checked against, so an unvalidated one makes AddLine's
@@ -380,7 +381,8 @@ public sealed class Order : AggregateRoot<OrderId>
                 order.Breakdown(),
                 order.SnapshotCharges(),
                 order.PriceHeldUntil,
-                order.PriceLimit));
+                order.PriceLimit,
+                paymentChannel));
 
         return order;
     }
@@ -869,7 +871,8 @@ public sealed record OrderChargeSnapshot(string Kind, Money Amount, Money Discou
 // was placed when every bound was its quantity, so its amount is the total.
 // The breakdown and the charges last and defaulted on each event that has
 // them: an older row says none (ADR-337, ADR-339). So are the hold's two
-// times, which an order held to no time has none of (ADR-418).
+// times, which an order held to no time has none of (ADR-418), and the payment
+// channel, null where the customer named none.
 public sealed record OrderPlacedDomainEvent(
     OrderId OrderId,
     CustomerId CustomerId,
@@ -881,7 +884,8 @@ public sealed record OrderPlacedDomainEvent(
     OrderBreakdown? Breakdown = null,
     IReadOnlyList<OrderChargeSnapshot>? Charges = null,
     DateTimeOffset? PriceHeldUntil = null,
-    DateTimeOffset? PriceLimit = null) : IDomainEvent;
+    DateTimeOffset? PriceLimit = null,
+    string? PaymentChannel = null) : IDomainEvent;
 
 // PriceHeld, here and on the cancellation, says whether the price was held to a
 // time, which the counters of §13.3 ask; false on an older row.

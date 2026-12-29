@@ -334,6 +334,16 @@ public class EndPaymentAttemptHandlerTests
         ShouldHaveEnded(never);
     }
 
+    [Fact]
+    public async Task An_attempt_never_opened_is_kept_under_the_channel_its_order_named()
+    {
+        _orders.Record = _orders.Record! with { Channel = "cash" };
+
+        await EndAsync();
+
+        _intents.Added.ShouldHaveSingleItem().Channel.ShouldBe("cash");
+    }
+
     [Theory]
     [InlineData("no record")]
     [InlineData("not placed")]

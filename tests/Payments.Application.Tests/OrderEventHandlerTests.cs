@@ -75,7 +75,7 @@ public class OrderEventHandlerTests
         Guid request = Guid.CreateVersion7();
 
         await new OrderPlacedHandler(dispatcher, erased).HandleAsync(
-            PlacedWithTolerance(order, customer, [request]),
+            PlacedWithTolerance(order, customer, [request]) with { PaymentChannel = "cash" },
             TestContext.Current.CancellationToken);
 
         RecordOrderPlacedCommand recorded = dispatcher.Sent[0].ShouldBeOfType<RecordOrderPlacedCommand>();
@@ -85,6 +85,7 @@ public class OrderEventHandlerTests
         recorded.AuthorisationAmount.ShouldBe(46.31m, "the saga asks for the bound (ADR-315)");
         recorded.Currency.ShouldBe("EUR");
         recorded.PlacedAt.ShouldBe(Occurred);
+        recorded.Channel.ShouldBe("cash");
         recorded.ErasedUnder.ShouldBe([request]);
         erased.PlacedAfter.ShouldHaveSingleItem().ShouldBe([request]);
         dispatcher.Sent[1].ShouldBe(new EndErasedOrderCommand(order, customer));

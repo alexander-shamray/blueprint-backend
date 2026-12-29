@@ -7,6 +7,7 @@ namespace Payments.Application.Orders;
 /// <remarks>A port, not <c>IUnitOfWork.ExecuteRawAsync</c>, since <see cref="LockAsync"/> returns a row.</remarks>
 public interface IPaymentOrderStore
 {
+    /// <param name="channel">The one the order asked for by name, configured or not; null where it named none.</param>
     Task RecordPlacedAsync(
         OrderId id,
         Guid customerId,
@@ -15,6 +16,7 @@ public interface IPaymentOrderStore
         string currency,
         DateTimeOffset placedAt,
         IReadOnlyList<Guid> erasedUnder,
+        string? channel,
         CancellationToken ct);
 
     Task RecordCancelledAsync(OrderId id, DateTimeOffset cancelledAt, CancellationToken ct);

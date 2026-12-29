@@ -9,4 +9,5 @@ public sealed record RecordOrderPlacedCommand(
     decimal AuthorisationAmount,
     string Currency,
     DateTimeOffset PlacedAt,
-    IReadOnlyList<Guid> ErasedUnder) : ICommand<Result>;
+    IReadOnlyList<Guid> ErasedUnder,
+    string? Channel = null) : ICommand<Result>;
