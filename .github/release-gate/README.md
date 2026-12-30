@@ -1,0 +1,53 @@
+# The release gate
+
+**The claim: no definition a change makes is one the version still running cannot live beside.** Which version that is,
+how many back must work and who approves an exception are
+[ADR-440](../../docs/backend-architecture/adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md)'s.
+A refusal names what breaks, whose it is, and the versions to roll instead, in order.
+
+It reads definitions as text, from two revisions of git, so it needs no build, no database and no broker. It does not
+run the running version, and *What it does not claim* says what only that can find.
+
+## What it reads and refuses
+
+| Definition | Read from | Refused |
+|---|---|---|
+| Schema | Each EF Core model snapshot at both revisions, and the migrations only the change has | A table or column the running version still maps, removed or renamed; a type it cannot read and write; a column that may now be null, or no longer may; a required column with no default; a default taken away; a unique index, a check constraint or a foreign key over columns it already writes |
+| Stored values | Every enum a column stores by name, `HasConversion<string>()`, and every class of string constants in `Common.Contracts` | A member removed; a member the running version does not declare, where the change also writes it |
+| Messages | Every `contract-shapes.json` ([§12.6](../../docs/backend-architecture/12-test-strategy.md)) at both revisions | What `ContractShapeTests` calls a break, judged against the running version's record, so replacing the record in the same change hides nothing |
+| gRPC | Every `.proto` under `src/` | An RPC, a message, a field number or an enum number removed, or changed in type |
+
+**The snapshots are compared, not the migrations.** A column the running version's snapshot no longer maps may be
+dropped, which is the last step of an expand and contract, and a column dropped and made again in one change is no
+change. The migrations are read for one thing a snapshot does not hold: whether a new column's default stays in the
+database.
+
+**A value is refused where it is written, not where it is declared.** The order that avoids the break is a version that
+declares and handles the value and then one that writes it, and both of those pass. A use counts as a write where the
+member is assigned, returned, a branch's result or a call's argument, and as a question in a comparison or a pattern.
+
+**Nothing here lists a service.** Snapshots, records and `.proto` files are found by their names, and an owner is the
+directory a path sits in, so a new service is read from its first migration. The suite holds that every folder of
+migrations has a snapshot the gate reads whole.
+
+## What it does not claim
+
+- **SQL written by hand in a migration is not read.** `check` names each such migration beside its verdict.
+- **OpenAPI is not compared**: no document of it is in the tree.
+- **A value that is read and misunderstood is not seen.** A new column an older replica ignores, or an enum stored as a
+  number, breaks nothing it can read here.
+- **A cached entry is not read**, nor is a new RPC or a new message type sent to a peer that does not have it yet, which
+  is [ADR-026](../../docs/backend-architecture/adr/ADR-026-consumer-capability-is-a-release-ahead-of-the-producer-that-uses-it.md)'s.
+- **A running version made ready is not recognised everywhere.** One whose code reads both types of a column, or no
+  longer publishes a contract, still has the last step refused, because the definition says neither.
+
+## How it runs
+
+CI runs the suite. No workflow runs `check` yet:
+[#3043](https://github.com/alexander-shamray/blueprint-backend/issues/3043) brings it with the record of exceptions
+ADR-440 asks for, since without one a deliberate break could not pass.
+
+- `check --base <revision>` compares `--head`, `HEAD` unless named, with the running version. It exits 1 on a refusal
+  and 2 on anything it could not read, which is never a pass.
+- `history --since <revision>` says what `check` would have answered to each past push, a pull request's commits taken
+  as one by their `PR:` trailers, and always exits 0. `--jobs` shares the range between processes.

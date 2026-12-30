@@ -367,7 +367,7 @@ Platform.slnx                the solution, and the only list of its projects
                              issue-form-gate, path-length-gate,
                              adr-index-gate, duplication-gate, setup-gate,
                              list-shape-gate, python-version-gate,
-                             declared-reference-gate,
+                             declared-reference-gate, release-gate,
                              harness-drift — holding the gate,
                              its suite and a README. The README is the ONE
                              owner of what the gate reads and what it claims,
