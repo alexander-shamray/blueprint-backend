@@ -1,9 +1,12 @@
+using System.Reflection;
+using DotNet.Testcontainers.Containers;
 using Receipts.Infrastructure.Persistence;
 using Receipts.Migrator;
 using Common.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Receipts.Infrastructure.Fiscal;
 using Receipts.Infrastructure.Retention;
+using Testcontainers.RabbitMq;
 using WireMock.Server;
 using WireMock.Settings;
 using Xunit;
@@ -14,6 +17,33 @@ namespace Receipts.TestSupport;
 public sealed class ServiceFixture()
     : ServiceFixture<ReceiptsApiFactory, Program, ReceiptsDbContext>("Receipts")
 {
+    /// <summary>The broker as the host dials it.</summary>
+    public string Broker => BrokerConnectionString;
+
+    /// <summary>Takes the broker down for <paramref name="down"/> and back, on the port it had.</summary>
+    public async Task RestartBrokerAsync(TimeSpan down)
+    {
+        // By reflection, since the base keeps its container to itself and no other suite restarts one.
+        const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        Type shared = GetType().BaseType!;
+        RabbitMqContainer broker = (RabbitMqContainer)shared.GetField("_rabbit", Hidden)!.GetValue(this)!;
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await RunAsync("stop_app");
+        await Task.Delay(down, ct);
+        await RunAsync("start_app");
+
+        // The boot imports definitions.json again, which takes back what the harness was granted beyond it.
+        await (Task)shared.GetMethod("WidenWriteForTheHarnessAsync", Hidden)!.Invoke(this, null)!;
+
+        async Task RunAsync(string command)
+        {
+            ExecResult result = await broker.ExecAsync(["rabbitmqctl", command], ct);
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException($"rabbitmqctl {command}: {result.Stdout} {result.Stderr}");
+        }
+    }
+
     /// <summary>The fiscal channel, in process over the mappings Compose mounts (§14.1).</summary>
     public WireMockServer Channel { get; private set; } = null!;
 

@@ -20,4 +20,13 @@
     <ProjectReference Include="..\Receipts.Infrastructure\Receipts.Infrastructure.csproj" />
   </ItemGroup>
 
+
+  <!-- The bus's packages bring a generator that writes JasperFx into every project above them, and §4.2 keeps this one
+       to what a migration needs. NuGet applies no PrivateAssets to an analyser it finds transitively. -->
+  <Target Name="DropTheBusGenerator" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'JasperFx.SourceGenerator'" />
+    </ItemGroup>
+  </Target>
+
 </Project>

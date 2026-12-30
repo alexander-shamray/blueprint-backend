@@ -60,10 +60,10 @@ public class HostSmokeTests(HostSmokeTests.UnreachableInfrastructureFactory fact
         HealthCheckRegistration sql = options.Registrations.Single(r => r.Name == "sql");
         sql.Tags.ShouldContain("ready", "an untagged check is invisible to the /health/ready predicate");
 
-        // Registered by AddMassTransit itself, and pinned so a MassTransit major that changes it fails here.
-        HealthCheckRegistration bus = options.Registrations.Single(r => r.Name == "masstransit-bus");
+        // Registered by AddWolverineMessaging, since Wolverine registers none itself.
+        HealthCheckRegistration bus = options.Registrations.Single(r => r.Name == "wolverine-bus");
         bus.Tags.ShouldContain("ready", "a bus check outside the ready predicate reports to nobody");
-        bus.Tags.ShouldContain("masstransit", "both tags are the documented contract (§13.5), so both are pinned");
+        bus.Tags.ShouldContain("wolverine", "both tags are the documented contract (§13.5), so both are pinned");
     }
 
     [Fact]

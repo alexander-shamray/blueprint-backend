@@ -11,6 +11,9 @@ public sealed class BusLines(string host, ConcurrentQueue<(string Host, string L
     /// <summary>The category every logger of the library's is under.</summary>
     public const string Library = "MassTransit";
 
+    /// <summary>Where Receipts, on Wolverine as a trial, says its bus started.</summary>
+    private const string Starter = "Receipts.Infrastructure.Messaging.BusStarter";
+
     /// <summary>A bus's line that it started.</summary>
     public const string Started = "Bus started";
 
@@ -20,7 +23,9 @@ public sealed class BusLines(string host, ConcurrentQueue<(string Host, string L
     private static readonly string[] Read = [Started, Consumed];
 
     public ILogger CreateLogger(string categoryName) =>
-        categoryName.StartsWith(Library, StringComparison.Ordinal) ? new Kept(host, lines) : Dropped.Instance;
+        categoryName.StartsWith(Library, StringComparison.Ordinal) || categoryName == Starter
+            ? new Kept(host, lines)
+            : Dropped.Instance;
 
     public void Dispose()
     {

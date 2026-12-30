@@ -2,8 +2,6 @@ using System.Diagnostics.Metrics;
 using Common.Contracts;
 using Common.Contracts.Privacy.V1;
 using Common.Domain;
-using MassTransit;
-using Microsoft.Extensions.DependencyInjection;
 using Receipts.TestSupport;
 using Shouldly;
 using Xunit;
@@ -23,14 +21,17 @@ public sealed class ReceiptsErasureEndpointTests(ServiceFixture fixture) : IAsyn
 
     private int _baseline;
 
+    private Neighbour _neighbour = null!;
+
     public async ValueTask InitializeAsync()
     {
         await fixture.ResetAsync();
         await fixture.DeclarePrivacyCompletionsAsync();
         _baseline = await fixture.QueueDepthAsync(PrivacyQueue);
+        _neighbour = await Neighbour.StartAsync(fixture);
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => _neighbour.DisposeAsync();
 
     [Fact]
     public async Task The_subjects_orders_lose_their_customer_and_a_bystanders_do_not()
@@ -232,14 +233,7 @@ public sealed class ReceiptsErasureEndpointTests(ServiceFixture fixture) : IAsyn
 
     private async Task PublishAsync(PersonalDataDeleteClosed message)
     {
-        await fixture.Factory.Services.GetRequiredService<IBus>().Publish(
-            message,
-            c =>
-            {
-                c.MessageId = message.MessageId;
-                c.CorrelationId = message.CorrelationId;
-            },
-            TestContext.Current.CancellationToken);
+        await _neighbour.PublishAsync(message, TestContext.Current.CancellationToken);
 
         await Eventually(
             async () => (await fixture.InboxAsync(message.MessageId)).Count,
@@ -251,14 +245,7 @@ public sealed class ReceiptsErasureEndpointTests(ServiceFixture fixture) : IAsyn
     {
         PersonalDataDeleteRequested message = sent ?? Requested(request);
 
-        await fixture.Factory.Services.GetRequiredService<IBus>().Publish(
-            message,
-            c =>
-            {
-                c.MessageId = message.MessageId;
-                c.CorrelationId = message.CorrelationId;
-            },
-            TestContext.Current.CancellationToken);
+        await _neighbour.PublishAsync(message, TestContext.Current.CancellationToken);
 
         if (drain)
         {

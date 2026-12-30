@@ -2,8 +2,6 @@ using Common.Contracts;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
-using MassTransit;
-using Microsoft.Extensions.DependencyInjection;
 using Receipts.TestSupport;
 using Shouldly;
 using Xunit;
@@ -19,9 +17,15 @@ public sealed class ReceiptsEventEndpointTests(ServiceFixture fixture) : IAsyncL
 
     private readonly Guid _order = Guid.CreateVersion7();
 
-    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
+    private Neighbour _neighbour = null!;
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public async ValueTask InitializeAsync()
+    {
+        await fixture.ResetAsync();
+        _neighbour = await Neighbour.StartAsync(fixture);
+    }
+
+    public ValueTask DisposeAsync() => _neighbour.DisposeAsync();
 
     [Fact]
     public async Task A_packed_and_paid_order_has_its_content_and_one_pending_sale_receipt()
@@ -265,22 +269,12 @@ public sealed class ReceiptsEventEndpointTests(ServiceFixture fixture) : IAsyncL
     private async Task PublishAsync<T>(T message)
         where T : class, IIntegrationEvent
     {
-        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-        IPublishEndpoint publisher = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
-
         // Bounded: a broker refusing the exchange's declaration leaves the publish waiting with no answer.
         using CancellationTokenSource budget =
             CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         budget.CancelAfter(DeliveryBudget);
 
-        await publisher.Publish(
-            message,
-            c =>
-            {
-                c.MessageId = message.MessageId;
-                c.CorrelationId = message.CorrelationId;
-            },
-            budget.Token);
+        await _neighbour.PublishAsync(message, budget.Token);
 
         // The row commits after the consumer returns, so it is a wait for the delivery and not for the publish.
         while (!(await fixture.InboxAsync(message.MessageId)).Any(r => r.Endpoint == MessagingRegistration.EventsQueue))

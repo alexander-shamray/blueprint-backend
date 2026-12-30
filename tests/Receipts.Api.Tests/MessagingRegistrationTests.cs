@@ -2,20 +2,20 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Privacy.V1;
-using Common.Infrastructure.Messaging;
-using Receipts.Infrastructure.Messaging;
+using Common.Infrastructure.Outbox;
 using MassTransit;
-using MassTransit.Testing;
+using MassTransit.Middleware;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
+using Receipts.Infrastructure.Messaging;
 using Shouldly;
+using Wolverine.Runtime;
 using Xunit;
 
 namespace Receipts.Api.Tests;
 
-/// <summary>The production helper composes under the in-memory transport the harness swaps in.</summary>
+/// <summary>What the production helper registers, with no broker behind it.</summary>
 public class MessagingRegistrationTests
 {
     /// <summary>Unresolvable, so a test reaching for the real transport fails (§12.4).</summary>
@@ -27,84 +27,22 @@ public class MessagingRegistrationTests
                 : [new KeyValuePair<string, string?>("ConnectionStrings:RabbitMq", rabbitConnectionString)])
             .Build();
 
-    /// <summary>Stated, since MassTransit's 1.2-second default is a developer machine's budget.</summary>
-    private static readonly TimeSpan HarnessInactivityTimeout = TimeSpan.FromSeconds(30);
-
-    /// <summary>Larger than the inactivity bound, so the two never race to end a wait.</summary>
-    private static readonly TimeSpan HarnessTestTimeout = TimeSpan.FromSeconds(60);
-
-    public sealed record ProbeMessage(Guid Id);
-
-    public sealed class ProbeConsumer : IConsumer<ProbeMessage>
-    {
-        public Task Consume(ConsumeContext<ProbeMessage> context) => Task.CompletedTask;
-    }
-
-    /// <summary>Shared by the smoke and the guard on its timeouts, so the guard sees the smoke's own.</summary>
-    private static ServiceProvider BuildHarnessProvider()
-    {
-        ServiceCollection services = new();
-        services.AddMassTransitMessaging(Configuration());
-        services.AddMassTransitTestHarness(x => x
-            .SetTestTimeouts(HarnessTestTimeout, HarnessInactivityTimeout)
-            .AddConsumer<ProbeConsumer>());
-
-        return services.BuildServiceProvider(validateScopes: true);
-    }
-
     [Fact]
-    public async Task The_harness_waits_for_the_stated_timeouts_rather_than_MassTransits_defaults()
-    {
-        // Both bounds, because the wait ends at whichever fires first; a deleted SetTestTimeouts fails here at once.
-        await using ServiceProvider provider = BuildHarnessProvider();
-
-        ITestHarness harness = provider.GetRequiredService<ITestHarness>();
-
-        harness.TestInactivityTimeout.ShouldBe(
-            HarnessInactivityTimeout,
-            "this is the bound that normally decides an unmatched assertion — 1.2s is MassTransit's " +
-            "default and a developer machine's budget, not a saturated two-core runner's");
-        harness.TestTimeout.ShouldBe(
-            HarnessTestTimeout,
-            "the assertion ends at the earliest applicable bound, so a TestTimeout below the " +
-            "inactivity timeout would silently become the wait");
-    }
-
-    [Fact]
-    public async Task Publish_reaches_a_consumer_with_the_transport_swapped_for_in_memory()
-    {
-        await using ServiceProvider provider = BuildHarnessProvider();
-
-        ITestHarness harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
-
-        var id = Guid.CreateVersion7();
-        await harness.Bus.Publish(new ProbeMessage(id), TestContext.Current.CancellationToken);
-
-        (await harness.Published.Any<ProbeMessage>(
-            m => m.Context.Message.Id == id,
-            TestContext.Current.CancellationToken)).ShouldBeTrue();
-        (await harness.Consumed.Any<ProbeMessage>(
-            m => m.Context.Message.Id == id,
-            TestContext.Current.CancellationToken)).ShouldBeTrue(
-            "the harness replaced the RabbitMQ transport, so a message that publishes but is never " +
-            "consumed means the helper's registrations did not compose with the consumer bindings — " +
-            "the transport configuration itself is not this test's claim, and both " +
-            "harness bounds are stated rather than inherited, so a busy runner is not the answer");
-    }
-
-    [Fact]
-    public void Registration_adds_the_bus_and_its_hosted_service()
+    public void Registration_adds_the_bus_and_the_one_hosted_service_that_starts_it()
     {
         // Descriptors, not a built provider, which is a heavier claim than this test makes.
         ServiceCollection services = new();
 
-        services.AddMassTransitMessaging(Configuration());
+        services.AddHealthChecks();
+        int before = services.Count(d => d.ServiceType == typeof(IHostedService));
 
-        services.ShouldContain(d => d.ServiceType == typeof(IBus));
-        services.ShouldContain(
-            d => d.ServiceType == typeof(IHostedService),
-            "MassTransit starts the bus from a hosted service; without it the registration is inert");
+        services.AddWolverineMessaging(Configuration());
+
+        services.ShouldContain(d => d.ServiceType == typeof(IWolverineRuntime));
+        services.ShouldContain(d => d.ServiceType == typeof(IBrokerPublisher));
+        services.Count(d => d.ServiceType == typeof(IHostedService)).ShouldBe(
+            before + 1,
+            "BusStarter alone: Wolverine's own start would refuse a host whose broker is down");
     }
 
     [Fact]
@@ -112,63 +50,66 @@ public class MessagingRegistrationTests
     {
         ServiceCollection services = new();
 
-        services.AddMassTransitMessaging(Configuration());
+        services.AddWolverineMessaging(Configuration());
 
         Type[] consumers =
         [
-            typeof(IntegrationEventConsumer<OrderPacked>),
-            typeof(IntegrationEventConsumer<OrderCancelled>),
-            typeof(IntegrationEventConsumer<PaymentCaptured>),
-            typeof(IntegrationEventConsumer<PaymentRefunded>),
+            typeof(EventConsumer<OrderPacked>),
+            typeof(EventConsumer<OrderCancelled>),
+            typeof(EventConsumer<PaymentCaptured>),
+            typeof(EventConsumer<PaymentRefunded>),
 
             // §11.7's erasure request and its close, which every holder of personal data consumes (ADR-092).
-            typeof(IntegrationEventConsumer<PersonalDataDeleteRequested>),
-            typeof(IntegrationEventConsumer<PersonalDataDeleteClosed>)
+            typeof(EventConsumer<PersonalDataDeleteRequested>),
+            typeof(EventConsumer<PersonalDataDeleteClosed>)
         ];
         foreach (Type consumer in consumers)
         {
             services.ShouldContain(
-                d => d.ImplementationType == consumer || d.ServiceType == consumer,
-                $"{consumer.Name} is in §3.2's Consumes column and has no AddConsumer");
+                d => d.ServiceType == consumer,
+                $"{consumer.Name} is in §3.2's Consumes column and has no Consumes");
         }
     }
 
     [Fact]
-    public void The_consumer_assertion_can_actually_see_a_consumer()
+    public void The_ladder_is_the_one_MassTransit_was_given()
     {
-        ServiceCollection services = new();
+        RetryPolicy.Standard.Select(delay => delay.TotalSeconds).ShouldBe([3, 5, 9, 17, 33]);
 
-        services.AddMassTransit(x => x.AddConsumer<ProbeConsumer>());
+        // MassTransit's own policy on the same four figures, whose steps carry a jitter, so read over many of them.
+        const int samples = 500;
+        double[] theirs = new double[RetryPolicy.RetryLimit];
+        InvalidOperationException failure = new();
 
-        services.ShouldContain(
-            d => IsConsumerRegistration(d),
-            "if this cannot see a consumer that IS registered, an assertion built on the predicate proves nothing");
+        for (int sample = 0; sample < samples; sample++)
+        {
+            using RetryPolicyContext<Attempt> policy = Retry
+                .Exponential(
+                    RetryPolicy.RetryLimit,
+                    RetryPolicy.MinInterval,
+                    RetryPolicy.MaxInterval,
+                    RetryPolicy.IntervalDelta)
+                .CreatePolicyContext(new Attempt());
+
+            bool more = policy.CanRetry(failure, out RetryContext<Attempt> retry);
+            for (int step = 0; step < theirs.Length; step++)
+            {
+                more.ShouldBeTrue();
+                theirs[step] += retry.Delay!.Value.TotalSeconds / samples;
+                more = retry.CanRetry(failure, out retry);
+            }
+
+            more.ShouldBeFalse();
+        }
+
+        for (int step = 0; step < theirs.Length; step++)
+        {
+            double ours = RetryPolicy.Standard[step].TotalSeconds;
+            theirs[step].ShouldBe(ours, tolerance: ours * 0.15);
+        }
     }
 
-    /// <summary>A registration MassTransit made for a consumer, judged by what its type implements.</summary>
-    internal static bool IsConsumerRegistration(ServiceDescriptor descriptor)
-    {
-        Type? candidate = descriptor.ImplementationType ?? descriptor.ServiceType;
-
-        return candidate is not null &&
-            Array.Exists(
-                candidate.GetInterfaces(),
-                i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IConsumer<>));
-    }
-
-    [Fact]
-    public void Usage_telemetry_is_disabled_by_the_production_registration_alone()
-    {
-        // No harness: AddMassTransitTestHarness disables usage telemetry itself, hiding a deleted production line.
-        ServiceCollection services = new();
-        services.AddMassTransitMessaging(Configuration());
-
-        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
-
-        provider
-            .GetRequiredService<IOptions<UsageTelemetryOptions>>()
-            .Value.Enabled.ShouldBeFalse("§13.2 owns this platform's telemetry, and none of it leaves silently");
-    }
+    private sealed class Attempt : BasePipeContext;
 
     [Theory]
     [InlineData(null)]
@@ -181,7 +122,7 @@ public class MessagingRegistrationTests
         ServiceCollection services = new();
 
         InvalidOperationException exception = Should.Throw<InvalidOperationException>(() =>
-            services.AddMassTransitMessaging(Configuration(rabbitConnectionString: value)));
+            services.AddWolverineMessaging(Configuration(rabbitConnectionString: value)));
 
         exception.Message.ShouldContain("ConnectionStrings:RabbitMq");
     }

@@ -1,7 +1,9 @@
 using Receipts.TestSupport;
 using Common.TestSupport;
+using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Receipts.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
 
@@ -28,9 +30,23 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.ConfigureServices(services => _composition = [.. services]);
+            builder.ConfigureServices(services => _composition = [.. services, .. services.SelectMany(Seen)]);
             base.ConfigureWebHost(builder);
         }
+
+        // The rule finds a consumer by MassTransit's interface, so each of Wolverine's stands behind one.
+        private static IEnumerable<ServiceDescriptor> Seen(ServiceDescriptor registered) =>
+            registered.ServiceType.IsAssignableTo(typeof(IEventConsumer))
+                ? [ServiceDescriptor.Scoped(
+                    typeof(Consumer<>).MakeGenericType(registered.ServiceType),
+                    typeof(Consumer<>).MakeGenericType(registered.ServiceType))]
+                : [];
+    }
+
+    /// <summary>A consumer by the name the rule knows, taking the one that consumes and so reaching what it does.</summary>
+    private sealed class Consumer<TConsumer>(TConsumer consumer) : IConsumer
+    {
+        public TConsumer Inner => consumer;
     }
 
     private static readonly System.Reflection.Assembly Host = typeof(Program).Assembly;

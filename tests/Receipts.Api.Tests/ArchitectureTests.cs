@@ -18,6 +18,7 @@ public class ArchitectureTests
         "Receipts.Infrastructure",
         "Microsoft.EntityFrameworkCore",
         "MassTransit",
+        "Wolverine",
         "StackExchange.Redis"
     ];
 
@@ -70,7 +71,10 @@ public class ArchitectureTests
 
     /// <summary>Whether a referenced assembly is this repository's own.</summary>
     private static bool IsFirstParty(AssemblyName reference) =>
-        reference.GetPublicKeyToken() is null or [] && reference.Name != "Dapper";
+        reference.GetPublicKeyToken() is null or [] && !UnsignedPackages.Contains(reference.Name);
+
+    /// <summary>Packages that carry no public key, which is otherwise what tells this repository's own apart.</summary>
+    private static readonly string[] UnsignedPackages = ["Dapper", "JasperFx", "Wolverine", "Wolverine.RabbitMQ"];
 
     /// <summary>§4.2's building blocks by name, because Common.TestSupport is named like one and is not.</summary>
     private static readonly string[] BuildingBlocks =

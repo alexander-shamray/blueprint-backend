@@ -7,8 +7,8 @@
     <!-- SqlConnectionStringBuilder, for the gauges' bounded connect (§13.6); the EF provider carries it too. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
-    <!-- The bus (§9); no RabbitMQ health-check package, because AddMassTransit registers its own. -->
-    <PackageReference Include="MassTransit.RabbitMQ" />
+    <!-- The bus (§9), on trial in this service alone; its readiness check is this project's own. -->
+    <PackageReference Include="WolverineFx.RabbitMQ" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <!-- The issuing worker's claim (ADR-357). -->
     <PackageReference Include="Dapper" />

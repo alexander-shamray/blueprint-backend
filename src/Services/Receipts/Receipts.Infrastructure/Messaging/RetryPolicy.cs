@@ -1,5 +1,3 @@
-using MassTransit;
-
 namespace Receipts.Infrastructure.Messaging;
 
 /// <summary>§9.8's retry policy, the ladder every receive endpoint applies unless it says otherwise.</summary>
@@ -18,7 +16,10 @@ internal static class RetryPolicy
     /// <summary>What each interval adds on top of the doubling.</summary>
     public static readonly TimeSpan IntervalDelta = TimeSpan.FromSeconds(2);
 
-    /// <summary>Applies the policy to one endpoint's retry configurator.</summary>
-    public static void Standard(IRetryConfigurator retry) =>
-        retry.Exponential(RetryLimit, MinInterval, MaxInterval, IntervalDelta);
+    /// <summary>MassTransit's exponential ladder at its middle, as Wolverine takes delays and no formula.</summary>
+    public static TimeSpan[] Standard { get; } =
+    [
+        .. Enumerable.Range(0, RetryLimit).Select(n =>
+            TimeSpan.FromTicks(Math.Min((MinInterval + (IntervalDelta * (1 << n))).Ticks, MaxInterval.Ticks)))
+    ];
 }

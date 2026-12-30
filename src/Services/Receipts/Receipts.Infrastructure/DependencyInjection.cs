@@ -118,8 +118,8 @@ public static class DependencyInjection
         // exists before the first message (§13.6).
         services.AddHostedService<MetricsInitialiser>();
 
-        // The bus (§9). AddMassTransit registers its own readiness check.
-        services.AddMassTransitMessaging(configuration);
+        // The bus (§9), on Wolverine as a trial, with the readiness check it registers.
+        services.AddWolverineMessaging(configuration);
 
         // What wakes §9.4's loop at a commit, on the context and checked at start (ADR-228).
         services.AddOutboxWake<ReceiptsDbContext>();

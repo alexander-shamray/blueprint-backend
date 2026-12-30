@@ -276,7 +276,7 @@ public class DatabaseSmokeTests(ServiceFixture fixture)
                     new Dictionary<string, string?>
                     {
                         ["ConnectionStrings:Receipts"] = fixture.ConnectionString,
-                        // AddMassTransitMessaging throws without it; unreachable (§12.4), since no bus starts here.
+                        // AddWolverineMessaging throws without it; unreachable (§12.4), since no bus starts here.
                         ["ConnectionStrings:RabbitMq"] = "amqp://guest:guest@receipts-rabbit.invalid:5672"
                     })
                 .Build());
