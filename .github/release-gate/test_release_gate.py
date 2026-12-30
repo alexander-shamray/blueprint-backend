@@ -126,6 +126,8 @@ class SchemaTests(Compared):
         self.assertEqual([], self.columns(self.NAME, self.NAME.replace("20", "max")))
         self.assertEqual(1, len(self.columns(self.NAME, self.NAME.replace("20", "10"))))
         self.assertEqual(1, len(self.columns(self.NAME, self.NAME.replace("nvarchar", "varchar"))))
+        self.assertEqual(1, len(self.columns(self.NAME, self.NAME.replace("nvarchar", "nchar"))))
+        self.assertEqual([], self.columns(self.NAME.replace("nvarchar", "varchar"), self.NAME))
         self.assertEqual(
             ["sample.Items.Count int -> decimal(19,3)"],
             self.columns(self.COUNT, 'b.Property<decimal>("Count").HasColumnType("decimal(19,3)");'))
@@ -153,6 +155,33 @@ class SchemaTests(Compared):
                'b.HasIndex("Code").IsUnique().HasFilter("[Code] IS NOT NULL");')
         self.assertEqual([], self.columns(self.COUNT, self.COUNT + new))
 
+    def test_a_unique_index_over_a_defaulted_column_is_refused(self) -> None:
+        code = 'b.Property<int>("Code").HasColumnType("int").HasDefaultValue(0);'
+        self.assertEqual(
+            ["sample.Items unique on Count, Code"],
+            self.columns(self.COUNT, self.COUNT + code + 'b.HasIndex("Count", "Code").IsUnique();'))
+        self.assertEqual(
+            ["sample.Items unique on Count"],
+            self.columns(
+                self.COUNT,
+                self.COUNT + code.replace("<int>", "<int?>").replace(".HasDefaultValue(0)", "")
+                + 'b.HasIndex("Count").IsUnique().HasFilter("[Code] IS NULL");'))
+
+    def test_a_narrower_key_is_refused_and_a_wider_one_is_not(self) -> None:
+        def keyed(key: str) -> dict[str, str]:
+            return {SNAPSHOT: snapshot(self.COUNT).replace('b.HasKey("Id")', f"b.HasKey({key})")}
+
+        self.assertEqual(["sample.Items unique on Id"], self.names(keyed('"Id", "Count"'), keyed('"Id"')))
+        self.assertEqual([], self.names(keyed('"Id"'), keyed('"Id", "Count"')))
+
+    def test_a_foreign_key_on_a_new_column_passes_only_while_it_is_empty(self) -> None:
+        def linked(rest: str) -> str:
+            return (f'b.Property<int?>("Code").HasColumnType("int"){rest};'
+                    'b.HasOne("Other", null).WithMany().HasForeignKey("Code");')
+
+        self.assertEqual([], self.columns("", linked("")))
+        self.assertEqual(["sample.Items foreign key on Code"], self.columns("", linked(".HasDefaultValue(1)")))
+
     def test_a_check_constraint_over_older_columns_is_refused(self) -> None:
         def checked(rule: str) -> str:
             table = f'b.ToTable("Items", "sample", t => {{ t.HasCheckConstraint("CK_Items", "{rule}"); }});'
@@ -160,7 +189,9 @@ class SchemaTests(Compared):
 
         old = {SNAPSHOT: snapshot(self.COUNT)}
         self.assertEqual(["sample.Items check CK_Items"], self.names(old, {SNAPSHOT: checked("[Count] > 0")}))
-        self.assertEqual([], self.names({SNAPSHOT: snapshot(self.COUNT)}, {SNAPSHOT: checked("[Code] > 0")}))
+        self.assertEqual(
+            ([], ["sample.Items check CK_Items: over a new column"]),
+            self.compared(old, {SNAPSHOT: checked("[Code] > 0")}))
 
     def test_nested_columns_are_read_where_they_are_stored(self) -> None:
         price = ('b.ComplexProperty(typeof(Dictionary<string, object>), "Price", "Item.Price#Money", b1 => {{ {0}'
@@ -216,8 +247,50 @@ class ValueTests(Compared):
         old, new = stored("Open", ""), stored("Open, Held", "    void Hold() => Status = Status.Held;")
         self.assertEqual([], self.names({**old, MAPPING: ""}, {**new, MAPPING: ""}))
 
-    def test_a_removed_value_is_refused(self) -> None:
-        self.assertEqual(["Status.Held removed"], self.names(stored("Open, Held", ""), stored("Open", "")))
+    def written(self, use: str) -> bool:
+        old = stored("Open", "")
+        return bool(self.names(old, stored("Open, Held", f"    {use}")))
+
+    def test_a_write_is_found_in_each_shape_it_takes(self) -> None:
+        for use in (
+            "void A() => Status = Status.Held;",
+            "Status A() { return Status.Held; }",
+            "Status A(bool b) => b ? Status.Held : Status.Open;",
+            "Status A(bool b) => b ? Status.Open : Status.Held;",
+            "void A() => Owed.Add((Status.Held, 1));",
+            "(Status, int) A() { return (Status.Held, 1); }",
+            "Item A() => Make(1, status: Status.Held);",
+            "string A() => nameof(Status.Held);",
+            "string Sql = $\"UPDATE Items SET Status = '{nameof(Status.Held)}' WHERE Id = 1\";"
+        ):
+            with self.subTest(use):
+                self.assertTrue(self.written(use))
+
+    def test_a_question_is_no_write_in_any_shape(self) -> None:
+        for use in (
+            "bool A(string s) => s == nameof(Status.Held);",
+            "bool A() => (Status.Held) == Status;",
+            "bool A(Item i) => i is { Id: 1, Status: Status.Held };",
+            "int A() => Status switch { Status.Held => 1, _ => 0 };",
+            "int A(int n) => (Status, n) switch { (Status.Held, 1) => 1, _ => 0 };",
+            "string Sql = $\"UPDATE Items SET Id = 2 WHERE Status = '{nameof(Status.Held)}'\";",
+            "string Filter = $\"[State] = N'{nameof(Status.Held)}'\";"
+        ):
+            with self.subTest(use):
+                self.assertFalse(self.written(use))
+
+    def test_a_value_is_removed_once_the_running_version_writes_it_no_more(self) -> None:
+        writing = stored("Open, Held", "    void Hold() => Status = Status.Held;")
+        self.assertEqual(["Status.Held removed"], self.names(writing, stored("Open", "")))
+        self.assertEqual([], self.names(stored("Open, Held", ""), stored("Open", "")))
+
+    def test_a_closed_set_removed_whole_is_refused_and_a_renamed_one_is_not(self) -> None:
+        writing = stored("Held", "    void Hold() => Status = Status.Held;")
+        self.assertEqual(["Status.Held removed"], self.names(writing, {STATUS: None, ENTITY: "class Item;"}))
+        self.assertEqual(
+            [],
+            self.names(writing, {STATUS: "enum State { Held, Gone }", ENTITY: "class Item { State Status { get; } }"}))
+        self.assertEqual([], self.names(writing, {STATUS: None, ENTITY: None, MAPPING: None}))
 
     def test_a_contracts_closed_set_is_read_too(self) -> None:
         def reasons(*names: str) -> str:
@@ -225,6 +298,9 @@ class ValueTests(Compared):
                 f'    public const string {name} = "{name}";\n' for name in names) + "}\n"
 
         self.assertEqual([], self.names({REASONS: reasons("Lost")}, {REASONS: reasons("Lost", "Late")}))
+        self.assertEqual(
+            ['Reasons.Lost "Lost" -> "gone"'],
+            self.names({REASONS: reasons("Lost")}, {REASONS: reasons("Lost").replace('"Lost"', '"gone"')}))
         self.assertEqual(
             ["Reasons.Early declared and written"],
             self.names(
@@ -275,6 +351,7 @@ enum Kind { NONE = 0; ONE = 1; }
     def test_an_addition_and_a_field_renamed_in_place_pass(self) -> None:
         self.assertEqual([], self.changed("string code = 2;", "string code = 2; string name = 3;"))
         self.assertEqual([], self.changed("string code = 2;", "string key = 2;"))
+        self.assertEqual([], self.changed("ONE = 1;", "UN = 1;"))
 
 
 class CommandTests(unittest.TestCase):
@@ -322,6 +399,13 @@ class CommandTests(unittest.TestCase):
         self.commit("partial class Nothing { }")
         self.assertEqual(2, self.run_main("check", "--base", before)[0])
         self.assertEqual(2, self.run_main("check", "--base", "nowhere")[0])
+        code, said = self.run_main("history", "--since", before)
+        self.assertEqual(2, code)
+        self.assertIn(SNAPSHOT, said)
+
+    def test_a_record_that_is_not_json_is_no_verdict(self) -> None:
+        with self.assertRaisesRegex(gate.Refused, "contract-shapes.json"):
+            gate.compare(Tree({SHAPES: "{}"}), Tree({SHAPES: "{"}))
 
     def test_history_judges_a_pull_request_as_one_push(self) -> None:
         start = self.commit(snapshot(SchemaTests.COUNT))
