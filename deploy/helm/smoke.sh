@@ -1237,7 +1237,8 @@ check 'payments: a channel with a provider renders no kind' \
 # ADR-435: a channel kept for its open payments alone is still rendered whole,
 # beside a setting only a channel that states it carries.
 RETIRING="${CHANNELS%\}\}},\"offered\":false}}"
-for chart in payments payments-worker; do
+renders_retiring() {
+    local chart="$1"
     "$HELM" template "$chart" "$CHARTS_DIR/$chart" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
         --set-json "paymentProvider.channels=$RETIRING" --set-string paymentProvider.baseUrl= \
         --set-string paymentProvider.defaultChannel=card >"$OUT/$chart-retiring.yaml"
@@ -1247,7 +1248,9 @@ for chart in payments payments-worker; do
         in_configmap "$OUT/$chart-retiring.yaml" '^ *Payments__Channels__wallet__BaseUrl: "https://'
     check "$chart: a channel that states nothing of it renders nothing of it" \
         test "$(count 'Payments__Channels__card__Offered' "$OUT/$chart-retiring.yaml")" = 0
-done
+}
+renders_retiring payments
+renders_retiring payments-worker
 refuses_chart payments 'payments: a default channel that is not offered is refused' \
     'paymentProvider.channels.wallet.offered is false' \
     --set-json "paymentProvider.channels=$RETIRING" --set-string paymentProvider.baseUrl= \
