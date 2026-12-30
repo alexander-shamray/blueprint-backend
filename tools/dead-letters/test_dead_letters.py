@@ -51,7 +51,9 @@ def message(identity, *, input_address="rabbitmq://rabbitmq/ordering-commands", 
 class FakeApi:
     """The four calls the tool makes, over queues each fed by a fanout exchange of the same name."""
 
-    def __init__(self, queues, unbound=()):
+    def __init__(self, queues, unbound=(), payload_cap=1000):
+        # The messages one read returns before the broker's cap on their total size ends it.
+        self.payload_cap = payload_cap
         self.queues = {name: list(messages) for name, messages in queues.items()}
         self.unbound = set(unbound)
         self.calls = []
@@ -62,8 +64,12 @@ class FakeApi:
         if parts[0] == "queues" and len(parts) == 2:
             return [{"name": name, "messages": len(held)} for name, held in self.queues.items()]
         if parts[0] == "queues" and parts[3] == "get":
+            if not 1 <= body["count"] <= 1000:
+                raise dead_letters.Refused(f"POST {path}: HTTP 400 Invalid count value: {body['count']}")
             held = self.queues[parts[2]]
-            got = copy.deepcopy(held[: body["count"]])
+            got = copy.deepcopy(held[: min(body["count"], self.payload_cap)])
+            for index, taken in enumerate(got, 1):
+                taken["message_count"] = len(held) - index
             if body["ackmode"] == "ack_requeue_false":
                 del held[: body["count"]]
             else:
@@ -486,6 +492,30 @@ class AReplayIsTheSameMessage(unittest.TestCase):
             "--limit",
             "10")
         self.assertIn("truncated      20 more message(s) stay on ordering-commands_error", text)
+
+    def test_a_queue_past_the_brokers_read_cap_is_moved_a_read_at_a_time(self):
+        held = [message(f"m-{n}") for n in range(1200)]
+        api = FakeApi({"ordering-commands_error": held, "ordering-commands": []})
+        arguments = ["replay", "ordering-commands_error", "--all", "--execute", "--record", self.record, "--json"]
+        code, out, _ = run(api, *arguments)
+        self.assertEqual(1, code, "--all asked for every message")
+        self.assertEqual(200, json.loads(out)["truncated"])
+        code, out, _ = run(api, *arguments)
+        self.assertEqual(0, code)
+        self.assertEqual(0, json.loads(out)["truncated"])
+        self.assertEqual(1200, len(api.queues["ordering-commands"]))
+
+    def test_a_read_the_broker_ends_early_on_size_still_says_what_it_left(self):
+        held = [message(f"m-{n}") for n in range(30)]
+        api = FakeApi({"ordering-commands_error": held, "ordering-commands": []}, payload_cap=10)
+        code, out, _ = run(api, "replay", "ordering-commands_error", "--all", "--json")
+        self.assertEqual(1, code)
+        self.assertEqual(20, json.loads(out)["truncated"])
+
+    def test_an_inspect_asks_for_no_more_than_the_broker_reads_at_once(self):
+        api = FakeApi({"ordering-commands_error": [message("m-1")]})
+        code, _, _ = run(api, "inspect", "ordering-commands_error", "--limit", "5000")
+        self.assertEqual(0, code)
 
     def test_to_replays_to_the_named_endpoint_and_audits_it(self):
         api = FakeApi({

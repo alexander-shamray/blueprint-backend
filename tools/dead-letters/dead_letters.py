@@ -26,6 +26,8 @@ OPERATOR = "dead-letter-operator"
 DEFAULT_URL = "http://localhost:15672"
 SUFFIXES = {"_error": "error", "_skipped": "skipped"}
 DEFAULT_LIMIT = 100
+# RabbitMQ 4.4's API refuses a larger count, and ends a read early past 64 MiB of payload.
+READ_CAP = 1000
 
 # MassTransit's own transport headers, which docs/runbooks/error-queue.md reads off a faulted message.
 FAULT_MESSAGE = "MT-Fault-Message"
@@ -96,7 +98,7 @@ class Broker:
 
     def peek(self, queue: str, count: int) -> list[dict]:
         # ack_requeue_true puts each message back, redelivered-flagged (docs/runbooks/error-queue.md).
-        body = {"count": count, "ackmode": "ack_requeue_true", "encoding": "base64"}
+        body = {"count": min(count, READ_CAP), "ackmode": "ack_requeue_true", "encoding": "base64"}
         return list(self.send("POST", self._path("queues", self.vhost, queue, "get"), body) or [])
 
     def take(self, queue: str) -> dict | None:
@@ -355,10 +357,9 @@ def command_move(run: Run, verb: str) -> int:
     # --all asks for every message, so it reads the queue's whole depth unless --limit bounds it.
     depth = depth_of(run.broker, queue)
     limit = args.limit if args.limit is not None else (max(depth, DEFAULT_LIMIT) if args.all else DEFAULT_LIMIT)
-    # One past the bound, so a queue deeper than the statistic says still shows that the read left some unseen.
-    seen = run.broker.peek(queue, limit + 1)
-    snapshot = seen[:limit]
-    truncated = max(depth - limit, 1) if len(seen) > limit else 0
+    snapshot = run.broker.peek(queue, limit)
+    # What the broker counted behind the last message, since its caps can end the read before the limit does.
+    truncated = int(snapshot[-1].get("message_count") or 0) if snapshot else 0
     partial = wanted is None
     actions: list[dict] = []
 
@@ -518,8 +519,8 @@ def finish(
     lines += [f"not found      {identity}" for identity in not_found]
     lines += [f"not reached    {identity} (the run stopped first)" for identity in unreached or []]
     if truncated:
-        lines.append(f"truncated      {truncated} more message(s) stay on {queue}, past --limit; "
-                     f"raise --limit to the queue's depth to reach them")
+        lines.append(f"truncated      {truncated} more message(s) stay on {queue}, past this read; "
+                     f"raise --limit, up to {READ_CAP}, or run again to reach them")
     if dry_run:
         lines.append(f"dry run: nothing left {queue}. Pass --execute --record FILE to {verb}; the read "
                      f"requeued what it saw, flagged redelivered")
