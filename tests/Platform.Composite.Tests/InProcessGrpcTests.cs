@@ -271,6 +271,9 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
     {
         foreach (bool inProcess in new[] { false, true })
         {
+            // The first call of a process connects and compiles the route, which can outlast the deadline below.
+            await _pair.Client(inProcess).DoAsync("say");
+
             Seen seen = Renewed();
             CallOptions options = new(deadline: DateTime.UtcNow.AddMilliseconds(400));
 
