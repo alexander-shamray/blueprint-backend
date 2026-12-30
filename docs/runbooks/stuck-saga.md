@@ -496,9 +496,11 @@ pages on, with the message retained, and
 **`ShipmentDispatched` is applied when it finds no instance**: the saga's
 endpoint sends the `MarkOrderShipped` the instance would have sent, so a
 despatch replayed or arriving after a timeout ended the saga still ships its
-order, and one for an order already shipped or cancelled is refused as a domain
-rejection
+order, and one for an order already shipped is refused as a domain rejection
 ([ADR-401](../backend-architecture/adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md)).
+One for a cancelled order raises `cancelled_after_confirmation`, so a replay can
+put a row in [`order-review.md`](order-review.md)'s queue
+([ADR-437](../backend-architecture/adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)).
 
 **The rest of the machine's events are still consumed cleanly when nothing
 correlates**, on MassTransit's default — `StockReleased` included, which

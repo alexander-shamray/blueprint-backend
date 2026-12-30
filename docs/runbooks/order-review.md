@@ -40,7 +40,9 @@ widened both codes again**: a despatch arriving at an instance that has already
 observed a cancellation raises `cancelled_after_confirmation` from
 `AwaitingConfirmation` or `Confirmed`, and an authorisation arriving at one
 raises `payment_authorised_during_compensation` from `AwaitingPayment` or
-`EndingPayment`, where no compensation has started. **The code still means one thing. What no longer
+`EndingPayment`, where no compensation has started. A despatch of an order
+that is already `Cancelled` raises `cancelled_after_confirmation` with no saga
+at all ([ADR-437](../backend-architecture/adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)). **The code still means one thing. What no longer
 follows from it is where the saga is, or whether there still is one.**
 
 **"The platform has no contract to undo it" is what this said, and it is
@@ -61,7 +63,7 @@ page assumed it was:
 | `not_despatched` | Finalised. The state row is gone and this row is the only trace |
 | `stock_not_released` | **Finalised on the release timeout only if Payments owed nothing.** That exit sends `CancelOrder`, raises this row, and then finalises conditionally, so an order cancelled while an authorisation was in flight keeps its instance until the verdict lands or the payment wait expires ([#124](https://github.com/alexander-shamray/blueprint-backend/issues/124)). Query the state table |
 | `not_confirmed` | Finalised, on the ten-minute confirmation timeout |
-| `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. Query the state table; the procedures differ at step 2 |
+| `cancelled_after_confirmation` | **Depends on which state raised it, and the row does not say.** From `Confirmed` it is finalised — the branch cancels nothing and finalises. From `Compensating` it is raised **mid-wait** and the instance stays until the stock half settles — `StockReleased`, or the ten-minute `ReleaseTimeout`. No payment verdict can be outstanding on that path: the only door onto it runs through `AwaitingConfirmation`, which the saga enters on a `PaymentAuthorised`. And [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) added two more raisings that differ from each other as much as from the pair above. The **despatch** branches in `AwaitingConfirmation` and `Confirmed` raise it when a cancellation had already been observed: both send `MarkOrderShipped` and finalise, so the instance is gone **and a parcel has left**. The **confirmation** branch in `AwaitingConfirmation` raises it when an `OrderConfirmed` arrives after a cancellation was observed, and then transitions to `Confirmed` — so the instance is **alive**, no parcel has necessarily left, and it can sit there for the three-day despatch wait. That is the one raising whose row can outlive this alert's hour by days. And the **order itself** raises it, with no saga needed, when its despatch is reported and it is already `Cancelled` ([ADR-437](../backend-architecture/adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)): **a parcel has left**. Query the state table; the procedures differ at step 2 |
 | `payment_authorised_during_compensation` | Raised mid-wait, when an authorisation lands after compensation has BEGUN — which is not the same as after a cancellation: `Compensating` is also reached from `PaymentDeclined` and the payment timeout, where no `OrderCancelled` exists yet. The branch that raises this row is also the one that answers the payment half, so the stock half is all that is left: the instance stays until `StockReleased` or the ten-minute `ReleaseTimeout`, both well inside the hour this alerts on, and by the time you read the row it has normally finalised. Check, and branch. A `stock_not_released` row may join it. **Since [#143](https://github.com/alexander-shamray/blueprint-backend/issues/143) `AwaitingPayment` raises it as well, without entering `Compensating` at all**: an early `StockReleased` recorded the cancellation, the authorisation was escalated onto this row instead of confirming the order, and the instance **stays in `AwaitingPayment`** waiting for its own copy of the `OrderCancelled`, with `PaymentTimeout` still armed behind it. `EndingPayment`, where Payments was asked to end the payment of an order whose price changed, does the same, with `PaymentEndTimeout` behind it |
 | `payment_after_cancellation` | **None raised it.** Payments reported the money and Ordering wrote the row off that event, so the instance may have been gone for hours (ADR-241) |
 | `capture_failed` | **None raised it.** Payments reported the refused capture and Ordering wrote the row off that event; the instance finalised on the despatch, which asked for the capture (ADR-257) or sent out a parcel to be paid for on delivery (ADR-271) |
@@ -423,7 +425,8 @@ customer, or a picking service that found nothing of it
 `OrderCancelled` — arriving at the saga in `Confirmed` directly or in
 `AwaitingConfirmation` on the way to `Compensating`, or, on the despatch
 branches #143 added, arriving at *Inventory* and coming back as the
-`StockReleased` the instance recorded. Every route starts with somebody
+`StockReleased` the instance recorded, or already taken by the order when its
+despatch is reported. Every route starts with somebody
 cancelling the order. `payment_authorised_during_compensation` does not:
 it is raised when an authorisation arrives while a cancellation is under
 way — which the saga reaches by compensating on a cancellation, a decline
@@ -555,6 +558,12 @@ saga state table and off Shipping:
   finalises. **This is the raising where step 2 has nothing left to stop**, and
   the only one where the row exists because the saga was about to lose the
   instance that would otherwise have raised it.
+- **No state at all: the order raised it**, when `MarkOrderShipped` found it
+  `Cancelled` ([ADR-437](../backend-architecture/adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)). The usual cause is an `OrderConfirmed` that reached
+  the saga after `StockReleased` had ended it. The parcel has left here too, so step
+  2 has nothing to stop: go to step 3. Where a row for the order was already open,
+  the despatch adds none, so ask Shipping even when the row is older than the parcel;
+  where you had deleted it, the despatch raises it again.
 
 **The stock half is the whole of that wait on the `Compensating` raising and
 is not the whole of it everywhere**, which is worth stating because the rest of
@@ -627,8 +636,8 @@ left `AwaitingConfirmation` without ever entering `Confirmed`.
    **The order's own state used to settle this and no longer does.** §5.4 still
    refuses to cancel a `Shipped` order, so a row here means the aggregate was
    cancelled before despatch — but on the despatch raising the parcel left
-   afterwards regardless, and the `MarkOrderShipped` the saga sent was refused
-   with `order.not_shippable` because the order was already `Cancelled`. So
+   afterwards regardless, and the `MarkOrderShipped` that followed raised this
+   row and moved nothing, because the order was already `Cancelled`. So
    the order reads `Cancelled` with a parcel in transit, and only Shipping can
    tell you whether one is out.
 
@@ -1353,7 +1362,8 @@ what confirmed orders are being cancelled *for* before treating it as an
 incident. **That holds for every state that raises it** — the `Compensating` one
 is reached only through `AwaitingConfirmation`'s cancellation branch, and the
 despatch branches raise it only for an instance that observed a cancellation,
-which is the same event reaching Inventory instead of the saga. In each the
+which is the same event reaching Inventory instead of the saga, and the order
+raises it itself only once it is cancelled. In each the
 extra ingredient is a race rather than a fault.
 
 **`payment_authorised_during_compensation` follows BOTH rules, and this section

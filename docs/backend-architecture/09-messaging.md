@@ -2856,6 +2856,12 @@ that never comes, take the timeout's
 > The missing-instance pipe sends the `MarkOrderShipped` the instance would
 > have sent, and the order's own state decides what becomes of it
 > ([ADR-401](adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md)).
+> A cancelled order's handler raises `cancelled_after_confirmation` itself, so a
+> parcel that left one reaches a person whether or not a saga saw it, and in
+> whatever order the saga heard the confirmation and the release. That is why
+> `OrderConfirmed` keeps the default: a parcel that does leave raises the row
+> itself, and one stopped in time needs nobody
+> ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)).
 >
 > **What `OrderCancelled` asks is `Origin`, and that field exists because
 > `Reason` cannot answer.** §11.4's endpoint takes `customer_request` alone
@@ -2937,7 +2943,7 @@ that never comes, take the timeout's
 > | `AwaitingPayment` | Stock held, **authorisation already sent** | The decline branch's compensation, recording `OrderCancelled.Reason` — this does not stop the charge |
 > | `EndingPayment` | Stock held, and an attempt the payment service was asked to end but may find paid | `AwaitingPayment`'s, unchanged: the verdict stays owed, and the attempt's end discharges it as a decline does |
 > | `AwaitingPrice` | Stock held and **no payment under way**. The order's own cancellation, on a price declined, never answered or not put to anyone, arrives here too | Release and wait for the stock alone, recording `OrderCancelled.Reason` |
-> | `AwaitingConfirmation` | The card is authorised, and **nothing downstream has been told** — `ConfirmOrder` is in flight, so no `OrderConfirmed` has been published and the shipping service has nothing to prepare | `AwaitingPayment`'s compensation unchanged, one state later: release, wait, cancel. It escalates nothing, because the payment service voids off `OrderCancelled` itself and there is no despatch to stop. **What it cannot see is whether the aggregate confirmed a moment before the customer cancelled** — that is caught in `Compensating` below, on the confirmation's arrival |
+> | `AwaitingConfirmation` | The card is authorised, and **nothing downstream has been told** — `ConfirmOrder` is in flight, so no `OrderConfirmed` has been published and the shipping service has nothing to prepare | `AwaitingPayment`'s compensation unchanged, one state later: release, wait, cancel. It escalates nothing, because the payment service voids off `OrderCancelled` itself and there is no despatch to stop. **What it cannot see is whether the aggregate confirmed a moment before the customer cancelled** — that is caught in `Compensating` below, on the confirmation's arrival, or, where the release ended the instance first, on the despatch of the cancelled order ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)) |
 > | `Confirmed` | The card is authorised **and the shipping service has been told** | Escalate — `cancelled_after_confirmation`, because a despatch may still be moving — and finalise. A second `OrderConfirmed` is absorbed here rather than faulted: it is either §9.5's unrecorded redelivery or a rollout handing this replica an instance the previous release advanced |
 > | `Compensating` | A cancellation is already the outcome — but the money, the reservation and the **confirmation** may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `When(PaymentAuthorised)` escalates `payment_authorised_during_compensation`; `When(OrderConfirmed)` escalates `cancelled_after_confirmation`; `When(PaymentDeclined)`, `When(PaymentAttemptEnded)` for the attempt that is owed and `When(PaymentTimeout.Received)` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
 >
@@ -3108,8 +3114,14 @@ The saga does not read how an order is paid, so for one paid on delivery either
 of the pair is raised with nothing held, and there is no money to return
 ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)).
 
+**`cancelled_after_confirmation` is also raised by no saga at all**: where
+`MarkOrderShipped` finds the order cancelled, its handler writes the row, since a
+saga that ended on the release cannot, and one that never saw the cancellation
+does not know to. The row a live saga asked for is the same row, and one is kept
+([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)).
+
 `payment_after_cancellation` belongs with the money codes and is one of
-the four reasons no saga raises. The payment service publishes
+the four reasons no saga ever raises. The payment service publishes
 `PaymentReportedAfterCancellation` when a provider reports a payment for an
 intent a cancellation already ended, a capture of an authorisation it
 voided, money collected on delivery for a cancelled order, or any of these for a
@@ -3182,7 +3194,7 @@ means it was not. Ordering sending no refund command is true of both; it is not
 what separates them.
 
 **That distinction is between the codes and not between the states.**
-`cancelled_after_confirmation` is raised from `Confirmed` and from
+A saga raises `cancelled_after_confirmation` from `Confirmed` and from
 `Compensating` alike — the latter on an `OrderConfirmed` arriving after that
 state was entered, which is the evidence the shipping service was told, so
 the code means
@@ -3222,9 +3234,10 @@ CREATE INDEX IX_OrderReviews_RaisedAt ON ordering.OrderReviews (RaisedAt);
 > the flag, which this document does not have and does not need for the
 > escalation to work.
 
-Here, in the reference domain, `FlagOrderForReviewHandler` in
-`Ordering.Application/Orders/FlagOrderForReview`
-([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga))
+Here, in the reference domain, `OrderReviews.RaiseAsync` in
+`Ordering.Application/Orders`, which `FlagOrderForReviewHandler` and
+`MarkOrderShippedHandler` call
+([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)),
 is one statement and a log line, and the shape of the statement is the
 decision. The `UPDLOCK, HOLDLOCK` hints make its `NOT EXISTS` read a range
 lock, so a
@@ -3254,11 +3267,11 @@ await unitOfWork.ExecuteRawAsync(
     // is one no substituted clock can reason about. §8.5's marker does the
     // opposite because its row is written at one end and selected for
     // deletion at the other (ADR-038); RaisedAt has no such pairing.
-    new { command.OrderId, command.Reason, RaisedAt = clock.GetUtcNow() },
+    new { OrderId = orderId, Reason = reason, RaisedAt = clock.GetUtcNow() },
     ct);
 ```
 
-After the statement the handler says the order id and the reason once, at
+After the statement it says the order id and the reason once, at
 Information (§13.4), so a flag can be found in Loki by order id without a SQL
 prompt. The line is a trace and the row stays the queue: it repeats on a
 redelivery, which the insert cannot report, and it ages out with the log.
