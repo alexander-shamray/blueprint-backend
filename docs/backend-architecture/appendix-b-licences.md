@@ -95,6 +95,7 @@ packages the images publish.
 | Mailpit | MIT | The SMTP sink of [§14.1](14-local-development.md), and the relay `Notifications.Worker.Tests` starts under Testcontainers. An image rather than a package, so named in prose for the delayed-exchange row's reason: a backticked identity is one the gate expects to find pinned |
 | SeaweedFS (the chrislusf/seaweedfs image) | Apache 2.0 | The local object store of [ADR-106](adr/ADR-106-an-s3-compatible-object-store-for-product-images-the-bff-issues-a-pre-signed-upload-url-472.md), in [§14.1](14-local-development.md)'s baseline and under Testcontainers in `Platform.IntegrationTests`. An image rather than a package, so named in prose for the reason Mailpit is. It is not MinIO, which this row replaced: MinIO's community images are no longer published, and its licence is AGPL 3.0. A deployment supplies its own S3-compatible store (ADR-106), so nothing here is deployed |
 | nginx (the nginx image) | BSD-2-Clause | The edge in front of `products/` in the same baseline ([§10.8](10-api-gateway.md)), which sets the `nosniff` header the store does not. Development and CI only, run as an unmodified image with a mounted configuration |
+| k3s (the rancher/k3s image) | Apache 2.0 | The throwaway Kubernetes of [the cluster run](../../tools/cluster/README.md). Development and CI only, run as an unmodified image; a deployment supplies its own cluster. Named in prose for the reason Mailpit is |
 
 ## Kept out of the images
 
