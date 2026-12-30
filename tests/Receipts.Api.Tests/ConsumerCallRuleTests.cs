@@ -43,7 +43,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
                 : [];
     }
 
-    /// <summary>A consumer by the name the rule knows, taking the one that consumes and so reaching what it does.</summary>
+    /// <summary>A consumer by the name the rule knows, taking the real one and so reaching what it does.</summary>
     private sealed class Consumer<TConsumer>(TConsumer consumer) : IConsumer
     {
         public TConsumer Inner => consumer;

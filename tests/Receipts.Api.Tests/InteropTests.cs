@@ -50,7 +50,8 @@ public sealed class InteropTests(ServiceFixture fixture) : IAsyncLifetime
         await fixture.StageOutboxAsync(
             [.. issued.Select(e => OutboxMessage.Stage(
                 e, OutboxLane.Broker, e.CorrelationId, fixture.MessageTypes, fixture.OutboxJson))]);
-        PaymentCaptured[] captured = [.. Enumerable.Range(0, count).Select(_ => Samples.Captured(Guid.CreateVersion7()))];
+        PaymentCaptured[] captured =
+            [.. Enumerable.Range(0, count).Select(_ => Samples.Captured(Guid.CreateVersion7()))];
 
         // One message each way first, so neither figure is a cold start's.
         await neighbour.PublishAsync(captured[0], ct);
@@ -80,8 +81,8 @@ public sealed class InteropTests(ServiceFixture fixture) : IAsyncLifetime
 
         await File.AppendAllTextAsync(
             Path.Combine(AppContext.BaseDirectory, "interop.log"),
-            $"restart={restart} count={count} in={count / into.TotalSeconds:F0}/s out={count / outOf.TotalSeconds:F0}/s " +
-            $"copies={heard.Count - count}{Environment.NewLine}",
+            $"restart={restart} count={count} in={count / into.TotalSeconds:F0}/s " +
+            $"out={count / outOf.TotalSeconds:F0}/s copies={heard.Count - count}{Environment.NewLine}",
             ct);
 
         async Task<TimeSpan> InboundAsync()

@@ -9,10 +9,10 @@ using Wolverine.Transports;
 
 namespace Receipts.Infrastructure.Messaging;
 
-/// <summary>Starts Wolverine once the broker answers, so that an outage fails readiness rather than boot (§13.5).</summary>
+/// <summary>Starts Wolverine once the broker answers, so an outage fails readiness and not boot (§13.5).</summary>
 /// <remarks>
 /// Wolverine either refuses to start with no broker or starts without the transport and never tries it again, and one
-/// runtime starts once, so the wait is made before it.
+/// runtime starts once, so the wait §13.5 asks for is made before it.
 /// </remarks>
 internal sealed class BusStarter(
     IWolverineRuntime runtime,
@@ -52,7 +52,9 @@ internal sealed class BusStarter(
         _started.Task.IsCompletedSuccessfully &&
         (await _transport!.CheckHealthAsync(ct)).Status != TransportHealthStatus.Unhealthy;
 
-    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken) =>
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken) =>
         await IsConnectedAsync(cancellationToken)
             ? HealthCheckResult.Healthy()
             : new HealthCheckResult(context.Registration.FailureStatus, "The bus is not connected.");

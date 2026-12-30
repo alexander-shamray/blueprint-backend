@@ -10,7 +10,7 @@ namespace Receipts.Infrastructure.Messaging;
 /// <summary>MassTransit's wire format on a queue that carries several message types.</summary>
 /// <remarks>
 /// Wolverine's own interop gives an endpoint one default type, since it reads no type from MassTransit's envelope. The
-/// envelope names it, and the mapper sees the body before the type is settled, so this reads it there.
+/// envelope names it, and the mapper sees the body before the type is settled, so this reads it there (§9.4).
 /// </remarks>
 internal static class Wire
 {
@@ -79,5 +79,5 @@ internal static class Wire
     }
 }
 
-/// <summary>A delivery with no consumer here, or, with <paramref name="Failure"/>, one that could not be read.</summary>
+/// <summary>A delivery with no consumer here, or, with <paramref name="Failure"/>, an unreadable one.</summary>
 internal sealed record Unhandled(Exception? Failure);

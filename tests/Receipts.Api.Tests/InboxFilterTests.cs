@@ -14,7 +14,7 @@ using MessagingRegistration = Receipts.Infrastructure.Messaging.DependencyInject
 namespace Receipts.Api.Tests;
 
 /// <summary>§9.5's inbox over this service's table: the shared suite's facts, on the real broker.</summary>
-/// <remarks>The shared suite drives MassTransit's filter in memory, which this service no longer runs.</remarks>
+/// <remarks>The shared suite drives MassTransit's filter in memory, which this service no longer runs (§9.5).</remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class InboxFilterTests(ServiceFixture fixture) : IAsyncLifetime
 {

@@ -17,7 +17,7 @@ using Wolverine.Runtime;
 namespace Receipts.Infrastructure.Messaging;
 
 /// <summary>§9's bus, per service because its consumers and receive endpoints are its own (§9.6).</summary>
-/// <remarks>On Wolverine as a trial, beside services on MassTransit, with the names it gave.</remarks>
+/// <remarks>On Wolverine as a trial, beside services on MassTransit, with the names it gave (ADR-436).</remarks>
 public static class DependencyInjection
 {
     /// <summary>§3.2's Consumes column; one queue, as each event dispatches a command with no failure branch.</summary>
