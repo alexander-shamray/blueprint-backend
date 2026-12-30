@@ -119,7 +119,11 @@ public sealed class SagaExplorerTests
         ITestHarness harness = provider.GetRequiredService<ITestHarness>();
         await harness.Start();
 
-        IReadOnlyList<object> sent = await SagaReplay.RunAsync(harness, steps, TestContext.Current.CancellationToken);
+        // Told nothing of what to expect, so what comes back is MassTransit's word alone.
+        IReadOnlyList<object> sent = await SagaReplay.RunAsync(
+            harness,
+            steps.Select(step => step with { Sent = [] }),
+            TestContext.Current.CancellationToken);
 
         sent.ShouldBe(steps.SelectMany(step => step.Sent));
         harness
