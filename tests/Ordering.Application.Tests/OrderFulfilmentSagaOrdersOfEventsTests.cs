@@ -150,7 +150,6 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
     [Fact(Timeout = SearchLimit)]
     public async Task An_authorisation_that_outlives_the_saga_is_found_when_124_is_put_back()
     {
-        // As it was: Compensating ended on the stock alone, and a payment with no instance was discarded.
         SagaExploration found = await ExploreAsync(
             new OrderFulfilmentSurroundings(),
             new SagaSearch
