@@ -50,6 +50,7 @@ public sealed class StockTimeoutBrokerRestartTests(BrokerRestartFixture fixture)
     [Fact]
     public async Task A_pending_stock_timeout_arrives_after_the_broker_restarts()
     {
+        await fixture.WaitForEndpointsAsync();
         Guid orderId = Guid.CreateVersion7();
         DateTimeOffset published = DateTimeOffset.UtcNow;
 
