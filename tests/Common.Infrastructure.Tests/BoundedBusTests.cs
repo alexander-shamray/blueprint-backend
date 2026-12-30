@@ -62,7 +62,7 @@ public sealed partial class BoundedBusTests
         string helper = Path.Combine(Root, "tests", "Common.TestSupport", "BoundedBus.cs");
         string[] files = Directory.GetFiles(Path.Combine(Root, "tests"), "*.cs", SearchOption.AllDirectories);
 
-        files.Select(file => Path.GetFileName(Path.GetDirectoryName(file)!)).ShouldContain("Privacy.Api.Tests");
+        files.Select(file => Path.GetFileName(Path.GetDirectoryName(file)!)).ShouldContain("Catalog.Api.Tests");
         RawCalls(File.ReadAllText(helper)).Count.ShouldBe(2, "a scan blind to the helper's own calls sees none");
         files
             .Where(file => file != helper)
