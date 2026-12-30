@@ -102,6 +102,8 @@ public sealed class ScheduledPriceHoldTests(ShortPaymentWaitFixture fixture) : I
         await Eventually(() => InStateAsync(orderId, "Compensating"), 1, "no order answers, so the wait ends");
         await PublishAsync(Released(orderId));
         await Eventually(() => SagaRowsAsync(orderId), 0, "and the compensation's timer ends the saga");
+        // Four events and four timers. The last row follows its consumer (§9.5), and would outlive the next reset.
+        await Eventually(ArrivalsAsync, 8, "and the last timer's row is written");
     }
 
     private async Task<Guid> AwaitPaymentAsync(DateTimeOffset heldUntil)
