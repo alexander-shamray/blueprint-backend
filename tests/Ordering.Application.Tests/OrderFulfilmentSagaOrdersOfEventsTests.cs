@@ -302,7 +302,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
         SagaExploration found = await ExploreAsync(
             new OrderFulfilmentSurroundings(),
             new SagaSearch { Planted = planted },
-            TestContext.Current.CancellationToken);
+            ct);
         TestContext.Current.TestOutputHelper?.WriteLine(found.ToString());
         found.IsComplete.ShouldBeTrue();
 
