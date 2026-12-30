@@ -18,7 +18,7 @@
 # specific broker line and `rabbitmq-plugins enable` refuses one it does not
 # match. A floating `4` would enable cleanly today and fail the image build on
 # whatever Tuesday the next minor becomes latest. A volume an older line wrote
-# reaches this one through docs/broker-upgrade.md, or loses its timeouts.
+# reaches this one through UPGRADE.md beside this file, or loses its timeouts.
 FROM rabbitmq:4.4-management-alpine
 
 # ADD rather than curl, so the fetch is a build step Docker caches and a
