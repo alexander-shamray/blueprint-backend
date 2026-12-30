@@ -673,6 +673,15 @@ jobs:
           --report-trx
           --results-directory ./TestResults/integration
 
+      # The one service whose test support the removal edits: ADR-092's holders.
+      - name: Privacy's suites over the holders left
+        if: hashFiles('tests/Privacy.Api.Tests/*.csproj') != ''
+        run: >
+          dotnet test --test-modules "artifacts/test-hosts/release/Privacy.Api.Tests"
+          --filter "Category=Integration"
+          --report-trx
+          --results-directory ./TestResults/integration
+
       - name: No suite pulled an image
         run: bash .github/pipeline-gate/shard_images.sh check
 

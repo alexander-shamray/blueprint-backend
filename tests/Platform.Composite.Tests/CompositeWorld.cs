@@ -278,7 +278,16 @@ public sealed partial class CompositeWorld : IAsyncLifetime
                 throw new InvalidOperationException($"The composite host exited {await run} before it was ready.");
 
             if (DateTimeOffset.UtcNow >= until)
-                throw new TimeoutException($"Not every host was ready within {ReadyDeadline}.");
+            {
+                List<string> waiting = [];
+                foreach (string host in CompositeHost.Named(configuration))
+                {
+                    if (await HealthProbe.RunAsync(CompositeHost.EndpointsOf(configuration, host)) != 0)
+                        waiting.Add(host);
+                }
+
+                throw new TimeoutException($"Not ready within {ReadyDeadline}: {string.Join(", ", waiting)}.");
+            }
 
             await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         }
@@ -539,6 +548,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         AddPayments(owned);
         AddShipping(owned);
         AddReceipts(owned);
+        AddPrivacy(owned);
 
         foreach ((string Host, string Key, string Value) setting in owned)
             yield return setting;
@@ -550,15 +560,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             yield return (host, "Identity:Client:ClientSecret", NotASecret);
             yield return (host, "Identity:Client:Scope", "commerce-api");
         }
-
-        string[] responders = ["ordering", "payments", "shipping", "notifications", "bff", "receipts"];
-        for (int i = 0; i < responders.Length; i++)
-        {
-            string index = i.ToString(CultureInfo.InvariantCulture);
-            yield return ("privacy-api", $"Privacy:Responders:{index}", responders[i]);
-        }
-
-        yield return ("privacy-api", "Privacy:CompletionSlo", "30.00:00:00");
 
         yield return ("notifications-api", "Jurisdiction:Required:0", "order-placed/email");
         yield return ("gateway", "Ingress:Enabled", "false");
@@ -604,6 +605,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     partial void AddShipping(List<(string Host, string Key, string Value)> settings);
 
     partial void AddReceipts(List<(string Host, string Key, string Value)> settings);
+
+    static partial void AddPrivacy(List<(string Host, string Key, string Value)> settings);
 
     private string Simulator(string mappings)
     {

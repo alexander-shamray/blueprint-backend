@@ -194,10 +194,12 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
             """
             INSERT INTO privacy.ErasureCompletions (RequestId, Responder, Count, Counted, ReceivedAt)
             VALUES ({0}, 'ordering', 1, 1, SYSDATETIMEOFFSET()), ({0}, 'catalog', 1, 0, SYSDATETIMEOFFSET()),
-                ({1}, 'payments', 1, 1, SYSDATETIMEOFFSET()), ({1}, 'shipping', 1, 1, SYSDATETIMEOFFSET())
+                ({1}, {2}, 1, 1, SYSDATETIMEOFFSET()), ({1}, {3}, 1, 1, SYSDATETIMEOFFSET())
             """,
             request,
-            other);
+            other,
+            PrivacyApiFactory.Holders[1],
+            PrivacyApiFactory.Holders[2]);
         await MakeDueAsync(request);
         await MakeDueAsync(other);
         await fixture.ExecuteAsync(
@@ -211,15 +213,9 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
         // Neither the open nor the closed request counts, and one request's answer clears no holder of another's.
         stats.OverdueCount().ShouldBe(2);
         stats.OverdueMissingByResponder().ShouldBe(
-            new Dictionary<string, int>
-            {
-                ["ordering"] = 1,
-                ["payments"] = 1,
-                ["shipping"] = 1,
-                ["notifications"] = 2,
-                ["bff"] = 2,
-                ["receipts"] = 2
-            },
+            PrivacyApiFactory.Holders
+                .Select((holder, at) => (holder, missing: at < 3 ? 1 : 2))
+                .ToDictionary(entry => entry.holder, entry => entry.missing),
             ignoreOrder: true);
     }
 
@@ -240,15 +236,7 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
 
         stats.OverdueCount().ShouldBe(1);
         stats.OverdueMissingByResponder().ShouldBe(
-            new Dictionary<string, int>
-            {
-                ["ordering"] = 1,
-                ["payments"] = 1,
-                ["shipping"] = 1,
-                ["notifications"] = 1,
-                ["bff"] = 1,
-                ["receipts"] = 1
-            },
+            PrivacyApiFactory.Holders.ToDictionary(holder => holder, _ => 1),
             ignoreOrder: true);
     }
 

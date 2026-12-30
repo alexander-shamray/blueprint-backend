@@ -9,7 +9,7 @@ behind a partial method, so deleting the file leaves a call that compiles to not
 out of the lists of holders an erasure request waits for ([ADR-092](ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)), which would otherwise wait for an answer nobody
 is left to give, and its keys out of the composite form's stress override. CI's `removal-build` job removes one service
 at a time, builds the solution, and runs every remaining test that starts no container and the container tests of the
-`Platform.*` projects. The services come from `src/Services`, so one added later is covered with no list to edit. The
+`Platform.*` projects and of Privacy, whose test support holds one of those lists. The services come from `src/Services`, so one added later is covered with no list to edit. The
 template, Catalog, is left out because the tool refuses it. `Inventory`, `Notifications` and `Ordering` are left out for
 now, held in `PENDING` in `tools/remove-service/cases.py` until the BFF, Shipping and the composite fixture can be cut
 from them. [ADR-102](ADR-102-remove-service-lists-what-still-names-a-removed-service-and-edits-no-document.md) stands on documents: the tool still edits no chapter, ADR or appendix.
@@ -22,7 +22,7 @@ that are gone.
 **Consequences.** The cut is by file, so a file that holds one test of the removed service and one of its neighbour
 loses both. The end-to-end journey needs every service but Exchange, so it goes with any one of those, and an adopter
 writes one for the services they keep. The tool reads C# with patterns and not a compiler, so what holds it is the build
-in CI. That is one job a service, each a whole build. The job leaves the other container suites, those of the services
+in CI. That is one job a service, each a whole build. The job leaves the other container suites, those of the other services
 that stay, the BFF and the building blocks, to `integration`, which runs them on the tree as it is.
 
 ---

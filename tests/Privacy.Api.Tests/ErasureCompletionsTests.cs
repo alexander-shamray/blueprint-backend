@@ -24,14 +24,14 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
 
     private static readonly Guid Subject = new("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
-    private static readonly string[] Holders = ["ordering", "payments", "shipping", "notifications", "bff", "receipts"];
+    private static readonly string[] Holders = [.. PrivacyApiFactory.Holders];
 
     public ValueTask InitializeAsync() => new(fixture.ResetAsync());
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task The_six_holders_answering_close_the_request_and_the_id_gives_way_to_the_hash()
+    public async Task Every_holder_answering_closes_the_request_and_the_id_gives_way_to_the_hash()
     {
         Guid request = await RaiseAsync();
 
@@ -59,7 +59,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
             WHERE RequestId = {0}
                 AND Counted = 1
             """,
-            request)).ShouldBe(6);
+            request)).ShouldBe(Holders.Length);
     }
 
     [Fact]
@@ -71,15 +71,16 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
 
         (await fixture.ScalarAsync<string>(
             "SELECT Value = Status FROM privacy.ErasureRequests WHERE RequestId = {0}",
-            request)).ShouldBe("Closed", "the request's lock takes six simultaneous answers in turn");
+            request)).ShouldBe("Closed", "the request's lock takes simultaneous answers in turn");
     }
 
     [Fact]
     public async Task One_holder_silent_leaves_the_request_open_and_the_status_route_names_it()
     {
         Guid request = await RaiseAsync();
+        string silent = Holders[2];
 
-        foreach (string holder in Holders.Where(h => h != "shipping"))
+        foreach (string holder in Holders.Where(h => h != silent))
             await CompleteAsync(request, holder, 1);
 
         HttpResponseMessage response = await GetAsync(request);
@@ -87,8 +88,8 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
             TestContext.Current.CancellationToken));
 
         view.RootElement.GetProperty("status").GetString().ShouldBe("Open");
-        view.RootElement.GetProperty("missing").EnumerateArray().Select(m => m.GetString()).ShouldBe(["shipping"]);
-        view.RootElement.GetProperty("answers").GetArrayLength().ShouldBe(5);
+        view.RootElement.GetProperty("missing").EnumerateArray().Select(m => m.GetString()).ShouldBe([silent]);
+        view.RootElement.GetProperty("answers").GetArrayLength().ShouldBe(Holders.Length - 1);
         view.RootElement.GetRawText().ShouldNotContain(Subject.ToString(), Case.Insensitive);
     }
 
@@ -167,7 +168,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
             request)).ShouldBe(1, "a holder already heard from is repeated, not counted again");
         (await fixture.ScalarAsync<string>(
             "SELECT Value = Status FROM privacy.ErasureRequests WHERE RequestId = {0}",
-            request)).ShouldBe("Open", "one holder of six has answered, however often");
+            request)).ShouldBe("Open", "one holder of several has answered, however often");
     }
 
     [Fact]
@@ -193,7 +194,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
 
         (await fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM privacy.ErasureCompletions WHERE RequestId = {0}",
-            request)).ShouldBe(6);
+            request)).ShouldBe(Holders.Length);
         (await fixture.ScalarAsync<int>(
             "SELECT Value = MAX(Count) FROM privacy.ErasureCompletions WHERE RequestId = {0}",
             request)).ShouldBe(1);
