@@ -1,6 +1,4 @@
-using Shipping.Domain.Shipments;
-
-namespace Shipping.Application.Shipments;
+namespace Shipping.Domain.Shipments;
 
 /// <summary>§5.6's repository, with a read per key: a consumer knows the order, a worker the shipment.</summary>
 public interface IShipmentRepository

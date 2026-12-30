@@ -1,5 +1,4 @@
 using Common.Application;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 
 namespace Shipping.Application.Orders.RecordOrderConfirmed;

@@ -1,4 +1,3 @@
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shipping.Infrastructure.Fulfilment;
 using Shipping.Infrastructure.Persistence;

@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 
 namespace Shipping.Infrastructure.Persistence;

@@ -1112,7 +1112,10 @@ sees a missing suffix that no contract's name meets.
 
 ## 5.6 Repositories
 
-Defined in Domain, implemented in Infrastructure. One per aggregate root.
+Defined in Domain, implemented in Infrastructure. One per aggregate root. Two
+kinds are defined in Application instead: those of a service with no Domain
+project, and each holder's for `PersonalDataErasure`, whose type is
+`Common.Domain`'s and not the holder's ([§11.7](11-identity-authorization.md)).
 
 ```csharp
 namespace Service.Domain.Orders;
