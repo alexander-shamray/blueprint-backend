@@ -235,6 +235,7 @@ class Workflow(unittest.TestCase):
         required = [
             "tools/cluster",
             ".github/workflows/cluster.yml",
+            ".github/workflows/helm.yml",
             workflow_paths.HOME,
             "deploy/helm/common",
             cluster.CHART.relative_to(cluster.ROOT).as_posix()]
