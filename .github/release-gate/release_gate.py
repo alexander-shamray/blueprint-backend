@@ -343,12 +343,15 @@ def defaults(migrations: tuple[str, ...]) -> set[tuple[str, str]]:
     return left
 
 
-LIST = re.compile(r"(?<!NOT )\bIN \(([^()]*)\)")
+LIST = re.compile(r"\bIN \(([^()]*)\)")
+TURNED = re.compile(r"(?<!\bIS )\bNOT\b")
 
 
 def admits(old: str, new: str) -> bool:
     """Whether a check constraint lets through every row an older one did: the same rule, or the same with more values
-    in a list."""
+    in a list, which only a NOT makes narrower."""
+    if old == new or TURNED.search(new):
+        return old == new
     lists = [[set(pieces(said, ",")) for said in LIST.findall(rule)] for rule in (old, new)]
     return LIST.sub("IN ()", old) == LIST.sub("IN ()", new) and all(map(set.issubset, *lists))
 
@@ -527,7 +530,10 @@ def puts(source: str, start: int, end: int) -> bool:
     if PUT.search(lead):
         return True
     if lead.endswith("{"):
-        clauses = CLAUSE.findall(lead[lead.rfind(";") + 1:])
+        said, closed = lead[lead.rfind(";") + 1:], 1
+        while closed:
+            said, closed = re.subn(r"\([^()]*\)", " ", said)
+        clauses = CLAUSE.findall(said)
         # A CASE's result is written where the CASE stands, and its WHEN only asks.
         if clauses and clauses[-1] in ("THEN", "ELSE"):
             clauses = [clause for clause in clauses if clause not in ("WHEN", "THEN", "ELSE")]
