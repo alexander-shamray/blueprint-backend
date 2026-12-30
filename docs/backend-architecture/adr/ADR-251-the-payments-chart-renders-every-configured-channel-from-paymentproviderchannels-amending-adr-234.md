@@ -44,6 +44,11 @@ provider rule at all where every channel is of that kind.
 the default channel is the one a new intent opens on where its order names
 none.
 
+**Amended by
+[ADR-435](ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)**:
+an entry of either kind may state `offered: false`, which the chart refuses for the
+default channel.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
