@@ -6,7 +6,8 @@ namespace Common.TestSupport;
 /// <summary>Drives one saga instance through every order in which its messages and timers may arrive.</summary>
 /// <remarks>Breadth first, so a loss comes with a shortest sequence. The saga's clock has to stand still, since each
 /// delivery's outcome is kept and used again. A timer the saga cancelled is dropped, as MassTransit discards it on
-/// arrival (ADR-021). No message is delivered twice.</remarks>
+/// arrival (ADR-021). A message is delivered twice only as often as <see cref="SagaSearch.Duplicates"/> allows.
+/// </remarks>
 public static class SagaExplorer
 {
     private const string Saga = "the saga";
@@ -16,19 +17,20 @@ public static class SagaExplorer
         ISagaSurroundings<TWorld> surroundings,
         IReadOnlyList<SagaLossRule<TWorld>> rules,
         SagaSearch? search = null,
+        IReadOnlyList<SagaDeliveryRule>? deliveryRules = null,
         CancellationToken ct = default)
         where TSaga : class, SagaStateMachineInstance
         where TWorld : notnull
     {
         search ??= new SagaSearch();
-        SagaDriver<TSaga> driver = new(machine, search.DiscardedWithNoInstance);
-        Search<TSaga, TWorld> run = new(driver, surroundings, rules, search.MaximumSituations);
+        SagaDriver<TSaga> driver = new(machine, search.Planted);
+        Search<TSaga, TWorld> run = new(driver, surroundings, rules, deliveryRules ?? [], search);
 
         return await run.RunAsync(ct);
     }
 
-    /// <summary>A message on its way, to one recipient.</summary>
-    private sealed record InFlight(string Recipient, object Message, Guid? Token, string Content)
+    /// <summary>A message on its way, to one recipient; a repeat is one the saga has already taken.</summary>
+    private sealed record InFlight(string Recipient, object Message, Guid? Token, string Content, bool IsRepeat = false)
     {
         public static InFlight To(string recipient, object message, Guid? token = null) =>
             new(recipient, message, token, JsonSerializer.Serialize(message, message.GetType()));
@@ -37,14 +39,15 @@ public static class SagaExplorer
             other is not null &&
             Recipient == other.Recipient &&
             Token == other.Token &&
+            IsRepeat == other.IsRepeat &&
             Message.GetType() == other.Message.GetType() &&
             Content == other.Content;
 
-        public override int GetHashCode() => HashCode.Combine(Recipient, Message.GetType(), Content);
+        public override int GetHashCode() => HashCode.Combine(Recipient, Message.GetType(), Content, IsRepeat);
     }
 
     /// <summary>All that decides what may happen next, each part its number in <see cref="Numbers{T}"/>.</summary>
-    private readonly record struct Situation(int Instance, int World, Numbered Flying, Numbered Faulted);
+    private readonly record struct Situation(int Instance, int World, Numbered Flying, Numbered Faulted, int Repeated);
 
     /// <summary>A bag of numbers, kept sorted so that two equal bags compare equal.</summary>
     private readonly struct Numbered(int[] items) : IEquatable<Numbered>
@@ -105,13 +108,14 @@ public static class SagaExplorer
     private sealed record Visit(Situation Situation, int From, SagaStep? Step);
 
     /// <summary>A delivery to the saga, as every situation that makes it sees it.</summary>
-    private sealed record Taken(int Instance, int[] Flying, Guid[] Cancelled, SagaStep Step, bool HasFaulted);
+    private sealed record Taken(int Instance, int[] Flying, Guid[] Cancelled, SagaStep Step, SagaTaking Taking);
 
     private sealed class Search<TSaga, TWorld>(
         SagaDriver<TSaga> driver,
         ISagaSurroundings<TWorld> surroundings,
         IReadOnlyList<SagaLossRule<TWorld>> rules,
-        int maximum)
+        IReadOnlyList<SagaDeliveryRule> deliveryRules,
+        SagaSearch bounds)
         where TSaga : class, SagaStateMachineInstance
         where TWorld : notnull
     {
@@ -129,6 +133,8 @@ public static class SagaExplorer
 
         private readonly Dictionary<string, SagaLoss> _losses = [];
 
+        private readonly HashSet<string> _endings = [];
+
         private bool _isFull;
 
         private long _steps;
@@ -141,7 +147,8 @@ public static class SagaExplorer
                     _instances.Of(""),
                     _worlds.Of(surroundings.Start),
                     new Numbered([]).With(Publish(surroundings.Opening)),
-                    new Numbered([])),
+                    new Numbered([]),
+                    0),
                 -1,
                 null);
 
@@ -152,7 +159,7 @@ public static class SagaExplorer
                 await VisitAsync(next);
             }
 
-            return new SagaExploration(!_isFull, _visits.Count, _steps, [.. _losses.Values]);
+            return new SagaExploration(!_isFull, _visits.Count, _steps, [.. _losses.Values], _endings);
         }
 
         private async Task VisitAsync(int at)
@@ -166,7 +173,24 @@ public static class SagaExplorer
                 if (_messages[message].Recipient == Saga)
                 {
                     isAtRest = false;
-                    await TakeAsync(situation, message, at);
+                    Numbered rest = situation.Flying.Without(message);
+                    await TakeAsync(situation with { Flying = rest }, message, at);
+
+                    // A timer's token is spent once taken, so MassTransit discards its repeat as it does a stale one.
+                    if (situation.Repeated < bounds.Duplicates &&
+                        _messages[message] is { Token: null, IsRepeat: false } once &&
+                        !ReferenceEquals(once.Message, surroundings.Opening))
+                    {
+                        await TakeAsync(
+                            situation with
+                            {
+                                Flying = rest.With([_messages.Of(once with { IsRepeat = true })]),
+                                Repeated = situation.Repeated + 1
+                            },
+                            message,
+                            at);
+                    }
+
                     continue;
                 }
 
@@ -199,15 +223,17 @@ public static class SagaExplorer
                 from,
                 step);
 
+        /// <summary>The saga takes a message that is no longer in <paramref name="situation"/>.</summary>
         private async Task TakeAsync(Situation situation, int message, int from)
         {
             if (!_taken.TryGetValue((situation.Instance, message), out Taken? taken))
             {
                 taken = await DeliverAsync(situation.Instance, message);
                 _taken.Add((situation.Instance, message), taken);
+                JudgeDelivery(situation, taken, from);
             }
 
-            Numbered flying = situation.Flying.Without(message);
+            Numbered flying = situation.Flying;
             foreach (int timer in flying.Items.Where(m => _messages[m].Token is { } t && taken.Cancelled.Contains(t)))
                 flying = flying.Without(timer);
 
@@ -216,7 +242,7 @@ public static class SagaExplorer
                 {
                     Instance = taken.Instance,
                     Flying = flying.With(taken.Flying),
-                    Faulted = taken.HasFaulted ? situation.Faulted.With([message]) : situation.Faulted
+                    Faulted = taken.Taking.Fault is not null ? situation.Faulted.With([message]) : situation.Faulted
                 },
                 from,
                 taken.Step);
@@ -242,8 +268,15 @@ public static class SagaExplorer
                     .. delivery.Armed.Select(timer => _messages.Of(InFlight.To(Saga, timer.Message, timer.Token)))
                 ],
                 [.. delivery.Cancelled],
-                new SagaStep(Saga, arriving.Message, Outcome(before, delivery, sent), true, sent),
-                delivery.Fault is not null);
+                new SagaStep(
+                    Saga,
+                    arriving.Message,
+                    arriving.IsRepeat
+                        ? $"already taken once, {Outcome(before, delivery, sent)}"
+                        : Outcome(before, delivery, sent),
+                    true,
+                    sent),
+                new SagaTaking(arriving.Message, before.Length > 0, arriving.IsRepeat, delivery.Fault, sent));
         }
 
         private static string Outcome(string before, SagaDelivery delivery, object[] sent)
@@ -279,7 +312,7 @@ public static class SagaExplorer
             if (_seen.Contains(situation))
                 return;
 
-            if (_visits.Count >= maximum)
+            if (_visits.Count >= bounds.MaximumSituations)
             {
                 _isFull = true;
 
@@ -290,6 +323,21 @@ public static class SagaExplorer
             _visits.Add(new Visit(situation, from, step));
         }
 
+        /// <summary>Once for each instance and message, at the first situation to deliver it, so by a shortest
+        /// path.</summary>
+        private void JudgeDelivery(Situation situation, Taken taken, int from)
+        {
+            foreach (SagaDeliveryRule rule in deliveryRules)
+            {
+                if (!_losses.ContainsKey(rule.Name) && rule.IsLoss(taken.Taking))
+                {
+                    _losses.Add(
+                        rule.Name,
+                        new SagaLoss(rule.Name, [.. PathTo(from), taken.Step], $"{_worlds[situation.World]}"));
+                }
+            }
+        }
+
         private void Judge(Situation situation, TWorld world, int at)
         {
             SagaEnding<TWorld> ending = new(
@@ -297,6 +345,8 @@ public static class SagaExplorer
                 _instances[situation.Instance].Length > 0,
                 [.. situation.Faulted.Items.Select(message => _messages[message].Message)],
                 [.. situation.Flying.Items.Select(message => _messages[message].Message)]);
+
+            _endings.Add($"{world}");
 
             foreach (SagaLossRule<TWorld> rule in rules)
             {

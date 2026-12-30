@@ -22,7 +22,13 @@ public sealed record SagaStep(
 public sealed record SagaLoss(string Rule, IReadOnlyList<SagaStep> Steps, string Ending);
 
 /// <summary>What a search visited and what it found.</summary>
-public sealed record SagaExploration(bool IsComplete, int Situations, long Steps, IReadOnlyList<SagaLoss> Losses)
+/// <param name="Endings">What the surroundings held at each rest, each once.</param>
+public sealed record SagaExploration(
+    bool IsComplete,
+    int Situations,
+    long Steps,
+    IReadOnlyList<SagaLoss> Losses,
+    IReadOnlySet<string> Endings)
 {
     /// <summary>Fails on a loss nobody recorded, on a recorded one that is gone, and on an incomplete search.</summary>
     public void ShouldFindOnly(params string[] known)

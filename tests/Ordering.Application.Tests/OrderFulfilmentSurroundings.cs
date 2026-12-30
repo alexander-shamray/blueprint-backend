@@ -10,10 +10,9 @@ using Ordering.Domain.Orders;
 namespace Ordering.Application.Tests;
 
 /// <summary>The services round §9.6's saga for one order whose price is held to no time, and its customer.</summary>
-/// <remarks>
-/// Models, so a sequence found is confirmed on the services themselves before it is called a loss. Left out: a service
-/// that never answers, packing as a step of its own (ADR-314), a held price (ADR-413) and a duplicate delivery (§9.5).
-/// </remarks>
+/// <remarks>Models, so a sequence found is confirmed on the services themselves before it is called a loss. Left out:
+/// a service that never answers, one that takes a message twice (§9.5), packing as a step of its own (ADR-314) and a
+/// held price (ADR-413).</remarks>
 internal sealed class OrderFulfilmentSurroundings : ISagaSurroundings<OrderFulfilmentWorld>
 {
     private const string Inventory = "inventory";
@@ -54,7 +53,7 @@ internal sealed class OrderFulfilmentSurroundings : ISagaSurroundings<OrderFulfi
         StockHold.None,
         PaymentHold.None,
         Parcel.None,
-        IsReviewed: false);
+        ReviewRows.None);
 
     public object Opening { get; } = SagaContracts.OrderPlaced(Order, OrderFulfilmentSagaHarness.Customer);
 
@@ -102,7 +101,7 @@ internal sealed class OrderFulfilmentSurroundings : ISagaSurroundings<OrderFulfi
             (_, ConfirmOrder) => Confirm(world),
             (_, CancelOrder cancel) => [Cancel(world, cancel)],
             (_, MarkOrderShipped) => Ship(world),
-            (_, FlagOrderForReview flag) => [new($"raises {flag.Reason}", world with { IsReviewed = true })],
+            (_, FlagOrderForReview flag) => [Review(world, flag.Reason)],
             _ => throw new InvalidOperationException($"Nobody models {message.GetType().Name} at {recipient}.")
         };
 
@@ -177,6 +176,22 @@ internal sealed class OrderFulfilmentSurroundings : ISagaSurroundings<OrderFulfi
         return echo with { MessageId = Order };
     }
 
+    private static SagaReaction<OrderFulfilmentWorld> Review(OrderFulfilmentWorld world, string reason) =>
+        new(
+            $"raises {reason}",
+            world with
+            {
+                Reviews = world.Reviews | reason switch
+                {
+                    ReviewReasons.PaymentAuthorisedDuringCompensation => ReviewRows.PaymentAuthorised,
+                    ReviewReasons.CancelledAfterConfirmation => ReviewRows.CancelledAfterConfirmation,
+                    ReviewReasons.NotConfirmed => ReviewRows.NotConfirmed,
+                    ReviewReasons.NotDespatched => ReviewRows.NotDespatched,
+                    ReviewReasons.StockNotReleased => ReviewRows.StockNotReleased,
+                    _ => throw new InvalidOperationException($"Nobody models the review {reason}.")
+                }
+            });
+
     private IEnumerable<SagaReaction<OrderFulfilmentWorld>> Ship(OrderFulfilmentWorld world) =>
         world.Order switch
         {
@@ -184,7 +199,7 @@ internal sealed class OrderFulfilmentSurroundings : ISagaSurroundings<OrderFulfi
             OrderStatus.Packed => [new("marks it shipped", world with { Order = OrderStatus.Shipped })],
             OrderStatus.Cancelled when ReviewsDespatchOfCancelled =>
             [
-                new("raises a review of the cancelled order", world with { IsReviewed = true })
+                Review(world, ReviewReasons.CancelledAfterConfirmation)
             ],
             _ => [new("refuses to ship", world)]
         };
@@ -196,7 +211,23 @@ internal sealed record OrderFulfilmentWorld(
     StockHold Stock,
     PaymentHold Payment,
     Parcel Parcel,
-    bool IsReviewed);
+    ReviewRows Reviews)
+{
+    // Internal, so the record's text leaves it out.
+    internal bool IsReviewed => Reviews is not ReviewRows.None;
+}
+
+/// <summary>The review rows of one order, one for each reason (ADR-437).</summary>
+[Flags]
+internal enum ReviewRows
+{
+    None = 0,
+    PaymentAuthorised = 1,
+    CancelledAfterConfirmation = 2,
+    NotConfirmed = 4,
+    NotDespatched = 8,
+    StockNotReleased = 16
+}
 
 internal enum StockHold
 {

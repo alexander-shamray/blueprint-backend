@@ -38,13 +38,51 @@ public sealed record SagaEnding<TWorld>(
 /// <summary>An ending that is never acceptable.</summary>
 public sealed record SagaLossRule<TWorld>(string Name, Func<SagaEnding<TWorld>, bool> IsLoss);
 
-/// <summary>The bounds of a search.</summary>
+/// <summary>One delivery to the saga, as a rule sees it.</summary>
+/// <param name="HadInstance">Whether the message found an instance.</param>
+/// <param name="IsRepeat">Whether the saga had taken this message once already.</param>
+/// <param name="Fault">What the saga refused it with; null where it took it.</param>
+/// <param name="Sent">What the saga sent or published, in order.</param>
+public sealed record SagaTaking(
+    object Message,
+    bool HadInstance,
+    bool IsRepeat,
+    Exception? Fault,
+    IReadOnlyList<object> Sent);
+
+/// <summary>A delivery that is never acceptable, whatever follows it: no <see cref="SagaEnding{TWorld}"/> shows a
+/// message the saga dropped.</summary>
+public sealed record SagaDeliveryRule(string Name, Func<SagaTaking, bool> IsLoss);
+
+/// <summary>The bounds of a search, and the faults put into the saga for it.</summary>
 public sealed record SagaSearch
 {
     /// <summary>A search that reaches it stops, and says it is incomplete.</summary>
     public int MaximumSituations { get; init; } = 500_000;
 
-    /// <summary>Events whose <c>OnMissingInstance</c> is taken away, to prove a search finds the loss it
-    /// prevents.</summary>
-    public IReadOnlyCollection<Type> DiscardedWithNoInstance { get; init; } = [];
+    /// <summary>How many messages in one sequence the saga may take a second time, at any moment after the
+    /// first.</summary>
+    /// <remarks>Never the opening, whose repeat would start a second saga; the inbox is what drops it (§9.5).</remarks>
+    public int Duplicates { get; init; }
+
+    public SagaFaults Planted { get; init; } = new();
 }
+
+/// <summary>Faults put into a saga, to prove a search finds the loss the saga's own code prevents.</summary>
+public sealed record SagaFaults
+{
+    /// <summary>Events whose <c>OnMissingInstance</c> is taken away.</summary>
+    public IReadOnlyCollection<Type> DiscardedWithNoInstance { get; init; } = [];
+
+    /// <summary>Branches taken away, so the event faults in that state.</summary>
+    public IReadOnlyCollection<SagaBranch> Unhandled { get; init; } = [];
+
+    /// <summary>Branches replaced by an <c>Ignore</c>.</summary>
+    public IReadOnlyCollection<SagaBranch> Ignored { get; init; } = [];
+
+    /// <summary>Properties of the instance no transition records.</summary>
+    public IReadOnlyCollection<string> Unrecorded { get; init; } = [];
+}
+
+/// <summary>What a saga does with one message in one state.</summary>
+public sealed record SagaBranch(string State, Type Message);
