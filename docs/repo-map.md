@@ -271,6 +271,9 @@ Platform.slnx                the solution, and the only list of its projects
                              reads, and by `workflow_dispatch` ONLY the game
                              day itself, one runbook to a job and a stack.
                              tools/game-day/README.md owns why
+.github/workflows/cluster.yml  the cluster run on a change to the tool or the
+                             chart it installs, and daily, when a red run
+                             files an issue. tools/cluster/README.md owns why
 .github/workflows/phone-sign-in.yml  the phone sign-in extension's image,
                              whose build stage runs its unit suite, on a
                              change under deploy/keycloak/phone-sign-in/,
@@ -431,6 +434,10 @@ tools/game-day/              the runbooks' proof: causes each alert on the
                              or causes and restores it apart for a console.
                              One script per runbook, a coverage test that
                              holds every runbook to a script or a reason;
+                             stdlib Python with a suite
+tools/cluster/               a throwaway Kubernetes cluster that installs a
+                             service from its own chart and asks it for
+                             something, in CI and on a developer's machine;
                              stdlib Python with a suite
 tools/quality-sets/          what earlier sweeps and reviewers found, and
                              the recall of a run against it; stdlib Python
