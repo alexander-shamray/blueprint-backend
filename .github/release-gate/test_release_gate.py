@@ -194,6 +194,7 @@ class SchemaTests(Compared):
         self.assertEqual([], self.names(ruled(few), ruled(few, "CK_Other")))
         self.assertEqual(["sample.Items check CK_Items"], self.names(ruled(two), ruled(few)))
         self.assertEqual(["sample.Items check CK_Items"], self.names(ruled("[Count] NOT IN (1)"), ruled(three)))
+        self.assertEqual(["sample.Items check CK_Items"], self.names(ruled(f"NOT ({few})"), ruled(f"NOT ({two})")))
 
     def test_a_check_constraint_over_older_columns_is_refused(self) -> None:
         def checked(rule: str) -> str:
@@ -275,7 +276,9 @@ class ValueTests(Compared):
             "Item A() => Make(1, status: Status.Held);",
             "string A() => nameof(Status.Held);",
             "string Sql = $\"UPDATE Items SET Status = '{nameof(Status.Held)}' WHERE Id = 1\";",
-            "string Sql = $\"UPDATE Items SET Status = CASE Id WHEN 1 THEN '{nameof(Status.Held)}' END\";"
+            "string Sql = $\"UPDATE Items SET Status = CASE Id WHEN 1 THEN '{nameof(Status.Held)}' END\";",
+            "string Sql = $\"UPDATE Items SET Status = CASE WHEN EXISTS (SELECT 1 FROM x WHERE (y = 1)) "
+            "THEN '{nameof(Status.Held)}' END\";"
         ):
             with self.subTest(use):
                 self.assertTrue(self.written(use))
