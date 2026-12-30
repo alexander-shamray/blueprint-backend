@@ -18,8 +18,14 @@ public sealed class InboxEndpointExtensionsTests
         "src/BuildingBlocks/Common.Infrastructure.Messaging/Switching/ReceiveEndpointSwitch.cs"
     ];
 
+    // Each service the tree holds, so one added later is read and one a fork removed is not asked for.
     private static readonly string[] Hosts =
-        ["Catalog", "Inventory", "Notifications", "Ordering", "Payments", "Privacy", "Shipping", "BFF/Web.Bff"];
+    [
+        .. Directory
+            .GetDirectories(Path.Combine(RepositoryRoot(), "src", "Services"))
+            .Select(service => $"Services/{Path.GetFileName(service)}"),
+        "BFF/Web.Bff"
+    ];
 
     [Fact]
     public void No_source_adds_the_in_memory_outbox_but_the_helper()
