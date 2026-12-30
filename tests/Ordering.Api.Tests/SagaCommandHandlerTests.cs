@@ -74,20 +74,39 @@ public sealed class SagaCommandHandlerTests(ServiceFixture fixture) : IAsyncLife
     }
 
     [Fact]
-    public async Task Marking_a_cancelled_order_shipped_is_a_rejection()
+    public async Task Marking_a_cancelled_order_shipped_raises_one_review_and_leaves_it_cancelled()
     {
         Guid orderId = await fixture.SeedOrderAsync(Customer);
         await DispatchAsync(
             new CancelOrderCommand(orderId, CancellationReason.CustomerRequest, CommandOrigin.System));
 
-        Result result = await DispatchAsync(
-            new MarkOrderShippedCommand(orderId, TrackingNumber.Of("TRACK-LATE")));
+        MarkOrderShippedCommand ship = new(orderId, TrackingNumber.Of("TRACK-LATE"));
+
+        (await DispatchAsync(ship)).IsSuccess.ShouldBeTrue(
+            "a rejection rolls back, and would take the review with it (§6.3)");
+        (await DispatchAsync(ship)).IsSuccess.ShouldBeTrue();
+
+        (await ReviewsAsync(orderId)).ShouldBe(1, "a second despatch of the order is absorbed");
+        (await StatusAsync(orderId)).ShouldBe("Cancelled");
+    }
+
+    [Fact]
+    public async Task Marking_a_shipped_order_shipped_again_is_a_rejection_and_raises_no_review()
+    {
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await DispatchAsync(new ConfirmStockCommand(orderId));
+        await DispatchAsync(new ConfirmOrderCommand(orderId, PaymentReference.Of("psp-twice")));
+        MarkOrderShippedCommand ship = new(orderId, TrackingNumber.Of("TRACK-TWICE"));
+        (await DispatchAsync(ship)).IsSuccess.ShouldBeTrue("the arrange half");
+
+        Result result = await DispatchAsync(ship);
 
         result.Error.ShouldBe(OrderErrors.NotShippable);
         result.Error.Type.ShouldBe(
             ErrorType.Rule,
-            "a cancelled order refuses identically on every attempt — §9.8 keeps that out of the " +
+            "a shipped order refuses identically on every attempt — §9.8 keeps that out of the " +
             "error queue, where depth greater than zero pages a human");
+        (await ReviewsAsync(orderId)).ShouldBe(0);
     }
 
     [Fact]
@@ -168,6 +187,12 @@ public sealed class SagaCommandHandlerTests(ServiceFixture fixture) : IAsyncLife
             .GetRequiredService<IDispatcher>()
             .SendAsync(command, TestContext.Current.CancellationToken);
     }
+
+    private Task<int> ReviewsAsync(Guid orderId) =>
+        fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM ordering.OrderReviews WHERE OrderId = {0} AND Reason = {1}",
+            orderId,
+            ReviewReasons.CancelledAfterConfirmation);
 
     private async Task<string> StatusAsync(Guid orderId) =>
         await fixture.ScalarAsync<string>(

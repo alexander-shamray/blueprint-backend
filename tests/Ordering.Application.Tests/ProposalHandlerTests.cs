@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Domain;
+using Microsoft.Extensions.Logging.Abstractions;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.AnswerProposal;
 using Ordering.Application.Orders.CancelOrder;
@@ -138,7 +139,7 @@ public class ProposalHandlerTests
                 TestContext.Current.CancellationToken);
         packed.Error.ShouldBe(OrderErrors.ProposalOpen);
 
-        Result shipped = await new MarkOrderShippedHandler(_orders, _clock).HandleAsync(
+        Result shipped = await Shipping().HandleAsync(
             new MarkOrderShippedCommand(order, TrackingNumber.Of("TRK-1")),
             TestContext.Current.CancellationToken);
 
@@ -216,7 +217,7 @@ public class ProposalHandlerTests
                 new MarkOrderPackedCommand(order, CommandOrigin.System),
                 TestContext.Current.CancellationToken))
             .Error.ShouldBe(OrderErrors.ProposalOpen);
-        (await new MarkOrderShippedHandler(_orders, _clock).HandleAsync(
+        (await Shipping().HandleAsync(
                 new MarkOrderShippedCommand(order, TrackingNumber.Of("TRK-1")),
                 TestContext.Current.CancellationToken))
             .IsSuccess.ShouldBeTrue();
@@ -225,6 +226,9 @@ public class ProposalHandlerTests
         _orders.Order.DomainEvents.OfType<OrderAmendmentClosedDomainEvent>().ShouldHaveSingleItem()
             .SupplementSequence.ShouldBe(1, "Payments gives back what it may have taken by now");
     }
+
+    private MarkOrderShippedHandler Shipping() =>
+        new(_orders, new UnusedUnitOfWork(), _clock, NullLogger<MarkOrderShippedHandler>.Instance);
 
     private Task<Result> Settle(bool paid) =>
         new SettleSupplementHandler(_orders, _clock).HandleAsync(

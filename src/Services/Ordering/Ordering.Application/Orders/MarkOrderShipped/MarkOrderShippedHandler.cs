@@ -1,11 +1,17 @@
 using Common.Application;
+using Common.Contracts.Ordering.V1;
 using Common.Domain;
+using Microsoft.Extensions.Logging;
 using Ordering.Domain.Orders;
 
 namespace Ordering.Application.Orders.MarkOrderShipped;
 
 /// <summary>The transition §9.6's saga asks for on <c>ShipmentDispatched</c>.</summary>
-public sealed class MarkOrderShippedHandler(IOrderRepository orders, TimeProvider clock)
+public sealed class MarkOrderShippedHandler(
+    IOrderRepository orders,
+    IUnitOfWork unitOfWork,
+    TimeProvider clock,
+    ILogger<MarkOrderShippedHandler> log)
     : ICommandHandler<MarkOrderShippedCommand, Result>
 {
     public async Task<Result> HandleAsync(MarkOrderShippedCommand command, CancellationToken ct)
@@ -17,6 +23,21 @@ public sealed class MarkOrderShippedHandler(IOrderRepository orders, TimeProvide
         // ConfirmOrderHandler's split one state later: the confirmation is in flight, and §9.8's backoff waits.
         if (order.Status is OrderStatus.AwaitingStock or OrderStatus.AwaitingPayment)
             return Result.Failure(OrderErrors.NotConfirmed);
+
+        // The parcel has left an order nobody wants, which only this order knows once its saga has ended (ADR-437).
+        // A success, since a failure would roll the review back (§6.3).
+        if (order.Status is OrderStatus.Cancelled)
+        {
+            await OrderReviews.RaiseAsync(
+                unitOfWork,
+                clock,
+                log,
+                command.OrderId,
+                ReviewReasons.CancelledAfterConfirmation,
+                ct);
+
+            return Result.Success();
+        }
 
         try
         {
@@ -37,7 +58,7 @@ public sealed class MarkOrderShippedHandler(IOrderRepository orders, TimeProvide
         }
         catch (DomainException)
         {
-            // Cancelled, Shipped or Delivered: no retry changes any of them.
+            // Shipped or Delivered: no retry changes either.
             return Result.Failure(OrderErrors.NotShippable);
         }
 
