@@ -23,7 +23,8 @@ from typing import Callable, TextIO
 
 SCHEMA = 1
 OPERATOR = "dead-letter-operator"
-DEFAULT_URL = "http://localhost:15672"
+# Not localhost, which Windows tries over IPv6 first, 2 s a call where the port is published on IPv4 alone.
+DEFAULT_URL = "http://127.0.0.1:15672"
 SUFFIXES = {"_error": "error", "_skipped": "skipped"}
 DEFAULT_LIMIT = 100
 # RabbitMQ 4.4's API refuses a larger count, and ends a read early past 64 MiB of payload.
@@ -295,6 +296,11 @@ class Run:
                 print(printable(line), file=self.out)
 
 
+def left_behind(seen: list[dict]) -> int:
+    """What the broker counted behind the last message, since its caps can end a read before the limit does."""
+    return int(seen[-1].get("message_count") or 0) if seen else 0
+
+
 def command_list(run: Run) -> int:
     queues = []
     for queue in sorted(run.broker.queues(), key=lambda q: q.get("name", "")):
@@ -314,7 +320,9 @@ def command_list(run: Run) -> int:
 def command_inspect(run: Run) -> int:
     queue = run.args.queue
     endpoint, kind = endpoint_of(queue)
-    messages = [describe(m) for m in run.broker.peek(queue, run.args.limit)]
+    seen = run.broker.peek(queue, run.args.limit)
+    messages = [describe(m) for m in seen]
+    truncated = left_behind(seen)
     lines = []
     for index, m in enumerate(messages, 1):
         lines.append(f"[{index}] message_id={m['message_id']} correlation_id={m['correlation_id']}")
@@ -323,6 +331,8 @@ def command_inspect(run: Run) -> int:
                 lines.append(f"    {label}: {m[label]}")
         lines.append(f"    body: {m['body'] if m['body'] is not None else '(binary, see --json body_base64)'}")
     lines.append(f"{len(messages)} message(s) read from {queue} and requeued, now flagged redelivered")
+    if truncated:
+        lines.append(f"{truncated} more message(s) not read; one read takes at most {READ_CAP}")
     run.emit(
         {
             "schema": SCHEMA,
@@ -331,7 +341,8 @@ def command_inspect(run: Run) -> int:
             "queue": queue,
             "kind": kind,
             "endpoint": endpoint,
-            "messages": messages},
+            "messages": messages,
+            "truncated": truncated},
         lines)
     return 0
 
@@ -358,8 +369,7 @@ def command_move(run: Run, verb: str) -> int:
     depth = depth_of(run.broker, queue)
     limit = args.limit if args.limit is not None else (max(depth, DEFAULT_LIMIT) if args.all else DEFAULT_LIMIT)
     snapshot = run.broker.peek(queue, limit)
-    # What the broker counted behind the last message, since its caps can end the read before the limit does.
-    truncated = int(snapshot[-1].get("message_count") or 0) if snapshot else 0
+    truncated = left_behind(snapshot)
     partial = wanted is None
     actions: list[dict] = []
 
@@ -519,8 +529,14 @@ def finish(
     lines += [f"not found      {identity}" for identity in not_found]
     lines += [f"not reached    {identity} (the run stopped first)" for identity in unreached or []]
     if truncated:
+        if not partial:
+            reach = "a named one among them is out of reach until the messages ahead of it are moved"
+        elif dry_run:
+            reach = "an --execute run says whether to repeat it"
+        else:
+            reach = "run it again to reach them"
         lines.append(f"truncated      {truncated} more message(s) stay on {queue}, past this read; "
-                     f"raise --limit, up to {READ_CAP}, or run again to reach them")
+                     f"--limit goes up to {READ_CAP}, and {reach}")
     if dry_run:
         lines.append(f"dry run: nothing left {queue}. Pass --execute --record FILE to {verb}; the read "
                      f"requeued what it saw, flagged redelivered")
