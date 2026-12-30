@@ -218,6 +218,14 @@ class Calling(unittest.TestCase):
         with self.assertRaisesRegex(cluster.ClusterError, "exited 3\nbroken"):
             cluster.call(sys.executable, "-c", "import sys; sys.stderr.write('broken'); sys.exit(3)")
 
+    def test_a_load_past_its_time_is_a_failure_and_its_save_is_ended(self):
+        with mock.patch.object(subprocess, "Popen") as save:
+            with mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("docker", 900)):
+                with self.assertRaisesRegex(cluster.ClusterError, "did not take the images within"):
+                    cluster.side_load(["example/sql:1"])
+        save.return_value.kill.assert_called_once()
+        save.return_value.wait.assert_called_once()
+
     def test_a_program_that_is_not_there_is_named(self):
         with self.assertRaisesRegex(cluster.ClusterError, "no-such-program is not on PATH"):
             cluster.call("no-such-program")

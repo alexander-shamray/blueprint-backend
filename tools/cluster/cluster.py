@@ -162,12 +162,18 @@ def build_trusting(ca: str) -> list[str]:
 def side_load(images: list[str]) -> None:
     """Hand the node the images from this machine's Docker, so no registry holds a build nobody published."""
     save = subprocess.Popen(["docker", "save", *images], stdout=subprocess.PIPE)
-    load = subprocess.run(
-        ["docker", "exec", "-i", NAME, "ctr", "-n", "k8s.io", "images", "import", "-"],
-        stdin=save.stdout,
-        capture_output=True,
-        timeout=900)
-    save.stdout.close()
+    try:
+        load = subprocess.run(
+            ["docker", "exec", "-i", NAME, "ctr", "-n", "k8s.io", "images", "import", "-"],
+            stdin=save.stdout,
+            capture_output=True,
+            timeout=900)
+    except subprocess.TimeoutExpired:
+        save.kill()
+        save.wait()
+        raise ClusterError("the node did not take the images within 900s") from None
+    finally:
+        save.stdout.close()
     if save.wait() or load.returncode:
         raise ClusterError(f"the node did not take the images: {text(load.stderr)}")
 
