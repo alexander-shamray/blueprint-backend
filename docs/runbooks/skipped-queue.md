@@ -63,12 +63,11 @@ reasons: `rabbitmqctl` returns queue metadata rather than bodies, the
 credentials are not `guest/guest`, and they stay out of `argv` and out of the
 shell's history.
 
-**`rabbitmqadmin` is not on the image this repository ships.** The broker
-builds from `rabbitmq:4.1-management-alpine` with the delayed-exchange and
-shovel plugins and nothing else — no Python, so the v1 script is absent, and
-the v2 binary is a separate download. A procedure that cannot be executed on
-the image the repository ships is not a procedure, which that Dockerfile says
-about itself.
+**`rabbitmqadmin` is on the broker's image and is not the way in.** The base
+image, `rabbitmq:4.4-management-alpine`, carries the v2 binary, but running it
+there takes `pods/exec` on the broker, which reaches the Erlang cookie and so
+full control of the node. The HTTP API through the port-forward needs only the
+operator's own account.
 
 ```bash
 # Through the port-forward started above. Read, never typed into a command:
