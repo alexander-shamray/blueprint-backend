@@ -1,6 +1,6 @@
 name: Pin age
 
-# Says when a pin that is moved by hand has a newer release: Dependabot reads
+# Says when a pin that is moved by hand has a newer release: Dependabot moves
 # none of them. .github/pin-age/README.md owns which and why. On a schedule
 # and never on a pull request, which another project's release must not turn red.
 on:
