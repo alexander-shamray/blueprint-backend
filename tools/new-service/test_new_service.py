@@ -3059,9 +3059,9 @@ class TheCommandLine(unittest.TestCase):
             self.assertNotIn("Traceback", err)
             self.assertIn("20261301000000", err)
 
-    def test_the_migration_id_defaults_to_a_utc_timestamp(self):
+    def test_a_migration_added_straight_after_a_render_sorts_last(self):
         # The clock is fixed and its local zone is five hours east, so an id read in local time is another id;
-        # on a UTC runner the two would agree and fourteen digits alone would pass either.
+        # on a UTC runner the two would agree and an id in the past alone would pass either.
         instant = datetime(2026, 11, 14, 23, 30, 5, tzinfo=timezone.utc)
 
         class Clock(datetime):
@@ -3071,13 +3071,23 @@ class TheCommandLine(unittest.TestCase):
                 return instant.astimezone(tz) if tz else local.replace(tzinfo=None)
 
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(new_service, "datetime", Clock):
-            root = template_copy(Path(directory))
+            for mode, first, last in (
+                (("--port", str(PORT)), "20261114231905", "20261114233005_IncludeProcessedAtInClaimIndex.cs"),
+                (("--worker",), "20261114231905", "20261114233005_IncludeProcessedAtInClaimIndex.cs"),
+                (("--pure-consumer",), "20261114232005", "20261114233005_DropInboxHandledAtIndex.cs"),
+            ):
+                with self.subTest(mode=mode[0]):
+                    root = template_copy(Path(directory) / mode[0])
+                    self.assertEqual(0, self.run_main("Zulu", *mode, "--repo-root", str(root))[0])
 
-            self.assertEqual(0, self.run_main("Zulu", "--port", str(PORT), "--repo-root", str(root))[0])
-
-            migrations = root / "src/Services/Zulu/Zulu.Infrastructure/Persistence/Migrations"
-            generated = [p.name for p in migrations.glob("*_InitialCreate.cs")]
-            self.assertEqual(["20261114233005_InitialCreate.cs"], generated)
+                    migrations = root / "src/Services/Zulu/Zulu.Infrastructure/Persistence/Migrations"
+                    # The id `dotnet ef migrations add` gives a second later.
+                    added = f"{instant + timedelta(seconds=1):%Y%m%d%H%M%S}_AddWidgets.cs"
+                    (migrations / added).touch()
+                    generated = sorted(
+                        p.name for p in migrations.glob("*_*.cs") if not p.name.endswith(".Designer.cs"))
+                    self.assertEqual(f"{first}_InitialCreate.cs", generated[0])
+                    self.assertEqual([last, added], generated[-2:])
 
 
 

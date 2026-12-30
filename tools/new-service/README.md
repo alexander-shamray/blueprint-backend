@@ -14,7 +14,7 @@ python tools/new-service/new_service.py Yankee --port 5199
 | `--port` | The host port the API publishes. **Required for an API render and refused for a worker** — a port is an allocation recorded in the service's own Compose unit, and a script that derived one would quietly disagree with a printed chapter. The run refuses a port another service already publishes, and one a host already listens on in the composite host's `composite.json` |
 | `--worker` | Render §4.1's Worker host in place of an Api: `<Name>.Worker`, no OpenAPI document, no route group and no published port |
 | `--pure-consumer` | Render §4.1's pure consumer, and imply `--worker`: seven projects, no Domain project, no outbox and no mapper |
-| `--migration-id` | The `InitialCreate` id, and the base every later template migration is spaced from — one minute per entry in `TEMPLATE_MIGRATIONS`, in the order they apply. Defaults to the current UTC timestamp; the tests pass a fixed one |
+| `--migration-id` | The `InitialCreate` id, and the base every later template migration is spaced from — one minute per entry in `TEMPLATE_MIGRATIONS`, in the order they apply. The default counts back from the current UTC time, so the last template migration is dated at the run and a migration the team adds next sorts after it. An id given here is used as it stands, so a recent one can date the last migrations ahead of the run; the tests and `--verify` pass a fixed one |
 | `--repo-root` | Defaults to this script's repository |
 
 It creates a tree under `src/Services/<Name>` and `tests/<Name>.*`, and it
