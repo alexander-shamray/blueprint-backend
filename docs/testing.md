@@ -491,6 +491,16 @@ py -3.14 .github/python-version-gate/python_version_gate.py
 
 What it reads and claims is [its README](../.github/python-version-gate/README.md)'s.
 
+**The pin-age check** reads the network, so CI runs its suite and a schedule
+runs it:
+
+```bash
+py -3.14 -m unittest discover -s .github/pin-age
+py -3.14 .github/pin-age/pin_age.py
+```
+
+What it reads and claims is [its README](../.github/pin-age/README.md)'s.
+
 **The path-length gate** reads the tracked tree and needs no base:
 
 ```bash

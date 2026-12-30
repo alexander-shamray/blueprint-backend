@@ -1,0 +1,115 @@
+name: Pin age
+
+# Says when a pin that is moved by hand has a newer release: Dependabot reads
+# none of them. .github/pin-age/README.md owns which and why. On a schedule
+# and never on a pull request, which another project's release must not turn red.
+on:
+  # Off the top of the hour, which GitHub sheds first under load.
+  schedule:
+    - cron: '23 5 * * 1'
+  # So the issue a red run filed can be closed on the evidence of a green one.
+  workflow_dispatch:
+
+permissions: {}
+
+# Two red runs that both see no open issue would both file one, so they queue.
+concurrency:
+  group: pin-age
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      pins: ${{ steps.pins.outputs.lines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Read every pin moved by hand against its releases
+        id: pins
+        shell: bash
+        env:
+          # For the hourly limit alone, which an address without a token shares with other runners.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          code=0
+          python .github/pin-age/pin_age.py | tee "$RUNNER_TEMP/pins.txt" || code=$?
+          {
+            echo 'lines<<END_OF_PINS'
+            cat "$RUNNER_TEMP/pins.txt"
+            echo 'END_OF_PINS'
+          } >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+  # Its own job, with no checkout: the grant is spent where nothing from the
+  # tree runs (ADR-197). An issue, on nuget-audit.yml's reasoning.
+  file:
+    needs: read
+    if: always() && contains(fromJSON('["failure", "cancelled"]'), needs.read.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: A pin behind its releases is an issue, not a red pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.read.result }}
+          PINS: ${{ needs.read.outputs.pins }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TITLE="A pin moved by hand is behind"
+          FOUND=${PINS:-The check printed nothing: it ended before it read a pin, which the run shows.}
+          # A list as long as its limit may be cut, and a listing that cannot see
+          # the open issue files a second one, so it is refused.
+          LIST=$(gh issue list --state open --label bug --limit 1000 --json number,title)
+          [ "$(jq length <<<"$LIST")" -lt 1000 ] || { echo "::error::the issue list reached its limit and may be cut"; exit 1; }
+          EXISTING=$(jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty' <<<"$LIST")
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$(cat <<EOF
+          Still red ($RESULT) at $HEAD_SHA: $RUN_URL
+
+          \`\`\`
+          $FOUND
+          \`\`\`
+          EOF
+          )"
+          else
+            gh issue create --title "$TITLE" --label bug --label low --label code --body "$(cat <<EOF
+          ## What happened
+
+          The scheduled check of the pins moved by hand ended \`$RESULT\` at $HEAD_SHA: $RUN_URL
+
+          \`\`\`
+          $FOUND
+          \`\`\`
+
+          ## What to do
+
+          Move each pin named behind, in the file named, with whatever its
+          comment there says moves with it. For one named not read, mend the
+          pattern in \`.github/pin-age/pin_age.py\`, or run the check again
+          where a release list did not answer. Then dispatch this workflow,
+          and close this issue on its green run.
+
+          ## Severity
+
+          low
+
+          Filed by pin-age.yml.
+          EOF
+          )"
+          fi
