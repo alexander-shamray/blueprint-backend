@@ -8,6 +8,7 @@ import contextlib
 import difflib
 import importlib.util
 import io
+import os
 import py_compile
 import re
 import shutil
@@ -2946,18 +2947,22 @@ class Applies(unittest.TestCase):
             self.assertFalse((root / "src/Services/Zulu/Zulu.Domain/Products").exists())
 
 
-class TheCommandLine(unittest.TestCase):
-    """`main` itself, which the tests above go around.
-
-    Argument parsing, the default migration id, the exit codes and the
-    stdout and stderr; the licence gate tests its own `main` the same way.
-    """
+class RunsMain(unittest.TestCase):
+    """`main` in this process, and what it wrote; it holds no test of its own."""
 
     def run_main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = main(list(argv))
         return code, out.getvalue(), err.getvalue()
+
+
+class TheCommandLine(RunsMain):
+    """`main` itself, which the tests above go around.
+
+    Argument parsing, the default migration id, the exit codes and the
+    stdout and stderr; the licence gate tests its own `main` the same way.
+    """
 
     def test_a_successful_run_reports_what_it_wrote_and_exits_zero(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -3088,11 +3093,26 @@ SHIPPING_FIRST_FEATURE = "68f7f1e8"
 OBSERVABILITY_TESTS = "tests/Common.Web.Tests/ObservabilityTests.cs"
 
 
-class VerifiesAScaffoldCommit(unittest.TestCase):
+def require_history(repo_root: Path, commit: str) -> None:
+    """Skip where this copy lacks the commit or its parent, as a shallow clone or an archive does.
+
+    Never in CI, which fetches the history whole: a skip there would switch the check off unseen.
+    """
+    if os.environ.get("CI"):
+        return
+    try:
+        scaffold.reproduce.git(repo_root, "rev-parse", "--verify", "--quiet", f"{commit}^1^{{commit}}")
+    except ScaffoldError:
+        raise unittest.SkipTest(
+            f"this copy's git history lacks {commit} or its parent, as a shallow clone's or an archive's does") from None
+
+
+class VerifiesAScaffoldCommit(RunsMain):
     """`--verify`, the proof of README.md's *A scaffold commit is the scaffold's output*."""
 
     @classmethod
     def setUpClass(cls):
+        require_history(REPO_ROOT, SHIPPING_SCAFFOLD)
         cls.scaffolded = scaffold.reproduce.arguments(REPO_ROOT, SHIPPING_SCAFFOLD)
         with tempfile.TemporaryDirectory() as directory:
             cls.rendered = scaffold.reproduce.render(REPO_ROOT, cls.scaffolded, Path(directory))
@@ -3102,12 +3122,6 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
     def differences_from(cls, rendered: dict[str, bytes]) -> dict[str, str]:
         with mock.patch.object(scaffold.reproduce, "render", return_value=rendered):
             return scaffold.reproduce.differences(REPO_ROOT, cls.scaffolded)
-
-    def run_main(self, *argv: str) -> tuple[int, str, str]:
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = main(list(argv))
-        return code, out.getvalue(), err.getvalue()
 
     def verify_against(self, lines: list[str]) -> tuple[int, str, str]:
         """The cached render judged against a known-differences file of these lines."""
@@ -3182,19 +3196,26 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("Platform.slnx is a known difference the render reproduces", err)
 
-    def test_an_unknown_commit_fails_in_one_line(self):
-        code, out, err = self.run_main("--verify", "0" * 40)
-
-        self.assertEqual(1, code)
-        self.assertEqual("", out)
-        self.assertIn(f"{'0' * 40} names no commit in this checkout", err)
-
     def test_a_commit_that_is_not_a_scaffold_fails_in_one_line(self):
         code, out, err = self.run_main("--verify", SHIPPING_FIRST_FEATURE)
 
         self.assertEqual(1, code)
         self.assertEqual("", out)
         self.assertIn("is not a scaffold commit", err)
+
+
+class RefusesWhatItCannotVerify(RunsMain):
+    """`--verify`'s refusals that need no commit of this repository, so a copy without history runs them."""
+
+    def test_an_unknown_commit_fails_in_one_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scaffold.reproduce.git(Path(directory), "init", "--quiet")
+
+            code, out, err = self.run_main("--verify", "0" * 40, "--repo-root", directory)
+
+        self.assertEqual(1, code)
+        self.assertEqual("", out)
+        self.assertIn(f"{'0' * 40} names no commit in this checkout", err)
 
     def test_an_option_is_not_taken_for_a_commit(self):
         code, _, err = self.run_main("--verify=--output=x")
@@ -3248,6 +3269,65 @@ class VerifiesAScaffoldCommit(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
             main(["Shipping", "--verify", SHIPPING_SCAFFOLD])
         self.assertIn("reads the service and its arguments from the commit", err.getvalue())
+
+
+class SkipsOnlyWithoutHistory(unittest.TestCase):
+    """What `VerifiesAScaffoldCommit` does in a copy that lacks its commit."""
+
+    @contextlib.contextmanager
+    def copies(self):
+        """A directory with no repository, as an unpacked archive is, and a shallow clone, with the clone's source."""
+        with tempfile.TemporaryDirectory() as directory:
+            archive, full, shallow = (Path(directory) / name for name in ("archive", "full", "shallow"))
+            archive.mkdir()
+            full.mkdir()
+
+            def git(*args: str, stdin: bytes | None = None) -> str:
+                return scaffold.reproduce.git(full, *args, stdin=stdin).decode("ascii").strip()
+
+            git("init", "--quiet")
+            tree = git("hash-object", "-w", "-t", "tree", "--stdin", stdin=b"")
+            identity = ("-c", "user.name=scaffold", "-c", "user.email=scaffold@example.invalid")
+            first = git(*identity, "commit-tree", tree, "-m", "first")
+            head = git(*identity, "commit-tree", tree, "-p", first, "-m", "second")
+            git("update-ref", "HEAD", head)
+            git("clone", "--quiet", "--depth", "1", full.resolve().as_uri(), str(shallow))
+            yield {"archive": archive, "shallow": shallow}, full, head
+
+    def set_up(self, root: Path, environment: dict[str, str]) -> None:
+        """The class's own set-up, run against another checkout."""
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(sys.modules[__name__], "REPO_ROOT", root)
+        ):
+            if "CI" not in environment:
+                os.environ.pop("CI", None)
+            VerifiesAScaffoldCommit.setUpClass()
+
+    def test_a_copy_without_the_commit_skips_naming_the_history(self):
+        with self.copies() as (copies, _, _):
+            for name, root in copies.items():
+                with self.subTest(name), self.assertRaisesRegex(
+                        unittest.SkipTest, f"git history lacks {SHIPPING_SCAFFOLD}"):
+                    self.set_up(root, {})
+
+    def test_in_ci_a_missing_commit_fails(self):
+        with self.copies() as (copies, _, _):
+            for name, root in copies.items():
+                with self.subTest(name):
+                    # Both are caught, because a skip that escaped here would skip this test too and fail nothing.
+                    with self.assertRaises((ScaffoldError, unittest.SkipTest)) as refused:
+                        self.set_up(root, {"CI": "true"})
+                    self.assertIsInstance(refused.exception, ScaffoldError)
+
+    def test_a_commit_is_required_with_its_parent(self):
+        """A shallow clone's oldest commit is there and cannot be verified; its source's can."""
+        with self.copies() as (copies, full, head), mock.patch.dict(os.environ):
+            os.environ.pop("CI", None)
+
+            require_history(full, head)
+            with self.assertRaises(unittest.SkipTest):
+                require_history(copies["shallow"], head)
 
 
 class ReadsAScaffoldCommitsShape(unittest.TestCase):
