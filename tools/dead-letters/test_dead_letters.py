@@ -532,7 +532,7 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         self.assertNotIn("run it again", text(*discard, "--all"))
         named = text(*discard, "--message-id", "m-1100", "--execute", "--record", self.record)
         self.assertIn("not found      m-1100", named)
-        self.assertIn("until the messages ahead of it are moved", named)
+        self.assertIn("--limit goes up to 1000, and a named one deeper than that waits", named)
         self.assertNotIn("run it again", named)
 
     def test_to_replays_to_the_named_endpoint_and_audits_it(self):
