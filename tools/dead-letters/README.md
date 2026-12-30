@@ -22,7 +22,7 @@ py -3.14 tools/dead-letters/dead_letters.py discard ordering-commands_error --al
 | Command | What it does |
 |---|---|
 | `list` | every queue ending `_error` or `_skipped`, its endpoint and its depth |
-| `inspect QUEUE` | reads up to `--limit` messages and puts them back: ids, `MT-Fault-*`, the body's `messageType`, the body |
+| `inspect QUEUE` | reads up to `--limit` messages, 1000 at most, and puts them back: ids, `MT-Fault-*`, the body's `messageType`, the body |
 | `replay QUEUE` | moves the named messages, or `--all`, back to the endpoint the queue name gives, or to `--to ENDPOINT` |
 | `discard QUEUE` | removes the named messages, or `--all`, once each is in the record file |
 
@@ -76,8 +76,10 @@ stderr on a line beginning `unrecorded`, and that line is the last copy.
 A run takes at most as many messages as `--limit` bounds (100 by default;
 `--all` reads the queue's whole depth unless `--limit` says otherwise), and
 stops early once every copy of every named id its first read listed is handled.
-A read that found a message past its bound says so on a `truncated` line, and a
-run that asked for `--all` exits 1 on it. A run that stopped on a failure lists
+The broker returns at most 1000 messages a read, and fewer once they pass 64 MiB
+together, so a deeper queue takes several runs. A read that left a message
+behind says so on a `truncated` line, and a run that asked for `--all` exits 1
+on it: run it again until it exits 0. A run that stopped on a failure lists
 the ids it had left as `not reached`, which is not the same as not found.
 
 A message the run did not select, or whose replay it refused, that cannot be

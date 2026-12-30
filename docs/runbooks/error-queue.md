@@ -314,10 +314,11 @@ gone.
 1. **Replay everything**, then work whatever returns to the error queue as a
    smaller, uniform problem. Poison messages simply come back, which costs a
    round trip and loses nothing. The tool's `--all` reads the queue's whole
-   depth, and says `truncated` and exits 1 if a `--limit` you set left some.
+   depth, up to 1000 messages a run, and says `truncated` and exits 1 if it left
+   some: run it again until it does not.
 2. Or **move the unreplayable ones out first** — the tool's `discard` with a
    `--message-id` for each takes exactly those among the first `--limit`
-   messages, so set `--limit` to at least the queue's depth; it records each
+   messages, so set `--limit` to at least the queue's depth, 1000 at most; it records each
    before it goes and returns the rest. By hand, `get`
    with `ackmode=ack_requeue_false` consumes exactly the messages it returns,
    so with `count` set to the number you have identified and confirmed at the
