@@ -6,6 +6,7 @@ Exits 0 with every pin current, 1 with one behind, and 2 where a pin or a releas
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -63,7 +64,7 @@ def fetch(url: str) -> object:
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as answer:
                 return json.load(answer)
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             if not last:
                 raise PinError(f"{url} was not read: {error}") from error
             time.sleep(WAIT_SECONDS)
