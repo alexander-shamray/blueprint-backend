@@ -17,9 +17,8 @@ SKIPPED = frozenset({"bin", "obj"})
 REMOVED_WITH = re.compile(r"^// Removed with: (?P<names>\w+(?:, \w+)*)$")
 
 ELEMENT = re.compile(r'^[ \t]*<\w+\s[^<>]*?Include="(?P<include>[^"]*)"[^<>]*/>\n', re.MULTILINE)
-EMPTY_GROUP = re.compile(
-    r"\n?^[ \t]*<ItemGroup>\s*(?:<!--(?:(?!-->).)*-->\s*)*</ItemGroup>\n",
-    re.MULTILINE | re.DOTALL)
+GROUP = re.compile(r"\n?^[ \t]*<ItemGroup>(?P<items>.*?)</ItemGroup>\n", re.MULTILINE | re.DOTALL)
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 # Read past, since a name in one is text: comments, then raw, verbatim and ordinary strings, then characters.
 TEXT = re.compile(
@@ -64,6 +63,11 @@ def shared_projects(repo_root: Path) -> list[Path]:
     ]
 
 
+def without_empty_groups(project: str) -> str:
+    """The project text less each item group that holds nothing but comments."""
+    return GROUP.sub(lambda m: m.group(0) if COMMENT.sub("", m.group("items")).strip() else "", project)
+
+
 def without_references(repo_root: Path, project: Path, gone: list[str]) -> str | None:
     """The project file without each item that includes a removed path, or None where it has none."""
     relative = project.relative_to(repo_root).as_posix()
@@ -80,7 +84,7 @@ def without_references(repo_root: Path, project: Path, gone: list[str]) -> str |
     edited = ELEMENT.sub(lambda m: "" if removed(m.group("include")) else m.group(0), text)
     if edited == text:
         return None
-    return restore(EMPTY_GROUP.sub("", edited), newline)
+    return restore(without_empty_groups(edited), newline)
 
 
 def named_by(repo_root: Path, gone: list[str]) -> re.Pattern[str] | None:
