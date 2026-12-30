@@ -306,7 +306,9 @@ hook annotations of [§7.4](07-persistence.md), the ConfigMap/Secret split of
 a grant of its own and on none of the others (§11.5,
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)).
 Rendering only — no cluster is reached, so schema validation against a live API
-server stays a deploy-time gate and is named in the script as not covered.
+server is named in the script as not covered. It stays a deploy-time gate but
+for the chart that [the cluster run](../../tools/cluster/README.md) installs on
+a throwaway cluster.
 
 The third is the observability tree. `.github/workflows/observability.yml`,
 path-filtered to `deploy/observability/**`, runs

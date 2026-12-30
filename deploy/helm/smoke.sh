@@ -4,7 +4,7 @@
 # §7.4 say comes out — the Helm analogue of the Compose smoke (§15.1), run
 # by CI on a path filter and by a person before pushing a chart change. It
 # deploys nothing and reaches no cluster: `helm template` renders locally, and
-# schema validation against a live API server is a deploy-time gate (§15.1).
+# schema validation against a live API server is left to what §15.1 names.
 #
 #   HELM=/path/to/helm bash deploy/helm/smoke.sh
 #

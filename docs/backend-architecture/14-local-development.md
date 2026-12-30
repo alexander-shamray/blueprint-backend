@@ -1137,7 +1137,8 @@ half of that rule.
 **A seeder creates rows and not principals.** §14.1's realm is imported by
 Keycloak itself, from `deploy/compose/keycloak/realm-export.json` under
 `start-dev --import-realm` — a container and a mode that exist in Compose and
-nowhere else. Nothing in a migrator creates a subject, and a demo principal in
+in [the throwaway cluster run](../../tools/cluster/README.md), and in no
+deployment. Nothing in a migrator creates a subject, and a demo principal in
 a production identity store is an account with a published password. Seed the
 databases the gate above protects, and leave identity to an import no deployed
 artefact reaches.
