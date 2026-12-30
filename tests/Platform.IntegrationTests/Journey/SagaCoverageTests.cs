@@ -48,6 +48,13 @@ public sealed class SagaCoverageTests
         ("Confirmed", "OrderConfirmed"),
         ("Compensating", "OrderConfirmed"),
 
+        // Inventory's answer to a ReserveStock delivered twice, which takes a crash between its work and its inbox row.
+        ("AwaitingPayment", "StockReserved"),
+        ("EndingPayment", "StockReserved"),
+        ("AwaitingPrice", "StockReserved"),
+        ("AwaitingConfirmation", "StockReserved"),
+        ("Confirmed", "StockReserved"),
+
         // The order's answer about its price, late because the payment was decided while the prices were compared.
         ("AwaitingConfirmation", "OrderPriceHoldExtended"),
         ("AwaitingConfirmation", "OrderPricesMoved"),

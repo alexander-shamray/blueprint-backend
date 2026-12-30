@@ -402,6 +402,9 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                                     ctx => new EndPaymentAttempt(ctx.Saga.OrderId, ctx.Saga.PaymentAttempt)))
                             .TransitionTo(EndingPayment))),
 
+            // Inventory answers a ReserveStock it is handed twice again, under a new message id the inbox cannot know.
+            Ignore(StockReserved),
+
             // What the attempt before this one was told, delivered again, and the timers it left.
             Ignore(PaymentAttemptEnded),
             Ignore(OrderPriceProposed),
@@ -435,7 +438,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                     ctx => ctx.Message.ArmedFor == ctx.Saga.PaymentEndWaitEndsAt,
                     PaymentTimedOut),
 
-            // The comparison's answers, delivered again, and the hold's own timer.
+            // The reservation answered again, the comparison's answers delivered again, and the hold's own timer.
+            Ignore(StockReserved),
             Ignore(OrderPriceHoldExtended),
             Ignore(OrderPricesMoved),
             Ignore(OrderPriceProposed),
@@ -510,7 +514,8 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             When(StockReleased)
                 .Then(ctx => ctx.Saga.CancellationObserved = true),
 
-            // The attempt that ended, delivered again, and the timers it left.
+            // The reservation answered again, the attempt that ended delivered again, and the timers it left.
+            Ignore(StockReserved),
             Ignore(OrderPriceHoldExtended),
             Ignore(OrderPricesMoved),
             Ignore(PaymentAttemptEnded),
@@ -555,6 +560,9 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
                                 ctx.Saga.OrderId,
                                 ReviewReasons.CancelledAfterConfirmation)))
                 .Finalize(),
+
+            // The reservation answered again.
+            Ignore(StockReserved),
 
             // A payment authorised while the prices were compared went on at the held one; the answer is late. The
             // rest are an earlier attempt's, delivered again.
@@ -608,6 +616,7 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             Ignore(OrderConfirmed),
 
             // AwaitingConfirmation's late answers, later still.
+            Ignore(StockReserved),
             Ignore(OrderPriceHoldExtended),
             Ignore(OrderPricesMoved),
             Ignore(PaymentAttemptEnded),
