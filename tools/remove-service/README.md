@@ -61,6 +61,33 @@ line is read as complete when files went unread.
   caller's hop in `composite.json`, stays and is in the list of mentions, and
   so are the allow-list entries a person wrote for the composite file.
 
+- **A shared test project loses what needs the service**
+  ([ADR-438](../../docs/backend-architecture/adr/ADR-438-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
+  A shared project is one under `tests/` whose directory carries no service's
+  name. Its project file loses each item that includes a removed path. A C#
+  file that uses a namespace of the service's projects is deleted, and so is
+  each file of that project that uses a top-level type only a deleted file
+  declared, until none is left to add. Every one is printed with the other
+  deletions.
+- **A test that needs the service only at run time says so on its first line**:
+  `// Removed with: Payments, Shipping` names each service the file goes with.
+- **A fixture several services share keeps the part of each service CI removes
+  in a file of its own**, behind a partial method (`CompositeWorld.Shipping.cs`), so the part
+  goes and the call to it compiles to nothing.
+- **A shared project whose every file needs the service is refused**, since
+  removing it would leave a suite that proves nothing.
+
+- **The service leaves the lists of holders an erasure request waits for**
+  (ADR-092): Compose's, the composite form's, the Helm smoke's and Privacy's
+  test factory's. A deployment's own `privacy.responders` is its values file's,
+  so whoever runs one takes the name out there.
+- **The composite form's stress override loses the keys of its hosts.**
+
+`cases.py` prints the services CI's `removal-build` job removes, one a job: all
+under `src/Services` but the template and those its `PENDING` names, whose
+callers in `src/BFF`, in another service or in the composite fixture the tool
+does not cut.
+
 ## What it does not do
 
 **Nothing checks that the tree is clean.** Run it on a clean worktree: the

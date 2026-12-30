@@ -16,6 +16,8 @@ from pathlib import Path
 from unittest import mock
 
 import remove_service  # first: it puts tools/new-service on sys.path
+import cases
+import shared_tests
 import new_service
 from new_service import Names, ScaffoldError, plan as render_plan, apply as render_apply
 from scaffold import composite
@@ -679,6 +681,194 @@ class AllowListTests(unittest.TestCase):
         self.write(self.HEAD)
 
         self.assertIsNone(self.edited("Yankee"))
+
+
+class SharedTestTests(unittest.TestCase):
+    """ADR-438's cut of the test projects several services share, over a tree small enough to read."""
+
+    PROJECT = (
+        '<Project Sdk="Microsoft.NET.Sdk">\n\n'
+        '  <ItemGroup>\n'
+        '    <ProjectReference Include="..\\Catalog.TestSupport\\Catalog.TestSupport.csproj" />\n'
+        '    <ProjectReference Include="..\\Yankee.TestSupport\\Yankee.TestSupport.csproj" />\n'
+        '    <ProjectReference Include="..\\*.TestSupport\\*.TestSupport.csproj" />\n'
+        '  </ItemGroup>\n\n'
+        '  <ItemGroup>\n'
+        '    <!-- Read as it ships. -->\n'
+        '    <None Include="..\\..\\deploy\\compose\\services\\yankee.yml" Link="unit.yml"\n'
+        '          CopyToOutputDirectory="PreserveNewest" />\n'
+        '  </ItemGroup>\n\n'
+        '</Project>\n')
+    GONE = ["src/Services/Yankee", "tests/Yankee.TestSupport", "deploy/compose/services/yankee.yml"]
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        for relative in (
+                "src/Services/Catalog/Catalog.Api/Catalog.Api.csproj",
+                "src/Services/Yankee/Yankee.Domain/Yankee.Domain.csproj",
+                "tests/Yankee.TestSupport/Yankee.TestSupport.csproj"):
+            self.write(relative, "<Project />\n")
+        self.write("tests/Platform.Shared/Platform.Shared.csproj", self.PROJECT)
+        self.write("tests/Platform.Shared/Stays.cs", "public class Stays;\n")
+
+    def write(self, relative: str, text: str) -> None:
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+    def cut(self, **files: str) -> tuple[dict[str, str], list[str]]:
+        for name, text in files.items():
+            self.write(f"tests/Platform.Shared/{name}.cs", text)
+        updated, deleted = remove_service.without_service(self.root, Names("Yankee"), self.GONE)
+        return updated, [Path(path).stem for path in deleted]
+
+    def test_the_project_loses_each_item_of_the_services_and_a_group_left_empty(self):
+        updated, _ = self.cut()
+
+        self.assertEqual(
+            updated,
+            {"tests/Platform.Shared/Platform.Shared.csproj": (
+                '<Project Sdk="Microsoft.NET.Sdk">\n\n'
+                '  <ItemGroup>\n'
+                '    <ProjectReference Include="..\\Catalog.TestSupport\\Catalog.TestSupport.csproj" />\n'
+                '    <ProjectReference Include="..\\*.TestSupport\\*.TestSupport.csproj" />\n'
+                '  </ItemGroup>\n\n'
+                '</Project>\n')})
+
+    def test_a_file_that_uses_the_service_goes_with_every_file_that_uses_its_types(self):
+        _, deleted = self.cut(
+            Direct="using Yankee.Domain;\ninternal sealed class World;\n",
+            Second="internal sealed class Journey { World world; }\n",
+            Third="internal sealed class Walk { Journey journey; }\n")
+
+        self.assertEqual(deleted, ["Direct", "Second", "Third"])
+
+    def test_a_partial_type_kept_elsewhere_takes_nothing_with_it(self):
+        _, deleted = self.cut(
+            World="public partial class World { partial void Add(); }\n",
+            WorldYankee="using Yankee.Domain;\npublic partial class World { partial void Add() { } }\n",
+            Reads="public class Reads { World world; }\n")
+
+        self.assertEqual(deleted, ["WorldYankee"])
+
+    def test_a_name_in_a_comment_a_literal_or_another_assemblys_namespace_is_not_a_use(self):
+        _, deleted = self.cut(
+            Comment="// Yankee.Domain says why\n/* Yankee.Domain */\npublic class A;\n",
+            Literal='public class B { string x = "Yankee.Domain"; string y = @"c:\\"; string z = "Yankee.Domain"; }\n',
+            Contract="using Common.Contracts.Yankee.Domain;\nusing Bff::Yankee.Domain;\npublic class C;\n",
+            Longer="using Yankee.DomainModel;\nusing MyYankee.Domain;\npublic class D;\n")
+
+        self.assertEqual(deleted, [])
+
+    def test_a_nested_types_name_is_not_followed(self):
+        _, deleted = self.cut(
+            Direct="using Yankee.Domain;\npublic class Direct\n{\n    private sealed record Line;\n}\n",
+            Other="public class Other { int Line; }\n")
+
+        self.assertEqual(deleted, ["Direct"])
+
+    def test_the_marker_names_a_file_that_needs_the_service_only_at_run_time(self):
+        marked = "// Removed with: {}\npublic class {};\n"
+        _, deleted = self.cut(
+            Walk=marked.format("Xray, Yankee", "Walk"),
+            Neighbour=marked.format("Xray, YankeeTwo", "Neighbour"))
+
+        self.assertEqual(deleted, ["Walk"])
+
+    def test_a_suite_nothing_would_be_left_of_is_refused(self):
+        self.write("tests/Platform.Shared/Stays.cs", "using Yankee.Domain;\npublic class Stays;\n")
+
+        with self.assertRaisesRegex(ScaffoldError, "tests/Platform.Shared: every file needs Yankee"):
+            self.cut()
+
+    def test_every_marker_in_the_real_tree_names_services_it_has(self):
+        services = set(shared_tests.service_names(REPO_ROOT))
+        marked = 0
+        for project in shared_tests.shared_projects(REPO_ROOT):
+            for path in shared_tests.files_under(project.parent, ".cs"):
+                first = path.read_text(encoding="utf-8-sig").split("\n", 1)[0]
+                if first.startswith("// Removed with"):
+                    marked += 1
+                    found = shared_tests.REMOVED_WITH.match(first)
+                    self.assertIsNotNone(found, f"{path}: {first!r} is not the marker's form")
+                    self.assertLessEqual(set(found.group("names").split(", ")), services, path)
+        self.assertGreaterEqual(marked, 1, "no marked file was read")
+
+    def test_the_real_shared_suites_outlive_exchange_whole_but_for_its_own_file(self):
+        rendered = remove_service.plan(REPO_ROOT, "Exchange")
+
+        shared = [path for path in rendered.deleted if path.startswith("tests/Platform.")]
+        self.assertEqual(shared, ["tests/Platform.IntegrationTests/ErpExchangeTests.cs"])
+
+    def test_an_allow_list_entry_for_a_deleted_shared_file_goes_with_it(self):
+        self.write(
+            f"{remove_service.SCAN_ALLOW_LIST}/tests.txt",
+            "tests/P/A.cs | r | 1 | x\ntests/P/B.cs | r | 1 | y\n")
+
+        found = remove_service.without_allowed_entries(self.root, Names("Yankee"), ["tests/P/A.cs"])
+
+        self.assertEqual(found, {f"{remove_service.SCAN_ALLOW_LIST}/tests.txt": "tests/P/B.cs | r | 1 | y\n"})
+
+
+class RemainingListTests(unittest.TestCase):
+    """The lists outside the scaffold's table that a test of what is left holds to the services."""
+
+    def test_a_holder_leaves_every_list_and_the_later_ones_move_up(self):
+        for name, holder in (("Payments", "payments"), ("Shipping", "shipping"), ("Receipts", "receipts")):
+            updated = remove_service.plan(REPO_ROOT, name).updated
+            for relative in remove_service.HOLDER_LISTS:
+                with self.subTest(removed=name, file=relative):
+                    before = [m["holder"] for m in remove_service.HOLDER.finditer(self.real(relative))]
+                    after = [(int(m["index"]), m["holder"]) for m in remove_service.HOLDER.finditer(updated[relative])]
+                    self.assertIn(holder, before)
+                    self.assertEqual(after, list(enumerate(one for one in before if one != holder)))
+            with self.subTest(removed=name, file=remove_service.HELM_SMOKE):
+                before = remove_service.HELM_HOLDERS.search(self.real(remove_service.HELM_SMOKE))[2].split(",")
+                after = remove_service.HELM_HOLDERS.search(updated[remove_service.HELM_SMOKE])[2].split(",")
+                self.assertEqual(after, [one for one in before if one != holder])
+
+    def test_a_service_that_holds_nothing_edits_no_list_of_holders(self):
+        updated = remove_service.plan(REPO_ROOT, "Exchange").updated
+
+        self.assertNotIn(remove_service.HELM_SMOKE, updated)
+        self.assertNotIn("deploy/compose/services/privacy.yml", updated)
+
+    def test_removing_privacy_rewrites_no_file_it_deletes(self):
+        rendered = remove_service.plan(REPO_ROOT, "Privacy")
+
+        inside = [path for path in rendered.updated if path.startswith(tuple(f"{gone}/" for gone in rendered.deleted))]
+        self.assertEqual([*inside, *(set(rendered.updated) & set(rendered.deleted))], [])
+
+    def test_the_composite_stress_override_loses_the_services_hosts_and_no_other(self):
+        before = self.real(remove_service.COMPOSITE_STRESS).splitlines()
+        after = remove_service.plan(REPO_ROOT, "Shipping").updated[remove_service.COMPOSITE_STRESS].splitlines()
+
+        gone = [line for line in before if line not in after]
+        self.assertTrue(gone)
+        self.assertTrue(all(line.startswith("      Hosts__shipping-worker__") for line in gone), gone)
+
+    @staticmethod
+    def real(relative: str) -> str:
+        return (REPO_ROOT / relative).read_text(encoding="utf-8")
+
+
+class CaseTests(unittest.TestCase):
+    """What CI removes, read from the tree."""
+
+    def test_every_service_but_the_template_is_a_case_or_is_pending(self):
+        services = set(shared_tests.service_names(REPO_ROOT)) - {remove_service.TEMPLATE}
+
+        self.assertEqual(set(cases.cases(REPO_ROOT)) | cases.PENDING, services)
+        self.assertFalse(set(cases.cases(REPO_ROOT)) & cases.PENDING)
+
+    def test_a_service_added_later_is_a_case_with_no_edit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("Catalog", "Zulu"):
+                (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
+
+            self.assertEqual(cases.cases(Path(directory)), ["Zulu"])
 
 
 class CommandLineTests(unittest.TestCase):

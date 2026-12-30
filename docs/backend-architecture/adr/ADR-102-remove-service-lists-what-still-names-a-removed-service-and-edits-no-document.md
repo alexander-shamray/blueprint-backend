@@ -31,6 +31,11 @@ because it would change what this one decides.
 **Settled by ADR-105**: the Consequences' last sentence.
 Appendix E has no per-service unit, so this ADR stands.
 
+**Amended by
+[ADR-438](ADR-438-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)**:
+the tool also cuts the test projects several services share. This record is
+otherwise unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

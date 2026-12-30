@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove a service, the mirror of tools/new-service (ADR-062, ADR-102).
+"""Remove a service, the mirror of tools/new-service (ADR-062, ADR-102, ADR-438).
 
 README.md owns what it deletes, reverts, skips and refuses.
 """
@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,8 +45,19 @@ from scaffold.render import (  # noqa: E402
 )
 from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST  # noqa: E402
+from shared_tests import without_service  # noqa: E402
 
 SLNX = "Platform.slnx"
+COMPOSITE_STRESS = "deploy/compose/docker-compose.composite.stress.yml"
+# Each place ADR-092's holders are written out: an erasure request waits for every one of them to answer.
+HOLDER_LISTS = (
+    "deploy/compose/services/privacy.yml",
+    COMPOSITE_COMPOSE,
+    "tests/Privacy.TestSupport/PrivacyApiFactory.cs",
+)
+HOLDER = re.compile(r'(?P<key>Privacy(?:__|:)Responders(?:__|:))(?P<index>\d+)(?P<rest>[^"\n]*(?:"\] = )?"(?P<holder>[a-z-]+)")')
+HELM_SMOKE = "deploy/helm/smoke.sh"
+HELM_HOLDERS = re.compile(r"^(PRIVACY_HOLDERS=')([^'\n]+)(')$", re.MULTILINE)
 INFRA_ONLY = "deploy/compose/docker-compose.infra-only.yml"
 BROKER_DEFINITIONS = "deploy/compose/rabbitmq/definitions.json"
 
@@ -172,6 +184,50 @@ def without_stress_entry(repo_root: Path, names: Names, plan: Plan) -> str | Non
         plan.absent.append(f"{STRESS_OVERRIDE}: no {names.lower}-* entry")
         return None
     return restore("\n".join(kept), newline)
+
+
+def without_composite_stress_keys(repo_root: Path, names: Names, plan: Plan) -> str | None:
+    """Each key the composite form's stress override gives a host of the service."""
+    if not (repo_root / COMPOSITE_STRESS).is_file():
+        return None
+    text, newline = read(repo_root, COMPOSITE_STRESS)
+    own = re.compile(rf"      Hosts__{re.escape(names.lower)}-(?:api|worker)__")
+    lines = text.split("\n")
+    kept = [line for line in lines if not own.match(line)]
+    return restore("\n".join(kept), newline) if len(kept) < len(lines) else None
+
+
+def without_holder(text: str, holder: str) -> str:
+    """One indexed list of ADR-092's holders less the service, the later ones moved up: a gap is a list cut short."""
+    kept: list[str] = []
+    index = 0
+    for line in text.split("\n"):
+        found = HOLDER.search(line)
+        if found is None:
+            kept.append(line)
+        elif found.group("holder") != holder:
+            kept.append(line[:found.start("index")] + str(index) + line[found.end("index"):])
+            index += 1
+    return "\n".join(kept)
+
+
+def without_erasure_holder(repo_root: Path, names: Names, updated: dict[str, str]) -> dict[str, str]:
+    """The service out of every list of the holders an erasure request waits for, over the edits already made."""
+    edits: dict[str, str] = {}
+    for relative in (*HOLDER_LISTS, HELM_SMOKE):
+        if not (repo_root / relative).is_file():
+            continue
+        text, newline = read(repo_root, relative)
+        text = updated[relative].replace("\r\n", "\n") if relative in updated else text
+        if relative == HELM_SMOKE:
+            edited = HELM_HOLDERS.sub(
+                lambda m: m[1] + ",".join(name for name in m[2].split(",") if name != names.lower) + m[3],
+                text)
+        else:
+            edited = without_holder(text, names.lower)
+        if edited != text:
+            edits[relative] = restore(edited, newline)
+    return edits
 
 
 def without_env_block(repo_root: Path, names: Names, plan: Plan) -> str | None:
@@ -409,11 +465,11 @@ def block_end(lines: list[str], heading: int) -> int:
     return min(index, len(lines))
 
 
-def without_allowed_entries(repo_root: Path, names: Names) -> dict[str, str]:
+def without_allowed_entries(repo_root: Path, names: Names, shared: Sequence[str] = ()) -> dict[str, str]:
     """Each allow-list file with the service's block and entries out of it.
 
-    The scaffold's headed block goes whole; entries for the service's own trees
-    go wherever they are, and a comment above one stays for the mention search.
+    The scaffold's headed block goes whole; entries for the service's own trees and
+    for `shared` files go wherever they are, and a comment above one stays.
     """
     owned = (f"src/Services/{names.pascal}/", f"tests/{names.pascal}.", compose_unit(names))
     written: dict[str, str] = {}
@@ -432,7 +488,8 @@ def without_allowed_entries(repo_root: Path, names: Names) -> dict[str, str]:
 
         lines = [
             line for line in lines
-            if line.startswith("#") or not line.strip() or not line.split("|")[0].strip().startswith(owned)
+            if line.startswith("#") or not line.strip()
+            or not ((path := line.split("|")[0].strip()).startswith(owned) or path in shared)
         ]
         edited = restore("\n".join(lines), newline)
         if edited != restore(text, newline):
@@ -462,6 +519,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     for relative, edit in (
         (INFRA_ONLY, without_infra_only_pair),
         (STRESS_OVERRIDE, without_stress_entry),
+        (COMPOSITE_STRESS, without_composite_stress_keys),
         ("deploy/compose/.env.example", without_env_block),
         (BROKER_DEFINITIONS, without_broker_account),
         (REDIS_USERS, without_redis_user),
@@ -469,9 +527,14 @@ def plan(repo_root: Path, name: str) -> Plan:
         if (text := edit(repo_root, names, rendered)) is not None:
             rendered.updated[relative] = text
     rendered.updated.update(without_composite_host(repo_root, names, rendered))
-    rendered.updated.update(without_allowed_entries(repo_root, names))
 
     rendered.deleted = [*roots, *([unit] if (repo_root / unit).exists() else [])]
+    updated, shared = without_service(repo_root, names, rendered.deleted)
+    rendered.updated.update(updated)
+    if name != "Privacy":
+        rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
+    rendered.updated.update(without_allowed_entries(repo_root, names, shared))
+    rendered.deleted.extend(shared)
     return rendered
 
 
