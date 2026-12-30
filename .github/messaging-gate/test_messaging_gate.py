@@ -96,6 +96,16 @@ class TableAgainstCode(Fixture):
             self.check(),
             ["Inventory's code consumes ProductPublished and §3.2's Inventory row does not say so"])
 
+    def test_a_consumer_bound_on_wolverine_is_read_as_one(self) -> None:
+        path = "src/Services/Inventory/Inventory.Infrastructure/Messaging/DependencyInjection.cs"
+        self.write(path, "new Endpoint(services, options, rabbit, Queue)\n    .Consumes<OrderPlaced>()\n    .Listen();")
+        self.assertEqual(self.check(), [])
+
+        self.write(path, "new Endpoint(services, options, rabbit, Queue)\n    .Consumes<V1.ProductPublished>();")
+        self.assertIn("§3.2's Inventory row consumes OrderPlaced and the code does not", self.check())
+        self.assertIn(
+            "Inventory's code consumes ProductPublished and §3.2's Inventory row does not say so", self.check())
+
     def test_a_publish_the_code_does_not_make_is_caught(self) -> None:
         self.edit(
             "src/Services/Catalog/Catalog.Application/Integration/CatalogIntegrationEventMapper.cs",

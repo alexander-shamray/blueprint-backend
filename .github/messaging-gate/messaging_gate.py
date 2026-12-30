@@ -29,7 +29,9 @@ REGISTERED = re.compile(r"typeof\(\s*(?:\w+\.)*(\w+)\s*\)")
 LITERAL_OR_COMMENT = re.compile(
     r'''("{3,}).*?\1|\$?@\$?"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|(//[^\n]*|/\*.*?\*/)''',
     flags=re.DOTALL)
-BOUND_EVENT = re.compile(r"ConfigureConsumer<\s*IntegrationEventConsumer<\s*(?:\w+\.)*(\w+)\s*>\s*>")
+# The second spelling is Receipts' on Wolverine, whose endpoint both registers and binds by it.
+BOUND_EVENT = re.compile(
+    r"(?:ConfigureConsumer<\s*IntegrationEventConsumer|\.Consumes)<\s*(?:\w+\.)*(\w+)\s*>")
 STATE_MACHINE = re.compile(r"MassTransitStateMachine<\s*(\w+)\s*>")
 SAGA_EVENT = re.compile(r"public Event<(?:\w+\.)*(\w+)> \w+ \{")
 BOUND_SAGA = re.compile(r"ConfigureSaga<\s*(\w+)\s*>")
