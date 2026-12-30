@@ -41,7 +41,7 @@ public sealed class BrokerRestartFixture : ServiceFixture
 [Trait("Category", "Integration")]
 public sealed class BrokerRestartCollection : ICollectionFixture<BrokerRestartFixture>;
 
-/// <summary>A pending saga timeout is kept by the broker over its own restart (ADR-437).</summary>
+/// <summary>A pending saga timeout is kept by the broker over its own restart (ADR-438).</summary>
 [Collection(nameof(BrokerRestartCollection))]
 public sealed class StockTimeoutBrokerRestartTests(BrokerRestartFixture fixture)
 {

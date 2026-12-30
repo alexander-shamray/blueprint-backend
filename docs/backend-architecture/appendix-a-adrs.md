@@ -444,7 +444,7 @@ decision looks wrong.
 | **ADR-435** | [A payment channel may be kept for its open payments alone, and is then not offered to orders (#3242), amending ADR-251 and ADR-434](adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md) |
 | **ADR-436** | [MassTransit stays on the pinned version 8 until a trial of Wolverine is judged (#3045), amending ADR-003](adr/ADR-436-masstransit-stays-on-the-pinned-version-8-until-a-trial-of-wolverine-is-judged-3045-amending-adr-003.md) |
 | **ADR-437** | [A despatch of a cancelled order is a review (#3041), amending ADR-401](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md) |
-| **ADR-437** | [The broker runs RabbitMQ 4.4 with CloudAMQP's fork of the delayed exchange, and Quartz follows it (#3046), amending ADR-021](adr/ADR-437-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) |
+| **ADR-438** | [The broker runs RabbitMQ 4.4 with CloudAMQP's fork of the delayed exchange, and Quartz follows it (#3046), amending ADR-021](adr/ADR-438-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) |
 
 ---
 

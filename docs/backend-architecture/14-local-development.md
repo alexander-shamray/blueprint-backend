@@ -145,7 +145,7 @@ it back.
 `deploy/compose/rabbitmq/Dockerfile` adds the delayed
 message exchange plugin §9.6's saga timeouts are scheduled through
 ([ADR-021](adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)), from the fork
-[ADR-437](adr/ADR-437-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) takes, pinned
+[ADR-438](adr/ADR-438-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) takes, pinned
 by digest; the base image is an official tag, one line inside it. A broker
 missing the plugin is running and healthy while every saga schedule hangs on a
 declare it refuses, so the healthcheck asks for the plugin as well as the
