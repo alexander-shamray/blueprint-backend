@@ -30,7 +30,7 @@ def block(name: str) -> str:
 
 # A service whose every project declares something its row allows: the positive control of each case below.
 CLEAN: dict[str, tuple[list[str], list[str]]] = {
-    DOMAIN: ([block("Common.Domain")], []),
+    DOMAIN: ([block("Common.Domain")], ["Microsoft.CodeAnalysis.BannedApiAnalyzers"]),
     APPLICATION: ([DOMAIN, block("Common.Application"), block("Common.Contracts")], ["Dapper", "FluentValidation"]),
     INFRASTRUCTURE: ([DOMAIN, APPLICATION, block("Common.Infrastructure")], ["MassTransit.RabbitMQ"]),
     MIGRATOR: ([INFRASTRUCTURE], ["Microsoft.Extensions.Hosting", "Microsoft.EntityFrameworkCore.Design"]),
@@ -144,7 +144,7 @@ class Rows(Fixture):
         self.assertEqual(gate.audit(self.root), [])
 
     def test_a_reference_an_imported_file_adds_is_judged(self) -> None:
-        self.edit_assets(DOMAIN, '"frameworkReferences"', '"dependencies": {"Dapper": {}}, "frameworkReferences"')
+        self.edit_assets(DOMAIN, '"dependencies": {', '"dependencies": {"Dapper": {}, ')
 
         self.assertIn("PackageReference Dapper", self.only_finding())
 

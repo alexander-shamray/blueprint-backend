@@ -42,10 +42,11 @@ class Row:
 HOST = Row(layers=("Application", "Infrastructure"), blocks=SERVICE_BLOCKS)
 
 ROWS = {
+    # The analyser of Directory.Build.props' "Domain analysis" runs in the compiler and reaches no assembly.
     "Domain": Row(
         layers=(),
         blocks=("Common.Domain",),
-        packages=frozenset(),
+        packages=frozenset({"Microsoft.CodeAnalysis.BannedApiAnalyzers"}),
         frameworks=BASE_FRAMEWORK),
     "Application": Row(
         layers=("Domain",),

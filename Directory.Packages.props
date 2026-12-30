@@ -171,6 +171,10 @@
     <PackageVersion Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />
   </ItemGroup>
+  <ItemGroup Label="Analysers">
+    <!-- What Directory.Build.props holds every Domain project to §5.4 with; it runs in the compiler alone. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+  </ItemGroup>
   <ItemGroup Label="Test">
     <!-- Test packages are pinned for exactly the same reason as runtime ones.
          xUnit v2 → v3 changed IAsyncLifetime from Task to ValueTask (§12.4):

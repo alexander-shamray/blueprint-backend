@@ -30,7 +30,9 @@ the project declares. §4.2 owns the rule and why it takes both.
   built from. It is matched by path, so a test library named like either is
   neither.
 - **A package, in the rows that are allow-lists**: Domain, Application and
-  Migrator. The lists differ from the emitted ones on purpose. Every migrator
+  Migrator. The lists differ from the emitted ones on purpose. Every Domain
+  project declares the analyser that holds §5.4's clock rule, which runs in the
+  compiler and is no reference of the assembly. Every migrator
   declares `Microsoft.EntityFrameworkCore.Design` and emits no reference to
   it, and what a service's Application may use of a package brought by
   another is the emitted list's question.

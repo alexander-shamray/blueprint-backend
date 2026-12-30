@@ -1,0 +1,5 @@
+P:System.DateTime.Now;The domain never reads the clock (section 5.4 of the blueprint): take the time as a parameter.
+P:System.DateTime.UtcNow;The domain never reads the clock (section 5.4 of the blueprint): take the time as a parameter.
+P:System.DateTimeOffset.Now;The domain never reads the clock (section 5.4 of the blueprint): take the time as a parameter.
+P:System.DateTimeOffset.UtcNow;The domain never reads the clock (section 5.4 of the blueprint): take the time as a parameter.
+P:System.TimeProvider.System;The domain never reads the clock (section 5.4 of the blueprint): take the time as a parameter.

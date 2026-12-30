@@ -76,6 +76,13 @@
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
 
+  <!-- The domain never reads the clock (§5.4). By project name, so a new service's Domain project joins unasked. The
+       list lies in Common.Domain, as every image's build copies the building blocks whole and not the root. -->
+  <ItemGroup Label="Domain analysis" Condition="$(MSBuildProjectName.EndsWith('.Domain'))">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/BuildingBlocks/Common.Domain/BannedSymbols.txt" />
+  </ItemGroup>
+
   <!--
     The runner's extensions, in every test project by the same name rule: CI
     passes one option set to a whole-solution run, so a project missing one
