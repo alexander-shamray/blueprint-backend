@@ -107,6 +107,10 @@ docs/personal-data-incident.md
                              opening on the reporting clock. Outside
                              docs/runbooks/ because no alert can point at
                              it, as ADR-053 places it
+docs/broker-upgrade.md       how a broker holding pending saga timeouts moves
+                             from RabbitMQ 4.1 to 4.4 without losing them.
+                             Outside docs/runbooks/ because no alert can
+                             point at it
 docs/commands/               the argument for each long command under
                              .claude/commands/ — why a rule is shaped as it
                              is — read when a command is disputed or edited,

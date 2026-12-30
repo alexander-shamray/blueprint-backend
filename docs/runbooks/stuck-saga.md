@@ -308,8 +308,10 @@ than pulled. Three ways that breaks, all of which look like a hung saga:
    arrive and a log that says nothing.
 
 3. **The broker lost its delayed messages.** A delayed exchange holds them in a
-   node-local store; a node that was rebuilt loses whatever was pending. Nothing
-   reports this — the messages simply never arrive.
+   node-local store; a node that was rebuilt loses whatever was pending, and so
+   does one moved off RabbitMQ 4.1 by any path but
+   [`docs/broker-upgrade.md`](../broker-upgrade.md)'s. Nothing reports this — the
+   messages simply never arrive.
 
 If the plugin and registration are fine, check the broker lane is moving at
 all: a stalled outbox means messages are not leaving the service, which is
