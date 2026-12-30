@@ -1,0 +1,122 @@
+name: Cluster
+
+# `run` starts a throwaway cluster and installs a service on it from its own chart; tools/cluster/README.md owns what a
+# pass proves and why a change to a service's source waits for the schedule.
+on:
+  pull_request:
+    paths:
+      - 'tools/cluster/**'
+      - '.github/workflows/cluster.yml'
+      - 'deploy/workflow_paths/**'
+      - 'deploy/helm/common/**'
+      - 'deploy/helm/payments/**'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/cluster/**'
+      - '.github/workflows/cluster.yml'
+      - 'deploy/workflow_paths/**'
+      - 'deploy/helm/common/**'
+      - 'deploy/helm/payments/**'
+  # Off the top of the hour, which GitHub sheds first under load.
+  schedule:
+    - cron: '23 3 * * *'
+  # So the issue a red run filed can be closed on the evidence of a green one.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cluster-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: The tool's suite
+        working-directory: tools/cluster
+        run: python -m unittest
+
+  run:
+    needs: suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      # helm.yml's pin, so the charts are installed by the version they are rendered with.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      # The tool builds the same images again, from the layers this leaves.
+      - name: Build the images from the layer cache
+        env:
+          LAYER_CACHE: ghcr.io/${{ github.repository }}/compose-cache
+        run: >-
+          bash .github/pipeline-gate/compose_build.sh deploy/compose/docker-compose.yml
+          payments-api payments-migrator rabbitmq keycloak
+
+      - name: Install a service on a cluster and ask it
+        run: python tools/cluster/cluster.py run
+
+  # A red push is main-red.yml's to file and a schedule's is not. Its own job, with no checkout, so the grant is spent
+  # where nothing from the tree runs (ADR-197).
+  file:
+    needs: [suite, run]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: A red schedule is an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TITLE="The cluster run is red"
+          # A list as long as its limit may be cut, and a listing that misses the open issue files a second one.
+          LIST=$(gh issue list --state open --label bug --limit 1000 --json number,title)
+          [ "$(jq length <<<"$LIST")" -lt 1000 ] || { echo "::error::the issue list reached its limit"; exit 1; }
+          EXISTING=$(jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty' <<<"$LIST")
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Still red at $HEAD_SHA: $RUN_URL"
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --label bug --label medium --label code --body "$(cat <<EOF
+          ## What happened
+
+          The scheduled run of cluster.yml ended red at $HEAD_SHA: $RUN_URL
+
+          ## What to do
+
+          The log names the step that failed and prints the cluster's pods, warnings and logs.
+          \`py -3.14 tools/cluster/cluster.py run\` repeats it on a developer's machine. Dispatch the
+          workflow once it is mended, and close this issue on its green run.
+
+          ## Severity
+
+          medium
+
+          Filed by cluster.yml.
+          EOF
+          )"
