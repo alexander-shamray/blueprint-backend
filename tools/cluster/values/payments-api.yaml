@@ -1,0 +1,11 @@
+# What this cluster states for the payments chart: its peers outside the namespace, and no opt-out from TLS (ADR-079).
+identity:
+  authority: https://keycloak.stores:8443/realms/commerce
+paymentProvider:
+  # Required, and dialled by nothing here: no payment is opened.
+  baseUrl: https://psp.example.invalid/
+networkPolicy:
+  identity: { to: &stores [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: stores } } } ] }
+  database: { to: *stores }
+  broker: { to: *stores }
+  paymentProvider: { to: *stores }

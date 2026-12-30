@@ -1,0 +1,129 @@
+# The three stores Payments dials, in a namespace of their own as a deployment's are (ADR-064).
+# The credentials are Compose's local defaults (§14.1). cluster.py puts the image names in; a doubled dollar is one.
+apiVersion: v1
+kind: Service
+metadata: { name: sql, namespace: stores }
+spec:
+  selector: { app: sql }
+  ports: [ { port: 1433 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sql, namespace: stores }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: sql } }
+  template:
+    metadata: { labels: { app: sql } }
+    spec:
+      containers:
+        - name: sql
+          image: ${sql_image}
+          imagePullPolicy: Never
+          env:
+            - { name: ACCEPT_EULA, value: "Y" }
+            - { name: MSSQL_PID, value: Developer }
+            - { name: MSSQL_SA_PASSWORD, value: "${sql_password}" }
+            - { name: MSSQL_MEMORY_LIMIT_MB, value: "2048" }
+          ports: [ { containerPort: 1433 } ]
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -b -Q "SELECT 1"
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          volumeMounts:
+            - { name: config, mountPath: /var/opt/mssql/mssql.conf, subPath: mssql.conf }
+            - { name: tls, mountPath: /tls, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: store-config }
+        - name: tls
+          secret: { secretName: store-tls }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rabbitmq, namespace: stores }
+spec:
+  selector: { app: rabbitmq }
+  ports: [ { port: 5671 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rabbitmq, namespace: stores }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: rabbitmq } }
+  template:
+    metadata: { labels: { app: rabbitmq } }
+    spec:
+      hostname: rabbitmq
+      # Without it the kubelet's RABBITMQ_PORT is read as the broker's own setting.
+      enableServiceLinks: false
+      containers:
+        - name: rabbitmq
+          image: ${rabbitmq_image}
+          imagePullPolicy: Never
+          ports: [ { containerPort: 5671 } ]
+          readinessProbe:
+            tcpSocket: { port: 5671 }
+            periodSeconds: 3
+            failureThreshold: 60
+          volumeMounts:
+            - { name: config, mountPath: /etc/rabbitmq/conf.d/40-tls.conf, subPath: 40-tls.conf }
+            - { name: tls, mountPath: /tls, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: store-config }
+        - name: tls
+          secret: { secretName: store-tls }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: keycloak, namespace: stores }
+spec:
+  selector: { app: keycloak }
+  ports: [ { port: 8443 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: keycloak, namespace: stores }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: keycloak } }
+  template:
+    metadata: { labels: { app: keycloak } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: keycloak
+          image: ${keycloak_image}
+          imagePullPolicy: Never
+          args: [ start-dev, --import-realm ]
+          env:
+            # One issuer whoever asks: the token is fetched through a port-forward and judged inside the cluster.
+            - { name: KC_HOSTNAME, value: "https://keycloak.stores:8443" }
+            - { name: KC_HTTPS_CERTIFICATE_FILE, value: /tls/tls.crt }
+            - { name: KC_HTTPS_CERTIFICATE_KEY_FILE, value: /tls/tls.key }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+            # The realm's phone sign-in will not start without its provider's options (ADR-303); nothing texts here.
+            - { name: KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_BASE_URL, value: "http://sms-simulator/" }
+            - { name: KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_API_KEY, value: local-dev-sms }
+            - { name: KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__COUNTRY_CODES, value: "999" }
+          ports: [ { containerPort: 8443 }, { containerPort: 9000 } ]
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 9000, scheme: HTTPS }
+            periodSeconds: 5
+            failureThreshold: 60
+          volumeMounts:
+            - { name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }
+            - { name: tls, mountPath: /tls, readOnly: true }
+      volumes:
+        - name: realm
+          configMap: { name: realm }
+        - name: tls
+          secret: { secretName: store-tls }
