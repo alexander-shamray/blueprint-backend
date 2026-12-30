@@ -12,10 +12,10 @@ run the running version, and *What it does not claim* says what only that can fi
 
 | Definition | Read from | Refused |
 |---|---|---|
-| Schema | Each EF Core model snapshot at both revisions, and the migrations only the change has | A table or column the running version still maps, removed or renamed; a type it cannot read and write; a column that may now be null, or no longer may; a required column with no default; a default taken away; a unique index, a check constraint or a foreign key over columns it already writes |
-| Stored values | Every enum a column stores by name, `HasConversion<string>()`, and every class of string constants in `Common.Contracts` | A member removed; a member the running version does not declare, where the change also writes it |
+| Schema | Each EF Core model snapshot at both revisions, and the migrations only the change has | A table or column the running version still maps, removed or renamed; a type it cannot read and write; a column that may now be null, or no longer may; a required column with no default, or its default taken away; a key, a unique index or a foreign key its rows may not satisfy; a check constraint over columns it already writes |
+| Stored values | Every enum a column stores by name, `HasConversion<string>()`, and every class of string constants in `Common.Contracts` | A member the running version writes, removed, or its text changed; a member it does not declare, where the change also writes it |
 | Messages | Every `contract-shapes.json` ([§12.6](../../docs/backend-architecture/12-test-strategy.md)) at both revisions | What `ContractShapeTests` calls a break, judged against the running version's record, so replacing the record in the same change hides nothing |
-| gRPC | Every `.proto` under `src/` | An RPC, a message, a field number or an enum number removed, or changed in type |
+| gRPC | Every `.proto` under `src/` | An RPC, a message, a field number or an enum number removed, or a field or an RPC changed in type |
 
 **The snapshots are compared, not the migrations.** A column the running version's snapshot no longer maps may be
 dropped, which is the last step of an expand and contract, and a column dropped and made again in one change is no
@@ -24,15 +24,17 @@ database.
 
 **A value is refused where it is written, not where it is declared.** The order that avoids the break is a version that
 declares and handles the value and then one that writes it, and both of those pass. A use counts as a write where the
-member is assigned, returned, a branch's result or a call's argument, and as a question in a comparison or a pattern.
+member is assigned, returned, a branch's result, a call's argument or SQL's new value, and as a question in a comparison
+or a pattern. A tuple and a `nameof` are judged by where they stand. A call that only asks is taken for a write.
 
 **Nothing here lists a service.** Snapshots, records and `.proto` files are found by their names, and an owner is the
 directory a path sits in, so a new service is read from its first migration. The suite holds that every folder of
-migrations has a snapshot the gate reads whole.
+migrations has a snapshot the gate reads whole. A service removed whole is no break, since none of it is left to roll.
 
 ## What it does not claim
 
-- **SQL written by hand in a migration is not read.** `check` names each such migration beside its verdict.
+- **SQL written by hand in a migration is not read, nor is a check constraint over a new column judged.** `check` names
+  each beside its verdict.
 - **OpenAPI is not compared**: no document of it is in the tree.
 - **A value that is read and misunderstood is not seen.** A new column an older replica ignores, or an enum stored as a
   number, breaks nothing it can read here.
@@ -50,4 +52,5 @@ ADR-440 asks for, since without one a deliberate break could not pass.
 - `check --base <revision>` compares `--head`, `HEAD` unless named, with the running version. It exits 1 on a refusal
   and 2 on anything it could not read, which is never a pass.
 - `history --since <revision>` says what `check` would have answered to each past push, a pull request's commits taken
-  as one by their `PR:` trailers, and always exits 0. `--jobs` shares the range between processes.
+  as one by their `PR:` trailers. It exits 0 however many it finds refused, and 2 on what it could not read. `--jobs`
+  shares the range between processes.
