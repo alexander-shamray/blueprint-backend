@@ -110,10 +110,6 @@ spec:
             - { name: KC_HTTPS_CERTIFICATE_FILE, value: /tls/tls.crt }
             - { name: KC_HTTPS_CERTIFICATE_KEY_FILE, value: /tls/tls.key }
             - { name: KC_HEALTH_ENABLED, value: "true" }
-            # The realm's phone sign-in will not start without its provider's options (ADR-303); nothing texts here.
-            - { name: KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_BASE_URL, value: "http://sms-simulator/" }
-            - { name: KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__SMS_API_KEY, value: local-dev-sms }
-            - { name: KC_SPI_AUTHENTICATOR__PHONE_SIGN_IN__COUNTRY_CODES, value: "999" }
           ports: [ { containerPort: 8443 }, { containerPort: 9000 } ]
           readinessProbe:
             httpGet: { path: /health/ready, port: 9000, scheme: HTTPS }
