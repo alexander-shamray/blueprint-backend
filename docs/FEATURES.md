@@ -327,7 +327,9 @@ is designed and not running, or is off until a deployment turns it on, says so.
 ## Adopting it
 
 - A scaffold that renders a service from a template and wires it in, and its
-  inverse that takes out any service but Catalog, the template itself
+  inverse that takes out any service but Catalog, the template itself, and the
+  shared tests that need it; what CI proves of that is
+  [ADR-438](backend-architecture/adr/ADR-438-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)'s
   ([`tools/new-service/`](../tools/new-service/README.md),
   [`tools/remove-service/`](../tools/remove-service/README.md)).
 - Neutral protocols for the payment provider, the carrier, the SMS provider

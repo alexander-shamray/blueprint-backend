@@ -222,12 +222,13 @@ writes on Linux.
 
 **The limit counts a container image's pull, so CI makes the pulls first.** A
 suite that waits on a slow registry ends no test, and is ended as a hang that
-names none. Each integration shard, and the scaffold's job for the composite
-host, therefore pulls what its suites start in a step before them, each pull
+names none. Each integration shard, the scaffold's job for the composite
+host and `removal-build` therefore pulls what its suites start in a step before them, each pull
 ended and tried again if it stalls, so a registry that stays slow fails that
 step and names the image. `pulls` in `ci.yml`'s `integration` matrix holds a
 shard's names, and a step after the suites fails the job if one of them pulled
-an image left out, so a fixture that starts a new image adds it there.
+an image left out, so a fixture that starts a new image adds it there, and one
+in a `Platform.*` suite to `removal-build`'s pull too.
 Testcontainers' own reaper image is the exception.
 Locally, the first run after an image moves still pulls inside the limit, and
 `docker pull` beforehand avoids it.
@@ -741,13 +742,17 @@ repository. They run on stdlib Python with no SDK, which means they inspect
 text and never build what they render — so a Catalog test using a helper the
 scaffold removes renders into a service that does not compile with every test
 green. A change touching `tests/Catalog.*` is not verified until a scaffolded
-service has been built; `docs/repo-map.md` carries the four commands and the
+service has been built; `docs/repo-map.md` carries the commands and the
 cleanup.
 
 `tools/remove-service/` is the scaffold's inverse, and its suite is the other
 half of the scaffold's table: it renders a service into a copy, removes it and
 compares every file, so a shared file `new_service.py` learns to edit fails
-there until `remove_service.py` reverts it. It runs without a daemon or an SDK:
+there until `remove_service.py` reverts it. It runs without a daemon or an SDK,
+so it does not say that what is left compiles: CI's `removal-build` does, for
+each service [ADR-438](backend-architecture/adr/ADR-438-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)
+covers. A file of a shared test project that names a service's types goes with
+the service, so a test another service needs belongs in a file of its own.
 
 ```bash
 cd tools/remove-service && py -3.14 -m unittest

@@ -177,7 +177,9 @@ Platform.slnx                the solution, and the only list of its projects
                              renders a service in each mode, COMPILES it and
                              runs its architecture tests, because the
                              scaffold suite reads text and an SDK in that job
-                             would cost every run. The job list is the file's
+                             would cost every run; and `removal-build`, which
+                             removes each service ADR-438 covers and builds
+                             and tests what is left. The job list is the file's
                              own. Unfiltered at its trigger, filtered per job
                              inside
 .github/workflows/compose.yml  smoke path-filtered by the file's own list, as
@@ -434,9 +436,10 @@ tools/quality-sets/          what earlier sweeps and reviewers found, and
                              the recall of a run against it; stdlib Python
                              with a suite, for docs/token-plan.md
 tools/remove-service/        the scaffold's inverse: deletes a service and
-                             reverts the splices tools/new-service made, then
-                             lists what still names it; its suite renders a
-                             service, removes it and compares the tree
+                             reverts the splices tools/new-service made, cuts
+                             the shared test projects, then lists what still
+                             names it; its suite renders a service, removes it
+                             and compares the tree
 tools/suite-budget/          the review helpers' suite run a module at a
                              time against a ceiling each, on Windows, where
                              CI's Linux job cannot time it; stdlib Python
@@ -838,12 +841,12 @@ The suite runs on stdlib Python with no SDK, so it renders a service and
 inspects the text — it never builds one. A Catalog test using a helper the
 scaffold *removes* renders into a service that does not compile with every test
 green. **A change touching `tests/Catalog.*` is not verified until a scaffolded
-service has been built**, which is four commands and a cleanup.
+service has been built**, which is two commands and a cleanup.
 
 **CI does this too, in a `scaffold-build` job of its own**, so the class is
 caught on the pull request rather than in six months. That does not retire the
 block below: the job renders `Yankee`, and an `Xray` worker beside it, and
-builds them after the fact, where running these four locally is how you find
+builds them after the fact, where running these locally is how you find
 out before pushing — and the cleanup half exists only here, because the runner
 discards its checkout.
 
