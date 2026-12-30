@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-#
-# Renders every chart under deploy/helm and asserts what §15.3, §15.4 and
-# §7.4 say comes out — the Helm analogue of the Compose smoke (§15.1), run
-# by CI on a path filter and by a person before pushing a chart change. It
-# deploys nothing and reaches no cluster: `helm template` renders locally, and
-# schema validation against a live API server is left to what §15.1 names.
-#
-#   HELM=/path/to/helm bash deploy/helm/smoke.sh
-#
-# `helm` from PATH when HELM is unset. Requires helm 3.
+# Renders every chart under deploy/helm and asserts what §15.3, §15.4 and §7.4 say comes out. It deploys nothing and
+# reaches no cluster, so what a live API server makes of a chart is left to what §15.1 names.
+# HELM=/path/to/helm bash deploy/helm/smoke.sh; `helm` from PATH when unset. Requires helm 3.
 set -euo pipefail
 
 HELM="${HELM:-helm}"
