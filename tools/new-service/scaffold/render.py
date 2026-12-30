@@ -941,7 +941,7 @@ def sort_usings(text: str) -> str:
 
 
 def next_migration_id(migration_id: str, minutes: int = 1) -> str:
-    """The id `minutes` after the given one, keeping EF's 14-digit shape.
+    """The id `minutes` after the given one, or before it when negative, keeping EF's 14-digit shape.
 
     Parsed and re-formatted, as `int(...) + 1` breaks at every boundary.
     `strptime` and year 9999 raise errors that become a ScaffoldError.
@@ -956,13 +956,27 @@ def next_migration_id(migration_id: str, minutes: int = 1) -> str:
     return stamp.strftime("%Y%m%d%H%M%S")
 
 
+def last_migration_offset(pure_consumer: bool) -> int:
+    """The position in TEMPLATE_MIGRATIONS of the last migration the mode copies."""
+    return max(
+        index for index, shape in enumerate(TEMPLATE_MIGRATIONS)
+        if not (pure_consumer and shape in PURE_CONSUMER_MIGRATIONS))
+
+
+def default_migration_id(now: datetime, pure_consumer: bool) -> str:
+    """The InitialCreate id that dates the mode's last template migration `now`.
+
+    A later date would sort the team's first migration among the template's,
+    where `dotnet ef migrations remove` takes the wrong one.
+    """
+    return next_migration_id(now.strftime("%Y%m%d%H%M%S"), -last_migration_offset(pure_consumer))
+
+
 def render_projects(repo_root: Path, names: Names, migration_id: str, labels: tuple[str, ...]) -> dict[str, str]:
     """The projects §4.1 gives the mode, the marker where one is owed, the migration and its snapshot."""
     created: dict[str, str] = {}
     csharp_newline = ""
-    last_copied = max(
-        index for index, shape in enumerate(TEMPLATE_MIGRATIONS)
-        if not (names.pure_consumer and shape in PURE_CONSUMER_MIGRATIONS))
+    last_copied = last_migration_offset(names.pure_consumer)
 
     for relative in classify(repo_root, labels):
         if names.pure_consumer and pure_consumer_omits(relative):

@@ -23,6 +23,7 @@ from scaffold.render import (
     REDIS_USERS,
     TEMPLATE_TOKEN,
     compose_unit,
+    default_migration_id,
     render_projects,
     render_service_compose,
     update_broker_definitions,
@@ -405,7 +406,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--migration-id",
         default=None,
-        help="the InitialCreate migration id (default: the current UTC timestamp)",
+        help=(
+            "the InitialCreate migration id, each later one a minute on (default: the one that "
+            "dates the last template migration at the current UTC time)"
+        ),
     )
     parser.add_argument(
         "--verify",
@@ -437,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.name is None:
         parser.error("the service name is required")
 
-    migration_id = args.migration_id or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    migration_id = args.migration_id or default_migration_id(datetime.now(timezone.utc), args.pure_consumer)
     try:
         host = WORKER_HOST if args.worker or args.pure_consumer else API_HOST
         rendered = plan(args.repo_root, args.name, args.port, migration_id, host, args.pure_consumer)
