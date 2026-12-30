@@ -233,7 +233,6 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
     [InlineData(nameof(OrderFulfilmentSaga.Confirmed), typeof(OrderCancelled))]
     [InlineData(nameof(OrderFulfilmentSaga.Confirmed), typeof(StockReleased))]
     [InlineData(nameof(OrderFulfilmentSaga.Compensating), typeof(PaymentDeclined))]
-    [InlineData(nameof(OrderFulfilmentSaga.Compensating), typeof(PaymentAuthorisationExpired))]
     public async Task A_branch_whose_loss_only_delays_an_order_is_left_to_the_sagas_own_tests(
         string state,
         Type message) =>
@@ -270,6 +269,16 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             found.Losses.Single(loss => loss.Rule == UntoldDespatch).Steps,
             TestContext.Current.CancellationToken);
     }
+
+    // Without the branch an instance waits for ever on a verdict that never comes, and here one always does.
+    [Fact(Timeout = SearchLimit)]
+    public async Task A_wait_for_Payments_with_no_end_is_not_noticed_as_the_modelled_Payments_always_answers() =>
+        (await IsNoticedAsync(
+            new SagaFaults
+            {
+                Ignored = [new(nameof(OrderFulfilmentSaga.Compensating), typeof(PaymentAuthorisationExpired))]
+            },
+            TestContext.Current.CancellationToken)).ShouldBeFalse();
 
     private static bool IsUntold(SagaEnding<OrderFulfilmentWorld> end) =>
         !end.World.IsReviewed && end.Faulted.Count == 0;
