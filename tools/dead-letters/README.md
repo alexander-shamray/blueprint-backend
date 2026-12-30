@@ -132,7 +132,7 @@ exchange — those carry capitals, dots and a colon — so the account cannot
 forge an event to every subscriber; no `MassTransit:` exchange; no `_delay`
 exchange, which is ADR-021's scheduler; and not `amq.default`, the default
 exchange, whose write reaches every queue by name. Measured on
-`rabbitmq:4.1-management-alpine` with this grant: a publish through
+`rabbitmq:4.4-management-alpine` with this grant: a publish through
 `amq.default`, a `get` on `ordering-commands`, a queue declare and a read of
 `/api/users` were each refused, and a replay preserved id, headers and body.
 

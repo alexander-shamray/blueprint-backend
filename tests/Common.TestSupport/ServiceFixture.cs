@@ -199,7 +199,7 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
                 .WithDockerfile("Dockerfile")
                 // A name of this service's own: Testcontainers writes the build context to a file named after
                 // the image, and two suites building one name at once race on that file.
-                .WithName($"ashamray-test-broker-{_schema}:4.1-delayed")
+                .WithName($"ashamray-test-broker-{_schema}:4.4-delayed")
                 .WithCleanUp(false)
                 .Build();
 
