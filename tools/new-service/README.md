@@ -338,7 +338,12 @@ run. `Path.read_text(newline=…)` cost a CI round exactly that way while CI pin
 a version without it, which is why the version is spelt into the command instead
 of being mentioned underneath it.
 
-They run against the **real repository**: `plan()` renders from the checkout
+The tests of `--verify` against Shipping's scaffold commit read this repository's
+history. A copy without it, a shallow clone or an unpacked archive, skips those
+and runs the rest. Where `CI` is set they fail instead, so the check cannot switch
+itself off there.
+
+The suite runs against the **real repository**: `plan()` renders from the checkout
 and returns a value, and `apply()` is the only thing that touches disk — which
 is why they can. That is deliberate. The design
 has no template directory — the template is Catalog itself, so there is one
