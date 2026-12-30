@@ -125,6 +125,12 @@ public sealed class SagaExplorerTests
         Should.Throw<UnknownStateException>(() => ExploreAsync(
             new LoanSaga(faultsLateReturn: true),
             new SagaSearch { Planted = new() { Ignored = [new("Nowhere", typeof(BookReturned))] } }));
+        Should.Throw<ArgumentException>(() => ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { Ignored = [new(nameof(LoanSaga.Out), typeof(HandOver))] } }));
+        Should.Throw<ArgumentException>(() => ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { DiscardedWithNoInstance = [typeof(HandOver)] } }));
     }
 
     [Fact]
