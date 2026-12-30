@@ -1,3 +1,4 @@
+// Removed with: Inventory, Notifications, Ordering, Payments, Privacy, Receipts, Shipping
 using System.Reflection;
 using MassTransit;
 using Ordering.Application.Tests;

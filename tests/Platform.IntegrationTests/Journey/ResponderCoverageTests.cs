@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
+using Common.TestSupport;
 using Privacy.TestSupport;
-using Shipping.TestSupport;
 using Shouldly;
 using Xunit;
 
@@ -67,7 +67,7 @@ public sealed partial class ResponderCoverageTests
 
     private static string[] ComposeResponders()
     {
-        string text = File.ReadAllText(Path.Combine(SimulatorMappings.RepositoryRoot(), ComposeFile));
+        string text = File.ReadAllText(Path.Combine(ComposeImage.RepositoryRoot(), ComposeFile));
         string[] responders = [.. ComposeResponder().Matches(text).Select(m => m.Groups[1].Value)];
 
         responders.ShouldNotBeEmpty($"{ComposeFile} declares no Privacy__Responders__n");
@@ -77,7 +77,7 @@ public sealed partial class ResponderCoverageTests
 
     private static string[] HelmResponders()
     {
-        string text = File.ReadAllText(Path.Combine(SimulatorMappings.RepositoryRoot(), HelmSmokeFile));
+        string text = File.ReadAllText(Path.Combine(ComposeImage.RepositoryRoot(), HelmSmokeFile));
         Match declared = HelmHolders().Match(text);
 
         declared.Success.ShouldBeTrue($"{HelmSmokeFile} declares no PRIVACY_HOLDERS");
@@ -102,7 +102,7 @@ public sealed partial class ResponderCoverageTests
                 ? (pair.f, pair.Item2.Groups[1].Value)
                 : throw new InvalidOperationException($"{pair.f} declares no `const string Responder`."));
 
-    private static string Source() => Path.Combine(SimulatorMappings.RepositoryRoot(), "src");
+    private static string Source() => Path.Combine(ComposeImage.RepositoryRoot(), "src");
 
     [GeneratedRegex(@"Privacy__Responders__\d+:\s*""([^""]+)""")]
     private static partial Regex ComposeResponder();

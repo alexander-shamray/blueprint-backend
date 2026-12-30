@@ -8,8 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Notifications.Application.Preferences;
 using Notifications.Application.Rendering;
-using Shipping.Application.Addresses;
-using Shipping.Domain.Shipments;
 using Shouldly;
 using WebBff::Catalog.Pricing.V1;
 using WebBff::Inventory.Stock.V1;
@@ -31,7 +29,7 @@ namespace Platform.Composite.Tests;
 /// for its real caller's client as the same call does over the wire.</summary>
 [Collection(nameof(CompositeCollection))]
 [Trait("Category", "Integration")]
-public sealed class InProcessParityTests(CompositeWorld world)
+public sealed partial class InProcessParityTests(CompositeWorld world)
 {
     public const string GetPrices = "/catalog.pricing.v1.Pricing/GetPrices";
     public const string SearchPrices = "/catalog.pricing.v1.Pricing/SearchPrices";
@@ -48,7 +46,7 @@ public sealed class InProcessParityTests(CompositeWorld world)
     private const string Applied = "\"outcome\": \"APPLIED\"";
 
     /// <summary>Every case, by the method it calls: the list a gRPC method added to any host has to join.</summary>
-    private static readonly ParityCase[] Parity =
+    private static readonly List<ParityCase> Parity = WithOwned(
     [
         new(
             GetPrices,
@@ -188,37 +186,6 @@ public sealed class InProcessParityTests(CompositeWorld world)
             (world, _, run) => SetAsync(world, run, TemplateKeys.OrderConfirmed, ConsentVocabulary.Push, NotAGuid)),
 
         new(
-            GetDeliveryAddress,
-            "a placed order's address is read by the service account the realm gave the permission",
-            "1 Test Street",
-            (world, seed, _) => AddressAsync(world, seed.Order)),
-        new(
-            GetDeliveryAddress,
-            "a service account the realm gave no permission is refused by the owner's policy",
-            "PermissionDenied: ",
-            async (world, seed, _) =>
-            {
-                CompositeWorld.Grant("shipping-worker");
-                try
-                {
-                    return await AddressAsync(world, seed.Order);
-                }
-                catch (AddressSourceRefusedException refused) when (refused.InnerException is RpcException ended)
-                {
-                    return $"{ended.StatusCode}: {ended.Status.Detail}";
-                }
-                finally
-                {
-                    CompositeWorld.Grant("shipping-worker", CompositeWorld.DeliveryAddress);
-                }
-            }),
-        new(
-            GetDeliveryAddress,
-            "an order that does not exist is not found",
-            nameof(AddressLookup.NoSuchOrder),
-            (world, _, _) => AddressAsync(world, Guid.CreateVersion7())),
-
-        new(
             GetRegularPurchases,
             "a buyer's turn reads the buyer's own profile",
             "\"recorded\": true",
@@ -228,7 +195,17 @@ public sealed class InProcessParityTests(CompositeWorld world)
             "a turn whose token lacks the permission is refused by the owner's policy",
             "PermissionDenied: ",
             (world, _, run) => RegularPurchasesAsync(world, run))
-    ];
+    ]);
+
+    // Implemented in the file named after the service, which tools/remove-service deletes with it (ADR-438).
+    static partial void AddShipping(List<ParityCase> cases);
+
+    private static List<ParityCase> WithOwned(List<ParityCase> cases)
+    {
+        AddShipping(cases);
+
+        return cases;
+    }
 
     public static TheoryData<string, string> Cases
     {
@@ -273,7 +250,9 @@ public sealed class InProcessParityTests(CompositeWorld world)
             "because InProcessMethod answers a unary method alone (ADR-227). Teach it the method's shape, with a " +
             "case here that compares it with the wire.");
 
-        string[] uncovered = [.. mapped.Keys.Except(Parity.Select(parity => parity.Method)).Order()];
+        // The address read has one caller (ADR-052), so a tree without that host has no client to compare.
+        string[] uncalled = HostTable.All.Any(row => row.Key == "shipping-worker") ? [] : [GetDeliveryAddress];
+        string[] uncovered = [.. mapped.Keys.Except(Parity.Select(parity => parity.Method)).Except(uncalled).Order()];
         uncovered.ShouldBeEmpty(
             $"{string.Join(", ", uncovered)}: a gRPC method a host maps with no case in " +
             $"{nameof(InProcessParityTests)}.{nameof(Parity)}. The composite host answers it in process " +
@@ -456,17 +435,6 @@ public sealed class InProcessParityTests(CompositeWorld world)
             () => BffClient<RegularPurchasesClient>(world, RegularPurchasesHop.ClientName)
                 .GetAsync(new GetRegularPurchasesRequest())
                 .ResponseAsync));
-
-    // Shipping's own port over its client, which is the only caller the read has (ADR-052).
-    private static async Task<string> AddressAsync(CompositeWorld world, Guid order)
-    {
-        await using AsyncServiceScope scope = world.Composite.Hosts["shipping-worker"].Services.CreateAsyncScope();
-        AddressLookup lookup = await scope.ServiceProvider
-            .GetRequiredService<IDeliveryAddressSource>()
-            .GetAsync(new OrderId(order), TestContext.Current.CancellationToken);
-
-        return lookup.ToString();
-    }
 
     private static TClient BffClient<TClient>(CompositeWorld world, string name)
         where TClient : class =>

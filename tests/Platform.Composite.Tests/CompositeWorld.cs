@@ -39,11 +39,6 @@ using FakeProductImageStore = Catalog.TestSupport.FakeProductImageStore;
 using Mailpit = Notifications.TestSupport.Mailpit;
 using NotificationsFixture = Notifications.TestSupport.ServiceFixture;
 using NotificationsWorkerFactory = Notifications.TestSupport.NotificationsWorkerFactory;
-using PaymentsMappings = Payments.TestSupport.SimulatorMappings;
-using ReceiptsApiFactory = Receipts.TestSupport.ReceiptsApiFactory;
-using ReceiptsMappings = Receipts.TestSupport.SimulatorMappings;
-using ShippingMappings = Shipping.TestSupport.SimulatorMappings;
-using ShippingWorkerFactory = Shipping.TestSupport.ShippingWorkerFactory;
 using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
 
 namespace Platform.Composite.Tests;
@@ -95,11 +90,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private RabbitMqContainer? _broker;
     private CompositeHost? _composite;
     private Task<int>? _run;
-    private WireMockServer? _provider;
-    private WireMockServer? _carrier;
-
-    private WireMockServer? _fiscalChannel;
     private WireMockServer? _contacts;
+
+    // Each service's own simulators, by their mappings: started when its settings first ask, stopped with the world.
+    private readonly Dictionary<string, WireMockServer> _simulators = [];
 
     /// <summary>The relay every notice leaves by.</summary>
     public Mailpit Relay { get; } = Mailpit.Plain();
@@ -126,7 +120,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     // Named as the broker permission gate reads it: a fixture that builds §14.1's image from its own context.
     private static string BrokerContextPath() =>
-        Path.Combine(PaymentsMappings.RepositoryRoot(), "deploy", "compose", "rabbitmq");
+        Path.Combine(ComposeImage.RepositoryRoot(), "deploy", "compose", "rabbitmq");
 
     public async ValueTask InitializeAsync()
     {
@@ -154,9 +148,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             DaemonRetry.StartAsync(_coordination, ct),
             Relay.StartAsync(ct));
 
-        _provider = Simulator(PaymentsMappings.Directory());
-        _carrier = Simulator(ShippingMappings.Directory());
-        _fiscalChannel = Simulator(ReceiptsMappings.Directory());
         _contacts = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
 
         // The shipped §7.4 jobs, one a database, as the Compose file runs them before the one service.
@@ -196,10 +187,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             await _composite.DisposeAsync();
 
         _shutdown.Dispose();
-        _provider?.Stop();
-        _carrier?.Stop();
-        _fiscalChannel?.Stop();
         _contacts?.Stop();
+
+        foreach (WireMockServer simulator in _simulators.Values)
+            simulator.Stop();
 
         await Relay.DisposeAsync();
         await _coordination.DisposeAsync();
@@ -544,13 +535,13 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         yield return ("catalog-api", "ProductImages:Store:PublicBaseUrl", FakeProductImageStore.PublicBase);
 
-        // Both of Payments' hosts name the channel: the worker asks the provider too (ADR-252).
-        foreach (string host in (string[])["payments-api", "payments-worker"])
-        {
-            yield return (host, "Payments:DefaultChannel", "default");
-            yield return (host, "Payments:Channels:default:BaseUrl", _provider!.Urls[0] + "/");
-            yield return (host, "Payments:Channels:default:ApiKey", LocalPassword("psp"));
-        }
+        List<(string Host, string Key, string Value)> owned = [];
+        AddPayments(owned);
+        AddShipping(owned);
+        AddReceipts(owned);
+
+        foreach ((string Host, string Key, string Value) setting in owned)
+            yield return setting;
 
         foreach (string host in Callers)
         {
@@ -559,22 +550,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             yield return (host, "Identity:Client:ClientSecret", NotASecret);
             yield return (host, "Identity:Client:Scope", "commerce-api");
         }
-
-        yield return ("shipping-worker", "Carrier:BaseUrl", _carrier!.Urls[0] + "/");
-        yield return ("shipping-worker", "Carrier:ApiKey", ShippingWorkerFactory.LocalCarrierApiKey);
-        const string shipping = "shipping-worker";
-        yield return (shipping, "Jurisdiction:AddressRetention", ShippingWorkerFactory.InventedAddressRetention);
-        yield return (shipping, "Jurisdiction:TrackingRetention", ShippingWorkerFactory.InventedTrackingRetention);
-        yield return ("shipping-worker", "Fulfilment:GiveUpAge", ShippingWorkerFactory.InventedGiveUpAge);
-
-        yield return ("receipts-api", "Fiscal:BaseUrl", _fiscalChannel!.Urls[0] + "/");
-        yield return ("receipts-api", "Fiscal:ApiKey", ReceiptsApiFactory.LocalFiscalKey);
-        yield return ("receipts-api", "Fiscal:SellerName", ReceiptsApiFactory.SellerName);
-        yield return ("receipts-api", "Fiscal:SellerTaxId", ReceiptsApiFactory.SellerTaxId);
-        yield return (
-            "receipts-api",
-            "Jurisdiction:ReceiptRetention",
-            ReceiptsApiFactory.InventedReceiptRetention);
 
         string[] responders = ["ordering", "payments", "shipping", "notifications", "bff", "receipts"];
         for (int i = 0; i < responders.Length; i++)
@@ -607,7 +582,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private const string NotASecret = "not-a-real-secret";
 
     private static readonly IReadOnlyList<UnitConnection> Units =
-        UnitConnections.Read(PaymentsMappings.RepositoryRoot());
+        UnitConnections.Read(ComposeImage.RepositoryRoot());
 
     private string Sql(string database) =>
         new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = database }.ConnectionString;
@@ -622,13 +597,25 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     private static string LocalPassword(string service) => $"local-dev-{service}";
 
-    private static WireMockServer Simulator(string mappings)
-    {
-        // Loopback, not every interface, which a workstation firewall stops to ask about.
-        WireMockServer server = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
-        server.ReadStaticMappings(mappings);
+    // Each implemented in the file named after its service, which tools/remove-service deletes with the service: a
+    // call to a partial method with no body compiles to nothing (ADR-438).
+    partial void AddPayments(List<(string Host, string Key, string Value)> settings);
 
-        return server;
+    partial void AddShipping(List<(string Host, string Key, string Value)> settings);
+
+    partial void AddReceipts(List<(string Host, string Key, string Value)> settings);
+
+    private string Simulator(string mappings)
+    {
+        if (!_simulators.TryGetValue(mappings, out WireMockServer? server))
+        {
+            // Loopback, not every interface, which a workstation firewall stops to ask about.
+            server = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
+            server.ReadStaticMappings(mappings);
+            _simulators[mappings] = server;
+        }
+
+        return server.Urls[0] + "/";
     }
 
     private static string Free(Dictionary<string, int> moved, List<TcpListener> held, string port)
