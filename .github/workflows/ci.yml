@@ -342,6 +342,11 @@ jobs:
       - name: Appendix A indexes each ADR file once, in number order
         run: python .github/adr-index-gate/adr_index_gate.py
 
+      # The suite alone: what it checks is other projects' releases, which pin-age.yml reads on a schedule.
+      - name: Test the pin-age check
+        working-directory: .github/pin-age
+        run: python -m unittest
+
   # The other gates read workflows as text; this checks expressions, step
   # outputs, action inputs and `run:` shells, as signing steps run only on main.
   # The binary is pinned and checked against its release's published digest. It

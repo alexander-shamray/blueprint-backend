@@ -335,6 +335,10 @@ Platform.slnx                the solution, and the only list of its projects
                              open one (ADR-209). Every other restore warns,
                              but ci.yml's build for a change that could move
                              a package
+.github/workflows/pin-age.yml  the age of the pins moved by hand, weekly and
+                             on dispatch, filing a tracker issue when one is
+                             behind its releases, or commenting on the open
+                             one
 .github/workflows/codeql.yml  code scanning in advanced setup, the default
                              setup switched off: a pull request analyses
                              only the languages whose files it changed, read
@@ -379,6 +383,8 @@ Platform.slnx                the solution, and the only list of its projects
                              `stage-gate` in ci.yml waits on the job
 .github/actionlint.yaml      what that check is told to pass: a key GitHub
                              added after the pinned version, in one file
+.github/pin-age/             the check pin-age.yml runs, laid out like a gate
+                             and not one: its README owns the pins it reads
 .github/coverage/            the domain-coverage reporter, laid out like a
                              gate — script, suite, README — and not one: it
                              reports and never fails on a figure
