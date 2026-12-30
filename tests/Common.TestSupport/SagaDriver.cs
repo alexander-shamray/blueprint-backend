@@ -20,9 +20,13 @@ internal sealed class SagaDriver<TSaga>
 
     private readonly SagaStateMachine<TSaga> _machine;
 
-    private readonly IReadOnlyCollection<Type> _discardedWithNoInstance;
+    private readonly SagaFaults _planted;
 
-    public SagaDriver(SagaStateMachine<TSaga> machine, IReadOnlyCollection<Type> discardedWithNoInstance)
+    private readonly PropertyInfo[] _unrecorded;
+
+    private readonly Dictionary<SagaBranch, Func<TSaga, bool>> _isIn;
+
+    public SagaDriver(SagaStateMachine<TSaga> machine, SagaFaults planted)
     {
         // An instance is copied as JSON, which leaves such a property behind without a word.
         string[] uncopied =
@@ -41,7 +45,20 @@ internal sealed class SagaDriver<TSaga>
         }
 
         _machine = machine;
-        _discardedWithNoInstance = discardedWithNoInstance;
+        _planted = planted;
+        _unrecorded =
+        [
+            .. planted.Unrecorded.Select(name =>
+                typeof(TSaga).GetProperty(name) ??
+                throw new ArgumentException($"{typeof(TSaga).Name} has no {name}.", nameof(planted)))
+        ];
+        _isIn = planted
+            .Unhandled
+            .Concat(planted.Ignored)
+            .Distinct()
+            .ToDictionary(
+                branch => branch,
+                branch => machine.Accessor.GetStateExpression(machine.GetState(branch.State)).Compile());
         _deliveries = machine
             .Correlations
             .GroupBy(correlation => correlation.DataType)
@@ -117,13 +134,19 @@ internal sealed class SagaDriver<TSaga>
         if (found is null && correlation.Policy.PreInsertInstance(context, out TSaga? inserted))
             found = inserted;
 
+        if (found is not null && PlantedIn(_planted.Unhandled, typeof(T), found) is { } removed)
+            throw new UnhandledEventException(_machine.Name, correlation.Event.Name, removed.State);
+
+        if (found is not null && PlantedIn(_planted.Ignored, typeof(T), found) is not null)
+            return JsonSerializer.Serialize(found);
+
         if (found is not null)
         {
             await correlation.Policy.Existing(
                 new MassTransit.Context.DefaultSagaConsumeContext<TSaga, T>(context, found),
                 machine);
         }
-        else if (!_discardedWithNoInstance.Contains(typeof(T)))
+        else if (!_planted.DiscardedWithNoInstance.Contains(typeof(T)))
         {
             await correlation.Policy.Missing(context, machine);
         }
@@ -134,8 +157,18 @@ internal sealed class SagaDriver<TSaga>
         if (saga is not null && found is null)
             throw new NotSupportedException($"{typeof(T).Name} started a second instance; a search drives one.");
 
+        if (_unrecorded.Length > 0)
+        {
+            TSaga untouched = Activator.CreateInstance<TSaga>();
+            foreach (PropertyInfo property in _unrecorded)
+                property.SetValue(consumed.Saga, property.GetValue(untouched));
+        }
+
         return consumed.IsCompleted ? null : JsonSerializer.Serialize(consumed.Saga);
     }
+
+    private SagaBranch? PlantedIn(IEnumerable<SagaBranch> branches, Type message, TSaga saga) =>
+        branches.FirstOrDefault(branch => branch.Message == message && _isIn[branch](saga));
 }
 
 /// <summary>What one delivery did; <c>Instance</c> is null where the saga holds none after it.</summary>

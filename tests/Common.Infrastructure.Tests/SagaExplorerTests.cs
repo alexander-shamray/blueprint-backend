@@ -53,9 +53,78 @@ public sealed class SagaExplorerTests
     {
         SagaExploration found = await ExploreAsync(
             new LoanSaga(faultsLateReturn: true),
-            new SagaSearch { DiscardedWithNoInstance = [typeof(BookReturned)] });
+            new SagaSearch { Planted = new() { DiscardedWithNoInstance = [typeof(BookReturned)] } });
 
         found.ShouldFindOnly(LateReturn);
+    }
+
+    [Fact]
+    public async Task A_branch_taken_away_refuses_its_message_and_a_delivery_rule_sees_it()
+    {
+        SagaExploration found = await ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { Unhandled = [new(nameof(LoanSaga.Out), typeof(BookReturned))] } },
+            new SagaDeliveryRule(
+                "a return is refused",
+                taking => taking is { Message: BookReturned, HadInstance: true, Fault: UnhandledEventException }));
+
+        found.ShouldFindOnly("a return is refused");
+        found.Losses.ShouldHaveSingleItem().Steps.Count.ShouldBe(4, found.ToString());
+    }
+
+    [Fact]
+    public async Task A_branch_turned_into_an_ignore_takes_its_message_and_does_nothing()
+    {
+        SagaExploration found = await ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { Ignored = [new(nameof(LoanSaga.Out), typeof(BookReturned))] } });
+
+        found.ShouldFindOnly(LateReturn);
+    }
+
+    [Fact]
+    public async Task A_property_no_longer_recorded_is_as_a_new_instance_has_it()
+    {
+        // Reminded for ever, since each expiry is the first and arms the next, so the saga never gives up a loan.
+        SagaExploration found = await ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { Unrecorded = [nameof(LoanState.IsReminded)] } });
+
+        found.ShouldFindOnly();
+        found.Endings.ShouldNotContain(ending => ending.Contains("IsClosed = False", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_message_taken_twice_is_tried_only_where_the_search_allows_it()
+    {
+        SagaDeliveryRule rule = new(
+            "a second return finds nobody",
+            taking => taking is { Message: BookReturned, IsRepeat: true, HadInstance: false });
+
+        (await ExploreAsync(new LoanSaga(faultsLateReturn: true), deliveryRules: rule)).ShouldFindOnly();
+
+        SagaExploration twice = await ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Duplicates = 1 },
+            rule);
+        twice.ShouldFindOnly(rule.Name);
+        twice
+            .Losses
+            .ShouldHaveSingleItem()
+            .Steps
+            .Count(step => step.Received is BookReturned)
+            .ShouldBe(2, twice.ToString());
+    }
+
+    [Fact]
+    public void A_fault_planted_in_what_the_saga_does_not_have_is_refused()
+    {
+        Should.Throw<ArgumentException>(() => ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { Unrecorded = ["Nothing"] } }));
+        Should.Throw<UnknownStateException>(() => ExploreAsync(
+            new LoanSaga(faultsLateReturn: true),
+            new SagaSearch { Planted = new() { Ignored = [new("Nowhere", typeof(BookReturned))] } }));
     }
 
     [Fact]
@@ -156,8 +225,17 @@ public sealed class SagaExplorerTests
             .Message
             .ShouldContain(nameof(SealedState.Hidden));
 
-    private static Task<SagaExploration> ExploreAsync(LoanSaga saga, SagaSearch? search = null) =>
-        SagaExplorer.ExploreAsync(saga, new Library(), Rules, search, TestContext.Current.CancellationToken);
+    private static Task<SagaExploration> ExploreAsync(
+        LoanSaga saga,
+        SagaSearch? search = null,
+        params SagaDeliveryRule[] deliveryRules) =>
+        SagaExplorer.ExploreAsync(
+            saga,
+            new Library(),
+            Rules,
+            search,
+            deliveryRules,
+            TestContext.Current.CancellationToken);
 
     /// <summary>What the desk and the reader hold.</summary>
     public sealed record Shelf(bool IsOut, bool IsReturned, bool IsClosed);
