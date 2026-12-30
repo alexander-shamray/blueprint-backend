@@ -407,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
         "--migration-id",
         default=None,
         help=(
-            "the InitialCreate migration id, each later one a minute on (default: the one that "
+            "the InitialCreate migration id, which the later ones are spaced from (default: the one that "
             "dates the last template migration at the current UTC time)"
         ),
     )
