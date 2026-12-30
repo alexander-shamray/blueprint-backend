@@ -757,6 +757,9 @@ Points worth noticing:
   methods driven by events should tolerate repetition.
 - **`now` is a parameter.** The domain never reads the clock. This makes every
   time-dependent rule trivially testable without freezing time globally.
+  `BannedSymbols.txt`, in `Common.Domain`, lists the members that read it, and
+  the banned-API analyser fails the build of a Domain project that names one.
+  It never sees a clock reached another way, such as a `Stopwatch`.
 - **Other aggregates are referenced by ID**, never by object. `CustomerId`, not
   `Customer`. This is what keeps the aggregate loadable in one query and the
   transaction boundary honest.
@@ -1164,6 +1167,8 @@ is not private on any entity, `Entity.Id` of `Common.Domain`, which is protected
 refuses another aggregate in a field, a property or a collection of an entity or of anything it holds. It never sees
 one behind a member typed as `object`, as an interface or as a base type that is no aggregate root, and it lets a child
 name its own root, the same aggregate.
+
+The row on `DateTime.UtcNow` is held by the compiler, through the list [§5.4](#54-an-aggregate) names.
 
 ---
 
