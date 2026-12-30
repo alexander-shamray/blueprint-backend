@@ -1,17 +1,20 @@
 namespace Payments.Application.Provider;
 
-/// <summary>A configured channel, as a client choosing one is told of it.</summary>
+/// <summary>A channel an order may name, as a client choosing one is told of it.</summary>
 /// <param name="OnDelivery">Whether the money is collected on delivery, so nothing is held before it (ADR-271).</param>
 public sealed record PaymentChannel(string Name, bool OnDelivery);
 
 /// <summary>The providers this host can reach, each a named registration of the port (ADR-234).</summary>
 public interface IPaymentChannels
 {
-    /// <summary>The channel an intent is opened on where its order names none.</summary>
+    /// <summary>The channel an intent is opened on where its order names none; always an offered one.</summary>
     string Default { get; }
 
-    /// <summary>Every channel configured, in ordinal order of name.</summary>
-    IReadOnlyList<PaymentChannel> Configured { get; }
+    /// <summary>Every channel a new payment may be opened on, in ordinal order of name (ADR-435).</summary>
+    IReadOnlyList<PaymentChannel> Offered { get; }
+
+    /// <summary>Whether a new payment may be opened on that name; one already open asks nothing of this.</summary>
+    bool Offers(string channel);
 
     /// <summary>Whether a channel of that name is configured, without building its adapter.</summary>
     bool Holds(string channel);

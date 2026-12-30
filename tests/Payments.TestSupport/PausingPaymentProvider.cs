@@ -93,7 +93,9 @@ public sealed class PausingPaymentChannels(IPaymentChannels inner, ProviderGateS
 {
     public string Default => inner.Default;
 
-    public IReadOnlyList<PaymentChannel> Configured => inner.Configured;
+    public IReadOnlyList<PaymentChannel> Offered => inner.Offered;
+
+    public bool Offers(string channel) => inner.Offers(channel);
 
     public bool Holds(string channel) => inner.Holds(channel);
 

@@ -113,7 +113,7 @@ public sealed class OpenPaymentHandler(
         if (record is not { IsPlaced: true })
             throw new PaymentOrderNotYetKnownException($"No OrderPlaced has reached Payments for {order}.");
 
-        if (!channels.Holds(channel))
+        if (!channels.Offers(channel))
             return Unknown(command, channel);
 
         // ADR-315: a channel that holds is asked for the authorisation amount; one that does not for the total,
@@ -161,7 +161,7 @@ public sealed class OpenPaymentHandler(
         if (record is not { IsPlaced: true } || accepted is not { Amount: not null })
             throw new PaymentOrderNotYetKnownException($"No accepted supplement has reached Payments for {payment}.");
 
-        if (!channels.Holds(channel))
+        if (!channels.Offers(channel))
             return Unknown(command, channel);
 
         intents.Add(PaymentIntent.Open(payment, command.Amount, command.Currency, channel, clock.GetUtcNow()));
@@ -177,8 +177,8 @@ public sealed class OpenPaymentHandler(
                 false));
     }
 
-    /// <summary>Declines a payment whose order asked for a channel nobody configured: no redelivery would find it, and
-    /// the default is not what the customer chose.</summary>
+    /// <summary>Declines a payment whose order asked for a channel that takes no new payment: no redelivery would
+    /// change that, and the default is not what the customer chose.</summary>
     private Result<OpenedPayment> Unknown(OpenPaymentCommand command, string channel)
     {
         intents.Add(

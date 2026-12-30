@@ -14,12 +14,13 @@ using ProviderRegistration = Payments.Infrastructure.Provider.DependencyInjectio
 
 namespace Payments.Api.Tests;
 
-/// <summary>The channel an order names, on a host with one beside its default: what a client may read, and what
-/// becomes of each name.</summary>
+/// <summary>The channel an order names, on a host with two beside its default, one of them not offered: what a client
+/// may read, and what becomes of each name.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class OrderPaymentChannelTests(ServiceFixture fixture) : IAsyncLifetime
 {
     private const string Cash = "cash";
+    private const string Retiring = "retiring";
 
     private WebApplicationFactory<Program> _host = null!;
 
@@ -30,13 +31,18 @@ public sealed class OrderPaymentChannelTests(ServiceFixture fixture) : IAsyncLif
         await fixture.ResetAsync();
         _host = fixture.DeriveHost(builder => builder
             .UseSetting(ProviderRegistration.KindKey(Cash), ProviderRegistration.OnDeliveryKind)
-            .UseSetting(ProviderRegistration.NotificationSecretKey(Cash), PaymentsApiFactory.LocalNotificationSecret));
+            .UseSetting(ProviderRegistration.NotificationSecretKey(Cash), PaymentsApiFactory.LocalNotificationSecret)
+            .UseSetting(ProviderRegistration.KindKey(Retiring), ProviderRegistration.OnDeliveryKind)
+            .UseSetting(
+                ProviderRegistration.NotificationSecretKey(Retiring),
+                PaymentsApiFactory.LocalNotificationSecret)
+            .UseSetting(ProviderRegistration.OfferedKey(Retiring), "false"));
     }
 
     public async ValueTask DisposeAsync() => await _host.DisposeAsync();
 
     [Fact]
-    public async Task A_customer_reads_which_channels_there_are()
+    public async Task A_customer_reads_which_channels_an_order_may_name()
     {
         using HttpClient client = _host.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
@@ -64,7 +70,8 @@ public sealed class OrderPaymentChannelTests(ServiceFixture fixture) : IAsyncLif
     [InlineData(Cash, Cash, "OnDelivery", 0)]
     [InlineData(null, "default", "Authorised", 1)]
     [InlineData("nobody", "nobody", "Declined", 0)]
-    public async Task An_order_is_paid_through_the_channel_it_names_and_refused_one_there_is_not(
+    [InlineData(Retiring, Retiring, "Declined", 0)]
+    public async Task An_order_is_paid_through_the_channel_it_names_and_refused_one_not_offered(
         string? named,
         string channel,
         string status,

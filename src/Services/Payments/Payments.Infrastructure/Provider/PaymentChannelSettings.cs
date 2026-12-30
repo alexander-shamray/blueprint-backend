@@ -13,7 +13,8 @@ internal sealed record PaymentChannelSettings(
     string? ReturnUrl = null,
     string? Description = null,
     string? Locale = null,
-    string? NotificationSecretPrevious = null)
+    string? NotificationSecretPrevious = null,
+    bool Offered = true)
 {
     /// <summary>Every secret a notification may be signed with; none, and the channel accepts nothing.</summary>
     public IReadOnlyList<string> NotificationSecrets { get; } =
