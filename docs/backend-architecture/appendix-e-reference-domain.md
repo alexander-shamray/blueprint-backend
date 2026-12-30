@@ -1405,8 +1405,10 @@ provider; a capture after the cancellation's void is only reported
 a missing instance for it always faults. The saga's endpoint takes
 MassTransit's own outbox on `OrderingDbContext`
 ([ADR-032](adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)),
-and `FlagOrderForReviewHandler` writes `ordering.OrderReviews` from
-`Ordering.Application/Orders/FlagOrderForReview`.
+and `FlagOrderForReviewHandler` writes `ordering.OrderReviews` through
+`OrderReviews` in `Ordering.Application/Orders`. `MarkOrderShippedHandler`
+writes it the same way for a cancelled order whose parcel left
+([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)).
 
 Payments opens an order's payments on the channel `OrderPlaced` names, its supplements and later attempts included, and
 on the default where it names none. A payment under a name no channel has, or one that is not offered, is

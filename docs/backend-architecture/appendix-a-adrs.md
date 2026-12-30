@@ -443,6 +443,7 @@ decision looks wrong.
 | **ADR-434** | [An order names the payment channel it is paid through, and Payments refuses one it does not have (#3238), amending ADR-234, ADR-251 and ADR-271](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md) |
 | **ADR-435** | [A payment channel may be kept for its open payments alone, and is then not offered to orders (#3242), amending ADR-251 and ADR-434](adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md) |
 | **ADR-436** | [MassTransit stays on the pinned version 8 until a trial of Wolverine is judged (#3045), amending ADR-003](adr/ADR-436-masstransit-stays-on-the-pinned-version-8-until-a-trial-of-wolverine-is-judged-3045-amending-adr-003.md) |
+| **ADR-437** | [A despatch of a cancelled order is a review (#3041), amending ADR-401](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md) |
 
 ---
 

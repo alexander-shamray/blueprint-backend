@@ -31,6 +31,10 @@ and still raises no review: the missing-instance policy cannot see the order's
 status, and #3041 holds that case. The review row that ended the saga stays
 until a person deletes it.
 
+**Amended by
+[ADR-437](ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)**:
+a cancelled order does not refuse the command, but raises a review.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
