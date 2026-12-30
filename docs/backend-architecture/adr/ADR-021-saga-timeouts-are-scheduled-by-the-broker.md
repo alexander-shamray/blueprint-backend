@@ -135,6 +135,12 @@ MassTransit discards a scheduled message whose token is not the stored one. The
 payment timer's message also carries the instant it was armed for. This record is
 otherwise unchanged.
 
+**Amended by
+[ADR-437](ADR-437-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md)**:
+the broker line is 4.4, the plugin is CloudAMQP's fork, which keeps delayed
+messages in a Leveled store on disk and not in Mnesia, and the note on what
+replaces the plugin is there.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
