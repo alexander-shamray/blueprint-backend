@@ -63,6 +63,24 @@ internal sealed class SagaDriver<TSaga>
             .Correlations
             .GroupBy(correlation => correlation.DataType)
             .ToDictionary(byType => byType.Key, byType => Delivery(byType.Last()));
+
+        // A fault in a message the saga does not hear would plant nothing, and a search would pass for it.
+        string[] unheard =
+        [
+            .. _isIn
+                .Keys
+                .Select(branch => branch.Message)
+                .Concat(planted.DiscardedWithNoInstance)
+                .Where(message => !Hears(message))
+                .Select(message => $"{message}")
+        ];
+
+        if (unheard.Length > 0)
+        {
+            throw new ArgumentException(
+                $"{typeof(TSaga).Name} does not hear {string.Join(", ", unheard)}.",
+                nameof(planted));
+        }
     }
 
     public bool Hears(Type message) => _deliveries.ContainsKey(message);
