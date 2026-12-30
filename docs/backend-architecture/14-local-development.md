@@ -174,7 +174,7 @@ messages and accounts last until `down -v`. A database the volume holds under
 another node name is not opened. A newer base image meets the database an older
 one wrote, and where it will not start on it, `down -v` is the way out. One that
 RabbitMQ 4.1 wrote does start, without its pending saga timeouts;
-[`docs/broker-upgrade.md`](../broker-upgrade.md) is the path that keeps them.
+[`UPGRADE.md`](../../deploy/compose/rabbitmq/UPGRADE.md) is the path that keeps them.
 
 The check is one `rabbitmqctl eval` that asks the running node for both
 applications, and it is one call because each `rabbitmq` CLI call boots an

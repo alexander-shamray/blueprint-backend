@@ -2,11 +2,11 @@
 
 **Decision.** `deploy/compose/rabbitmq` builds from RabbitMQ 4.4 and takes the delayed message exchange from
 [CloudAMQP's fork](https://github.com/cloudamqp/rabbitmq-delayed-message-exchange), pinned by version and SHA-256 as
-[ADR-021](ADR-021-saga-timeouts-are-scheduled-by-the-broker.md) pins it. A broker that holds pending timeouts moves
-from 4.1 through 4.2, as [`docs/broker-upgrade.md`](../../broker-upgrade.md) says. When the plugin no longer fits, saga
-timeouts move to Quartz with its store in Ordering's own database, the replacement ADR-021 names. It no longer fits
-when the supported RabbitMQ lines have no build of it, or when the standing number of undeliverable timeouts costs the
-broker more than the move does.
+[ADR-021](ADR-021-saga-timeouts-are-scheduled-by-the-broker.md) pins it. A broker that holds pending timeouts moves from
+4.1 through 4.2, as [`UPGRADE.md`](../../../deploy/compose/rabbitmq/UPGRADE.md) beside its Dockerfile says. When the
+plugin no longer fits, saga timeouts move to Quartz with its store in Ordering's own database, the replacement ADR-021
+names. It no longer fits when the supported RabbitMQ lines have no build of it, or when the standing number of
+undeliverable timeouts costs the broker more than the move does.
 **Why.** Community support for RabbitMQ 4.1 ended on 31 January 2026, and for 4.2 on 31 July 2026. The original plugin
 is archived, its last build is for 4.2, and it stores messages in Mnesia, which 4.3 removed, so no supported line has a
 build of it. The fork was checked before it was taken: it keeps the original's MPL 2.0 licence, a company that hosts
