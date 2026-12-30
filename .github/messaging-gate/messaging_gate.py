@@ -29,9 +29,11 @@ REGISTERED = re.compile(r"typeof\(\s*(?:\w+\.)*(\w+)\s*\)")
 LITERAL_OR_COMMENT = re.compile(
     r'''("{3,}).*?\1|\$?@\$?"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|(//[^\n]*|/\*.*?\*/)''',
     flags=re.DOTALL)
-# The second spelling is Receipts' on Wolverine, whose endpoint both registers and binds by it.
+# The second spelling is Receipts' on Wolverine, whose endpoint is bound by the Listen that ends its chain.
 BOUND_EVENT = re.compile(
-    r"(?:ConfigureConsumer<\s*IntegrationEventConsumer|\.Consumes)<\s*(?:\w+\.)*(\w+)\s*>")
+    r"ConfigureConsumer<\s*IntegrationEventConsumer<\s*(?:\w+\.)*(\w+)\s*>\s*>")
+LISTENED = re.compile(r"((?:\.Consumes<[\w.\s]+>\s*\(\s*\)\s*)+)\.Listen\(")
+CONSUMES = re.compile(r"\.Consumes<\s*(?:\w+\.)*(\w+)\s*>")
 STATE_MACHINE = re.compile(r"MassTransitStateMachine<\s*(\w+)\s*>")
 SAGA_EVENT = re.compile(r"public Event<(?:\w+\.)*(\w+)> \w+ \{")
 BOUND_SAGA = re.compile(r"ConfigureSaga<\s*(\w+)\s*>")
@@ -95,6 +97,7 @@ def read_host(directory: Path) -> Host:
             registered = set(REGISTERED.findall(text))
             host.publishes |= {contract for contract, event in TO_CONTRACT.findall(text) if event in registered}
         host.consumes |= set(BOUND_EVENT.findall(text))
+        host.consumes |= {event for chain in LISTENED.findall(text) for event in CONSUMES.findall(chain)}
         # Each machine's events run from its declaration to the next one's, keyed by its instance type.
         machines = list(STATE_MACHINE.finditer(text))
         for machine, after in zip(machines, machines[1:] + [None]):

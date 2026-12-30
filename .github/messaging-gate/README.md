@@ -16,6 +16,7 @@ and it fails naming the row and the name that differ.
 binds nothing, and the broker never delivers to it, so only the binding counts
 as consuming. A saga is held to the same rule: `AddSagaStateMachine` registers
 it, and its events count only where `ConfigureSaga` names its instance type.
+On Wolverine, a `Consumes` counts only in a chain that ends in `Listen`.
 A host is a directory under `src/Services/`, and the BFF is the
 whole of `src/BFF/`, named by its one project whose name prefixes the others.
 

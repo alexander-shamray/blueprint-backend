@@ -101,10 +101,14 @@ class TableAgainstCode(Fixture):
         self.write(path, "new Endpoint(services, options, rabbit, Queue)\n    .Consumes<OrderPlaced>()\n    .Listen();")
         self.assertEqual(self.check(), [])
 
-        self.write(path, "new Endpoint(services, options, rabbit, Queue)\n    .Consumes<V1.ProductPublished>();")
+        self.write(path, "new Endpoint(services, options, rabbit, Queue)\n    .Consumes<V1.ProductPublished>().Listen();")
         self.assertIn("§3.2's Inventory row consumes OrderPlaced and the code does not", self.check())
         self.assertIn(
             "Inventory's code consumes ProductPublished and §3.2's Inventory row does not say so", self.check())
+
+        # Registered and never listened to, it receives nothing.
+        self.write(path, "new Endpoint(services, options, rabbit, Queue)\n    .Consumes<OrderPlaced>();")
+        self.assertIn("§3.2's Inventory row consumes OrderPlaced and the code does not", self.check())
 
     def test_a_publish_the_code_does_not_make_is_caught(self) -> None:
         self.edit(
