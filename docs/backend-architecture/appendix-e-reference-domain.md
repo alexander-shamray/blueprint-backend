@@ -1409,9 +1409,11 @@ and `FlagOrderForReviewHandler` writes `ordering.OrderReviews` from
 `Ordering.Application/Orders/FlagOrderForReview`.
 
 Payments opens an order's payments on the channel `OrderPlaced` names, its supplements and later attempts included, and
-on the default where it names none. A payment under a name no channel has is declined as `channel_unknown` with no
-provider called: `PaymentDeclined` for the order's own, `SupplementaryPaymentDeclined` for a supplement
-([ADR-434](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)).
+on the default where it names none. A payment under a name no channel has, or one that is not offered, is
+declined as `channel_unknown` with no provider called: `PaymentDeclined` for the order's own,
+`SupplementaryPaymentDeclined` for a supplement
+([ADR-434](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md),
+[ADR-435](adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)).
 
 The money is taken on the despatch, and not by the saga. Payments consumes
 `ShipmentDispatched` on `payments-events` and captures the order's total,
@@ -1747,8 +1749,9 @@ reach, since `payments:admin` is staff's; Payments answers only the customer
 the order's record names
 ([ADR-235](adr/ADR-235-a-payment-intent-may-be-pending-on-its-customer-and-start-is-called-between-two-units-of-work-amending-adr-049-and-adr-218.md)).
 **The channels an order may name are `payments-channels`**, the one other Payments path a customer may reach. Payments
-answers every signed-in caller alike, with each channel's `name`, `isDefault` and `onDelivery`
-([ADR-434](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md)).
+answers every signed-in caller alike, with each offered channel's `name`, `isDefault` and `onDelivery`
+([ADR-434](adr/ADR-434-an-order-names-the-payment-channel-it-is-paid-through-3238.md),
+[ADR-435](adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)).
 
 **An order's receipts are `receipts`**, on the same terms: `receipts:admin` is
 nobody's by default, so the edge asks for a signed-in caller and Receipts
@@ -3959,6 +3962,7 @@ and no chart gains them. The host refuses to start without a required one.
 | `Payments__Channels__default__NotificationSecretPrevious` | Secret | External Secrets | **Payments only**; stated only while the secret above is rotated (`docs/secrets.md`) |
 | `Payments__Channels__default__ReturnUrl`, `Payments__Channels__default__Description`, `Payments__Channels__default__Locale` | Config | ConfigMap | **Payments only**; optional, told to the provider at a start (ADR-234) |
 | `Payments__Channels__<name>__Kind` | Config | ConfigMap | **Payments only**; `on-delivery` for a channel with no provider, which then requires `NotificationSecret` and refuses `BaseUrl`, `ApiKey` and the three optional keys above; unset for every other channel, and the host refuses to start on any other value ([ADR-271](adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)) |
+| `Payments__Channels__<name>__Offered` | Config | ConfigMap | **Payments only**; `false` for a channel kept for its open payments alone, which no new payment is opened on; offered where unset, and the host refuses to start on a value that is not a boolean, and on `false` for the default channel ([ADR-435](adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)) |
 | `Payments__Channels__<name>__*` | as the `default` rows above | as the `default` rows above | **Payments only**; every other channel carries the same keys under its own name, `BaseUrl` and `ApiKey` required for each that states no `Kind`, which the chart renders from `paymentProvider.channels` and the host reads as `Payments:Channels:<name>` ([ADR-251](adr/ADR-251-the-payments-chart-renders-every-configured-channel-from-paymentproviderchannels-amending-adr-234.md)) |
 | `Payments__Notifications__PermitLimit`, `Payments__Notifications__AddressPermitLimit`, `Payments__Notifications__WindowSeconds` | Config | no chart renders it | **Payments only**; the ingress's windows for one sending address and for one channel's signed requests, defaulting in `NotificationIngressOptions` ([ADR-245](adr/ADR-245-the-notification-ingress-charges-a-channel-for-signed-requests-alone-and-reports-a-capture-after-a-void-amending-adr-241.md)) |
 | `Payments__Reconciliation__PendingAge`, `Payments__Reconciliation__Tick`, `Payments__Reconciliation__ClaimBatchSize`, `Payments__Reconciliation__LeaseSeconds`, `Payments__Reconciliation__Interval`, `Payments__Reconciliation__MaxInterval`, `Payments__Reconciliation__CancelledGrace` | Config | no chart renders it | **Payments' worker only**; the pace a provider is asked at about payments it has not reported on, defaulting in `ReconciliationOptions`, and the host refuses to start on a pace it cannot run at (ADR-252) |

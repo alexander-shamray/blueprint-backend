@@ -27,6 +27,11 @@ The list carries names and no text to show: a client words each channel itself. 
 asked for, since Ordering does not keep it. A Payments older than this release ignores the member and uses the
 default, so a client offers the choice once Payments is wholly on this release.
 
+**Amended by
+[ADR-435](ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)**:
+"Every configured channel is offered" above no longer holds. A channel may be configured and not offered: the list
+leaves it out, and an order that names it is declined as one naming a channel nobody configured is.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
