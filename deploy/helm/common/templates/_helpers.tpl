@@ -46,11 +46,20 @@ address or key ADR-271's. Called only when `paymentProvider.enabled`. */}}
 {{- $_ := set $entry $ref (dict "name" (include "commerce.require" (list .name (printf "%s.%s.name is required when the reference is stated. The secret is a reference, never a value (§15.3)." $at $ref))) "key" (include "commerce.require" (list .key (printf "%s.%s.key is required when the reference is stated." $at $ref)))) }}
 {{- end }}
 {{- end }}
+{{- if not (kindIs "invalid" $c.offered) }}
+{{- if not (or (kindIs "bool" $c.offered) (has $c.offered (list "true" "false"))) }}
+{{- fail (printf "%s.offered is %v, which is not a boolean: this chart accepts true or false only (ADR-435)." $at $c.offered) }}
+{{- end }}
+{{- $_ := set $entry "offered" (toString $c.offered) }}
+{{- end }}
 {{- $_ := set $channels $name $entry }}
 {{- end }}
 {{- $default = include "commerce.require" (list $pp.defaultChannel "paymentProvider.defaultChannel is required beside paymentProvider.channels: the host refuses to start unless it names one of them (ADR-234).") }}
 {{- if not (hasKey $channels $default) }}
 {{- fail (printf "paymentProvider.defaultChannel names %q, which paymentProvider.channels does not hold. The host refuses to start unless it names a configured channel (ADR-234)." $default) }}
+{{- end }}
+{{- if eq (toString (index $channels $default).offered) "false" }}
+{{- fail (printf "paymentProvider.channels.%s.offered is false, and paymentProvider.defaultChannel names that channel. An order that names no channel is paid through the default, so the host refuses to start: name another default first (ADR-435)." $default) }}
 {{- end }}
 {{- else }}
 {{- if $pp.defaultChannel }}
@@ -427,6 +436,9 @@ Payments__DefaultChannel: {{ $pc.default | quote }}
 Payments__Channels__{{ $name }}__Kind: {{ $c.kind | quote }}
 {{- else }}
 Payments__Channels__{{ $name }}__BaseUrl: {{ $c.baseUrl | quote }}
+{{- end }}
+{{- with $c.offered }}
+Payments__Channels__{{ $name }}__Offered: {{ . | quote }}
 {{- end }}
 {{- if $c.returnUrl }}
 Payments__Channels__{{ $name }}__ReturnUrl: {{ $c.returnUrl | quote }}

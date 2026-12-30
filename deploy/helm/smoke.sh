@@ -1234,6 +1234,28 @@ check 'payments: and neither an address nor a key' \
     test "$(count 'Payments__Channels__cash__\(BaseUrl\|ApiKey\)' "$OUT/payments-on-delivery.yaml")" = 0
 check 'payments: a channel with a provider renders no kind' \
     test "$(count 'Payments__Channels__\(card\|wallet\)__Kind' "$OUT/payments-on-delivery.yaml")" = 0
+# ADR-435: a channel kept for its open payments alone is still rendered whole,
+# beside a setting only a channel that states it carries.
+RETIRING="${CHANNELS%\}\}},\"offered\":false}}"
+for chart in payments payments-worker; do
+    "$HELM" template "$chart" "$CHARTS_DIR/$chart" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
+        --set-json "paymentProvider.channels=$RETIRING" --set-string paymentProvider.baseUrl= \
+        --set-string paymentProvider.defaultChannel=card >"$OUT/$chart-retiring.yaml"
+    check "$chart: a channel that is not offered says so in the ConfigMap" \
+        in_configmap "$OUT/$chart-retiring.yaml" '^ *Payments__Channels__wallet__Offered: "false"$'
+    check "$chart: and keeps its address" \
+        in_configmap "$OUT/$chart-retiring.yaml" '^ *Payments__Channels__wallet__BaseUrl: "https://'
+    check "$chart: a channel that states nothing of it renders nothing of it" \
+        test "$(count 'Payments__Channels__card__Offered' "$OUT/$chart-retiring.yaml")" = 0
+done
+refuses_chart payments 'payments: a default channel that is not offered is refused' \
+    'paymentProvider.channels.wallet.offered is false' \
+    --set-json "paymentProvider.channels=$RETIRING" --set-string paymentProvider.baseUrl= \
+    --set-string paymentProvider.defaultChannel=wallet
+refuses_chart payments 'payments: an offered setting that is no boolean is refused' \
+    'paymentProvider.channels.wallet.offered is no,' \
+    --set-json "paymentProvider.channels=${RETIRING/false/\"no\"}" --set-string paymentProvider.baseUrl= \
+    --set-string paymentProvider.defaultChannel=card
 render_policy payments "$OUT/payments-on-delivery-beside.yaml" \
     --set-json "paymentProvider.channels=${CHANNELS%\}},\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
     --set-string paymentProvider.defaultChannel=cash
