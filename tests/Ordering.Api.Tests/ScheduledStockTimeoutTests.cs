@@ -51,7 +51,11 @@ public sealed class ScheduledStockTimeoutTests(ShortStockTimeoutFixture fixture)
     /// <summary>The delay, then the outbox's and the delayed exchange's own latency on a loaded runner.</summary>
     private static readonly TimeSpan Budget = ShortStockTimeoutFixture.Delay + TimeSpan.FromSeconds(60);
 
-    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
+    public async ValueTask InitializeAsync()
+    {
+        await fixture.ResetAsync();
+        await fixture.WaitForEndpointsAsync();
+    }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 

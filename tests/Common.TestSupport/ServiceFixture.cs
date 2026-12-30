@@ -44,6 +44,9 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
 
     private static readonly TimeSpan BrokerCallBudget = BrokerManagement.CallBudget;
 
+    /// <summary>How long a started host is given to bind its endpoints, generous for a loaded runner.</summary>
+    private static readonly TimeSpan EndpointDeadline = TimeSpan.FromSeconds(60);
+
     private readonly string _service;
     private readonly string _schema;
     private readonly bool _schedules;
@@ -674,9 +677,6 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         ScalarAsync<int>($"SELECT Value = COUNT(*) FROM {_schema}.TransactionProbe WHERE Id = {{0}}", id);
 
     /// <summary>Restarts the broker and the host that uses it, and returns when the broker went down.</summary>
-    /// <remarks>
-    /// Docker gives a restarted container a new host port, so the first host cannot reach it (§12.4).
-    /// </remarks>
     public async Task<DateTimeOffset> RestartBrokerAsync()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -689,9 +689,24 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
         _management!.Dispose();
         _management = await BrokerManagement.ConnectAsync(_rabbit, ct);
 
+        // Docker gives a restarted container a new host port, which the first host never learns.
         Factory = CreateFactory();
-        _ = Factory.Services;
+        await WaitForEndpointsAsync();
         return down;
+    }
+
+    /// <summary>Starts the host and waits until its receive endpoints have bound their queues (§13.5).</summary>
+    /// <remarks>
+    /// The host does not wait for its bus, and the broker drops an event no queue is bound for yet (§6.6).
+    /// </remarks>
+    public async Task WaitForEndpointsAsync()
+    {
+        BusHealthStatus health = await Factory.Services
+            .GetRequiredService<IBusControl>()
+            .WaitForHealthStatus(BusHealthStatus.Healthy, EndpointDeadline);
+
+        if (health != BusHealthStatus.Healthy)
+            throw new InvalidOperationException($"{_service}'s bus is {health} after {EndpointDeadline}.");
     }
 
     /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
