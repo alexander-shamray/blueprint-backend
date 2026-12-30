@@ -530,7 +530,7 @@ def finish(
     lines += [f"not reached    {identity} (the run stopped first)" for identity in unreached or []]
     if truncated:
         if not partial:
-            reach = "a named one among them is out of reach until the messages ahead of it are moved"
+            reach = "a named one deeper than that waits until the messages ahead of it are moved"
         elif dry_run:
             reach = "an --execute run says whether to repeat it"
         else:

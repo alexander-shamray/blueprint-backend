@@ -81,8 +81,9 @@ together, so a deeper queue takes several runs. A read that left a message
 behind says how many, and an `--all` replay or discard exits 1 on its
 `truncated` line: repeat the `--execute` run until that line is gone. Repeating
 cures nothing else, so a run that also says `refused` or `failed` is read first.
-A message named with `--message-id` past the first read is `not found`, and
-stays out of reach until the messages ahead of it are moved. A run that stopped on a failure lists
+A message named with `--message-id` past the read is `not found`: raise
+`--limit`, and where it lies deeper than the broker's own cap, move the messages
+ahead of it first. A run that stopped on a failure lists
 the ids it had left as `not reached`, which is not the same as not found.
 
 A message the run did not select, or whose replay it refused, that cannot be
