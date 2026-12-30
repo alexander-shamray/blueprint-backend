@@ -686,6 +686,22 @@ PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "",
         ),
     ),
+    "tests/Catalog.Api.Tests/ChapterRuleTests.cs": (
+        ("using Catalog.Domain.Products;\n", "using Catalog.Domain;\n"),
+        (
+            "        [typeof(Product).Assembly, typeof(Catalog.Application.DependencyInjection).Assembly];\n",
+            "        [typeof(AssemblyMarker).Assembly, typeof(Catalog.Application.DependencyInjection).Assembly];\n"
+            "\n"
+            "    /// <summary>Until the first of each arrives, whose test then fails until its entry goes.</summary>\n"
+            "    protected override IReadOnlyCollection<RuleSubject> None =>\n"
+            "    [\n"
+            "        RuleSubject.DomainEvents,\n"
+            "        RuleSubject.Repositories,\n"
+            "        RuleSubject.Entities,\n"
+            "        RuleSubject.QueryHandlers\n"
+            "    ];\n",
+        ),
+    ),
     "tests/Catalog.Api.Tests/ArchitectureTests.cs": (
         # The Domain anchor, twice: the whole-service gates need one type per
         # project and a scaffolded service has no aggregate to name, so both
@@ -1221,6 +1237,16 @@ PURE_CONSUMER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "            .GetResult().IsSuccessful\n"
             "            .ShouldBeTrue();\n"
             "    }\n",
+        ),
+    ),
+    # No Domain project (§4.1), and with no outbox no lane, the one enum a rendered service stores.
+    "tests/Catalog.Api.Tests/ChapterRuleTests.cs": (
+        ("using Catalog.Domain;\n", ""),
+        ("        [typeof(AssemblyMarker).Assembly, typeof(", "        [typeof("),
+        (
+            "        RuleSubject.QueryHandlers\n",
+            "        RuleSubject.QueryHandlers,\n"
+            "        RuleSubject.StoredEnums\n",
         ),
     ),
     "tests/Catalog.Api.Tests/ArchitectureTests.cs": (

@@ -97,6 +97,9 @@ COPIED = frozenset(
         "tests/Catalog.Api.Tests/RedeliveryCaseRuleTests.cs",
         # The building blocks' windows, which every rendered host holds.
         "tests/Catalog.Api.Tests/RetentionMapTests.cs",
+        # The chapters' rules travel, so the first aggregate is born under them;
+        # PATCHES declares what a rendered service holds none of.
+        "tests/Catalog.Api.Tests/ChapterRuleTests.cs",
         # §14.3's gate travels with the hook it guards, which every migrator holds.
         "tests/Catalog.Api.Tests/SeedGateTests.cs",
         "tests/Catalog.Api.Tests/RepublishGateTests.cs",

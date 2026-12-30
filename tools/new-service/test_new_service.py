@@ -325,6 +325,37 @@ class CarriesTheWriteEndpointRule(unittest.TestCase):
             self.assertNotIn("gRPC", suite)
 
 
+class CarriesTheChapterRules(unittest.TestCase):
+    """§4.2's rules over a service's types travel to every shape, which declares what it holds none of."""
+
+    HELD_BY_NONE = ["DomainEvents", "Repositories", "Entities", "QueryHandlers"]
+
+    def suite(self, rendered, host):
+        return rendered.created[f"tests/{PROBE}.{host}.Tests/ChapterRuleTests.cs"].replace("\r\n", "\n")
+
+    def test_every_shape_runs_them_over_its_own_context_and_layers(self):
+        application = f"typeof({PROBE}.Application.DependencyInjection).Assembly"
+        shapes = (
+            (render(), "Api", f"[typeof(AssemblyMarker).Assembly, {application}];"),
+            (worker(), "Worker", f"[typeof(AssemblyMarker).Assembly, {application}];"),
+            (pure_consumer(), "Worker", f"[{application}];"),
+        )
+        for rendered, host, layers in shapes:
+            suite = self.suite(rendered, host)
+            self.assertIn(f": ChapterRuleTests<{PROBE}DbContext>", suite)
+            self.assertIn(f"Layers =>\n        {layers}", suite)
+
+    def test_each_shape_declares_exactly_what_it_holds_none_of(self):
+        # The outbox's lane is a stored enum, so only the shape with no outbox declares that it has none.
+        for rendered, host, extra in (
+            (render(), "Api", []),
+            (worker(), "Worker", []),
+            (pure_consumer(), "Worker", ["StoredEnums"]),
+        ):
+            declared = re.findall(r"RuleSubject\.(\w+)", self.suite(rendered, host))
+            self.assertEqual(self.HELD_BY_NONE + extra, declared)
+
+
 class OmitsTheSlice(unittest.TestCase):
     def setUp(self):
         self.rendered = render()
@@ -2983,7 +3014,7 @@ class TheCommandLine(RunsMain):
             # A count and not a list: a number a test pins fails when it is
             # wrong. This root has no `.github/`, so §15.1's allow-list step
             # degrades and writes no file.
-            self.assertIn("86 files created, 7 updated", out)
+            self.assertIn("87 files created, 7 updated", out)
             self.assertIn(f"port {PORT}", out)
             self.assertTrue((root / "src/Services/Zulu/Zulu.Api/Program.cs").exists())
 
@@ -3039,7 +3070,7 @@ class TheCommandLine(RunsMain):
             self.assertEqual(0, code)
             self.assertEqual("", err)
             # No allow-list file here either, for the same reason.
-            self.assertIn("64 files created, 7 updated, publishing no port.", out)
+            self.assertIn("65 files created, 7 updated, publishing no port.", out)
             self.assertFalse((root / "src/Services/Zulu/Zulu.Domain").exists())
 
     def test_fourteen_digits_that_are_not_a_date_refuse_in_one_line(self):
