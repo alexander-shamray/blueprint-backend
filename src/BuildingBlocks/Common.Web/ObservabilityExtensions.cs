@@ -119,6 +119,8 @@ public static class ObservabilityExtensions
             .AddMeter("Commerce.Messaging")                    // §13.3, §13.7
             .AddMeter("Commerce.Processes")                    // §13.6
             .AddMeter("MassTransit")
+            // Receipts' transport, on trial.
+            .AddMeter("Wolverine")
             // Publishes no meter at the pinned version; §13.6 records what the alert is owed.
             .AddMeter("Microsoft.Extensions.Caching.Hybrid")
             .AddMeter("StackExchange.Redis");
@@ -139,6 +141,7 @@ public static class ObservabilityExtensions
             .AddEntityFrameworkCoreInstrumentation()
             // Redis instrumentation lives in AddRedisConnections, beside the keyed connections (§13.2).
             .AddSource("MassTransit")
+            .AddSource("Wolverine")
             // OutboxDispatcher.ActivitySourceName: the span that joins a staging request to its publish (§9.4).
             .AddSource("Commerce.Outbox")
             // StagedTrace.ClaimSourceName: a worker's pass over a row it claims, joined to the row's writer (§9.4).

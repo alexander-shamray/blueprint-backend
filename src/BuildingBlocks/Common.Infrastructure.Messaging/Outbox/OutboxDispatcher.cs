@@ -462,6 +462,16 @@ public sealed class OutboxDispatcher : SwitchedPollingWorker
                     "would put a domain event on the bus (§5.5).");
             }
 
+            // A service on another transport registers its own publisher.
+            if (sp.GetService<IBrokerPublisher>() is { } publisher)
+            {
+                await BrokerDeadline.SendAsync(
+                    token => publisher.PublishAsync(payload, type, message.MessageId, message.CorrelationId, token),
+                    clock,
+                    ct);
+                return;
+            }
+
             IPublishEndpoint bus = sp.GetRequiredService<IPublishEndpoint>();
 
             await BrokerDeadline.SendAsync(
