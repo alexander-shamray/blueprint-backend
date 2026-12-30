@@ -573,6 +573,18 @@ window, so CI runs the suite on pull requests and the run itself only by
 schedule. [Its README](../tools/game-day/README.md) owns what a pass proves,
 and its *Running it in CI* why the run is not scheduled.
 
+**The cluster run installs a service on a throwaway Kubernetes cluster and
+asks it for something.** Its suite needs no daemon; the run needs one, and
+`helm` and `kubectl` on `PATH`:
+
+```bash
+(cd tools/cluster && py -3.14 -m unittest)
+py -3.14 tools/cluster/cluster.py run
+```
+
+[Its README](../tools/cluster/README.md) owns what a pass proves, and its
+*In CI* when CI runs it.
+
 **`HELM=` is an override, not a gate run.** The chart gate runs
 `helm dependency update` itself — `file://` dependencies resolve from disk, so
 there is no network step and no chart repository — and this only tells it
