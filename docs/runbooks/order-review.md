@@ -563,7 +563,10 @@ saga state table and off Shipping:
   the saga after `StockReleased` had ended it. The parcel has left here too, so step
   2 has nothing to stop: go to step 3. Where a row for the order was already open,
   the despatch adds none, so ask Shipping even when the row is older than the parcel;
-  where you had deleted it, the despatch raises it again.
+  where you had deleted it, the despatch raises it again. If that saga ended
+  through `Compensating`, its `ReleaseStock` has gone out as well, as the paragraph
+  after next says, so what is left with Inventory is to count the parcel's goods as
+  gone rather than to reinstate a reservation.
 
 **The stock half is the whole of that wait on the `Compensating` raising and
 is not the whole of it everywhere**, which is worth stating because the rest of
@@ -573,7 +576,7 @@ the one door onto *this* raising is `AwaitingConfirmation`'s cancellation
 branch, and the saga only reaches that state on a `PaymentAuthorised`. The
 verdict is therefore already in before the row can be raised.
 
-**The `Compensating` raising has a second loose end the others do not: a
+**The `Compensating` raising has a second loose end the other saga raisings do not: a
 `ReleaseStock` has already gone out.** That state was entered on the premise
 that the aggregate had not confirmed, which was unknowable at the time —
 §9.4 orders nothing between two of Ordering's own outbox rows. Nothing can
