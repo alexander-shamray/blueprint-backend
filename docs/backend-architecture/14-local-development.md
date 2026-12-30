@@ -144,7 +144,8 @@ it back.
 **The broker is built rather than pulled, as Keycloak is (below).**
 `deploy/compose/rabbitmq/Dockerfile` adds the delayed
 message exchange plugin §9.6's saga timeouts are scheduled through
-([ADR-021](adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)), pinned
+([ADR-021](adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)), from the fork
+[ADR-437](adr/ADR-437-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) takes, pinned
 by digest; the base image is an official tag, one line inside it. A broker
 missing the plugin is running and healthy while every saga schedule hangs on a
 declare it refuses, so the healthcheck asks for the plugin as well as the
@@ -171,7 +172,9 @@ which Docker otherwise takes from the container's id. With it fixed, a
 recreated container opens the same database on `rabbit-data`, so queues,
 messages and accounts last until `down -v`. A database the volume holds under
 another node name is not opened. A newer base image meets the database an older
-one wrote, and where it will not start on it, `down -v` is the way out.
+one wrote, and where it will not start on it, `down -v` is the way out. One that
+RabbitMQ 4.1 wrote does start, without its pending saga timeouts;
+[`docs/broker-upgrade.md`](../broker-upgrade.md) is the path that keeps them.
 
 The check is one `rabbitmqctl eval` that asks the running node for both
 applications, and it is one call because each `rabbitmq` CLI call boots an
