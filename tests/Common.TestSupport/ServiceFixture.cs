@@ -673,6 +673,27 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     public Task<int> ProbeRowCountAsync(Guid id) =>
         ScalarAsync<int>($"SELECT Value = COUNT(*) FROM {_schema}.TransactionProbe WHERE Id = {{0}}", id);
 
+    /// <summary>Restarts the broker and the host that uses it, and returns when the broker went down.</summary>
+    /// <remarks>
+    /// Docker gives a restarted container a new host port, so the first host cannot reach it (§12.4).
+    /// </remarks>
+    public async Task<DateTimeOffset> RestartBrokerAsync()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await Factory.DisposeAsync();
+        await _rabbit!.StopAsync(ct);
+        DateTimeOffset down = DateTimeOffset.UtcNow;
+
+        await DaemonRetry.StartAsync(_rabbit, ct);
+        _management!.Dispose();
+        _management = await BrokerManagement.ConnectAsync(_rabbit, ct);
+
+        Factory = CreateFactory();
+        _ = Factory.Services;
+        return down;
+    }
+
     /// <summary>Messages a queue holds, read from the broker, or zero when the queue does not exist yet.</summary>
     public Task<int> QueueDepthAsync(string queue) =>
         _management!.QueueDepthAsync(queue, TestContext.Current.CancellationToken);
