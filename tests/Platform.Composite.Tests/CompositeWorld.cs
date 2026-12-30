@@ -599,7 +599,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private static string LocalPassword(string service) => $"local-dev-{service}";
 
     // Each implemented in the file named after its service, which tools/remove-service deletes with the service: a
-    // call to a partial method with no body compiles to nothing (ADR-438).
+    // call to a partial method with no body compiles to nothing (ADR-439).
     partial void AddPayments(List<(string Host, string Key, string Value)> settings);
 
     partial void AddShipping(List<(string Host, string Key, string Value)> settings);

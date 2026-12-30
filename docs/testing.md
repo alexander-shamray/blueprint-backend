@@ -750,7 +750,7 @@ half of the scaffold's table: it renders a service into a copy, removes it and
 compares every file, so a shared file `new_service.py` learns to edit fails
 there until `remove_service.py` reverts it. It runs without a daemon or an SDK,
 so it does not say that what is left compiles: CI's `removal-build` does, for
-each service [ADR-438](backend-architecture/adr/ADR-438-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)
+each service [ADR-439](backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)
 covers. A file of a shared test project that names a service's types goes with
 the service, so a test another service needs belongs in a file of its own.
 

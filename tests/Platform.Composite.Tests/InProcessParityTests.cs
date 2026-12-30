@@ -197,7 +197,7 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
             (world, _, run) => RegularPurchasesAsync(world, run))
     ]);
 
-    // Implemented in the file named after the service, which tools/remove-service deletes with it (ADR-438).
+    // Implemented in the file named after the service, which tools/remove-service deletes with it (ADR-439).
     static partial void AddShipping(List<ParityCase> cases);
 
     private static List<ParityCase> WithOwned(List<ParityCase> cases)
