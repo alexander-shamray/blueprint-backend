@@ -42,7 +42,7 @@ reports the pins current.
 `pin-age.yml` runs it weekly and on dispatch, and files an issue for a red
 run, or comments on the open one. It is no gate: a release published on a
 Tuesday must not turn an open pull request red. Its suite runs in the
-`review-helpers` job of `ci.yml`. Locally, the second line reads the network:
+`pipeline-gate` job of `ci.yml`. Locally, the second line reads the network:
 
 ```bash
 py -3.14 -m unittest discover -s .github/pin-age
