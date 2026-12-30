@@ -8,7 +8,7 @@ A timeout is a message the delayed exchange holds
 ([ADR-021](backend-architecture/adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)).
 The original plugin holds it in Mnesia, and the fork on 4.4 reads only its own
 Leveled store
-([ADR-437](backend-architecture/adr/ADR-437-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md)).
+([ADR-438](backend-architecture/adr/ADR-438-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md)).
 The fork's 4.2 build reads both and copies one into the other, so the way
 through is 4.2.
 

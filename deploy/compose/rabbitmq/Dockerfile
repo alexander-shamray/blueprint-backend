@@ -25,7 +25,7 @@ FROM rabbitmq:4.4-management-alpine
 # reviewer can read — not a runtime `rabbitmq-plugins enable` against a volume
 # nobody looks at.
 #
-# CloudAMQP's maintained fork (ADR-437), since the original is archived. The zip
+# CloudAMQP's maintained fork (ADR-438), since the original is archived. The zip
 # holds two archives: the plugin, and the Leveled store it keeps messages in.
 # `erlang-27` is the oldest OTP it loads on; this base image runs a newer one.
 ADD https://github.com/cloudamqp/rabbitmq-delayed-message-exchange/releases/download/v4.4.1/rabbitmq_delayed_message_exchange-4.4.1-erlang-27.zip \

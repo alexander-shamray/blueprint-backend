@@ -1,4 +1,4 @@
-# ADR-437 — The broker runs RabbitMQ 4.4 with CloudAMQP's fork of the delayed exchange, and Quartz follows it (#3046), amending ADR-021
+# ADR-438 — The broker runs RabbitMQ 4.4 with CloudAMQP's fork of the delayed exchange, and Quartz follows it (#3046), amending ADR-021
 
 **Decision.** `deploy/compose/rabbitmq` builds from RabbitMQ 4.4 and takes the delayed message exchange from
 [CloudAMQP's fork](https://github.com/cloudamqp/rabbitmq-delayed-message-exchange), pinned by version and SHA-256 as
