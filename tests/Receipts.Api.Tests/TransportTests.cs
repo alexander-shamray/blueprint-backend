@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,6 +93,40 @@ public sealed class TransportTests(ServiceFixture fixture) : IAsyncLifetime
         Header(parked, "MT-Reason").ShouldBe("fault");
         Header(parked, "MT-Fault-ExceptionType").ShouldNotBeNullOrEmpty();
         Header(parked, "MT-Fault-InputAddress").ShouldEndWith($"/{Queue}");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_inbox_key_is_the_bodys_message_id_and_a_body_without_one_is_parked(bool named)
+    {
+        // As a hand would republish it: no message id among the broker's own properties (§9.5).
+        PaymentCaptured message = Samples.Captured(Guid.CreateVersion7());
+        JsonObject body = new()
+        {
+            ["messageType"] = new JsonArray($"urn:message:{Wire.ExchangeOf(typeof(PaymentCaptured))}"),
+            ["message"] = JsonSerializer.SerializeToNode(message, JsonSerializerOptions.Web)
+        };
+        if (named)
+            body["messageId"] = message.MessageId;
+
+        await using IConnection connection = await ConnectAsync();
+        await using IChannel channel = await connection.CreateChannelAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+        await channel.BasicPublishAsync(
+            Queue,
+            "",
+            Encoding.UTF8.GetBytes(body.ToJsonString()),
+            TestContext.Current.CancellationToken);
+
+        if (named)
+        {
+            await Poll.UntilAsync(async () => (await fixture.InboxAsync(message.MessageId)).Count, 1);
+            return;
+        }
+
+        Header(await TakeAsync($"{Queue}_error"), "MT-Reason").ShouldBe("fault");
+        (await fixture.ScalarAsync<int>("SELECT Value = COUNT(*) FROM receipts.InboxMessages")).ShouldBe(0);
     }
 
     [Fact]

@@ -9,8 +9,8 @@ using Wolverine.Runtime.Handlers;
 
 namespace Receipts.Infrastructure.Messaging;
 
-/// <summary>What Wolverine calls for one event: ADR-191's check, the consumer, and the last attempt's parking.</summary>
-/// <remarks>Registered by hand, so nothing is generated or compiled and the image carries no compiler (ADR-436).</remarks>
+/// <summary>What Wolverine calls for one event: ADR-191's check, the consumer, and the last parking.</summary>
+/// <remarks>Registered by hand, so nothing is generated and the image has no compiler (ADR-436).</remarks>
 internal sealed class EventHandler<TEvent> : MessageHandler<TEvent>
     where TEvent : class, IIntegrationEvent
 {

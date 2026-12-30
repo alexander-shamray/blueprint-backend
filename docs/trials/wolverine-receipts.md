@@ -10,7 +10,7 @@ recommends.
 **Do not move to Wolverine now. Stay on the pinned MassTransit 8.**
 
 - It works. Receipts ran on Wolverine 7.4.3 beside services on MassTransit 8.5.13, and no message was lost.
-- It gives us little. Speed is the same within the noise, and our own code for the transport grew from 99 lines to 532.
+- It gives us little. Speed is the same within the noise, and our own code for the transport grew from 99 lines to 540.
 - Its defaults are unsafe for us. As installed, it can lose a publish without an error, and it drops a message no
   handler takes. We had to write around both.
 - The trial moved the easy part. The order saga is the hard one, and it would be a rewrite with a second message store.
@@ -24,7 +24,7 @@ read the exchange a delivery came through, and a send that reports its failure.
 ## Can one queue carry several MassTransit message types?
 
 Not with Wolverine's built-in interoperability, which gives a queue one default type. It can with a mapper of our own
-(`Wire.cs`, 62 lines), which reads the type from the message body. So the queues did not have to be split.
+(`Wire.cs`, 68 lines), which reads the type from the message body. So the queues did not have to be split.
 
 ## Load, both ways, with a broker restart
 
@@ -59,10 +59,10 @@ Lines of code in Receipts' `Messaging` folder, without blank lines and comments.
 | | Lines |
 |---|---|
 | MassTransit | 99 |
-| Wolverine | 532 |
+| Wolverine | 540 |
 
 About 93 of the shared lines MassTransit uses (the inbox filter, the exchange check, the event consumer) have their
-counterpart inside the 532. A second service would share most of the 532, so the cost is mostly paid once.
+counterpart inside the 540. A second service would share most of the 540, so the cost is mostly paid once.
 
 A design that gave up our own inbox, outbox and queue rules for Wolverine's would be shorter. It would also reopen the
 ADRs behind them, and the issue ruled it out.
@@ -77,6 +77,7 @@ ADRs behind them, and the issue ruled it out.
 | Publisher confirmations are off, and messages are not saved to disk, unless asked for | Source |
 | The public API takes no message id, which our outbox has to set | Source |
 | A message with no handler is acknowledged and dropped; MassTransit parks it in `_skipped` | Source |
+| A message with no id among the broker's own properties gets a made-up one, which our inbox would record | Source |
 | Failed messages move through the default exchange, which our broker permissions refuse | Seen |
 | The exchange a delivery came through is on an internal type, so ADR-191's check reads it by reflection | Seen |
 | A shared queue `wolverine-dead-letter-queue` is declared by default; our permissions refuse it and start-up hangs | Seen |

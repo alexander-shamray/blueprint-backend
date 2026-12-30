@@ -64,13 +64,21 @@ internal static class Wire
                 .Select(urn => types.GetValueOrDefault(urn.GetString() ?? ""))
                 .FirstOrDefault(t => t is not null);
 
-            envelope.Message = type is null
-                ? new Unhandled(null)
-                : body.RootElement.GetProperty("message").Deserialize(type, Json) ??
+            if (type is null)
+            {
+                envelope.Message = new Unhandled(null);
+            }
+            else
+            {
+                // The inbox's key (§9.5), from the body as MassTransit reads it: Wolverine makes up an id where the
+                // broker's own property has none, and a made-up one drops no redelivery.
+                envelope.Id = body.RootElement.GetProperty("messageId").GetGuid();
+                envelope.Message = body.RootElement.GetProperty("message").Deserialize(type, Json) ??
                     throw new JsonException($"The envelope's {type.Name} is null.");
+            }
         }
         catch (Exception unreadable) when (unreadable is JsonException or KeyNotFoundException
-            or InvalidOperationException or NotSupportedException)
+            or InvalidOperationException or NotSupportedException or FormatException)
         {
             envelope.Message = new Unhandled(unreadable);
         }
