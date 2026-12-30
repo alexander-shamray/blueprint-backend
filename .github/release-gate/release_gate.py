@@ -207,7 +207,7 @@ class Table:
     columns: dict[str, Column] = field(default_factory=dict)
     unique: dict[tuple[str, ...], str] = field(default_factory=dict)
     checks: dict[str, str] = field(default_factory=dict)
-    foreign: set[tuple[str, ...]] = field(default_factory=set)
+    foreign: dict[tuple[str, ...], str] = field(default_factory=dict)  # the table each points at, by its columns
 
 
 @dataclass
@@ -249,7 +249,8 @@ def schema(source: str) -> dict[str, Table]:
             table.columns.setdefault(name, column)
         table.unique.update(found.shape.unique)
         table.checks.update(found.shape.checks)
-        table.foreign |= found.shape.foreign
+        for key, principal in found.shape.foreign.items():
+            table.foreign[key] = entities[principal].table if principal in entities else principal
     if not tables:
         raise Refused("a model snapshot that maps no table")
     return tables
@@ -305,7 +306,8 @@ def entity(
             held.shape.unique[tuple(held.names.get(part, part) for part in parts)] = filtered
         elif "HasForeignKey" in named:
             said = texts(next(said for call, said in chain if call == "HasForeignKey"))
-            held.shape.foreign.add(tuple(held.names.get(part, part) for part in said if part in held.names))
+            principal = texts(arguments)[0] if texts(arguments) else name.rpartition(".")[0]
+            held.shape.foreign[tuple(held.names.get(part, part) for part in said if part in held.names)] = principal
 
 
 def column(clr: str, arguments: str, chain: list[tuple[str, str]], held: Entity, prefix: str) -> None:
@@ -341,13 +343,25 @@ def defaults(migrations: tuple[str, ...]) -> set[tuple[str, str]]:
     return left
 
 
+LIST = re.compile(r"(?<!NOT )\bIN \(([^()]*)\)")
+
+
+def admits(old: str, new: str) -> bool:
+    """Whether a check constraint lets through every row an older one did: the same rule, or the same with more values
+    in a list."""
+    lists = [[set(pieces(said, ",")) for said in LIST.findall(rule)] for rule in (old, new)]
+    return LIST.sub("IN ()", old) == LIST.sub("IN ()", new) and all(map(set.issubset, *lists))
+
+
 def unjudged(old: dict[str, Table], new: dict[str, Table]) -> list[str]:
     """Each check constraint that reads a new column beside the rows the running version writes."""
     found = []
     for name in old.keys() & new.keys():
         added = new[name].columns.keys() - old[name].columns.keys()
         found += [f"{name} check {check}: over a new column" for check, rule in new[name].checks.items()
-                  if old[name].checks.get(check) != rule and added & set(re.findall(r"\[(\w+)\]", rule))]
+                  if not any(admits(older, rule) for older in old[name].checks.values()) and added & set(re.findall(
+                      r"\[(\w+)\]",
+                      rule))]
     return sorted(found)
 
 
@@ -412,10 +426,11 @@ def schema_breaks(owner: str, old: dict[str, Table], new: dict[str, Table], left
                     "the running version may write a second row for one key",
                     LOOSEN)
         for check, rule in after.checks.items():
-            if before.checks.get(check) != rule and not added & set(re.findall(r"\[(\w+)\]", rule)):
+            held = any(admits(older, rule) for older in before.checks.values())
+            if not held and not added & set(re.findall(r"\[(\w+)\]", rule)):
                 refuse(f"{name} check {check}", "the running version was not written to satisfy it", LOOSEN)
-        for key in after.foreign - before.foreign:
-            if key and not empty & set(key):
+        for key, principal in after.foreign.items():
+            if key and before.foreign.get(key) != principal and not empty & set(key):
                 refuse(
                     f"{name} foreign key on {', '.join(key)}",
                     "the running version may write a key it refuses",
@@ -489,7 +504,7 @@ ASKED_AFTER = re.compile(r"\s*(?:==|!=|=>|(?:or|and|when)\b)")
 PUT = re.compile(r"(?:\breturn|(?<![=!<>])=|=>|\?|\s:)$")
 NAMED = re.compile(r"(?<=[(,])\s*\w+:$")
 QUESTIONS = {"is", "not", "or", "and", "case", "when", "if", "while", "switch"}
-CLAUSE = re.compile(r"\b(SET|VALUES|WHERE|ON|HAVING|WHEN|SELECT)\b")
+CLAUSE = re.compile(r"\b(SET|VALUES|WHERE|ON|HAVING|WHEN|THEN|ELSE|SELECT)\b")
 
 
 def written(type_: str, member: str, sources: dict[str, str]) -> str:
@@ -512,8 +527,11 @@ def puts(source: str, start: int, end: int) -> bool:
     if PUT.search(lead):
         return True
     if lead.endswith("{"):
-        clause = CLAUSE.findall(lead[lead.rfind(";") + 1:])
-        return bool(clause) and clause[-1] in ("SET", "VALUES")
+        clauses = CLAUSE.findall(lead[lead.rfind(";") + 1:])
+        # A CASE's result is written where the CASE stands, and its WHEN only asks.
+        if clauses and clauses[-1] in ("THEN", "ELSE"):
+            clauses = [clause for clause in clauses if clause not in ("WHEN", "THEN", "ELSE")]
+        return bool(clauses) and clauses[-1] in ("SET", "VALUES")
     lead = NAMED.sub("", lead)
     at = opening(lead) if lead.endswith(("(", ",")) else -1
     if at < 0 or source[at] != "(":
@@ -546,8 +564,7 @@ def renamed(
 
 
 def value_breaks(old: Revision, new: Revision) -> list[Break]:
-    changed = [path for path in new.paths(SOURCE) if old.blobs.get(path) != new.blobs[path]]
-    if not changed:
+    if not moved(old, new, SOURCE):
         return []
     before = old.read(old.paths(SOURCE))
     after = new.read(new.paths(SOURCE))
@@ -709,10 +726,12 @@ def compare(old: Revision, new: Revision) -> tuple[list[Break], list[str]]:
             unread += unjudged(before, now)
     if moved(old, new, SHAPES):
         found += contract_breaks(shapes(old.read(old.paths(SHAPES))), shapes(new.read(new.paths(SHAPES))))
-    served = new.read(new.paths(PROTO))
-    for path, text in old.read(old.paths(PROTO)).items():
-        if served.get(path) != text:
-            found += proto_breaks(owner_of(path), parsed(path, proto, text), parsed(path, proto, served.get(path, "")))
+    if moved(old, new, PROTO):
+        served: dict[str, str] = {}
+        for path, text in new.read(new.paths(PROTO)).items():
+            served.update(parsed(path, proto, text))
+        for path, text in old.read(old.paths(PROTO)).items():
+            found += proto_breaks(owner_of(path), parsed(path, proto, text), served)
     found += value_breaks(old, new)
     return sorted(set(found)), unread
 

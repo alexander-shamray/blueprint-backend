@@ -29,7 +29,8 @@ or a pattern. A tuple and a `nameof` are judged by where they stand. A call that
 
 **Nothing here lists a service.** Snapshots, records and `.proto` files are found by their names, and an owner is the
 directory a path sits in, so a new service is read from its first migration. The suite holds that every folder of
-migrations has a snapshot the gate reads whole. A service removed whole is no break, since none of it is left to roll.
+migrations has a snapshot the gate reads whole. A service removed whole breaks no table and no stored value, since none
+of it is left to roll. Its RPCs and its contracts are refused, since their callers and consumers still run.
 
 ## What it does not claim
 
@@ -40,8 +41,9 @@ migrations has a snapshot the gate reads whole. A service removed whole is no br
   number, breaks nothing it can read here.
 - **A cached entry is not read**, nor is a new RPC or a new message type sent to a peer that does not have it yet, which
   is [ADR-026](../../docs/backend-architecture/adr/ADR-026-consumer-capability-is-a-release-ahead-of-the-producer-that-uses-it.md)'s.
-- **A running version made ready is not recognised everywhere.** One whose code reads both types of a column, or no
-  longer publishes a contract, still has the last step refused, because the definition says neither.
+- **A running version made ready is not recognised everywhere.** One whose code reads both types of a column, whose rows
+  already satisfy a new constraint, or that no longer publishes a contract, still has the last step refused, because no
+  definition says so. That step passes as an exception. A check constraint that only gains values in a list is seen.
 
 ## How it runs
 

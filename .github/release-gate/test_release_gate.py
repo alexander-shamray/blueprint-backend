@@ -181,6 +181,19 @@ class SchemaTests(Compared):
 
         self.assertEqual([], self.columns("", linked("")))
         self.assertEqual(["sample.Items foreign key on Code"], self.columns("", linked(".HasDefaultValue(1)")))
+        moved = linked("").replace("Other", "Another")
+        self.assertEqual(["sample.Items foreign key on Code"], self.columns(linked(""), moved))
+
+    def test_a_check_constraint_that_only_loosens_passes(self) -> None:
+        def ruled(rule: str, name: str = "CK_Items") -> dict[str, str]:
+            table = f'b.ToTable("Items", "sample", t => {{ t.HasCheckConstraint("{name}", "{rule}"); }});'
+            return {SNAPSHOT: snapshot(self.COUNT, table=table)}
+
+        few, two, three = "[Count] IN (1)", "[Count] IN (1, 2)", "[Count] NOT IN (1, 2)"
+        self.assertEqual([], self.names(ruled(few), ruled(two)))
+        self.assertEqual([], self.names(ruled(few), ruled(few, "CK_Other")))
+        self.assertEqual(["sample.Items check CK_Items"], self.names(ruled(two), ruled(few)))
+        self.assertEqual(["sample.Items check CK_Items"], self.names(ruled("[Count] NOT IN (1)"), ruled(three)))
 
     def test_a_check_constraint_over_older_columns_is_refused(self) -> None:
         def checked(rule: str) -> str:
@@ -261,7 +274,8 @@ class ValueTests(Compared):
             "(Status, int) A() { return (Status.Held, 1); }",
             "Item A() => Make(1, status: Status.Held);",
             "string A() => nameof(Status.Held);",
-            "string Sql = $\"UPDATE Items SET Status = '{nameof(Status.Held)}' WHERE Id = 1\";"
+            "string Sql = $\"UPDATE Items SET Status = '{nameof(Status.Held)}' WHERE Id = 1\";",
+            "string Sql = $\"UPDATE Items SET Status = CASE Id WHEN 1 THEN '{nameof(Status.Held)}' END\";"
         ):
             with self.subTest(use):
                 self.assertTrue(self.written(use))
@@ -274,6 +288,8 @@ class ValueTests(Compared):
             "int A() => Status switch { Status.Held => 1, _ => 0 };",
             "int A(int n) => (Status, n) switch { (Status.Held, 1) => 1, _ => 0 };",
             "string Sql = $\"UPDATE Items SET Id = 2 WHERE Status = '{nameof(Status.Held)}'\";",
+            "string Sql = $\"UPDATE Items SET Id = CASE Status WHEN '{nameof(Status.Held)}' THEN 1 END\";",
+            "string Sql = $\"SELECT Id WHERE 1 = CASE Id WHEN 1 THEN '{nameof(Status.Held)}' END\";",
             "string Filter = $\"[State] = N'{nameof(Status.Held)}'\";"
         ):
             with self.subTest(use):
@@ -291,6 +307,14 @@ class ValueTests(Compared):
             [],
             self.names(writing, {STATUS: "enum State { Held, Gone }", ENTITY: "class Item { State Status { get; } }"}))
         self.assertEqual([], self.names(writing, {STATUS: None, ENTITY: None, MAPPING: None}))
+
+    def test_a_change_that_only_deletes_files_is_read(self) -> None:
+        writer = f"{SERVICE}/Sample.Domain/Writer.cs"
+        old = {
+            REASONS: 'public static class Reasons { public const string Lost = "lost"; }',
+            writer: "class W { string A() => Reasons.Lost; }",
+            ENTITY: "class Item;"}
+        self.assertEqual(["Reasons.Lost removed"], self.names(old, {REASONS: None, writer: None}))
 
     def test_a_contracts_closed_set_is_read_too(self) -> None:
         def reasons(*names: str) -> str:
@@ -347,6 +371,10 @@ enum Kind { NONE = 0; ONE = 1; }
         self.assertEqual(["sample.v1.Ask.2 removed"], self.changed("string code = 2;", ""))
         self.assertEqual(["sample.v1.Answer.Line.1 int32 -> int64"], self.changed("int32", "int64"))
         self.assertEqual(["sample.v1.Kind.1 removed"], self.changed("ONE = 1;", ""))
+
+    def test_a_file_that_moved_is_no_change(self) -> None:
+        elsewhere = self.PATH.replace("sample.proto", "items.proto")
+        self.assertEqual([], self.names({self.PATH: self.OLD}, {self.PATH: None, elsewhere: self.OLD}))
 
     def test_an_addition_and_a_field_renamed_in_place_pass(self) -> None:
         self.assertEqual([], self.changed("string code = 2;", "string code = 2; string name = 3;"))
