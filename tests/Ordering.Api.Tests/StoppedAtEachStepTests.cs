@@ -17,8 +17,8 @@ using Xunit;
 
 namespace Ordering.Api.Tests;
 
-/// <summary>The outbox (§9.4), the inbox (§9.5) and the idempotency key (§8.5) while a process dies, or stalls and is
-/// passed by another, before each step it takes.</summary>
+/// <summary>The outbox (§9.4), the inbox (§9.5) and the idempotency key (§8.5) while a process dies before each step
+/// it takes, and the outbox and the key while it stalls there and another passes it.</summary>
 [Collection(nameof(IntegrationCollection))]
 public sealed class StoppedAtEachStepTests(ServiceFixture fixture) : IAsyncLifetime
 {
