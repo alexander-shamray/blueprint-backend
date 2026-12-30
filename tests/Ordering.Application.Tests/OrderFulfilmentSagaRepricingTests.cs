@@ -405,6 +405,41 @@ public class OrderFulfilmentSagaRepricingTests
     }
 
     [Fact]
+    [Covers("EndingPayment", "StockReserved")]
+    [Covers("AwaitingPrice", "StockReserved")]
+    [Covers("AwaitingPayment", "StockReserved")]
+    [Covers("AwaitingConfirmation", "StockReserved")]
+    [Covers("Confirmed", "StockReserved")]
+    public async Task A_reservation_answered_again_changes_nothing_in_any_state_after_it()
+    {
+        // Inventory raises its answer anew for a ReserveStock it is handed twice, so no inbox knows the message id.
+        await using Run run = await Run.StartAsync();
+        Guid orderId = await run.EndingPaymentAsync();
+
+        await run.PublishAsync(SagaContracts.StockReserved(orderId));
+        await run.ShouldRestInAsync(orderId, x => x.EndingPayment);
+
+        await run.PublishAsync(SagaContracts.PaymentAttemptEnded(orderId));
+        await run.PublishAsync(SagaContracts.StockReserved(orderId));
+        await run.ShouldRestInAsync(orderId, x => x.AwaitingPrice);
+
+        await run.PublishAsync(SagaContracts.OrderRepriced(orderId, NewDeadline));
+        await run.PublishAsync(SagaContracts.StockReserved(orderId));
+        await run.ShouldRestInAsync(orderId, x => x.AwaitingPayment);
+
+        await run.PublishAsync(SagaContracts.PaymentAuthorised(orderId, "psp-second"));
+        await run.PublishAsync(SagaContracts.StockReserved(orderId));
+        await run.ShouldRestInAsync(orderId, x => x.AwaitingConfirmation);
+
+        await run.PublishAsync(SagaContracts.OrderConfirmed(orderId, Customer));
+        await run.PublishAsync(SagaContracts.StockReserved(orderId));
+        await run.ShouldRestInAsync(orderId, x => x.Confirmed);
+
+        // One for each attempt: no answer given again asked for a payment.
+        run.Harness.Sent.Select<AuthorisePayment>(Spent()).Count(m => m.Context.Message.OrderId == orderId).ShouldBe(2);
+    }
+
+    [Fact]
     [Covers("AwaitingPrice", "PaymentTimeout.Received")]
     [Covers("AwaitingPrice", "PaymentEndTimeout.Received")]
     [Covers("AwaitingPrice", "PaymentAttemptEnded")]

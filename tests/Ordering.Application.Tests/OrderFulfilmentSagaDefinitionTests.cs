@@ -126,6 +126,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga,
             saga.AwaitingPayment,
             [
+                nameof(saga.StockReserved),
                 nameof(saga.PaymentAuthorised),
                 nameof(saga.PaymentDeclined),
                 nameof(saga.OrderPriceHoldExtended),
@@ -145,6 +146,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga,
             saga.EndingPayment,
             [
+                nameof(saga.StockReserved),
                 nameof(saga.PaymentAuthorised),
                 nameof(saga.PaymentDeclined),
                 nameof(saga.PaymentAttemptEnded),
@@ -164,6 +166,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga,
             saga.AwaitingPrice,
             [
+                nameof(saga.StockReserved),
                 nameof(saga.PaymentAttemptEnded),
                 nameof(saga.OrderPriceHoldExtended),
                 nameof(saga.OrderPricesMoved),
@@ -181,6 +184,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga,
             saga.AwaitingConfirmation,
             [
+                nameof(saga.StockReserved),
                 nameof(saga.OrderConfirmed),
                 nameof(saga.OrderCancelled),
                 nameof(saga.ShipmentDispatched),
@@ -198,6 +202,7 @@ public class OrderFulfilmentSagaDefinitionTests
             saga,
             saga.Confirmed,
             [
+                nameof(saga.StockReserved),
                 nameof(saga.OrderConfirmed),
                 nameof(saga.OrderCancelled),
                 nameof(saga.ShipmentDispatched),

@@ -117,9 +117,9 @@ public class OrderFulfilmentSagaAwaitingPaymentTests
     }
 
     [Fact]
-    public async Task A_redelivered_event_faults_rather_than_being_absorbed_silently()
+    public async Task A_failure_after_the_stock_was_reserved_faults_rather_than_being_absorbed_silently()
     {
-        // Absorbing silently would answer a misroute the same way as a duplicate.
+        // Inventory answers a reservation again as it stands, so a held one never turns into this.
         (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();
         await using (provider)
         {
@@ -130,15 +130,14 @@ public class OrderFulfilmentSagaAwaitingPaymentTests
 
             (await Sent<AuthorisePayment>(harness, m => m.OrderId == orderId)).ShouldBeTrue();
 
-            // Its own message id, which decides nothing in a harness with no inbox.
-            StockReserved redelivered = SagaContracts.StockReserved(orderId);
-            await Publish(harness, redelivered);
+            StockReservationFailed contradiction = SagaContracts.StockReservationFailed(orderId);
+            await Publish(harness, contradiction);
 
-            (await Consumed<StockReserved>(harness, m => m.MessageId == redelivered.MessageId))
+            (await Consumed<StockReservationFailed>(harness, m => m.MessageId == contradiction.MessageId))
                 .ShouldBeTrue();
 
             // §12.5 reads Exception, because a silent absorb and a fault look alike to every other assertion.
-            ConsumeFaults<StockReserved>(harness)
+            ConsumeFaults<StockReservationFailed>(harness)
                 .ShouldContain(
                     e => e != null,
                     "an event no transition accepts must reach the error queue §13.6 pages on. " +

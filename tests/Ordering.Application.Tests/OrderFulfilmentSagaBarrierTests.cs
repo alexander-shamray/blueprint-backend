@@ -30,20 +30,19 @@ public class OrderFulfilmentSagaBarrierTests
                 .ShouldBe(1);
 
             // Two facts with two ids, which a type-level wait could not tell apart.
-            StockReserved first = SagaContracts.StockReserved(orderId);
-            StockReserved second = SagaContracts.StockReserved(orderId);
-            await Publish(harness, first);
-            await Publish(harness, second);
+            await Publish(harness, SagaContracts.StockReserved(orderId));
+            await Publish(harness, SagaContracts.StockReservationFailed(orderId));
+            await Publish(harness, SagaContracts.StockReservationFailed(orderId));
 
             harness.Consumed
-                .Select<StockReserved>(Spent())
+                .Select<StockReservationFailed>(Spent())
                 .Count(m => m.Context.Message.OrderId == orderId)
                 .ShouldBe(2);
 
-            // AwaitingPayment declares no StockReserved branch, so exactly one fault proves two deliveries.
-            ConsumeFaults<StockReserved>(harness)
+            // AwaitingPayment declares no StockReservationFailed branch, so each delivery is a fault of its own.
+            ConsumeFaults<StockReservationFailed>(harness)
                 .Count(e => e != null)
-                .ShouldBe(1);
+                .ShouldBe(2);
         }
     }
 

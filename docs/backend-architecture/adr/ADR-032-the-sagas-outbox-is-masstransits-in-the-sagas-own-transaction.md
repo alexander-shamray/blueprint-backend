@@ -231,6 +231,11 @@ predicate, so the leak stands. The `DuplicateDetectionWindow` the consequence
 on the two defaults names, and ADR-174's note above, is now that service's
 constant, at the library's thirty minutes.
 
+**Note.** The Why's account of `StockReserved` in `AwaitingPayment` as
+unhandled was true when it was written. [§9.6](../09-messaging.md) now writes
+the event out there, since a `ReserveStock` delivered twice is answered twice.
+The decision stands: the sends still commit with the instance.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

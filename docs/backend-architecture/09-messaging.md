@@ -2205,7 +2205,7 @@ stateDiagram-v2
     AwaitingPayment --> Compensating : OrderCancelled → ReleaseStock
     AwaitingPayment --> AwaitingPayment : StockReleased → cancellation recorded
     AwaitingPayment --> AwaitingPayment : PaymentAuthorised (cancellation observed) → FlagOrderForReview payment_authorised_during_compensation
-    AwaitingPayment --> AwaitingPayment : PaymentAttemptEnded, OrderPriceProposed, OrderRepriced → absorbed
+    AwaitingPayment --> AwaitingPayment : StockReserved, PaymentAttemptEnded, OrderPriceProposed, OrderRepriced → absorbed
 
     EndingPayment --> AwaitingPrice : PaymentAttemptEnded (no cancellation observed) → RepriceOrder
     EndingPayment --> Compensating : PaymentAttemptEnded (cancellation observed) → ReleaseStock
@@ -2215,7 +2215,7 @@ stateDiagram-v2
     EndingPayment --> Compensating : PaymentEndTimeout → ReleaseStock
     EndingPayment --> Compensating : OrderCancelled → ReleaseStock
     EndingPayment --> EndingPayment : StockReleased → cancellation recorded
-    EndingPayment --> EndingPayment : OrderPriceHoldExtended, OrderPricesMoved, OrderPriceProposed, OrderRepriced → absorbed
+    EndingPayment --> EndingPayment : StockReserved, OrderPriceHoldExtended, OrderPricesMoved, OrderPriceProposed, OrderRepriced → absorbed
 
     AwaitingPrice --> AwaitingPrice : OrderPriceProposed → the wait moved to the proposal's end
     AwaitingPrice --> AwaitingPayment : OrderRepriced (no cancellation observed) → AuthorisePayment, the next attempt
@@ -2224,14 +2224,14 @@ stateDiagram-v2
     AwaitingPrice --> Compensating : PriceTimeout (ExpirePriceWait unanswered, or a cancellation observed) → ReleaseStock
     AwaitingPrice --> Compensating : OrderCancelled → ReleaseStock
     AwaitingPrice --> AwaitingPrice : StockReleased → cancellation recorded
-    AwaitingPrice --> AwaitingPrice : OrderPriceHoldExtended, OrderPricesMoved, PaymentAttemptEnded → absorbed
+    AwaitingPrice --> AwaitingPrice : StockReserved, OrderPriceHoldExtended, OrderPricesMoved, PaymentAttemptEnded → absorbed
 
     AwaitingConfirmation --> Confirmed : OrderConfirmed (+ FlagOrderForReview cancelled_after_confirmation if a cancellation was observed)
     AwaitingConfirmation --> Compensating : OrderCancelled → ReleaseStock
     AwaitingConfirmation --> [*] : ConfirmationTimeout → FlagOrderForReview not_confirmed
     AwaitingConfirmation --> [*] : ShipmentDispatched → MarkOrderShipped (+ FlagOrderForReview cancelled_after_confirmation if a cancellation was observed)
     AwaitingConfirmation --> AwaitingConfirmation : StockReleased → cancellation recorded
-    AwaitingConfirmation --> AwaitingConfirmation : OrderPriceHoldExtended, OrderPricesMoved, PaymentAttemptEnded, OrderPriceProposed, OrderRepriced → absorbed
+    AwaitingConfirmation --> AwaitingConfirmation : StockReserved, OrderPriceHoldExtended, OrderPricesMoved, PaymentAttemptEnded, OrderPriceProposed, OrderRepriced → absorbed
 
     Compensating --> Compensating : StockReleased → CancelOrder (stock half settled)
     Compensating --> Compensating : ReleaseTimeout → CancelOrder + FlagOrderForReview stock_not_released (stock half settled)
@@ -2242,7 +2242,7 @@ stateDiagram-v2
     Compensating --> Compensating : OrderCancelled, StockReserved, StockReservationFailed, OrderPriceHoldExtended, OrderPricesMoved, OrderPriceProposed, OrderRepriced → absorbed
     Compensating --> [*] : both halves settled
 
-    Confirmed --> Confirmed : OrderConfirmed, OrderPriceHoldExtended, OrderPricesMoved, PaymentAttemptEnded, OrderPriceProposed, OrderRepriced → absorbed
+    Confirmed --> Confirmed : OrderConfirmed, StockReserved, OrderPriceHoldExtended, OrderPricesMoved, PaymentAttemptEnded, OrderPriceProposed, OrderRepriced → absorbed
     Confirmed --> Confirmed : StockReleased → cancellation recorded
     Confirmed --> [*] : ShipmentDispatched → MarkOrderShipped (+ FlagOrderForReview cancelled_after_confirmation if a cancellation was observed)
     Confirmed --> [*] : DespatchTimeout → FlagOrderForReview
@@ -2793,13 +2793,18 @@ that never comes, take the timeout's
 > legitimately arrives in a state with no work for it gets its own `Ignore`,
 > or a recording branch where something is learnt, and a structural test
 > partitions the machine's declared next-events so a new one cannot be
-> forgotten.
+> forgotten. A `StockReserved` in a state after `AwaitingStock` is such an
+> arrival: a `ReserveStock` delivered twice is answered twice, and the second
+> answer is an event of its own, whose id no inbox has seen. A
+> `StockReservationFailed` there, before `Compensating`, is not, since the stock
+> service answers again as the reservation stands: it contradicts the first
+> answer, and faults.
 >
 > **Timeouts are not the exposure, and that is measured.** A scheduled
 > message carries the token id the schedule was armed with, and MassTransit
 > discards one that no longer matches the instance — before the state machine
-> is asked. So ADR-021's uncancellable timeouts are harmless, and what
-> actually reaches the machine is a redelivery §9.5's inbox never saw. Not a
+> is asked. So ADR-021's uncancellable timeouts are harmless, and the duplicate
+> of one event that reaches the machine is a redelivery §9.5's inbox never saw. Not a
 > republished row with a new message id — the outbox row persists the
 > integration event's own id and the dispatcher restores it onto every
 > publish, so the completed redelivery is suppressed. The one that is not is
@@ -3196,9 +3201,9 @@ what separates them.
 **That distinction is between the codes and not between the states.**
 A saga raises `cancelled_after_confirmation` from `Confirmed` and from
 `Compensating` alike — the latter on an `OrderConfirmed` arriving after that
-state was entered, which is the evidence the shipping service was told, so
-the code means
-one thing both times. What does not follow from it is where the saga is, or
+state was entered, which is the evidence the shipping service was told — and
+from `AwaitingConfirmation` where the cancellation was observed first, so the
+code means one thing each time. What does not follow from it is where the saga is, or
 whether there is one: the `Compensating` raising does not finalise, and on
 the decline and payment-timeout doors the row precedes the cancellation it is
 named after, because `CancelOrder` goes on that state's exit. So the row is
@@ -3286,8 +3291,8 @@ redelivery, which the insert cannot report, and it ages out with the log.
 > in a command handler means a write outside the transaction, which is exactly
 > the case §6.3's boundary was drawn to prevent.
 
-This table is alerted on in §13.6 — an outstanding review is a stalled order
-the saga has already given up on, so nothing else will page for it. The staff
+This table is alerted on in §13.6 — an outstanding review is work waiting for a
+person, and for most reasons nothing else will page for it. The staff
 order list shows it to whoever asks
 ([E.6.15](appendix-e-reference-domain.md#e615-the-staff-order-list)).
 
@@ -4442,7 +4447,8 @@ cfg.ReceiveEndpoint(
 > longer applies, and not in the sense that the machine absorbs it:
 > [§9.6](09-messaging.md) keeps MassTransit's default, so an event no state
 > accepts raises `UnhandledEventException` rather than being absorbed. Being
-> past the state that handled it is exactly what makes it fault.
+> past the state that handled it is exactly what makes it fault, unless §9.6
+> writes the event out for the later state, as it does this one.
 >
 > **And a stale timeout never gets that far, which is what ADR-021 actually
 > leans on.** A scheduled message is delivered with the token id its schedule
@@ -4534,25 +4540,26 @@ costs more than the noise it was meant to surface. Keeping the queue to faults
 is what lets the threshold stay at zero, which is the only threshold nobody has
 to interpret.
 
-**Nor do inapplicable saga transitions**, and that one has to be arranged
-rather than assumed. §9.4's at-least-once delivery hands the saga endpoint
-duplicates, and most of them §9.5's inbox suppresses — the outbox preserves the
-event's message id across every republish, so a completed redelivery never
-reaches the machine. The one that does is the redelivery whose inbox row was
-never written, because the filter records it only after the consumer returns:
-the saga state commits, the row does not, and the next delivery finds an
-instance that has moved on. **That case is rare, and the threshold stays at
-zero because the machine enumerates it rather than because a catch-all
-swallows it.** MassTransit's default way of saying "no transition applies" is
-to throw, which sends every such arrival through the retry policy above and
-into this queue — and §9.6 keeps that default. Each event that legitimately
-arrives in a state with no work for it is written out with its own `Ignore`,
-so what reaches this queue is an arrival nobody enumerated: a misroute, which
-is worth a page. A crash that lost the instance's commands is not a second
-kind of arrival, because
+**Nor do inapplicable saga transitions**, and that one has to be arranged rather
+than assumed. §9.4's at-least-once delivery hands the saga endpoint duplicates,
+and most of them §9.5's inbox suppresses — the outbox preserves the event's
+message id across every republish, so a completed redelivery never reaches the
+machine. A second answer to a command delivered twice does, being a new event,
+and so does the redelivery whose inbox row was never written, because the filter
+records it only after the consumer returns: the saga state commits, the row does
+not, and the next delivery finds an instance that has moved on. **Those cases
+are rare, and the threshold stays at zero because the machine enumerates it
+rather than because a catch-all swallows it.** MassTransit's default way of
+saying "no transition applies" is to throw, which sends every such arrival
+through the retry policy above and into this queue — and §9.6 keeps that
+default. Each event that legitimately arrives in a state with no work for it is
+written out with its own `Ignore`, so what reaches this queue is an arrival no
+state should see: a misroute, or an answer that contradicts an earlier one, and
+either is worth a page. A crash that lost the instance's commands is not a
+second kind of arrival, because
 [ADR-032](adr/ADR-032-the-sagas-outbox-is-masstransits-in-the-sagas-own-transaction.md)
-commits those commands with the instance. The callout in §9.6 states the
-trade and what a catch-all would still cost.
+commits those commands with the instance. The callout in §9.6 states the trade
+and what a catch-all would still cost.
 
 Rejections get their own instrument instead. `MessagingMetrics.Rejected`
 (§13.3) writes `command.domain_rejected`, tagged with the message type and the
