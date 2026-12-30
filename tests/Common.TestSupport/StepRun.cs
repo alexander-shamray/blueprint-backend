@@ -13,8 +13,8 @@ public sealed class StepRun
 
     private const string CommitBefore = "Microsoft.Data.SqlClient.WriteTransactionCommitBefore";
 
-    /// <summary>How long the run waits for the one that passes it, which a row lock of its own may hold.</summary>
-    private static readonly TimeSpan Overtaking = TimeSpan.FromSeconds(1);
+    /// <summary>More than any run that passes another takes, on a loaded runner too.</summary>
+    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
 
     private static readonly AsyncLocal<StepRun?> Current = new();
 
@@ -26,6 +26,8 @@ public sealed class StepRun
 
     private readonly Func<Task>? _between;
 
+    private readonly TimeSpan? _patience;
+
     private bool _isStopped;
 
     private Task? _overtaking;
@@ -33,10 +35,11 @@ public sealed class StepRun
     // For the life of the process; outside a run it costs one read of Current for each statement.
     static StepRun() => DiagnosticListener.AllListeners.Subscribe(new Listeners());
 
-    private StepRun(int at, Func<Task>? between)
+    private StepRun(int at, Func<Task>? between = null, TimeSpan? patience = null)
     {
         _at = at;
         _between = between;
+        _patience = patience;
     }
 
     /// <summary>The run the calling code is in, for a test to hand to what a transport starts; null outside
@@ -54,12 +57,18 @@ public sealed class StepRun
 
     /// <summary>Runs it as a process that dies before step <paramref name="at"/>: every later step throws too, so no
     /// <c>catch</c> or <c>finally</c> of the code tidies up.</summary>
-    public static Task<StepRun> StopAsync(int at, Func<Task> work) => RunAsync(new StepRun(at, null), work);
+    public static Task<StepRun> StopAsync(int at, Func<Task> work) => RunAsync(new StepRun(at), work);
 
     /// <summary>Runs it as a process that stalls before step <paramref name="at"/> while
     /// <paramref name="between"/> happens, and then goes on.</summary>
-    public static Task<StepRun> StallAsync(int at, Func<Task> work, Func<Task> between) =>
-        RunAsync(new StepRun(at, between), work);
+    /// <param name="patience">Where a lock the stalled run holds may block <paramref name="between"/>: how long to wait
+    /// for it before going on, with both under way. Null waits until it has ended.</param>
+    public static Task<StepRun> StallAsync(
+        int at,
+        Func<Task> work,
+        Func<Task> between,
+        TimeSpan? patience = null) =>
+        RunAsync(new StepRun(at, between, patience), work);
 
     /// <summary>Makes the code under this call take its steps in this run, for work a transport starts.</summary>
     public async Task WithinAsync(Func<Task> work)
@@ -118,8 +127,10 @@ public sealed class StepRun
             _taken.Add(name);
         }
 
-        if (overtaking is not null)
-            Task.WaitAny([overtaking], Overtaking);
+        if (overtaking is null || Task.WaitAny([overtaking], _patience ?? Budget) >= 0 || _patience is not null)
+            return;
+
+        throw new TimeoutException($"What passes the run at [{name}] has not ended.");
     }
 
     private sealed class Listeners : IObserver<DiagnosticListener>

@@ -86,7 +86,9 @@ public sealed class StoppedAtEachStepTests(ServiceFixture fixture) : IAsyncLifet
                     await claims.EndLeaseAsync();
                     retry = await Record.ExceptionAsync(() =>
                         SendAsync(new SteppedClaims(fixture.IdempotencyClaims), command));
-                });
+                },
+                // The first attempt's uncommitted marker blocks the retry's.
+                patience: TimeSpan.FromSeconds(1));
 
             (run.Fault is null || retry is null).ShouldBeTrue($"both were refused: {run.Fault} and {retry}");
             await ShouldBeDoneAsync(command, 1, run);
