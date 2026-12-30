@@ -521,6 +521,17 @@ py -3.14 .github/adr-index-gate/adr_index_gate.py --write
 
 What it reads and claims is [its README](../.github/adr-index-gate/README.md)'s.
 
+**The release gate** compares two revisions, so `check` names the one that
+runs, and `history` says what it would have answered to past pushes:
+
+```bash
+py -3.14 -m unittest discover -s .github/release-gate
+py -3.14 .github/release-gate/release_gate.py check --base origin/main
+py -3.14 .github/release-gate/release_gate.py history --since <revision> --jobs 3
+```
+
+What it reads and claims is [its README](../.github/release-gate/README.md)'s.
+
 **The duplication gate needs Node and the jscpd it pins**, installed outside
 the checkout before it measures. Its suite needs neither:
 

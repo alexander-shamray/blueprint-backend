@@ -347,6 +347,11 @@ jobs:
         working-directory: .github/pin-age
         run: python -m unittest
 
+      # The suite alone, until `check` has a record of exceptions to read (ADR-440).
+      - name: Test the release gate
+        working-directory: .github/release-gate
+        run: python -m unittest
+
   # The other gates read workflows as text; this checks expressions, step
   # outputs, action inputs and `run:` shells, as signing steps run only on main.
   # The binary is pinned and checked against its release's published digest. It

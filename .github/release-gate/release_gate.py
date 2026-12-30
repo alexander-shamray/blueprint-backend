@@ -1,0 +1,711 @@
+#!/usr/bin/env python3
+"""A change's definitions held to the version still running (ADR-440): schema, stored values, message contracts and
+`.proto` files, read as text from two revisions. The README beside it owns what this refuses. Stdlib only, on the
+licence gate's terms.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
+from functools import lru_cache
+from itertools import repeat
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+SNAPSHOT = re.compile(r"(?:^|/)Migrations/\w+ModelSnapshot\.cs$")
+MIGRATION = re.compile(r"(?:^|/)Migrations/\d{14}_\w+(?<!\.Designer)\.cs$")
+SHAPES = re.compile(r"(?:^|/)contract-shapes\.json$")
+PROTO = re.compile(r"^src/.*\.proto$")
+SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
+
+# What a refusal tells the reader to do instead, one order to a kind of break (ADR-440, clause 4).
+EXPAND = ("roll a version that adds the new shape beside the old and writes both, then one that reads only the new, "
+          "then one that drops the old")
+WIDEN = "roll a version that reads both shapes first, then this change"
+LOOSEN = "roll a version whose writes already satisfy this first, then this change"
+VALUE = "roll a version that declares and handles the value and writes it nowhere first, then the one that writes it"
+CONTRACT = "publish a new version of the contract in the order ADR-282 gives, and remove this one last"
+OPTIONAL = "add the member as optional (§9.2)"
+PROTOCOL = "serve the new member beside the old first, move every caller, then remove the old"
+
+
+class Refused(Exception):
+    """An input this cannot read, which is never a pass."""
+
+
+@dataclass(frozen=True, order=True)
+class Break:
+    """One thing the running version cannot live beside; `name` is stable, so a record can cite it."""
+
+    kind: str
+    owner: str
+    what: str
+    why: str
+    order: str
+
+    @property
+    def name(self) -> str:
+        return f"{self.kind} {self.owner} {self.what}"
+
+
+# --- two revisions, read from git -----------------------------------------------------------------------------------
+
+
+class Revision:
+    def __init__(self, root: Path, name: str) -> None:
+        self.root = root
+        self.commit = git(root, "rev-parse", "--verify", "--end-of-options", f"{name}^{{commit}}").strip()
+        self.blobs: dict[str, str] = {}
+        for entry in git(root, "ls-tree", "-r", "-z", self.commit).split("\0"):
+            if entry:
+                meta, path = entry.split("\t", 1)
+                self.blobs[path] = meta.split()[2]
+
+    def paths(self, pattern: re.Pattern[str]) -> list[str]:
+        return [path for path in self.blobs if pattern.search(path)]
+
+    def read(self, paths: list[str]) -> dict[str, str]:
+        return dict(zip(paths, contents(self.root, [self.blobs[path] for path in paths])))
+
+
+CACHE: dict[str, str] = {}
+
+
+def git(root: Path, *arguments: str) -> str:
+    done = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True)
+    if done.returncode:
+        raise Refused(f"git {arguments[0]}: {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout.decode("utf-8")
+
+
+def contents(root: Path, blobs: list[str]) -> list[str]:
+    missing = list(dict.fromkeys(blob for blob in blobs if blob not in CACHE))
+    if missing:
+        done = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "--batch"],
+            capture_output=True,
+            input="".join(f"{blob}\n" for blob in missing).encode())
+        if done.returncode:
+            raise Refused(f"git cat-file: {done.stderr.decode('utf-8', 'replace').strip()}")
+        at = 0
+        for blob in missing:
+            end = done.stdout.index(b"\n", at)
+            size = int(done.stdout[at:end].split()[2])
+            CACHE[blob] = done.stdout[end + 1:end + 1 + size].decode("utf-8-sig").replace("\r\n", "\n")
+            at = end + size + 2
+    return [CACHE[blob] for blob in blobs]
+
+
+def owner_of(path: str) -> str:
+    """The service, or the host, a path under `src/` belongs to: a directory's name, so no list holds one."""
+    parts = path.split("/")
+    return parts[2] if len(parts) > 3 and parts[1] == "Services" else parts[1] if len(parts) > 2 else path
+
+
+# --- C#, as far as a snapshot and a migration need it ---------------------------------------------------------------
+
+
+OPEN, CLOSE = "([{", ")]}"
+
+
+def pieces(source: str, separator: str) -> list[str]:
+    """`source` cut at each `separator` outside every bracket and string."""
+    found, depth, start, at = [], 0, 0, 0
+    while at < len(source):
+        char = source[at]
+        if char == '"':
+            at = string_end(source, at)
+            continue
+        if char in OPEN:
+            depth += 1
+        elif char in CLOSE:
+            depth -= 1
+        elif char == separator and depth == 0:
+            found.append(source[start:at].strip())
+            start = at + 1
+        at += 1
+    found.append(source[start:].strip())
+    return [piece for piece in found if piece]
+
+
+def string_end(source: str, at: int) -> int:
+    if source.startswith('"""', at):
+        return source.index('"""', at + 3) + 3
+    verbatim = at > 0 and (source[at - 1] == "@" or source[max(at - 2, 0):at] == "@$")
+    at += 1
+    while source[at] != '"' or (verbatim and source[at:at + 2] == '""'):
+        at += 2 if (source[at] == "\\" and not verbatim) or source[at] == '"' else 1
+    return at + 1
+
+
+def enclosed(source: str, at: int) -> str:
+    """What the bracket at `at` holds."""
+    depth, start = 0, at
+    while at < len(source):
+        if source[at] == '"':
+            at = string_end(source, at)
+            continue
+        depth += (source[at] in OPEN) - (source[at] in CLOSE)
+        if depth == 0:
+            return source[start + 1:at]
+        at += 1
+    raise Refused("a bracket with no end")
+
+
+def calls(statement: str) -> list[tuple[str, str]]:
+    """`b.Property<int>("A").HasColumnType("int")` as `(Property<int>, "A")` and `(HasColumnType, "int")`."""
+    found = []
+    for link in pieces(statement, "."):
+        opened = link.find("(")
+        if opened > 0:
+            found.append((link[:opened].strip(), enclosed(link, opened).strip()))
+    return found
+
+
+def texts(arguments: str) -> list[str]:
+    """Each argument that is a string, the constants a `+` joins made one."""
+    found = []
+    for piece in pieces(arguments, ","):
+        parts = re.findall(r'"((?:[^"\\]|\\.)*)"', piece)
+        if parts and piece.lstrip("$@").startswith('"'):
+            found.append("".join(parts))
+    return found
+
+
+# --- the schema a model snapshot holds ------------------------------------------------------------------------------
+
+
+@dataclass
+class Column:
+    type: str
+    nullable: bool
+    filled: bool  # by a default, an identity, a computation or a row version: an insert may leave it out
+
+
+@dataclass
+class Table:
+    columns: dict[str, Column] = field(default_factory=dict)
+    unique: dict[tuple[str, ...], str] = field(default_factory=dict)
+    checks: dict[str, str] = field(default_factory=dict)
+    foreign: set[tuple[str, ...]] = field(default_factory=set)
+
+
+@dataclass
+class Entity:
+    table: str = ""
+    base: str = ""
+    names: dict[str, str] = field(default_factory=dict)
+    shape: Table = field(default_factory=Table)
+
+
+REFERENCE = {"string", "byte[]", "object"}
+
+
+@lru_cache(maxsize=None)
+def schema(source: str) -> dict[str, Table]:
+    opened = source.find("BuildModel(ModelBuilder modelBuilder)")
+    if opened < 0:
+        raise Refused("a model snapshot with no BuildModel")
+    body = enclosed(source, source.index("{", opened))
+    body = re.sub(r"^\s*#pragma[^\n]*", "", body, flags=re.MULTILINE)
+    default = re.search(r'\.HasDefaultSchema\("([^"]+)"\)', body)
+    entities: dict[str, Entity] = {}
+    for statement in pieces(body, ";"):
+        if statement.startswith("modelBuilder.Entity("):
+            arguments = pieces(enclosed(statement, statement.index("(")), ",")
+            name = texts(arguments[0])[0]
+            entity(name, statement[statement.index("=>"):], entities, default[1] if default else "dbo", "")
+    tables: dict[str, Table] = {}
+    for found in entities.values():
+        root = found
+        while not root.table and root.base in entities:
+            root = entities[root.base]
+        if not root.table:
+            continue
+        table = tables.setdefault(root.table, Table())
+        for name, column in found.shape.columns.items():
+            if root is not found:
+                column.nullable = True
+            table.columns.setdefault(name, column)
+        table.unique.update(found.shape.unique)
+        table.checks.update(found.shape.checks)
+        table.foreign |= found.shape.foreign
+    if not tables:
+        raise Refused("a model snapshot that maps no table")
+    return tables
+
+
+def entity(
+    name: str,
+    lambda_: str,
+    entities: dict[str, Entity],
+    default: str,
+    prefix: str,
+    into: Entity | None = None
+) -> None:
+    held = into or entities.setdefault(name, Entity())
+    for statement in pieces(enclosed(lambda_, lambda_.index("{")), ";"):
+        chain = calls(statement)
+        if not chain:
+            continue
+        verb, arguments = chain[0]
+        named = [call for call, _ in chain]
+        if verb.startswith("Property<"):
+            column(verb[9:-1], arguments, chain, held, prefix)
+        elif verb == "ComplexProperty":
+            inner = texts(arguments)[0]
+            already = set(held.shape.columns)
+            nested = arguments[arguments.index("=>"):]
+            entity(name, nested, entities, default, f"{prefix}{inner}_", held)
+            if not re.match(r"=>\s*\{\s*\w+\.IsRequired\(\)", nested):
+                for added in held.shape.columns.keys() - already:
+                    held.shape.columns[added].nullable = True
+        elif verb in ("OwnsOne", "OwnsMany"):
+            owned = f"{name}.{texts(arguments)[1]}"
+            entity(owned, arguments[arguments.index("=>"):], entities, default, "")
+        elif verb == "ToTable":
+            where = [text for piece in pieces(arguments, ",") if "=>" not in piece for text in texts(piece)]
+            if where:
+                held.table = f"{where[1] if len(where) > 1 else default}.{where[0]}"
+            for check in re.finditer(r"\.HasCheckConstraint\(", arguments):
+                said = texts(enclosed(arguments, check.end() - 1))
+                held.shape.checks[said[0]] = " ".join(said[1].split())
+        elif verb == "HasBaseType":
+            held.base = texts(arguments)[0]
+        elif verb == "HasKey":
+            for part in texts(arguments):
+                if held.names.get(part) in held.shape.columns:
+                    held.shape.columns[held.names[part]].nullable = False
+        elif verb == "HasIndex" and "IsUnique" in named:
+            filtered = next((texts(said)[0] for call, said in chain if call == "HasFilter" and texts(said)), "")
+            key = pieces(arguments, ",")
+            parts = texts(arguments) if not key[0].startswith("new") else texts(enclosed(key[0], key[0].index("{")))
+            held.shape.unique[tuple(held.names.get(part, part) for part in parts)] = filtered
+        elif "HasForeignKey" in named:
+            said = texts(next(said for call, said in chain if call == "HasForeignKey"))
+            held.shape.foreign.add(tuple(held.names.get(part, part) for part in said if part in held.names))
+
+
+def column(clr: str, arguments: str, chain: list[tuple[str, str]], held: Entity, prefix: str) -> None:
+    prop = texts(arguments)[0]
+    said = dict(chain[1:])
+    name = texts(said["HasColumnName"])[0] if "HasColumnName" in said else f"{prefix}{prop}"
+    held.names.setdefault(prop, name)
+    kind = texts(said["HasColumnType"])[0] if "HasColumnType" in said else clr.rstrip("?")
+    nullable = clr.endswith("?") or (clr in REFERENCE and "IsRequired" not in said)
+    filled = kind == "rowversion" or any(
+        call in said for call in ("HasDefaultValue", "HasDefaultValueSql", "HasComputedColumnSql"))
+    identity = "ValueGeneratedOnAdd" in said and kind in ("int", "bigint")
+    held.shape.columns[name] = Column(kind, nullable, filled or identity)
+
+
+OPERATION = re.compile(r"migrationBuilder\s*\.(AddColumn|AlterColumn)<[^(]*>\(")
+
+
+def defaults(migrations: list[str]) -> set[tuple[str, str]]:
+    """The table and column of each default these migrations leave in the database, the last word on one winning."""
+    left: set[tuple[str, str]] = set()
+    for source in migrations:
+        end = source.find("void Down(")
+        up = source[:end] if end > 0 else source
+        for call in OPERATION.finditer(up):
+            said = dict(re.findall(
+                r"^(\w+):\s*(.*)$",
+                "\n".join(pieces(enclosed(up, call.end() - 1), ",")),
+                flags=re.MULTILINE))
+            key = (said.get("table", "").strip('"'), said.get("name", "").strip('"'))
+            has = any(name in said for name in ("defaultValue", "defaultValueSql", "computedColumnSql"))
+            left.add(key) if has else left.discard(key)
+    return left
+
+
+SIZED = re.compile(r"^(n?)(?:var)?(char|binary)\((\d+|max)\)$")
+DECIMAL = re.compile(r"^decimal\((\d+),(\d+)\)$")
+
+
+def holds(old: str, new: str) -> bool:
+    """Whether code written for a column of `old` reads and writes one of `new`."""
+    if old == new:
+        return True
+    before, after = SIZED.match(old), SIZED.match(new)
+    if before and after and before[2] == after[2] and (after[1] or not before[1]):
+        room = [float("inf") if size == "max" else int(size) for size in (before[3], after[3])]
+        return room[1] >= room[0] and old.startswith("var") == new.startswith("var")
+    before, after = DECIMAL.match(old), DECIMAL.match(new)
+    return bool(before and after and before[2] == after[2] and int(after[1]) >= int(before[1]))
+
+
+def schema_breaks(owner: str, old: dict[str, Table], new: dict[str, Table], left: set[tuple[str, str]]) -> list[Break]:
+    found = []
+
+    def refuse(what: str, why: str, order: str) -> None:
+        found.append(Break("schema", owner, what, why, order))
+
+    for name, before in old.items():
+        after = new.get(name)
+        if after is None:
+            refuse(f"{name} removed", "the running version still maps the table", EXPAND)
+            continue
+        bare = name.partition(".")[2]
+        added = after.columns.keys() - before.columns.keys()
+        for column_, was in before.columns.items():
+            now = after.columns.get(column_)
+            at = f"{name}.{column_}"
+            if now is None:
+                refuse(f"{at} removed", "the running version still maps the column", EXPAND)
+                continue
+            if not holds(was.type, now.type):
+                refuse(f"{at} {was.type} -> {now.type}", "the running version reads and writes the old type", WIDEN)
+            if now.nullable and not was.nullable:
+                refuse(f"{at} may be null", "the running version reads it as always there", WIDEN)
+            if was.nullable and not now.nullable:
+                refuse(f"{at} may not be null", "the running version may write it null", LOOSEN)
+            if was.filled and not now.filled and not now.nullable and (bare, column_) not in left:
+                refuse(f"{at} default removed", "the running version may leave it to the default", LOOSEN)
+        for column_ in sorted(added):
+            now = after.columns[column_]
+            if not (now.nullable or now.filled or (bare, column_) in left):
+                refuse(
+                    f"{name}.{column_} required with no default",
+                    "the running version inserts rows without it",
+                    "add it nullable or with a default, and tighten it a version later")
+        for key, filtered in after.unique.items():
+            looser = any(set(held) <= set(key) and before.unique[held] == filtered for held in before.unique)
+            if not looser and not (added & set(re.findall(r"\[(\w+)\]", filtered))) and not (added & set(key)):
+                refuse(
+                    f"{name} unique on {', '.join(key)}",
+                    "the running version may write a second row for one key",
+                    LOOSEN)
+        for check, rule in after.checks.items():
+            if before.checks.get(check) != rule and not added & set(re.findall(r"\[(\w+)\]", rule)):
+                refuse(f"{name} check {check}", "the running version was not written to satisfy it", LOOSEN)
+        for key in after.foreign - before.foreign:
+            if key and not added & set(key):
+                refuse(
+                    f"{name} foreign key on {', '.join(key)}",
+                    "the running version may write a key it refuses",
+                    LOOSEN)
+    return found
+
+
+# --- values one version writes and another reads --------------------------------------------------------------------
+
+
+COMMENT = re.compile(r'("{3}.*?"{3}|@?"(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', flags=re.DOTALL)
+ENUM = re.compile(r"\benum\s+(\w+)[^{;]*\{([^}]*)\}")
+STORED = re.compile(r"\.Property\(\s*\w+\s*=>\s*(?:\w+!?\.)+(\w+)\s*\)\s*(?:\.\w+\([^;()]*\)\s*)*?"
+                    r"\.HasConversion<string>\(\)")
+CONSTANTS = re.compile(r"\bstatic\s+class\s+(\w+)[^{;]*\{")
+CONSTANT = re.compile(r"\bconst\s+string\s+(\w+)\s*=")
+
+
+@lru_cache(maxsize=None)
+def without_comments(source: str) -> str:
+    return COMMENT.sub(lambda found: found[1] or " ", source)
+
+
+@dataclass(frozen=True)
+class Said:
+    """What one C# file says of closed sets."""
+
+    enums: tuple[tuple[str, frozenset[str]], ...]
+    constants: tuple[tuple[str, frozenset[str]], ...]
+    stored: frozenset[str]
+    typed: frozenset[tuple[str, str]]
+
+
+@lru_cache(maxsize=None)
+def said_by(source: str) -> Said:
+    source = without_comments(source)
+    enums = tuple((name, frozenset(re.findall(r"(?:^|,)\s*(?:\[[^\]]*\]\s*)*(\w+)", members)))
+                  for name, members in ENUM.findall(source))
+    constants = tuple((held[1], frozenset(CONSTANT.findall(enclosed(source, held.end() - 1))))
+                      for held in CONSTANTS.finditer(source) if CONSTANT.search(source))
+    typed = frozenset(re.findall(r"\b([A-Z]\w+)\??\s+([A-Z]\w+)\s*\{\s*get", source))
+    stored = frozenset(STORED.findall(source)) if "HasConversion" in source else frozenset()
+    return Said(enums, constants, stored, typed)
+
+
+def vocabularies(sources: dict[str, str]) -> dict[tuple[str, str], frozenset[str]]:
+    """Each closed set whose members leave the process, by owner and type: an enum a column stores by name, and a class
+    of string constants among the message contracts."""
+    enums: dict[tuple[str, str], frozenset[str]] = {}
+    stored: dict[str, set[str]] = {}
+    typed: dict[str, set[tuple[str, str]]] = {}
+    found: dict[tuple[str, str], frozenset[str]] = {}
+    for path, source in sources.items():
+        owner, said = owner_of(path), said_by(source)
+        enums.update({(owner, name): members for name, members in said.enums})
+        stored.setdefault(owner, set()).update(said.stored)
+        typed.setdefault(owner, set()).update(said.typed)
+        if "/Common.Contracts/" in path:
+            found.update({("contracts", name): members for name, members in said.constants if members})
+    for owner, pairs in typed.items():
+        for type_, name in pairs:
+            for home in ((owner, type_), ("BuildingBlocks", type_)):
+                if name in stored[owner] and home in enums:
+                    found[(owner, type_)] = enums[home]
+                    break
+    return found
+
+
+ASKED_BEFORE = re.compile(r"(?:==|!=|\b(?:is|not|or|and|case|when))$")
+ASKED_AFTER = re.compile(r"\s*(?:==|!=|=>|(?:or|and|when)\b)")
+PUT = re.compile(r"(?:\breturn|(?<![=!<>])=|=>|\?|\s:)$")
+QUESTIONS = {"is", "not", "or", "and", "case", "when", "if", "while", "switch"}
+
+
+def written(type_: str, member: str, sources: dict[str, str]) -> str:
+    """The first file that puts the member somewhere rather than asking whether it is there."""
+    use = re.compile(rf"(?:\w+\.)*\b{type_}\.{member}\b")
+    for path, source in sources.items():
+        source = without_comments(source)
+        for found in use.finditer(source):
+            lead = source[:found.start()].rstrip()
+            if ASKED_AFTER.match(source, found.end()) or ASKED_BEFORE.search(lead):
+                continue
+            if PUT.search(lead) or lead.endswith(("(", ",")) and argument(lead):
+                return path
+    return ""
+
+
+def argument(lead: str) -> bool:
+    """Whether the bracket still open at the end of `lead` is a call's, not a pattern's or a tuple's."""
+    depth = 0
+    for at in range(len(lead) - 1, -1, -1):
+        depth += (lead[at] in CLOSE) - (lead[at] in OPEN)
+        if depth < 0:
+            called = re.search(r"([\w>]+)$", lead[:at])
+            return lead[at] == "(" and bool(called) and called[1] not in QUESTIONS
+    return False
+
+
+def value_breaks(old: Revision, new: Revision) -> list[Break]:
+    changed = [path for path in new.paths(SOURCE) if old.blobs.get(path) != new.blobs[path]]
+    if not changed:
+        return []
+    before = old.read(old.paths(SOURCE))
+    after = new.read(new.paths(SOURCE))
+    known, found = vocabularies(before), []
+    for (owner, type_), members in vocabularies(after).items():
+        if (owner, type_) not in known:
+            continue
+        for member in sorted(members - known[(owner, type_)]):
+            within = after if owner == "contracts" else {p: s for p, s in after.items() if owner_of(p) == owner}
+            where = written(type_, member, {p: s for p, s in within.items() if f"{type_}.{member}" in s})
+            if where:
+                found.append(Break(
+                    "value",
+                    owner,
+                    f"{type_}.{member} declared and written",
+                    f"the running version does not know it, and {where} writes it",
+                    VALUE))
+        for member in sorted(known[(owner, type_)] - members):
+            found.append(Break(
+                "value",
+                owner,
+                f"{type_}.{member} removed",
+                "a row or a message the running version wrote may still hold it",
+                "stop writing the value first, and remove it once nothing holds it"))
+    return found
+
+
+# --- messages and gRPC ----------------------------------------------------------------------------------------------
+
+
+def contract_breaks(old: dict[str, dict[str, str]], new: dict[str, dict[str, str]]) -> list[Break]:
+    found = []
+
+    def refuse(what: str, why: str, order: str) -> None:
+        found.append(Break("contract", ".".join(contract.split(".")[2:3]), what, why, order))
+
+    for contract, before in old.items():
+        after = new.get(contract)
+        if after is None:
+            refuse(f"{contract} removed", "the running version may still publish or consume it", CONTRACT)
+            continue
+        for member, was in before.items():
+            now = after.get(member)
+            if now is None:
+                refuse(f"{contract}.{member} removed", "the running version reads it", CONTRACT)
+            elif now != was:
+                refuse(f"{contract}.{member} {was} -> {now}", "the two versions read each other's messages", CONTRACT)
+        for member in after.keys() - before.keys():
+            if after[member].startswith("required "):
+                refuse(f"{contract}.{member} required", "the running version publishes without it", OPTIONAL)
+    return found
+
+
+FIELD = re.compile(r"^(?:(repeated|optional)\s+)?(map\s*<[^>]+>|[\w.]+)\s+(\w+)\s*=\s*(\d+)")
+RPC = re.compile(r"\brpc\s+(\w+)\s*\(\s*(stream\s+)?([\w.]+)\s*\)\s*returns\s*\(\s*(stream\s+)?([\w.]+)\s*\)")
+
+
+def proto(source: str) -> dict[str, str]:
+    """Every name a caller compiled against, with what the wire makes of it: `Message.1` and `Service.Rpc`."""
+    source = without_comments(source)
+    package = re.search(r"\bpackage\s+([\w.]+)\s*;", source)
+    found: dict[str, str] = {}
+
+    def block(text: str, prefix: str) -> None:
+        at = 0
+        while opened := re.compile(r"\b(message|enum|service|oneof)\s+(\w+)\s*\{").search(text, at):
+            fields(text[at:opened.start()], prefix)
+            inner = enclosed(text, opened.end() - 1)
+            name = prefix if opened[1] == "oneof" else f"{prefix}{opened[2]}."
+            if opened[1] == "service":
+                for rpc in RPC.finditer(inner):
+                    found[f"{name}{rpc[1]}"] = f"{rpc[2] or ''}{rpc[3]} -> {rpc[4] or ''}{rpc[5]}"
+            elif opened[1] == "enum":
+                for value, number in re.findall(r"\b(\w+)\s*=\s*(-?\d+)", inner):
+                    found[f"{name}{number}"] = value
+            else:
+                block(inner, name)
+            at = opened.end() + len(inner)
+        fields(text[at:], prefix)
+
+    def fields(text: str, prefix: str) -> None:
+        for statement in text.replace("}", ";").split(";"):
+            said = FIELD.match(statement.strip())
+            if said and prefix:
+                found[f"{prefix}{said[4]}"] = f"{'repeated ' if said[1] == 'repeated' else ''}{said[2]}"
+
+    block(source, f"{package[1]}." if package else "")
+    return found
+
+
+def proto_breaks(owner: str, old: dict[str, str], new: dict[str, str]) -> list[Break]:
+    found = []
+    for name, was in old.items():
+        if name not in new:
+            found.append(Break("grpc", owner, f"{name} removed", "a caller still running uses it", PROTOCOL))
+        elif new[name] != was:
+            found.append(Break(
+                "grpc",
+                owner,
+                f"{name} {was} -> {new[name]}",
+                "a caller still running reads the old one",
+                PROTOCOL))
+    return found
+
+
+# --- the comparison -------------------------------------------------------------------------------------------------
+
+
+def shapes(texts_: dict[str, str]) -> dict[str, dict[str, str]]:
+    return {name: members for text in texts_.values() for name, members in json.loads(text).items()}
+
+
+def moved(old: Revision, new: Revision, pattern: re.Pattern[str]) -> bool:
+    return {p: old.blobs[p] for p in old.paths(pattern)} != {p: new.blobs[p] for p in new.paths(pattern)}
+
+
+def compare(old: Revision, new: Revision) -> tuple[list[Break], list[str]]:
+    """What the running version cannot live beside, and what this could not judge."""
+    found: list[Break] = []
+    unread: list[str] = []
+    after = new.read(new.paths(SNAPSHOT))
+    for path, text in old.read(old.paths(SNAPSHOT)).items():
+        owner, folder = owner_of(path), path.rpartition("/")[0]
+        if path not in after:
+            if any(owner_of(other) == owner for other in new.blobs if other.startswith("src/")):
+                found.append(Break(
+                    "schema",
+                    owner,
+                    f"{path} removed",
+                    "the running version still maps its tables",
+                    EXPAND))
+            continue
+        added = sorted(p for p in new.paths(MIGRATION) if p.startswith(f"{folder}/") and p not in old.blobs)
+        sources = new.read(added)
+        unread += [f"{p}: SQL written by hand" for p, source in sources.items()
+                   if "migrationBuilder.Sql(" in source.partition("void Down(")[0]]
+        if text != after[path]:
+            found += schema_breaks(owner, schema(text), schema(after[path]), defaults(list(sources.values())))
+    if moved(old, new, SHAPES):
+        found += contract_breaks(shapes(old.read(old.paths(SHAPES))), shapes(new.read(new.paths(SHAPES))))
+    served = new.read(new.paths(PROTO))
+    for path, text in old.read(old.paths(PROTO)).items():
+        if served.get(path) != text:
+            found += proto_breaks(owner_of(path), proto(text), proto(served.get(path, "")))
+    found += value_breaks(old, new)
+    return sorted(set(found)), unread
+
+
+def pushes(root: Path, since: str, until: str) -> list[tuple[str, str, str]]:
+    """Each push of a range as its parent, its last commit and its pull request, read from the `PR:` trailers."""
+    grouped: list[list[str]] = []
+    form = "--format=%H%x09%P%x09%(trailers:key=PR,valueonly,separator=%x20)%x09%s"
+    listed = git(root, "log", "--reverse", "--first-parent", form, "--end-of-options", f"{since}..{until}")
+    for line in listed.splitlines():
+        commit, parents, pull, subject = line.split("\t", 3)
+        number = re.search(r"#\d+", pull)
+        label = number[0] if number else f"{commit[:9]} {subject}"
+        if grouped and grouped[-1][2] == label:
+            grouped[-1][1] = commit
+        elif parents:
+            grouped.append([parents.split()[0], commit, label])
+    return [(parent, commit, label) for parent, commit, label in grouped]
+
+
+def judge(root: Path, push: tuple[str, str, str]) -> list[Break]:
+    return compare(Revision(root, push[0]), Revision(root, push[1]))[0]
+
+
+def report(found: list[Break], unread: list[str]) -> None:
+    for each in found:
+        print(f"  - {each.name}: {each.why}. Instead: {each.order}.")
+    for each in unread:
+        print(f"  ? {each}, which this does not read.")
+
+
+def main(arguments: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    checking = commands.add_parser("check", help="refuse a change the running version cannot live beside")
+    checking.add_argument("--base", required=True, help="the running version")
+    checking.add_argument("--head", default="HEAD")
+    past = commands.add_parser("history", help="report what `check` would have said of each past push")
+    past.add_argument("--since", required=True)
+    past.add_argument("--until", default="HEAD")
+    past.add_argument("--jobs", type=int, default=1, help="how many processes share the range")
+    for command in (checking, past):
+        command.add_argument("--root", type=Path, default=ROOT)
+    options = parser.parse_args(arguments)
+    try:
+        if options.command == "check":
+            found, unread = compare(Revision(options.root, options.base), Revision(options.root, options.head))
+            if found:
+                print(f"release-gate: the running version cannot live beside {len(found)} change(s) (ADR-440):")
+            else:
+                print("release-gate: no definition breaks the running version")
+            report(found, unread)
+            return 1 if found else 0
+        every = pushes(options.root, options.since, options.until)
+        size = max(1, len(every) // (options.jobs * 4))
+        kinds: Counter[str] = Counter()
+        refused = 0
+        with ProcessPoolExecutor(options.jobs) as pool:
+            judged = pool.map(judge, repeat(options.root), every, chunksize=size)
+            for (_, commit, label), found in zip(every, judged):
+                if found:
+                    refused += 1
+                    kinds.update(each.kind for each in found)
+                    print(f"{label} ({commit[:9]})")
+                    report(found, [])
+        print(f"release-gate: {refused} of {len(every)} push(es) refused; {dict(kinds)}")
+        return 0
+    except Refused as refusal:
+        print(f"release-gate: could not read: {refusal}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
