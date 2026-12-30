@@ -1,5 +1,6 @@
 using Common.Application;
 using Common.Domain;
+using Microsoft.Extensions.Logging.Abstractions;
 using Ordering.Application.Orders;
 using Ordering.Application.Orders.CancelOrder;
 using Ordering.Application.Orders.ConfirmOrder;
@@ -106,7 +107,11 @@ public class PackingStepHandlerTests
                 TestContext.Current.CancellationToken);
 
     private Task<Result> Ship(Guid orderId) =>
-        new MarkOrderShippedHandler(_orders, Clock())
+        new MarkOrderShippedHandler(
+                _orders,
+                new UnusedUnitOfWork(),
+                Clock(),
+                NullLogger<MarkOrderShippedHandler>.Instance)
             .HandleAsync(
                 new MarkOrderShippedCommand(orderId, TrackingNumber.Of("TRK-1")),
                 TestContext.Current.CancellationToken);

@@ -2,17 +2,26 @@ using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Common.Application;
+using Common.Contracts;
 using Common.Contracts.Inventory.V1;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
+using Common.Contracts.Payments.V1;
+using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Inbox;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Ordering.Application.Orders;
+using Ordering.Application.Orders.CancelOrder;
+using Ordering.Domain.Orders;
 using Ordering.Infrastructure.Messaging;
 using Ordering.TestSupport;
 using Shouldly;
 using Xunit;
+// Aliased because Common.Application has a DependencyInjection too.
+using DependencyInjection = Ordering.Infrastructure.Messaging.DependencyInjection;
 using MessagingEndpoints = Ordering.Infrastructure.Messaging.Endpoints;
 
 namespace Ordering.Api.Tests;
@@ -150,6 +159,74 @@ public sealed class OrderFulfilmentSagaEndpointTests(ServiceFixture fixture) : I
             because: "a retried delivery has to correlate to the instance the " +
                 "placement created and compensate, not reach the error queue",
             until: cancelled + LadderBound + DeliveryBudget);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_parcel_that_left_a_cancelled_order_is_reviewed_whatever_order_its_events_came_in(
+        bool confirmedFirst)
+    {
+        // The outbox is not drained here, so the saga hears only what this test publishes, in its order (ADR-437).
+        Guid orderId = await fixture.SeedOrderAsync(Customer);
+        await PublishPlacedAsync(orderId, Guid.CreateVersion7());
+        await EventuallySagaIs(orderId, "AwaitingStock");
+        await PublishReservedAsync(orderId, Guid.CreateVersion7());
+        await EventuallySagaIs(orderId, "AwaitingPayment");
+        await EventuallyOrderIs(orderId, "AwaitingPayment");
+        await PublishToSagaAsync(new PaymentAuthorised
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            Reference = "psp-crossed",
+            Amount = 19.99m,
+            Currency = "EUR"
+        });
+        await EventuallyOrderIs(orderId, "Packed");
+
+        await using (AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            Result cancelled = await scope.ServiceProvider
+                .GetRequiredService<IDispatcher>()
+                .SendAsync(
+                    new CancelOrderCommand(orderId, CancellationReason.CustomerRequest, CommandOrigin.System),
+                    TestContext.Current.CancellationToken);
+            cancelled.IsSuccess.ShouldBeTrue("the order has not heard of the despatch yet");
+        }
+
+        await PublishCancelledAsync(orderId, Guid.CreateVersion7(), CancelOrigins.User);
+        await EventuallySagaIs(orderId, "Compensating");
+
+        if (confirmedFirst)
+            await PublishToSagaAsync(Confirmed(orderId));
+
+        await PublishReleasedAsync(orderId, Guid.CreateVersion7());
+        await Eventually(() => SagaRowsAsync(orderId), expected: 0, because: "the release finalises the instance");
+
+        if (!confirmedFirst)
+            await PublishToSagaAsync(Confirmed(orderId));
+
+        await PublishToSagaAsync(new ShipmentDispatched
+        {
+            MessageId = Guid.CreateVersion7(),
+            CorrelationId = orderId,
+            OccurredAt = DateTimeOffset.UtcNow,
+            OrderId = orderId,
+            TrackingNumber = "TRACK-CROSSED"
+        });
+
+        await Eventually(
+            async () => (await fixture.InboxAsync()).Count(r => r.Endpoint == DependencyInjection.CommandsQueue),
+            expected: confirmedFirst ? 4 : 3,
+            because: "ConfirmOrder, CancelOrder and MarkOrderShipped, and the flag only a live saga sends");
+        (await fixture.ScalarAsync<int>(
+            "SELECT Value = COUNT(*) FROM ordering.OrderReviews WHERE OrderId = {0} AND Reason = {1}",
+            orderId,
+            ReviewReasons.CancelledAfterConfirmation))
+            .ShouldBe(1, "a parcel that left a cancelled order is a person's to bring back");
+        await EventuallyOrderIs(orderId, "Cancelled");
     }
 
     [Fact]
@@ -525,6 +602,58 @@ public sealed class OrderFulfilmentSagaEndpointTests(ServiceFixture fixture) : I
         fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM ordering.OrderFulfilmentStates WHERE CorrelationId = {0}",
             orderId);
+
+    private Task EventuallySagaIs(Guid orderId, string state) =>
+        Eventually(
+            () => fixture.ScalarAsync<int>(
+                "SELECT Value = COUNT(*) FROM ordering.OrderFulfilmentStates " +
+                "WHERE CorrelationId = {0} AND CurrentState = {1}",
+                orderId,
+                state),
+            expected: 1,
+            because: $"the saga must reach {state}");
+
+    private Task EventuallyOrderIs(Guid orderId, string status) =>
+        Eventually(
+            () => fixture.ScalarAsync<string>("SELECT Value = Status FROM ordering.Orders WHERE Id = {0}", orderId),
+            expected: status,
+            because: $"the order must reach {status}");
+
+    private static OrderConfirmed Confirmed(Guid orderId) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = orderId,
+        OccurredAt = DateTimeOffset.UtcNow,
+        OrderId = orderId,
+        CustomerId = Customer,
+        TotalAmount = 19.99m,
+        Currency = "EUR",
+        Lines = [new ConfirmedLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "C62", 1m, 19.99m)],
+        ErasedUnder = []
+    };
+
+    /// <summary>Publishes an event the saga alone consumes here, and returns once it has been handled.</summary>
+    private async Task PublishToSagaAsync<T>(T message)
+        where T : class, IIntegrationEvent
+    {
+        _published.Add((message.MessageId, DependencyInjection.FulfilmentSagaQueue));
+
+        await fixture.Factory.Services
+            .GetRequiredService<IBus>()
+            .Publish(
+                message,
+                c =>
+                {
+                    c.MessageId = message.MessageId;
+                    c.CorrelationId = message.CorrelationId;
+                },
+                TestContext.Current.CancellationToken);
+
+        await Eventually(
+            async () => (await SagaInboxRowsAsync(message.MessageId)).Count,
+            expected: 1,
+            because: $"the next event must follow {typeof(T).Name}, not race it");
+    }
 
     /// <summary>A scheduled expiry, published with an id the teardown can wait for.</summary>
     private async Task PublishExpiredAsync(Guid orderId, Guid messageId)
