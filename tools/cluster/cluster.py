@@ -193,8 +193,7 @@ def kubectl(*args: str, stdin: str | None = None, timeout: float = 900) -> str:
 def create_node() -> None:
     call(
         "docker",
-        "run",
-        "-d",
+        "create",
         "--name",
         NAME,
         "--privileged",
@@ -209,6 +208,10 @@ def create_node() -> None:
         "server",
         "--disable=traefik",
         "--disable=servicelb")
+
+
+def start_node() -> None:
+    call("docker", "start", NAME)
 
 
 def start_cluster() -> None:
@@ -433,10 +436,12 @@ def step(what: str, action: Callable):
 
 def run(keep: bool) -> None:
     """Every step in order, on a cluster this run made and removes, unless it passed and was asked to keep it."""
-    # First, so the node starts while the images build; Docker refuses a name that is taken, and that node is left.
+    # Outside the `try`: Docker refuses a name that is taken, and that node is another run's to remove.
     create_node()
     passed = False
     try:
+        # First, so the node starts while the images build.
+        start_node()
         model = json.loads(compose("config", "--format", "json"))
         images = store_images(model)
         step("built the images", lambda: compose("build", *BUILT, show=True))

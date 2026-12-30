@@ -154,6 +154,7 @@ class Lifetime(unittest.TestCase):
         "certificates",
         "build_trusting",
         "create_node",
+        "start_node",
         "start_cluster",
         "side_load",
         "start_stores",
@@ -200,6 +201,11 @@ class Lifetime(unittest.TestCase):
     def test_an_interrupted_run_removes_it(self):
         stubs, error = self.run_with(install=KeyboardInterrupt())
         self.assertIsInstance(error, KeyboardInterrupt)
+        stubs["down"].assert_called_once()
+
+    def test_a_node_that_was_made_and_did_not_start_is_removed(self):
+        stubs, error = self.run_with(start_node=cluster.ClusterError("no port"))
+        self.assertIsInstance(error, cluster.ClusterError)
         stubs["down"].assert_called_once()
 
     def test_a_cluster_already_there_is_refused_and_left(self):
