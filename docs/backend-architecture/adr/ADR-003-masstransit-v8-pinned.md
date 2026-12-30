@@ -15,6 +15,11 @@ and so are *not* the abstraction; using them as the seam would mean abstracting
 MassTransit behind MassTransit.
 **Review by.** Q4 2026.
 
+**Amended by
+[ADR-436](ADR-436-masstransit-stays-on-the-pinned-version-8-until-a-trial-of-wolverine-is-judged-3045-amending-adr-003.md)**:
+the review point is the report of a trial of Wolverine, in place of the date above, or earlier where a security problem
+in version 8 brings it forward.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
