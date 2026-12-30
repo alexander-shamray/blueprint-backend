@@ -451,8 +451,8 @@ tools/token-usage/           Claude Code's recorded token usage per command
 deploy/compose/              §14.1's model, laid out in its `README.md`: one
                              baseline and one file per deployable unit, so a
                              service's environment is a file its own PR owns.
-                             `rabbitmq/` is the one infrastructure
-                             image that is BUILT — ADR-021's delayed-exchange
+                             `rabbitmq/` is an infrastructure image
+                             that is BUILT — ADR-021's delayed-exchange
                              plugin — so its build rides on the compose smoke.
                              `images/` is never built: a Dockerfile of the
                              third-party images the files pin, which

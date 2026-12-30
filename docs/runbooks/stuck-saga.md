@@ -271,8 +271,8 @@ brought them
 
 [ADR-021](../backend-architecture/adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)
 schedules every saga timeout on RabbitMQ's **delayed message exchange**, which
-is why §14.1's RabbitMQ is the one infrastructure image that is *built* rather
-than pulled. Three ways that breaks, all of which look like a hung saga:
+is why §14.1's RabbitMQ is an infrastructure image that is *built* rather than
+pulled. Three ways that breaks, all of which look like a hung saga:
 
 1. **The plugin is missing.** A broker replaced with a stock image does **not**
    silently drop the scheduled message — measured, and recorded in
