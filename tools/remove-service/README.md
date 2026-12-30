@@ -62,7 +62,7 @@ line is read as complete when files went unread.
   so are the allow-list entries a person wrote for the composite file.
 
 - **A shared test project loses what needs the service**
-  ([ADR-438](../../docs/backend-architecture/adr/ADR-438-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
+  ([ADR-439](../../docs/backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
   A shared project is one under `tests/` whose directory carries no service's
   name. Its project file loses each item that includes a removed path. A C#
   file that uses a namespace of the service's projects is deleted, and so is

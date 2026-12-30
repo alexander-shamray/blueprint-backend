@@ -178,7 +178,7 @@ Platform.slnx                the solution, and the only list of its projects
                              runs its architecture tests, because the
                              scaffold suite reads text and an SDK in that job
                              would cost every run; and `removal-build`, which
-                             removes each service ADR-438 covers and builds
+                             removes each service ADR-439 covers and builds
                              and tests what is left. The job list is the file's
                              own. Unfiltered at its trigger, filtered per job
                              inside

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The services CI removes one at a time, as a job matrix: every one but the template and PENDING (ADR-438)."""
+"""The services CI removes one at a time, as a job matrix: every one but the template and PENDING (ADR-439)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import remove_service  # first: it puts tools/new-service on sys.path
 from shared_tests import service_names
 
-# Still used by the BFF's code, another service's or the composite fixture's, which the tool does not cut (ADR-438).
+# Still used by the BFF's code, another service's or the composite fixture's, which the tool does not cut (ADR-439).
 PENDING = frozenset({"Inventory", "Notifications", "Ordering"})
 
 

@@ -1,4 +1,4 @@
-"""What a removed service leaves behind in the test projects several services share (ADR-438).
+"""What a removed service leaves behind in the test projects several services share (ADR-439).
 
 README.md says what goes and what stays.
 """
@@ -128,7 +128,7 @@ def doomed_files(repo_root: Path, project: Path, names: Names, uses: re.Pattern[
     if code and len(lost) == len(code):
         raise ScaffoldError(
             f"{project.parent.relative_to(repo_root).as_posix()}: every file needs {names.pascal}, so removing it "
-            f"would leave an empty suite; split what needs it into files of its own (ADR-438)")
+            f"would leave an empty suite; split what needs it into files of its own (ADR-439)")
     return sorted(lost)
 
 

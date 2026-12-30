@@ -569,7 +569,7 @@ jobs:
       # with the runner.
 
   # The services `removal-build` removes, read from the tree, so one added later
-  # is removed below with no list to edit (ADR-438).
+  # is removed below with no list to edit (ADR-439).
   removal-cases:
     needs: changes
     if: needs.changes.outputs.code != 'false'
@@ -665,7 +665,7 @@ jobs:
         run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq seaweedfs nginx mailpit
 
       # The suites whose files the removal deletes: their containers show what is
-      # left still runs. Every other but Privacy's, below, is `integration`'s (ADR-438).
+      # left still runs. Every other but Privacy's, below, is `integration`'s (ADR-439).
       - name: What is left of the shared suites
         run: >
           dotnet test --test-modules "artifacts/test-hosts/release/Platform.*"

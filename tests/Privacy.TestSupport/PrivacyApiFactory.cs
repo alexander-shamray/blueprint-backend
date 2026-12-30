@@ -47,7 +47,7 @@ public class PrivacyApiFactory(
     };
 
     /// <summary>The holders of <see cref="PrivacySettings"/> in order, for a test to read rather than list again: a
-    /// fork that removes a holding service has fewer (ADR-438).</summary>
+    /// fork that removes a holding service has fewer (ADR-439).</summary>
     public static IReadOnlyList<string> Holders { get; } =
     [
         .. PrivacySettings

@@ -1,4 +1,4 @@
-# ADR-438 — Remove-service cuts the shared test projects, and CI removes each service and tests what is left (#3032), amending ADR-102
+# ADR-439 — Remove-service cuts the shared test projects, and CI removes each service and tests what is left (#3032), amending ADR-102
 
 **Decision.** `tools/remove-service` also cuts the test projects that several services share: those under `tests/` whose
 directory carries no service's name. A project file loses each item that includes a removed path. A C# file that uses a

@@ -684,7 +684,7 @@ class AllowListTests(unittest.TestCase):
 
 
 class SharedTestTests(unittest.TestCase):
-    """ADR-438's cut of the test projects several services share, over a tree small enough to read."""
+    """ADR-439's cut of the test projects several services share, over a tree small enough to read."""
 
     PROJECT = (
         '<Project Sdk="Microsoft.NET.Sdk">\n\n'
