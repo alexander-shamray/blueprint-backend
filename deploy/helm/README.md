@@ -451,6 +451,16 @@ payments-worker:
   paymentProvider: *channels
 ```
 
+A channel that is being retired, or that customers are not to choose, states
+`offered: false` in the map and keeps everything else it states. Payments
+already open on it go on; `GET /v1/payments/channels` leaves it out, and a new
+payment on it is declined. The default channel cannot be one, so
+`defaultChannel` is moved first or in the same change, and the chart accepts
+`true` or `false` alone
+([ADR-435](../../docs/backend-architecture/adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)).
+A captured payment still needs its channel for a refund, so the entry is
+removed only once nothing on it will be refunded or is still to be collected.
+
 The secret is a reference, as the provider's key is, and
 [`docs/secrets.md`](../../docs/secrets.md) has its rotation, which is the
 one credential here a restart does not finish.
