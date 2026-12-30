@@ -143,7 +143,9 @@ class ListAndInspect(unittest.TestCase):
         self.assertEqual("ack_requeue_true", api.calls[-1][2]["ackmode"])
         self.assertEqual(1, len(api.queues["ordering-commands_error"]))
         document = json.loads(out)
-        self.assertEqual(["schema", "command", "vhost", "queue", "kind", "endpoint", "messages"], list(document))
+        self.assertEqual(
+            ["schema", "command", "vhost", "queue", "kind", "endpoint", "messages", "truncated"],
+            list(document))
         shown = document["messages"][0]
         self.assertEqual("m-1", shown["message_id"])
         self.assertEqual("c-m-1", shown["correlation_id"])
@@ -512,10 +514,26 @@ class AReplayIsTheSameMessage(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual(20, json.loads(out)["truncated"])
 
-    def test_an_inspect_asks_for_no_more_than_the_broker_reads_at_once(self):
-        api = FakeApi({"ordering-commands_error": [message("m-1")]})
-        code, _, _ = run(api, "inspect", "ordering-commands_error", "--limit", "5000")
+    def test_an_inspect_past_the_brokers_read_cap_says_what_it_did_not_read(self):
+        held = [message(f"m-{n}") for n in range(1200)]
+        code, out, _ = run(FakeApi({"q_error": held}), "inspect", "q_error", "--limit", "5000", "--json")
         self.assertEqual(0, code)
+        self.assertEqual(1000, len(json.loads(out)["messages"]))
+        self.assertEqual(200, json.loads(out)["truncated"])
+
+    def test_what_a_truncated_run_advises_is_what_would_reach_the_rest(self):
+        def text(*argv):
+            held = [message(f"m-{n}") for n in range(1200)]
+            _, out, _ = run(FakeApi({"ordering-commands_error": held, "ordering-commands": []}), *argv)
+            return out
+
+        discard = ("discard", "ordering-commands_error")
+        self.assertIn("run it again", text(*discard, "--all", "--execute", "--record", self.record))
+        self.assertNotIn("run it again", text(*discard, "--all"))
+        named = text(*discard, "--message-id", "m-1100", "--execute", "--record", self.record)
+        self.assertIn("not found      m-1100", named)
+        self.assertIn("until the messages ahead of it are moved", named)
+        self.assertNotIn("run it again", named)
 
     def test_to_replays_to_the_named_endpoint_and_audits_it(self):
         api = FakeApi({

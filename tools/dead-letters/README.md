@@ -78,8 +78,11 @@ A run takes at most as many messages as `--limit` bounds (100 by default;
 stops early once every copy of every named id its first read listed is handled.
 The broker returns at most 1000 messages a read, and fewer once they pass 64 MiB
 together, so a deeper queue takes several runs. A read that left a message
-behind says so on a `truncated` line, and a run that asked for `--all` exits 1
-on it: run it again until it exits 0. A run that stopped on a failure lists
+behind says how many, and an `--all` replay or discard exits 1 on its
+`truncated` line: repeat the `--execute` run until that line is gone. Repeating
+cures nothing else, so a run that also says `refused` or `failed` is read first.
+A message named with `--message-id` past the first read is `not found`, and
+stays out of reach until the messages ahead of it are moved. A run that stopped on a failure lists
 the ids it had left as `not reached`, which is not the same as not found.
 
 A message the run did not select, or whose replay it refused, that cannot be
@@ -187,7 +190,7 @@ visible to every user on the box. In order:
    `dead-letter-operator`.
 
 `--url`, or `DEAD_LETTERS_URL`, is the Management API, by default
-`http://localhost:15672` — the runbooks' `kubectl port-forward`. `--vhost` is
+`http://127.0.0.1:15672` — the runbooks' `kubectl port-forward`. `--vhost` is
 `/` unless given.
 
 ## The audit line
@@ -217,8 +220,8 @@ and one that only adds a field does not.
 | Command | Fields |
 |---|---|
 | `list` | `schema`, `command`, `vhost`, `queues[]` of `name`, `kind` (`error` or `skipped`), `endpoint`, `messages` |
-| `inspect` | `schema`, `command`, `vhost`, `queue`, `kind`, `endpoint`, `messages[]` of `message_id`, `correlation_id`, `message_type`, `fault_message`, `fault_exception_type`, `input_address`, `reason`, `redelivered`, `properties`, `body` (text, or `null` when not UTF-8), `body_base64` |
-| `replay`, `discard` | `schema`, `command`, `vhost`, `queue`, `kind`, `endpoint`, `dry_run`, `actions[]` of `message_id`, `action`, `destination`, `reason`, `not_found[]`, `not_reached[]` and `truncated`, the messages past the read's bound |
+| `inspect` | `schema`, `command`, `vhost`, `queue`, `kind`, `endpoint`, `messages[]` of `message_id`, `correlation_id`, `message_type`, `fault_message`, `fault_exception_type`, `input_address`, `reason`, `redelivered`, `properties`, `body` (text, or `null` when not UTF-8), `body_base64`, and `truncated`, the messages the read left behind |
+| `replay`, `discard` | `schema`, `command`, `vhost`, `queue`, `kind`, `endpoint`, `dry_run`, `actions[]` of `message_id`, `action`, `destination`, `reason`, `not_found[]`, `not_reached[]` and `truncated`, the messages the read left behind |
 | any, refused | `schema`, `command`, `error` |
 
 An `action` is one of the audit line's, or `would-replay`, `would-discard` or

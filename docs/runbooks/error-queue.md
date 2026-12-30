@@ -318,7 +318,8 @@ gone.
    some: run it again until it does not.
 2. Or **move the unreplayable ones out first** — the tool's `discard` with a
    `--message-id` for each takes exactly those among the first `--limit`
-   messages, so set `--limit` to at least the queue's depth, 1000 at most; it records each
+   messages, so set `--limit` to at least the queue's depth, 1000 at most, past
+   which a message is out of its reach until those ahead have gone; it records each
    before it goes and returns the rest. By hand, `get`
    with `ackmode=ack_requeue_false` consumes exactly the messages it returns,
    so with `count` set to the number you have identified and confirmed at the
