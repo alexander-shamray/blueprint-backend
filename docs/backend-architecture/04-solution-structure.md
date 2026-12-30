@@ -1070,7 +1070,7 @@ rather than `latestPatch`: only one of the two makes that first sentence true.
 ```json
 {
   "sdk": {
-    "version": "10.0.302",
+    "version": "10.0.405",
     "rollForward": "disable"
   },
   "test": {
@@ -1084,7 +1084,7 @@ VSTest ([ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-supersedi
 
 > **Trap — `latestPatch` is not a pin, and the sentence above is only true
 > without it.** `latestPatch` accepts any patch inside the feature band, so it
-> resolves to whatever the machine happens to have: a developer on `10.0.305`
+> resolves to whatever the machine happens to have: a developer on `10.0.407`
 > compiles with those analysers while CI, which `setup-dotnet` gives exactly the
 > version named here, compiles with these. Because ADR-019 makes analyser
 > output a build gate, that divergence does not show up as a warning — it shows
@@ -1100,7 +1100,9 @@ VSTest ([ADR-254](adr/ADR-254-tests-run-on-microsofttestingplatform-v2-supersedi
 > The cost is the intended one: every machine needs this exact patch, not
 > merely one in the band, so a bump is a deliberate edit here that everyone
 > installs before they can build. That is the same trade as the exact package
-> pins below, applied to the compiler that reads them.
+> pins below, applied to the compiler that reads them. Nothing proposes the
+> bump, so [`.github/pin-age/`](../../.github/pin-age/README.md) says when a
+> newer patch is out.
 >
 > **One "machine" cannot install anything, and that makes the pin a two-file
 > edit.** The build stage of each service image ([§15.2](15-cicd-deployment.md))

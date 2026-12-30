@@ -2,7 +2,7 @@
 
 # ADR-226's composite host: one image for every host, an option beside the
 # image each host ships (§15.2). The tag names the patch global.json pins (§4.4).
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
