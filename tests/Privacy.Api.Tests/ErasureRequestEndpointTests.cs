@@ -27,7 +27,7 @@ public sealed class ErasureRequestEndpointTests(ServiceFixture fixture) : IAsync
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Raising_a_request_opens_it_for_the_six_holders_and_stages_the_broadcast()
+    public async Task Raising_a_request_opens_it_for_every_holder_and_stages_the_broadcast()
     {
         HttpResponseMessage response = await PostAsync(Subject, PrivacyPermissions.Erase);
 
@@ -42,7 +42,7 @@ public sealed class ErasureRequestEndpointTests(ServiceFixture fixture) : IAsync
             id)).ShouldBe(Subject);
         (await fixture.ScalarAsync<string>(
             "SELECT Value = RespondersCsv FROM privacy.ErasureRequests WHERE RequestId = {0}",
-            id)).ShouldBe("ordering,payments,shipping,notifications,bff,receipts");
+            id)).ShouldBe(string.Join(',', PrivacyApiFactory.Holders));
 
         OutboxMessage staged = (await fixture.OutboxAsync()).ShouldHaveSingleItem();
         staged.Lane.ShouldBe(OutboxLane.Broker);
@@ -106,7 +106,7 @@ public sealed class ErasureRequestEndpointTests(ServiceFixture fixture) : IAsync
         view.RootElement.GetProperty("requestId").GetGuid().ShouldBe(id);
         view.RootElement.GetProperty("status").GetString().ShouldBe("Open");
         view.RootElement.GetProperty("responders").EnumerateArray().Select(r => r.GetString())
-            .ShouldBe(["ordering", "payments", "shipping", "notifications", "bff", "receipts"]);
+            .ShouldBe(PrivacyApiFactory.Holders);
         view.RootElement.GetProperty("dueAt").GetDateTimeOffset()
             .ShouldBe(view.RootElement.GetProperty("raisedAt").GetDateTimeOffset().AddDays(30));
     }

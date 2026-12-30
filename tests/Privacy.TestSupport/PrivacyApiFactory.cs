@@ -46,6 +46,16 @@ public class PrivacyApiFactory(
         ["Privacy:CompletionSlo"] = "30.00:00:00"
     };
 
+    /// <summary>The holders of <see cref="PrivacySettings"/> in order, for a test to read rather than list again: a
+    /// fork that removes a holding service has fewer (ADR-438).</summary>
+    public static IReadOnlyList<string> Holders { get; } =
+    [
+        .. PrivacySettings
+            .Where(setting => setting.Key.StartsWith("Privacy:Responders:", StringComparison.Ordinal))
+            .OrderBy(setting => setting.Key, StringComparer.Ordinal)
+            .Select(setting => setting.Value!)
+    ];
+
     /// <summary>Held, so a host that refuses to start says why.</summary>
     protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
 
