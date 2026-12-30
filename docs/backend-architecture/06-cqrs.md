@@ -789,7 +789,9 @@ are [§5.4](05-tactical-ddd.md) problems, and the exception says which sections 
 
 Query handlers must never resolve `IUnitOfWork`. The behaviour is constrained to
 `ICommand<TResult>` precisely so the read path cannot open a write transaction
-or touch the outbox.
+or touch the outbox. `ChapterRules.QueryHandlers` ([§4.2](04-solution-structure.md))
+refuses one whose constructor takes it, and never sees one that reaches it
+through another service.
 
 The EF Core implementation is one type for every service,
 `Common.Infrastructure/Persistence/EfUnitOfWork.cs`, over the `DbContext` alias
