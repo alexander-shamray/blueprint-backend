@@ -106,8 +106,9 @@ and each Dockerfile, Compose file, `pom.xml` and workflow its own.
   ([`deploy/compose/`](../deploy/compose/README.md)).
 - **Kubernetes and Helm**: a chart per deployable and an umbrella, with a
   default-deny NetworkPolicy for every workload. CI renders the charts and
-  asserts what comes out; no cluster runs them
+  asserts what comes out, and installs one service on a throwaway cluster
   ([`deploy/helm/`](../deploy/helm/README.md),
+  [`tools/cluster/`](../tools/cluster/README.md),
   [ADR-065](backend-architecture/adr/ADR-065-every-workload-is-fenced-by-a-default-deny-networkpolicy.md)).
 - **Keycloak** as the identity provider, its realm judged by a gate in CI and
   ahead of a rollout ([`deploy/keycloak/`](../deploy/keycloak/README.md),
@@ -235,7 +236,7 @@ Each line names where to look.
 - **CI/CD design**: staged, path-filtered pipelines, and gates with suites of
   their own ([`.github/pipeline-gate/`](../.github/pipeline-gate/README.md)).
 - **Containers and Kubernetes**: Docker, Compose and Helm, the charts rendered
-  and checked and not yet installed ([`deploy/`](../deploy/)).
+  and checked, and one installed on a throwaway cluster in CI ([`deploy/`](../deploy/)).
 - **Technical writing**: a specification kept consistent with its code through
   decision records and one owner for a fact
   ([the blueprint](backend-architecture/README.md)).
