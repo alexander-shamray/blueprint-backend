@@ -2,7 +2,7 @@
 
 # Pinned to the exact patch global.json names, same as the API image (§4.4);
 # a bump there is a bump in both files.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.302-noble@sha256:72dd743782f2ae7e5476fd64f6a460045e3998dc862218b80e6944cba79a01b0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 WORKDIR /src
 
 # Project files first, same as the API image and for the same reason: restore
