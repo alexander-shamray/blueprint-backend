@@ -17,14 +17,19 @@
 # plugin's constraint rather than a preference: the plugin is built against a
 # specific broker line and `rabbitmq-plugins enable` refuses one it does not
 # match. A floating `4` would enable cleanly today and fail the image build on
-# whatever Tuesday RabbitMQ 4.2 becomes latest.
-FROM rabbitmq:4.1-management-alpine
+# whatever Tuesday the next minor becomes latest. A volume an older line wrote
+# reaches this one through docs/broker-upgrade.md, or loses its timeouts.
+FROM rabbitmq:4.4-management-alpine
 
 # ADD rather than curl, so the fetch is a build step Docker caches and a
 # reviewer can read — not a runtime `rabbitmq-plugins enable` against a volume
 # nobody looks at.
-ADD https://github.com/rabbitmq/rabbitmq-delayed-message-exchange/releases/download/v4.1.0/rabbitmq_delayed_message_exchange-4.1.0.ez \
-    /opt/rabbitmq/plugins/
+#
+# CloudAMQP's maintained fork (ADR-437), since the original is archived. The zip
+# holds two archives: the plugin, and the Leveled store it keeps messages in.
+# `erlang-27` is the oldest OTP it loads on; this base image runs a newer one.
+ADD https://github.com/cloudamqp/rabbitmq-delayed-message-exchange/releases/download/v4.4.1/rabbitmq_delayed_message_exchange-4.4.1-erlang-27.zip \
+    /tmp/delayed-exchange.zip
 
 # The digest and the mode, in a RUN rather than as `ADD --checksum= --chmod=`.
 # **Both of those flags are BuildKit-only**, and this image is built by two
@@ -39,8 +44,9 @@ ADD https://github.com/rabbitmq/rabbitmq-delayed-message-exchange/releases/downl
 # before. Nothing reaches a running broker either way.
 #
 # The chmod is not tidiness and the failure it prevents is worth naming: ADD
-# from a URL writes the file 0600 and root-owned, the broker runs as
-# `rabbitmq`, and the plugin is then unreadable. `rabbitmq-plugins enable
+# from a URL writes a file 0600 and root-owned, and a zip carries modes of its
+# publisher's choosing; the broker runs as `rabbitmq`, and a plugin it cannot
+# read is the result. `rabbitmq-plugins enable
 # --offline` never opens the archive — it edits enabled_plugins — so the IMAGE
 # BUILDS CLEANLY and the container dies at start with an Erlang `eacces` naming
 # a path inside the .ez. Measured exactly that way here.
@@ -48,9 +54,11 @@ ADD https://github.com/rabbitmq/rabbitmq-delayed-message-exchange/releases/downl
 # --offline because the broker is not running during a build; the change lands
 # in enabled_plugins and takes effect at start.
 RUN cd /opt/rabbitmq/plugins \
-    && echo "567f876378e70af9d949de4066bbb2fc30162b46bcbc9efe2430076b172e4a87  rabbitmq_delayed_message_exchange-4.1.0.ez" \
+    && echo "ecc479b8fa5cb246cff2814962ed1a220c533a9b54106b0a547c357bf451ccc1  /tmp/delayed-exchange.zip" \
         | sha256sum -c - \
-    && chmod 644 rabbitmq_delayed_message_exchange-4.1.0.ez \
+    && unzip /tmp/delayed-exchange.zip \
+    && rm /tmp/delayed-exchange.zip \
+    && chmod 644 leveled-*.ez rabbitmq_delayed_message_exchange-*.ez \
     && rabbitmq-plugins enable --offline rabbitmq_delayed_message_exchange
 
 # The shovel, and it is a RUNBOOK dependency rather than a platform one. Nothing

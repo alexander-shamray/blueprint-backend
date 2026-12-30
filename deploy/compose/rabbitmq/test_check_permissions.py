@@ -1345,7 +1345,7 @@ class TheFixtureCheckLooksAtEveryFixture(unittest.TestCase):
     def test_a_stock_route_spelt_as_a_literal_tag_is_still_the_stock_route(self):
         # The tree reads the tag through ComposeImage.BaseOf; a fixture that
         # writes it out is the same route and owes the same mapping.
-        literal = self.unmapped().replace('ComposeImage.BaseOf("rabbitmq")', '"rabbitmq:4.1-management-alpine"')
+        literal = self.unmapped().replace('ComposeImage.BaseOf("rabbitmq")', '"rabbitmq:4.4-management-alpine"')
         self.assertNotIn("ComposeImage.BaseOf", literal, "the case, not the gate")
         both = "IFutureDockerImage image = " + CHAIN + ".Build();\n" + literal
         failures = run_over_fixtures({PLANTED: both, "Platform.IntegrationTests": mapping_text()})

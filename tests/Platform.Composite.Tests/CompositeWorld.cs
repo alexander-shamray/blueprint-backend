@@ -136,7 +136,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             .WithDockerfileDirectory(BrokerContextPath())
             .WithDockerfile("Dockerfile")
             // A name of this suite's own: Testcontainers writes the build context to a file named after the image.
-            .WithName("ashamray-test-broker-composite:4.1-delayed")
+            .WithName("ashamray-test-broker-composite:4.4-delayed")
             .WithCleanUp(false)
             .Build();
 
