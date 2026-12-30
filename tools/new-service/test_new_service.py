@@ -3308,7 +3308,9 @@ class SkipsOnlyWithoutHistory(unittest.TestCase):
         with self.copies() as (copies, _, _):
             for name, root in copies.items():
                 with self.subTest(name), self.assertRaisesRegex(
-                        unittest.SkipTest, f"git history lacks {SHIPPING_SCAFFOLD}"):
+                    unittest.SkipTest,
+                    f"git history lacks {SHIPPING_SCAFFOLD}"
+                ):
                     self.set_up(root, {})
 
     def test_in_ci_a_missing_commit_fails(self):
