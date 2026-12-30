@@ -537,6 +537,14 @@ the reader. A reviewer carries both.
 **This is not a vertical slice through the service**, which is what §4.5 means by one. An endpoint stays in `*.Api`, a
 repository in `*.Infrastructure` and an aggregate in `*.Domain`, and ADR-431 says why.
 
+### Rules read from a service's types
+
+`ChapterRules`, in `Common.TestSupport`, holds the rules other sections state about a service's types and its EF model,
+and each section names the rule beside its text with what it cannot see. A service's `ChapterRuleTests`, in the tests of
+one of its hosts, runs all of them over its Domain and Application projects and its `DbContext`. A rule fails where it
+found nothing to read, so a service that holds none of a rule's subject declares it, and the declaration fails in turn
+once the first one arrives.
+
 ### What the composition root composes
 
 Each layer exposes exactly one registration method for what it holds, and an

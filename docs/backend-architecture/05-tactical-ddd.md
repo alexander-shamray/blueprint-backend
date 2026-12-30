@@ -1105,7 +1105,10 @@ contract and you will not be able to refactor afterwards.
 two shapes — one carries `Money`, the other a `decimal` and a currency code —
 and a single name for both makes the mapper in §9.3 read as an identity
 function. Namespace versioning (ADR-012) distinguishes contract *versions*, not
-contracts from domain events; the suffix does that.
+contracts from domain events; the suffix does that. `ChapterRules.EventNames`
+([§4.2](04-solution-structure.md)) refuses a domain event that has the name of
+an integration event in `Common.Contracts`. It compares whole names, so it never
+sees a missing suffix that no contract's name meets.
 
 ## 5.6 Repositories
 
@@ -1126,6 +1129,9 @@ There is no `Update` — the unit of work tracks changes — and no `GetAll`,
 `Find(Expression<...>)` or `IQueryable`. A repository that returns `IQueryable`
 lets callers build arbitrary queries against the domain model, which leaks
 persistence concerns everywhere and makes the aggregate boundary unenforceable.
+`ChapterRules.Repositories` ([§4.2](04-solution-structure.md)) refuses each of
+them on an interface whose name ends `Repository`, and never sees one under
+another name.
 
 **Reads do not go through repositories.** Query handlers use Dapper directly
 against read models (section 6.5). Repositories exist only to load aggregates
@@ -1149,6 +1155,12 @@ So have the snapshot a customer shares and the copy that comes back
 | Injecting `IEmailSender` into an aggregate | Domain now depends on infrastructure and cannot be unit tested | Raise a domain event; handle it outside |
 | `DateTime.UtcNow` inside the domain | Non-deterministic tests, hidden dependency | Pass time in as a parameter |
 | Domain exceptions used for validation of user input | Exceptions for control flow; poor error messages | Validate in the application layer; domain exceptions signal bugs |
+
+`ChapterRules` ([§4.2](04-solution-structure.md)) holds the first two rows. `ChapterRules.Setters` refuses a setter that
+is not private on any entity, `Entity.Id` of `Common.Domain`, which is protected, apart. `ChapterRules.References`
+refuses another aggregate in a field, a property or a collection of an entity or of anything it holds. It never sees
+one behind a member typed as `object`, as an interface or as a base type that is no aggregate root, and it lets a child
+name its own root, the same aggregate.
 
 ---
 

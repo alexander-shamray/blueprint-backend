@@ -210,7 +210,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
 The status is stored by name, never by number: an enum stored as an int makes
 the member order a storage contract, so inserting a status in the middle
-silently reinterprets every existing row. 20 is the longest member plus room —
+silently reinterprets every existing row. `ChapterRules.Enums`
+([§4.2](04-solution-structure.md)) reads each service's EF model for it, and
+never sees a value inside JSON that a converter writes, or in raw SQL. 20 is the
+longest member plus room —
 `AwaitingPayment` is 15. The order's currency is a private field rather than a
 property, so EF has to be told it exists at all; every line is validated
 against it and `Total` sums in it, so an order that persists without it
