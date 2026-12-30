@@ -568,6 +568,124 @@ jobs:
       # `tools/new-service/README.md` gives; here the checkout is discarded
       # with the runner.
 
+  # The services `removal-build` removes, read from the tree, so one added later
+  # is removed below with no list to edit (ADR-438).
+  removal-cases:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.read.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Read the services to remove
+        id: read
+        run: |
+          set -euo pipefail
+          services=$(python tools/remove-service/cases.py)
+          if [ "$services" = "[]" ]; then
+            echo "::error::no service to remove was read, so nothing would be checked"
+            exit 1
+          fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+
+  # What ADR-062 tells an adopter to do, done to each of those in turn: the
+  # solution still builds, analysers included, and what is left still passes.
+  # It gates nothing, for the reason `scaffold` gives.
+  removal-build:
+    name: removal-build (${{ matrix.service }})
+    needs: removal-cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.removal-cases.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Remove the service
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: python tools/remove-service/remove_service.py "$SERVICE"
+
+      - run: dotnet restore Platform.slnx
+
+      - run: dotnet build Platform.slnx --no-restore -c Release
+
+      # The build job's limit, for the reason given there.
+      - name: Raise the inotify instance limit
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
+      - name: Every test left that starts no container
+        run: >
+          dotnet test --test-modules "artifacts/test-hosts/release/*"
+          --filter "Category!=Integration"
+          --ignore-exit-code 8
+          --report-trx
+          --results-directory ./TestResults/unit
+
+      # A project with no such test exits 8, ignored above, so the floor is here.
+      - name: The run above ran something in most projects
+        run: |
+          ran=$(grep -lE 'executed="[1-9][0-9]*"' TestResults/unit/*.trx | wc -l)
+          if [ "$ran" -lt 20 ]; then
+            echo "::error::only $ran projects ran a test"
+            exit 1
+          fi
+
+      # Pulled first, and checked below, as the integration shards do it.
+      - name: Pull the shared suites' images
+        run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq seaweedfs nginx mailpit
+
+      # The suites whose files the removal deletes: their containers show what is
+      # left still runs. Every other container suite is `integration`'s (ADR-438).
+      - name: What is left of the shared suites
+        run: >
+          dotnet test --test-modules "artifacts/test-hosts/release/Platform.*"
+          --filter "Category=Integration"
+          --report-trx
+          --results-directory ./TestResults/integration
+
+      - name: No suite pulled an image
+        run: bash .github/pipeline-gate/shard_images.sh check
+
+      - name: Keep a failed removal's results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          name: failed-removal-${{ matrix.service }}
+          path: TestResults
+          if-no-files-found: ignore
+          compression-level: 1
+
   # It gates nothing: the report reads local transcripts and the measurement
   # the Actions API, and a red job is the whole signal that a parser or the
   # arithmetic drifted from what its suite pins. One job for both, because
