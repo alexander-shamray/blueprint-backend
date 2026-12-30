@@ -54,7 +54,7 @@ public sealed class SupplementaryPaymentTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private OneChannel Channels => new(_provider, missing: "dropped");
+    private OneChannel Channels => new(_provider, missing: "dropped", withdrawn: "retiring");
 
     private PaymentIntentId Payment(int sequence) => new(_order, sequence);
 
@@ -139,6 +139,7 @@ public sealed class SupplementaryPaymentTests : IDisposable
     [Theory]
     [InlineData("cash", null)]
     [InlineData("dropped", DeclineReasons.ChannelUnknown)]
+    [InlineData("retiring", DeclineReasons.ChannelUnknown)]
     public async Task A_supplement_is_opened_on_the_channel_its_order_named(string channel, string? declined)
     {
         _orders.Record = _orders.Record! with { Channel = channel };

@@ -102,14 +102,58 @@ public sealed class PaymentChannelsTests : IDisposable
     }
 
     [Fact]
-    public void The_configured_channels_are_listed_by_name_with_what_is_paid_on_delivery()
+    public void The_offered_channels_are_listed_by_name_with_what_is_paid_on_delivery()
     {
         Dictionary<string, string?> settings = OnDelivery("cash");
         Merge(settings, Channel("default", _first.Urls[0]));
         using ServiceProvider services = Build(settings);
 
-        services.GetRequiredService<IPaymentChannels>().Configured
+        services.GetRequiredService<IPaymentChannels>().Offered
             .ShouldBe([new PaymentChannel("cash", true), new PaymentChannel("default", false)]);
+    }
+
+    [Fact]
+    public async Task A_channel_that_is_not_offered_is_left_out_and_still_called()
+    {
+        Approves(_second, "psp_second");
+        Dictionary<string, string?> settings = Channel("default", _first.Urls[0]);
+        Merge(settings, Channel("retiring", _second.Urls[0]));
+        settings["Payments:Channels:default:Offered"] = "true";
+        settings["Payments:Channels:retiring:Offered"] = "false";
+        using ServiceProvider services = Build(settings);
+        IPaymentChannels channels = services.GetRequiredService<IPaymentChannels>();
+
+        channels.Offered.ShouldBe([new PaymentChannel("default", false)]);
+        channels.Offers("default").ShouldBeTrue();
+        channels.Offers("retiring").ShouldBeFalse();
+        channels.Offers("nobody").ShouldBeFalse();
+        channels.Holds("retiring").ShouldBeTrue("its notifications and open payments are still its own");
+        (await channels.For("retiring").StartAsync(Start(), TestContext.Current.CancellationToken))
+            .ShouldBe(new StartResult.Authorised("psp_second"));
+    }
+
+    [Fact]
+    public void A_default_channel_that_is_not_offered_refuses_to_start()
+    {
+        Dictionary<string, string?> settings = Channel("default", "https://psp.example/");
+        settings["Payments:Channels:default:Offered"] = "false";
+
+        string message = Refusal(settings);
+
+        message.ShouldContain("Payments:Channels:default:Offered");
+        message.ShouldContain("Payments:DefaultChannel");
+    }
+
+    [Theory]
+    [InlineData("card")]
+    [InlineData("cash")]
+    public void An_offered_setting_that_is_no_boolean_refuses_to_start(string name)
+    {
+        Dictionary<string, string?> settings = Channel("default", "https://psp.example/");
+        Merge(settings, name == "cash" ? OnDelivery(name) : Channel(name, "https://psp.example/"));
+        settings[$"Payments:Channels:{name}:Offered"] = "no";
+
+        Refusal(settings).ShouldContain($"Payments:Channels:{name}:Offered");
     }
 
     [Fact]

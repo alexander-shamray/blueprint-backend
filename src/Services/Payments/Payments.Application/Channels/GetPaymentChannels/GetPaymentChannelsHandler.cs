@@ -10,7 +10,7 @@ public sealed class GetPaymentChannelsHandler(IPaymentChannels channels)
     public Task<IReadOnlyList<PaymentChannelView>> HandleAsync(GetPaymentChannelsQuery query, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<PaymentChannelView>>(
         [
-            .. channels.Configured.Select(channel => new PaymentChannelView(
+            .. channels.Offered.Select(channel => new PaymentChannelView(
                 channel.Name,
                 channel.Name == channels.Default,
                 channel.OnDelivery))

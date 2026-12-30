@@ -40,6 +40,9 @@ public static class DependencyInjection
 
     public static string LocaleKey(string channel) => $"{ChannelsKey}:{channel}:Locale";
 
+    /// <summary>States <c>false</c> for a channel kept for its open payments alone (ADR-435).</summary>
+    public static string OfferedKey(string channel) => $"{ChannelsKey}:{channel}:Offered";
+
     internal static string ClientName(string channel) => $"payment-channel:{channel}";
 
     /// <param name="coverageCheck">False for the worker: one host's report of a dropped channel is enough.</param>
@@ -73,12 +76,23 @@ public static class DependencyInjection
                     $"at most {ProviderLimits.MaxChannelNameLength} characters.");
             }
 
-            channels.Add(name, Read(configuration, environment, name));
+            PaymentChannelSettings channel = Read(configuration, environment, name);
+            channels.Add(name, channel with { Offered = ReadOffered(configuration, name) });
         }
 
         string? chosen = configuration[DefaultChannelKey];
-        if (string.IsNullOrWhiteSpace(chosen) || !channels.ContainsKey(chosen))
+        if (string.IsNullOrWhiteSpace(chosen) ||
+            !channels.TryGetValue(chosen, out PaymentChannelSettings? defaultChannel))
+        {
             throw new InvalidOperationException($"{DefaultChannelKey} does not name a channel under {ChannelsKey}.");
+        }
+
+        // An order that names no channel would otherwise go on opening payments on the one being retired.
+        if (!defaultChannel.Offered)
+        {
+            throw new InvalidOperationException(
+                $"{OfferedKey(chosen)} is false, and {DefaultChannelKey} names that channel (ADR-435).");
+        }
 
         services.AddSingleton<ProviderMetrics>();
         services.AddSingleton(new PaymentChannelsSettings(chosen, channels));
@@ -200,6 +214,17 @@ public static class DependencyInjection
             ApiKey: null,
             secret,
             NotificationSecretPrevious: Optional(configuration[NotificationSecretPreviousKey(name)]));
+    }
+
+    // Refused rather than defaulted: a misspelt false would leave customers choosing the channel being retired.
+    private static bool ReadOffered(IConfiguration configuration, string name)
+    {
+        if (Optional(configuration[OfferedKey(name)]) is not { } stated)
+            return true;
+
+        return bool.TryParse(stated, out bool offered)
+            ? offered
+            : throw new InvalidOperationException($"{OfferedKey(name)} is neither 'true' nor 'false' (ADR-435).");
     }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

@@ -25,7 +25,7 @@ public class OpenPaymentHandlerTests
     public OpenPaymentHandlerTests()
     {
         _intents = new RecordingIntents(_orders);
-        _channels = new OneChannel(_provider, "second", missing: "dropped");
+        _channels = new OneChannel(_provider, "second", missing: "dropped", withdrawn: "retiring");
     }
 
     private Task<Result<OpenedPayment>> Open(
@@ -88,16 +88,18 @@ public class OpenPaymentHandlerTests
     }
 
     [Theory]
-    [InlineData(42.10)]
-    [InlineData(46.31)]
-    public async Task A_name_no_channel_has_is_declined_with_nothing_to_start(decimal authorised)
+    [InlineData("dropped", 42.10)]
+    [InlineData("dropped", 46.31)]
+    [InlineData("retiring", 42.10)]
+    [InlineData("retiring", 46.31)]
+    public async Task A_name_no_offered_channel_has_is_declined_with_nothing_to_start(string named, decimal authorised)
     {
         OrderId order = OrderId.New();
-        _orders.Record = Placed(order) with { Channel = "dropped", AuthorisationAmount = authorised };
+        _orders.Record = Placed(order) with { Channel = named, AuthorisationAmount = authorised };
 
         Result<OpenedPayment> opened = await Open(order, authorised);
 
-        opened.Value.ShouldBe(new OpenedPayment("dropped", null, false), "nobody is asked whether it holds");
+        opened.Value.ShouldBe(new OpenedPayment(named, null, false), "nobody is asked whether it holds");
         PaymentIntent intent = _intents.Added.ShouldHaveSingleItem();
         intent.Status.ShouldBe(PaymentIntentStatus.Declined);
         intent.DeclineReason.ShouldBe(DeclineReasons.ChannelUnknown);
@@ -105,6 +107,20 @@ public class OpenPaymentHandlerTests
 
         (await Open(order, authorised)).Value.Start.ShouldBeNull("a redelivery finds it decided");
         _intents.Added.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_payment_already_open_on_a_channel_no_longer_offered_is_started_again()
+    {
+        OrderId order = OrderId.New();
+        _orders.Record = Placed(order) with { Channel = "retiring" };
+        _intents.Seed(
+            PaymentIntent.Open(PaymentIntentId.First(order), 42.10m, "EUR", "retiring", Now.AddMinutes(-1)));
+
+        Result<OpenedPayment> opened = await Open(order);
+
+        opened.Value.Channel.ShouldBe("retiring");
+        opened.Value.Start.ShouldNotBeNull("the payment was opened before the channel was withdrawn");
     }
 
     [Fact]
