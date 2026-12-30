@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.client
 import io
 import tempfile
 import unittest
@@ -143,6 +144,13 @@ class FetchTests(unittest.TestCase):
 
     def test_a_lost_connection_is_tried_again(self) -> None:
         answers = [urllib.error.URLError("reset"), contextlib.nullcontext(io.BytesIO(b"[1]"))]
+        with mock.patch.object(pin_age.urllib.request, "urlopen", side_effect=answers):
+            self.assertEqual([1], pin_age.fetch("https://example.test/"))
+
+    def test_an_answer_cut_in_its_body_is_tried_again(self) -> None:
+        cut = mock.Mock()
+        cut.read.side_effect = http.client.IncompleteRead(b"[")
+        answers = [contextlib.nullcontext(cut), contextlib.nullcontext(io.BytesIO(b"[1]"))]
         with mock.patch.object(pin_age.urllib.request, "urlopen", side_effect=answers):
             self.assertEqual([1], pin_age.fetch("https://example.test/"))
 
