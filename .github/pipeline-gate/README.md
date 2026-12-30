@@ -91,7 +91,7 @@ keeps the move forward
 `shard_images.sh` lives beside it too, and runs each pull through
 `image_retry.sh`: `pull` takes the images a job's suites start before they run,
 and `check` fails the job on one a suite pulled for itself. The integration
-shards and `scaffold-build` call both, for the reason
+shards, `scaffold-build` and `removal-build` call both, for the reason
 [`docs/testing.md`](../../docs/testing.md) gives in *A hung run ends by itself*.
 
 `compose_build.sh` lives beside it as well: it builds a Compose model's services

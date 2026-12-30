@@ -3435,10 +3435,10 @@ class RunTests(unittest.TestCase):
                 self.assertTrue(any("does not pass --test-modules" in problem for problem in problems))
 
     def test_the_real_workflow_has_every_stage_in_view(self) -> None:
-        """The check's subject: the two stages of `build`, and `integration`'s."""
+        """The check's subject: the two stages of `build`, `integration`'s and `removal-build`'s."""
         text = pipeline_gate.unfold_runs(pipeline_gate.WORKFLOW.read_text(encoding="utf-8"))
         commands = pipeline_gate.read_command_arguments(text, ("dotnet", "test"))
-        self.assertEqual(sum(pipeline_gate.TEST_HOSTS in arguments for arguments in commands), 3)
+        self.assertEqual(sum(pipeline_gate.TEST_HOSTS in arguments for arguments in commands), 4)
 
     def test_the_build_writes_the_hosts_where_the_stages_look(self) -> None:
         """A script the build stopped writing, or wrote without its arguments, would lose the hang limit unseen."""
