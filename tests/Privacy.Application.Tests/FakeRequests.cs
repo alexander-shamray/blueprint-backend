@@ -1,5 +1,4 @@
 using Common.Domain;
-using Privacy.Application.ErasureRequests;
 using Privacy.Domain.ErasureRequests;
 
 namespace Privacy.Application.Tests;

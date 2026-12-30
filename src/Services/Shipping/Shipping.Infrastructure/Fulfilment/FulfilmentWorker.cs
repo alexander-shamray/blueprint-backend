@@ -11,7 +11,6 @@ using Shipping.Application.Addresses;
 using Shipping.Application.Carrier;
 using Shipping.Application.Privacy;
 using Shipping.Application.Privacy.EndWaitingShipment;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shipping.Infrastructure.Carrier;
 

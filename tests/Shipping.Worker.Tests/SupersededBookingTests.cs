@@ -8,7 +8,6 @@ using Microsoft.Extensions.Options;
 using Shipping.Application.Addresses;
 using Shipping.Application.Carrier;
 using Shipping.Application.Privacy;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shipping.Infrastructure.Carrier;
 using Shipping.Infrastructure.Fulfilment;

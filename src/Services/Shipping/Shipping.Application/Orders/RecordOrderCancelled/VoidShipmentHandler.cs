@@ -1,6 +1,5 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 
 namespace Shipping.Application.Orders.RecordOrderCancelled;

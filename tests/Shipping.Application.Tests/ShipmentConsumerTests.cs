@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shipping.Application.Orders.RecordOrderCancelled;
 using Shipping.Application.Orders.RecordOrderConfirmed;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shouldly;
 using Xunit;

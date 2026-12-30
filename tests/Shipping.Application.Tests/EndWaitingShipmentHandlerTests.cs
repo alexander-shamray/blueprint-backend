@@ -1,7 +1,6 @@
 using Common.Application;
 using Microsoft.Extensions.Logging;
 using Shipping.Application.Privacy.EndWaitingShipment;
-using Shipping.Application.Shipments;
 using Shipping.Domain.Shipments;
 using Shouldly;
 using Xunit;

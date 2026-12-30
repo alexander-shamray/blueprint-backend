@@ -1,6 +1,4 @@
-using Privacy.Domain.ErasureRequests;
-
-namespace Privacy.Application.ErasureRequests;
+namespace Privacy.Domain.ErasureRequests;
 
 /// <summary>§5.6's repository for <see cref="ErasureRequest"/>.</summary>
 public interface IErasureRequestRepository
