@@ -1941,6 +1941,9 @@ Because database migrations run ahead of the deploy and old code may still be
 serving traffic, **every migration must be backward compatible with the previous
 release** (section 7.4). A canary rollback with an incompatible schema change is
 unrecoverable without downtime, which defeats the point of the canary.
+Which revision the previous release is, how many back must work and who approves
+an exception are
+[ADR-440](adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md)'s.
 
 **The messaging equivalent is the same shape and it is owned by
 [§9.2](09-messaging.md): consumer capability ships before the producer that
@@ -1960,12 +1963,14 @@ deployable — the build that declares `Event<T>` is the build that starts
 publishing `T`. So for the duration of the ladder the old track is bound to
 neither, and every message of that type it is handed goes to `<queue>_skipped`.
 
-Two ways out, and the choice is per release rather than settled here:
+Two ways out, and the first needs the owner's approval:
 
 - **A non-overlapping cutover** — scale the stable track to zero before the new
   one takes traffic. This is not a canary and should not be called one: it
-  trades the progressive-confidence property for correctness, and a release
-  note that says so is worth more than a ladder that quietly loses messages.
+  trades the progressive-confidence property for correctness, so it is an
+  exception on
+  [ADR-440](adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md)'s
+  terms.
 - **Split the release in two** — one that declares the consumer and publishes
   nothing new, then one that starts publishing. This keeps the ladder for both
   halves and is the same expand/contract move §7.4 makes for a column. It costs

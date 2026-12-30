@@ -446,6 +446,7 @@ decision looks wrong.
 | **ADR-437** | [A despatch of a cancelled order is a review (#3041), amending ADR-401](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md) |
 | **ADR-438** | [The broker runs RabbitMQ 4.4 with CloudAMQP's fork of the delayed exchange, and Quartz follows it (#3046), amending ADR-021](adr/ADR-438-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) |
 | **ADR-439** | [Remove-service cuts the shared test projects, and CI removes each service and tests what is left (#3032), amending ADR-102](adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md) |
+| **ADR-440** | [The running version is the one `main` holds for a pull request and the one a release serves for a rollout (#3043), adding to ADR-007 and ADR-026](adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md) |
 
 ---
 
