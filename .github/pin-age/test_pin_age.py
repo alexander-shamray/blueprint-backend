@@ -28,6 +28,8 @@ class PinAgeTests(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.write("global.json", '{"sdk": {"version": "10.0.405", "rollForward": "disable"}}')
         self.write(".github/workflows/helm.yml", "        with:\n          version: v3.22.2\n")
+        self.write(".github/workflows/cluster.yml", "        with:\n          version: v3.22.2\n")
+        self.write("tools/cluster/cluster.py", 'K3S = "rancher/k3s:v1.36.8-k3s1@sha256:0"\n')
         self.write(".github/workflows/ci.yml", "        env:\n          ACTIONLINT_VERSION: 1.7.12\n")
         self.write(
             pin_age.BROKER,
@@ -36,6 +38,7 @@ class PinAgeTests(unittest.TestCase):
         self.sdk: object = {"latest-sdk": "10.0.405"}
         self.releases = {
             "helm/helm": [release("v3.22.2")],
+            "k3s-io/k3s": [release("v1.36.8+k3s1")],
             "rhysd/actionlint": [release("v1.7.12")],
             "rabbitmq/rabbitmq-server": [release("v4.4.2")],
             "cloudamqp/rabbitmq-delayed-message-exchange": [release("v4.4.1")],
@@ -68,6 +71,7 @@ class PinAgeTests(unittest.TestCase):
         self.sdk = {"latest-sdk": "10.0.500"}
         for repo, tag in (
                 ("helm/helm", "v3.23.0"),
+                ("k3s-io/k3s", "v1.36.9+k3s2"),
                 ("rhysd/actionlint", "v2.0.0"),
                 ("rabbitmq/rabbitmq-server", "v4.5.0"),
                 ("cloudamqp/rabbitmq-delayed-message-exchange", "v4.4.10")):
@@ -78,14 +82,17 @@ class PinAgeTests(unittest.TestCase):
             [
                 "behind: .NET SDK: 10.0.405 in global.json, 10.0.500 is released",
                 "behind: Helm: 3.22.2 in .github/workflows/helm.yml, 3.23.0 is released",
+                "behind: Helm for the cluster run: 3.22.2 in .github/workflows/cluster.yml, 3.23.0 is released",
+                "behind: k3s: 1.36.8 in tools/cluster/cluster.py, 1.36.9 is released",
                 "behind: actionlint: 1.7.12 in .github/workflows/ci.yml, 2.0.0 is released",
                 f"behind: RabbitMQ: 4.4 in {pin_age.BROKER}, 4.5 is released",
                 f"behind: RabbitMQ delayed exchange: 4.4.1 in {pin_age.BROKER}, 4.4.10 is released",
             ],
             out.splitlines())
 
-    def test_a_major_that_is_a_decision_and_a_line_the_plugin_is_not_built_for_are_left_out(self) -> None:
+    def test_a_line_that_is_a_decision_or_the_plugin_is_not_built_for_is_left_out(self) -> None:
         self.releases["helm/helm"].append(release("v4.3.3"))
+        self.releases["k3s-io/k3s"] += [release("v1.37.4+k3s1"), release("v1.36.9-rc1+k3s1")]
         self.releases["rabbitmq/rabbitmq-server"].append(release("v5.0.0"))
         self.releases["cloudamqp/rabbitmq-delayed-message-exchange"].append(release("v4.5.0"))
         code, out = self.run_check()
@@ -119,7 +126,7 @@ class PinAgeTests(unittest.TestCase):
         self.releases["helm/helm"] = [release("v4.3.3")]
         code, out = self.run_check()
         self.assertEqual(2, code)
-        self.assertEqual(3, out.count("not read: "), out)
+        self.assertEqual(4, out.count("not read: "), out)
 
     def test_a_missing_file_is_not_read(self) -> None:
         (self.root / "global.json").unlink()

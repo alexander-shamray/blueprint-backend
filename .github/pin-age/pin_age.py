@@ -28,6 +28,7 @@ WAIT_SECONDS = 5
 Version = tuple[int, ...]
 Fetch = Callable[[str], object]
 
+HELM = r"^ +version: v(\d+\.\d+\.\d+)$"
 BROKER = "deploy/compose/rabbitmq/Dockerfile"
 
 
@@ -87,7 +88,7 @@ def released(repo: str, get: Fetch) -> list[Version]:
         match[1]
         for release in (answer if isinstance(answer, list) else [])
         if not release.get("draft") and not release.get("prerelease")
-        for match in [re.fullmatch(r"v?(\d+\.\d+\.\d+)", release.get("tag_name") or "")]
+        for match in [re.fullmatch(r"v?(\d+\.\d+\.\d+)(?:\+k3s\d+)?", release.get("tag_name") or "")]
         if match
     ]
     if not tags:
@@ -111,7 +112,14 @@ def newest_release(repo: str, line: int = 0, width: int = 3) -> Callable[[Versio
 PINS = [
     Pin(".NET SDK", "global.json", r'"version": *"(\d+\.\d+\.\d+)"', newest_sdk),
     # Helm 4 changes what a chart renders to, so it is a decision and not a bump.
-    Pin("Helm", ".github/workflows/helm.yml", r"^ +version: v(\d+\.\d+\.\d+)$", newest_release("helm/helm", line=1)),
+    Pin("Helm", ".github/workflows/helm.yml", HELM, newest_release("helm/helm", line=1)),
+    Pin("Helm for the cluster run", ".github/workflows/cluster.yml", HELM, newest_release("helm/helm", line=1)),
+    # The Kubernetes a chart is tried on is chosen; its patches are not.
+    Pin(
+        "k3s",
+        "tools/cluster/cluster.py",
+        r"rancher/k3s:v(\d+\.\d+\.\d+)-k3s\d+",
+        newest_release("k3s-io/k3s", line=2)),
     Pin(
         "actionlint",
         ".github/workflows/ci.yml",
