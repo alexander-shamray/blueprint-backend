@@ -280,7 +280,10 @@ public sealed class InProcessGrpcTests : IAsyncLifetime
             Outcome ended = await OutcomeAsync(_pair.Client(inProcess).DoAsync("wait", options));
 
             ended.Code.ShouldBe(StatusCode.DeadlineExceeded, $"in process: {inProcess}");
-            ended.Detail.ShouldBe(string.Empty, $"in process: {inProcess}");
+
+            // Over the wire both ends time the call, and the detail is empty when the caller's timer is first.
+            string[] details = inProcess ? [string.Empty] : [string.Empty, "Deadline Exceeded"];
+            details.ShouldContain(ended.Detail, $"in process: {inProcess}");
             await seen.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         }
     }
