@@ -103,12 +103,16 @@ def marked(block: str) -> bool:
 
 def check(root: Path = ROOT) -> list[str]:
     services = read_services(root)
-    # An empty set names nothing and passes every block, so it is the reader that is broken.
-    if not services:
+    # An empty set names nothing and passes every block, so it is the reader that is broken, unless the directory
+    # holds what tools/remove-service --all leaves in it and nothing else (ADR-447).
+    empty = not services and [entry.name for entry in (root / SERVICES).glob("*")] == [".gitkeep"]
+    if not services and not empty:
         return [f"found no service directory under {SERVICES}: the reader or the tree is broken"]
     files = scanned(root)
     if not files:
         return [f"found no file to scan under {BLUEPRINT}: the reader or the tree is broken"]
+    if empty:
+        return []
     pattern = re.compile(r"\b(" + "|".join(re.escape(name) for name in services) + r")\b")
 
     problems = []

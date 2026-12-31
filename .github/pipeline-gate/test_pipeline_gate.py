@@ -288,6 +288,17 @@ class FilterTests(Fixture):
         self.assertEqual(len(problems), 1)
         self.assertIn("src/Services/Inventory", problems[0])
 
+    def test_services_emptied_on_purpose_pass_and_an_unexplained_empty_directory_does_not(self) -> None:
+        services = self.root / "src/Services"
+        shutil.rmtree(services / "Catalog")
+        self.assertIn("vacuously", pipeline_gate.check_filters(self.root)[0])
+
+        (services / ".gitkeep").touch()
+        self.assertEqual(pipeline_gate.check_filters(self.root), [])
+
+        (services / "Notes.md").touch()
+        self.assertIn("vacuously", pipeline_gate.check_filters(self.root)[0])
+
     def test_a_new_top_level_deployable_with_no_filter_is_caught(self) -> None:
         """The loud half, and the one that actually happened: `src/Gateway/**`
         and `src/BFF/**` were both deployables CI never rebuilt."""
