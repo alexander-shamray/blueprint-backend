@@ -20,8 +20,10 @@ them at another or deletes them; the tool's list of mentions is what says where 
 may then sit beside the contracts and not with the service that serves it, until that service takes it back.
 `Ordering` waits because Privacy's own suites and the shared test of the domain projects still name it.
 
-**Carried out in #3032**: those suites no longer name `Ordering`. `PENDING` is empty, and `removal-build` removes
-Ordering, and every service but the template together.
+**Carried out in #3032**: none of those suites needs `Ordering` to be there any longer. The erasure tests answer as the
+holders that are left, the one suite that publishes Ordering's own event is removed with it, and the test of the domain
+projects reads the services from the tree. `PENDING` is empty, and `removal-build` removes Ordering, and every service
+but the template together.
 
 ---
 
