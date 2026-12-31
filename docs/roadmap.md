@@ -66,9 +66,8 @@ the only thing that should move it.
 > **Estimate the specification, not the aspiration.** Each figure prices what
 > Appendix C's *Delivers* column actually lists, including its tests. Where a
 > pull request delivers documentation rather than code — PR-24's runbooks — it
-> is priced as the writing job it is, because writing a runbook per §13.6
-> condition, each checked in both directions (§13.9), is not faster than
-> writing code.
+> is priced as the writing job it is, because writing the runbooks of
+> §13.9, each checked in both directions, is not faster than writing code.
 
 ## Basis
 
