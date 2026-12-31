@@ -6,8 +6,8 @@ public static class OrderFulfilmentProcess
     public const string Name = "order-fulfilment";
 
     /// <summary>The answers an instance is still owed; every one listed is outstanding.</summary>
-    /// <remarks>By name, since the machine's states are the Infrastructure layer's (§4.2). A state this release
-    /// does not know, one a newer release wrote beside it (§15.5), is owed nothing it can name.</remarks>
+    /// <remarks>By name, as the row stores it, since a newer release beside this one may have written a state it does
+    /// not know (§15.5); that one is owed nothing this release can name.</remarks>
     public static IReadOnlyList<string> WaitsFor(
         string state,
         bool paymentVerdictOutstanding,
