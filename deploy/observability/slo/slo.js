@@ -22,8 +22,9 @@
 //     deploy/observability/slo/slo.js
 //
 // THE RUN IS TWO FILES. This one is the same on any platform: the token, the
-// client's thresholds, the settling and Prometheus's verdict. journey.js is
-// what the platform's own users do, with the rows §13.7 holds it to.
+// client's thresholds and Prometheus's verdict. journey.js is what the
+// platform's own users do, with when that has settled and the rows §13.7 holds
+// it to.
 //
 // TWO INSTRUMENTS, DELIBERATELY. k6 measures wall-clock at the client, which
 // includes the edge, TLS and the network; §13.7's command and query rows read

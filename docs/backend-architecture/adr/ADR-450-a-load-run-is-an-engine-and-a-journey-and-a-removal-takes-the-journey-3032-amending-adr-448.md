@@ -13,11 +13,11 @@ This is the part of the empty platform that
 [ADR-448](ADR-448-a-removed-service-takes-the-alerts-only-it-could-raise-3032-amending-adr-447.md) set aside for the
 load runs.
 **Why.** Both runs place orders, so with the shop gone neither has anything to drive, while most of each is worth
-keeping: the settling, the verdict, the staircase and the judge know no service. Deleting the runs was rejected because
-[§13.7](../13-observability.md) and [§15.1](../15-cicd-deployment.md) name them as the gate after a deployment, and an
-adopter would have to write that again. A run left to drive nothing was rejected because it would pass. A new journey
-over what an empty platform still serves was rejected too: that is the gateway and a BFF whose reads need the services,
-so its figures would say nothing about the platform the adopter builds.
+keeping: the token, the verdict, the staircase and the judge know no service. Deleting the runs was rejected because
+[§13.7](../13-observability.md) and [§15.1](../15-cicd-deployment.md) name the SLO run as the gate after a deployment,
+the stress run is what finds the knee, and an adopter would have to write both again. A run left to drive nothing was
+rejected because it would pass. A new journey over what an empty platform still serves was rejected too: that is the
+gateway and a BFF whose reads need the services, so its figures would say nothing about the platform the adopter builds.
 **Consequences.** An adopter has no load gate until they write a journey, and the run says so by failing and never by
 passing. A rendered service gets no journey either, since only its author knows what its users do. Check 12 reads the
 shapes the two journeys use, a path written out and a query behind `query:` or `instantQuery(`, and refuses a query it

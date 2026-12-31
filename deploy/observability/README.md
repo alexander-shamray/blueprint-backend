@@ -354,7 +354,7 @@ run cannot compute a monthly objective. Asserting it would fail every run on a
 healthy platform, which is how a gate gets switched off.
 
 **The run is two files.** `slo/slo.js` is the same on any platform: the token,
-the client's thresholds, the settling and Prometheus's verdict.
+the client's thresholds and Prometheus's verdict.
 `slo/journey.js` is what the platform's own users do, with the §13.7 rows it
 is held to, and it says what must be true before the run starts and what must
 have ended well before its rows are read. Where `tools/remove-service` took a
