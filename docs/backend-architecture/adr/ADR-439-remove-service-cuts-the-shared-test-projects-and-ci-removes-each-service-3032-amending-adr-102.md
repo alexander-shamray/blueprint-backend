@@ -28,9 +28,8 @@ services that stay, the BFF and the building blocks, to `integration`, which run
 
 **Amended by [ADR-443](ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)**:
 a `.proto` that a remaining project compiles is kept, so the BFF and Shipping are not cut. The cut of the test projects
-runs over every one that is left, another service's own included. CI removes Inventory and Notifications too, holds only
-Ordering in `PENDING`, and removes every service but the template together once nothing is pending. This record is
-otherwise unchanged.
+runs over every one that is left, another service's own included. CI removes Inventory, Notifications and Ordering too,
+so `PENDING` is empty, and then every service but the template together. This record is otherwise unchanged.
 
 ---
 
