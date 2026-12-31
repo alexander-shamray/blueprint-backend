@@ -539,7 +539,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers);
 
-    // What a published product is followed by in the services that hold their own copy of it.
+    // What follows a published product: its stock in Inventory, and its price reaching Ordering.
     static partial void AddStock(List<Func<HttpClient, Guid, Task>> follows);
 
     partial void AddPrice(List<Func<HttpClient, Guid, Task>> follows);
