@@ -1,6 +1,6 @@
 # The rename-product tool
 
-An adopter keeps the building blocks, the gates and the deployment files
+An adopter keeps the building blocks, the gates, the Compose baseline and the library chart
 ([ADR-062](../../docs/backend-architecture/adr/ADR-062-the-domain-is-a-reference-implementation.md)), and all of them
 carry this product's name. One command gives a fresh clone another
 ([ADR-445](../../docs/backend-architecture/adr/ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md)):
@@ -33,7 +33,8 @@ of the mobile app, the Java package and Maven group of the phone sign-in, the th
 **It is not the name where it means the specification or a repository.** These forms stay wherever they stand:
 
 - "the blueprint", the documents under `docs/backend-architecture/`. Markdown may use the word on its own; anywhere else
-  it has to read as that phrase, because a bare word there could be a setting;
+  a bare word could be a setting, so it has to be that phrase, "blueprint tree", "blueprint files" or the `BLUEPRINT`
+  constant a gate keeps their path in;
 - `blueprint-backend`, `blueprint-frontend`, `blueprint-admin` and `blueprint-harness`, and every link to them;
 - the `validate-blueprint` command, which audits the specification;
 - "e-commerce", the word;
@@ -70,8 +71,9 @@ A refusal writes nothing.
 - **What lives outside the clone**: the mobile and web apps' realm, audience and redirect, the registry, the DNS names,
   and a realm or a volume that already exists under the old name, which nothing here migrates.
 - **The example addresses.** `id.example.com` and the like are placeholders with or without this name.
-- **This directory and CI's `rename-build` job.** Once the rename is merged they have nothing to do; delete both, and
-  the step of the `scaffold` job that runs this suite.
+- **This directory and CI's `rename-build` job.** Once the rename is merged they have nothing to do. Delete both, and
+  with them the step of the `scaffold` job that runs this suite, one from the count in `test_pipeline_gate.py`'s
+  `test_the_real_workflow_has_every_stage_in_view`, and the entry in `docs/FEATURES.md`.
 
 ## The suite
 

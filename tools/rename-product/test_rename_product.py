@@ -124,6 +124,8 @@ class FormTests(unittest.TestCase):
             ("docs/x.md", "docs/superpowers/specs/2026-09-10-blueprint-storefront-design.md"),
             ("docs/x.md", "https://github.com/alexander-shamray/blueprint-backend/issues/1"),
             ("src/X.cs", "// The rule is the\n    // blueprint's, and blueprint-admin reads it."),
+            ("gate.py", 'BLUEPRINT = Path("docs")\nbase = root / BLUEPRINT\nraise X(f"under {BLUEPRINT}")'),
+            ("gate.py", "# every file of the blueprint tree, and blueprint files"),
             (".claude/x.py", "validate-blueprint AUDITED_BY_VALIDATE_BLUEPRINT ValidateBlueprintDispatches"),
         ):
             with self.subTest(text):
@@ -137,6 +139,8 @@ class FormTests(unittest.TestCase):
             ("deploy/x.yml", "host: blueprint-gateway"),
             ("deploy/x.yml", "url: https://blueprint.example.com"),
             ("deploy/x.yml", "BLUEPRINT-X"),
+            ("deploy/x.yml", "name: BLUEPRINT"),
+            ("deploy/x.env", "BLUEPRINT=main"),
             ("src/X.cs", "class BlueprintOptions"),
             ("src/X.cs", "CoMMerce"),
             ("docs/x.md", "the `myblueprint` queue"),
