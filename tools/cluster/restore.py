@@ -6,6 +6,7 @@ import base64
 import contextlib
 import re
 import time
+from collections.abc import Iterable
 
 from buyer import CONFIRMED, Buyer
 from kube import ClusterError, kubectl, say, wait_for
@@ -23,9 +24,14 @@ RECORDS = {
     "Payments": (
         "SELECT CONCAT('payment ', OrderId, ' ', Sequence, ' ', Status, ' ', Amount, ' ', CapturedAmount) "
         "FROM payments.PaymentIntents",)}
-# The broker's own count, by exchange (deploy/compose/rabbitmq/UPGRADE.md).
-HELD = ("[{element(4, element(2, E)), rabbit_delayed_message:messages_delayed(E)} || "
-        "E <- rabbit_exchange:list(<<\"/\">>), element(3, E) =:= 'x-delayed-message'].")
+# The broker's own count (deploy/compose/rabbitmq/UPGRADE.md), of the one exchange that holds the saga's timers.
+SAGA_TIMERS = "ordering-fulfilment-saga_delay"
+HELD = ("[rabbit_delayed_message:messages_delayed(E) || E <- rabbit_exchange:list(<<\"/\">>), "
+        f"element(4, element(2, E)) =:= <<\"{SAGA_TIMERS}\">>].")
+# When a confirmed order's shorter timers go off after it is placed, OrderFulfilmentSaga's delays; the despatch one runs
+# for three days. LAG_SECONDS is how much later than the order itself the last of them may be armed.
+SHORT_TIMERS = (300, 600, 900)
+LAG_SECONDS = 90
 
 
 def on_server(command: str, *args: str, stdin: str | None = None) -> str:
@@ -51,9 +57,16 @@ def records() -> set[str]:
 
 
 def timers() -> int:
-    """The messages the broker holds for later, a saga's timeouts among them."""
+    """How many timers the broker holds for the sagas."""
     said = kubectl("-n", "stores", "exec", "deployment/rabbitmq", "--", "rabbitmqctl", "eval", HELD)
-    return sum(int(count) for count in re.findall(r",\s*(\d+)\}", said))
+    if (count := re.fullmatch(r"\[(\d+)\]", said.strip())) is None:
+        raise ClusterError(f"the broker names no one exchange {SAGA_TIMERS}: {said.strip()}")
+    return int(count[1])
+
+
+def may_fire(placed: Iterable[float], start: float, end: float) -> int:
+    """How many of these orders' shorter timers can go off between the two times."""
+    return sum(at + delay <= end and at + delay + LAG_SECONDS >= start for at in placed for delay in SHORT_TIMERS)
 
 
 def despatch(replicas: int) -> int:
@@ -140,7 +153,8 @@ def rehearse(buyer: Buyer, kept: str) -> None:
     backed_up = time.monotonic()
     say(f"  backed up {len(names)} databases, {sum(map(len, copies.values())) * 3 // 4 // 1024} KiB")
     late = held_order(buyer)
-    before, held = rows(names), timers()
+    before = rows(names)
+    counted, held = time.monotonic(), timers()
 
     deleted = time.monotonic()
     delete_server()
@@ -152,6 +166,10 @@ def rehearse(buyer: Buyer, kept: str) -> None:
     after = rows(names)
     if moved := copy ^ records():
         raise ClusterError("the restore did not bring back what was copied:\n" + "\n".join(sorted(moved)))
+    still = timers()
+    # Before another order is taken, whose own timers would stand for a lost one.
+    if still < held - may_fire(buyer.placed.values(), counted, time.monotonic()):
+        raise ClusterError(f"the broker held {held} timers before the loss and {still} after it, and too few were due")
     first = orders_again(buyer)
     ordering = time.monotonic()
 
@@ -159,9 +177,6 @@ def rehearse(buyer: Buyer, kept: str) -> None:
         code, status = buyer.reads(order)
         if code != wanted:
             raise ClusterError(f"after the restore the read of order {order} answered {code} {status}, not {wanted}")
-    # Each order was confirmed, and a confirmed order's timer runs for three days, so none of these has fired.
-    if (still := timers()) < len((kept, waiting, late)):
-        raise ClusterError(f"the broker holds {still} timers, fewer than the orders that armed one")
     despatch(parcels)
     for order in (waiting, first):
         buyer.watch(order)

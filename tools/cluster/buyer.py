@@ -25,6 +25,7 @@ class Buyer:
     def __init__(self, gateway: int, ca: str):
         self._gateway, self._ca = f"http://127.0.0.1:{gateway}", ca
         self._token = ""
+        self.placed: dict[str, float] = {}
 
     def place(self) -> str:
         self._token = demo_token(self._ca)
@@ -42,6 +43,7 @@ class Buyer:
                 "currency": "EUR"})
         with contextlib.suppress(ValueError):
             if status < 300 and isinstance(order := json.loads(body), str):
+                self.placed[order] = time.monotonic()
                 return order
         raise ClusterError(f"the order was refused: {status} {body[:500]}")
 
