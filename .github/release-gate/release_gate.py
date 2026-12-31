@@ -33,6 +33,7 @@ RECORD = ".github/release-gate/exceptions.json"
 DESCRIPTORS = "deploy/canary/deployables"
 NAMESPACE = re.compile(r"\bCommon\.Contracts\.\w+\.V\d+\b")
 CALLED = re.compile(r'(\bMap\w*\(\s*)?"/?(v\d+/[^"{?\s]+)')
+VERSIONED = re.compile(r"src/BuildingBlocks/Common\.Contracts/(\w+)/(V\d+)/")
 LINKED = re.compile(r'<Protobuf\s[^>]*?\bInclude="([^"]+)"')
 DECISION = re.compile(r"^docs/backend-architecture/adr/(ADR-\d+)-[^/]*\.md$")
 APPROVAL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?")
@@ -1057,30 +1058,20 @@ def unit_of(root: Path, workload: str) -> str:
     return "/".join(parts[:3 if parts[1:2] == ["Services"] else 2])
 
 
-def laid(old: Revision, new: Revision, unit: str) -> Revision:
-    """`old` with one unit as `new` has it, its records and the building blocks its image was built with included. The
-    rest of `new` is not rolled, so no break in it is this roll's."""
-    name = unit.rpartition("/")[2]
-
-    def taken(path: str) -> bool:
-        record = SHAPES.search(path) and path.split("/")[-2] == name
-        document = OPENAPI.search(path) and path.startswith(f"tests/{name}.")
-        return bool(path.startswith((f"{unit}/", "src/BuildingBlocks/")) or record or document)
-
-    both = copy.copy(old)
-    both.blobs = {path: blob for path, blob in old.blobs.items() if not taken(path)}
-    both.blobs |= {path: blob for path, blob in new.blobs.items() if taken(path)}
-    return both
-
-
 class Image:
-    """What a release was built from: its own folder and the building blocks, the `.proto` files its projects compile
-    from any service, and the contracts and the routes its code names."""
+    """What a release was built from: its own folder with its records, the building blocks, the `.proto` files its
+    projects compile from any service, and the contracts and the routes its code names."""
 
     def __init__(self, revision: Revision, unit: str) -> None:
+        name = unit.rpartition("/")[2]
+
+        def taken(path: str) -> bool:
+            record = SHAPES.search(path) and path.split("/")[-2] == name
+            document = OPENAPI.search(path) and path.startswith(f"tests/{name}.")
+            return bool(path.startswith((f"{unit}/", "src/BuildingBlocks/")) or record or document)
+
         self.tree, self.unit = copy.copy(revision), unit
-        self.tree.blobs = {path: blob for path, blob in revision.blobs.items()
-                           if path.startswith((f"{unit}/", "src/BuildingBlocks/"))}
+        self.tree.blobs = {path: blob for path, blob in revision.blobs.items() if taken(path)}
         own = self.tree.read([path for path in self.tree.blobs
                               if path.startswith(f"{unit}/") and path.endswith((".cs", ".csproj"))])
         self.protos = {posixpath.normpath(posixpath.join(posixpath.dirname(path), linked.replace("\\", "/")))
@@ -1090,8 +1081,16 @@ class Image:
         self.served = {path: parsed(path, proto, text) for path, text in revision.read(sorted(self.protos)).items()}
         self.namespaces = {name for source in own.values() for name in NAMESPACE.findall(source)}
         self.shapes = shapes(revision.read(revision.paths(SHAPES)))
-        self.routes = tuple({f"/{route}" for source in own.values() for maps, route in CALLED.findall(source) if not maps})
+        self.routes = tuple({
+            f"/{route}" for source in own.values() for maps, route in CALLED.findall(source) if not maps})
         self.documents = revision.read(revision.paths(OPENAPI))
+
+    def naming(self, namespaces: set[str]) -> Revision:
+        """Its tree with no contract but those of `namespaces`, since another's vocabulary is not its to answer for."""
+        tree = copy.copy(self.tree)
+        tree.blobs = {path: blob for path, blob in tree.blobs.items()
+                      if not (said := VERSIONED.match(path)) or f"Common.Contracts.{said[1]}.{said[2]}" in namespaces}
+        return tree
 
     def called(self, host: Image, documents: dict[str, str]) -> dict[str, str]:
         """The documents of `host`'s service, cut to the operations this one's code names a route of."""
@@ -1124,7 +1123,7 @@ def met(old: Image, new: Image) -> list[Break]:
         found += contract_breaks(
             {name: members for name, members in old.shapes.items() if name.rpartition(".")[0] in both},
             new.shapes)
-        found += [each for each in value_breaks(old.tree, new.tree) if each.owner == "contracts"]
+        found += [each for each in value_breaks(old.naming(both), new.naming(both)) if each.owner == "contracts"]
     for caller, host in ((old, new), (new, old)):
         found += http_breaks(caller.called(host, old.documents), new.documents)
     return sorted(set(found))
@@ -1145,13 +1144,14 @@ def rolled(root: Path, workload: str, head: str, served: list[tuple[str, str]]) 
         ahead = base == other
         first, last = (other, tag) if ahead else (tag, other)
         older, newer = Revision(root, first), Revision(root, last)
+        old, new = Image(older, home if ahead else unit), Image(newer, unit if ahead else home)
         if home == unit:
-            found = compare(older, laid(older, newer, unit))[0]
+            found = compare(old.naming(old.namespaces), new.naming(old.namespaces))[0]
         else:
-            found = met(Image(older, home if ahead else unit), Image(newer, unit if ahead else home))
+            found = met(old, new)
         if found:
-            old, new = (release, workload) if ahead else (workload, release)
-            refused.append((f"{old} at {first[:9]} cannot live beside {new} at {last[:9]}", found))
+            names = (release, workload) if ahead else (workload, release)
+            refused.append((f"{names[0]} at {first[:9]} cannot live beside {names[1]} at {last[:9]}", found))
     return refused
 
 
