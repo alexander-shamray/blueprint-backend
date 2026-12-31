@@ -8,10 +8,14 @@ HELM="${HELM:-helm}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHARTS_DIR="$ROOT/deploy/helm"
 # What is asked of one service's charts alone, a file a service, run last. Its first line says which service it goes
-# with (tools/remove-service), so a case here is aimed at a chart no removal takes.
-SERVICE_PARTS=''
-# A platform without a service has no such directory.
-if [ -d "$CHARTS_DIR/smoke" ]; then SERVICE_PARTS="$(find "$CHARTS_DIR/smoke" -name '*.sh' | sort)"; fi
+# with (tools/remove-service), so a case here is aimed at a chart no removal takes. A platform without a service has no
+# such directory, and the pattern then stands for itself.
+each_part() {
+    local part
+    for part in "$CHARTS_DIR"/smoke/*.sh; do
+        if [ -f "$part" ]; then "$@" "$part"; fi
+    done
+}
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -500,7 +504,7 @@ printf '%s\n' 'x="$RO''OT"/planted/quoted' 'y=$RO''OT/planted/bare' >"$OUT/plant
 root_reads <"$OUT/planted-reads.sh" >"$OUT/planted-found.txt"
 check 'the read scan lists a ROOT quoted before its slash' grep -qx planted/quoted "$OUT/planted-found.txt"
 check 'the read scan lists a ROOT followed directly by a slash' grep -qx planted/bare "$OUT/planted-found.txt"
-cat "$0" $SERVICE_PARTS | root_reads >"$OUT/reads.txt"
+{ cat "$0"; each_part cat; } | root_reads >"$OUT/reads.txt"
 
 if [ ! -s "$OUT/reads.txt" ]; then
     # A scan that found nothing would pass the loop below against any list at
@@ -2819,7 +2823,7 @@ for taken in Default anonymous authenticated PARTNER:READ; do
         --set-json "routePermissions=[\"partner:read\",\"$taken\"]"
 done
 
-for part in $SERVICE_PARTS; do . "$part"; done
+each_part .
 
 # --------------------------------------------------------------------------
 section 'Result'
