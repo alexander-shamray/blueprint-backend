@@ -579,7 +579,8 @@ jobs:
       # with the runner.
 
   # What `removal-build` removes, read from the tree, so a service added later is
-  # removed below, alone and with the rest, with no list to edit (ADR-443).
+  # removed below with no list to edit: alone, and with the rest once cases.py
+  # holds none pending (ADR-443).
   removal-cases:
     needs: changes
     if: needs.changes.outputs.code != 'false'
