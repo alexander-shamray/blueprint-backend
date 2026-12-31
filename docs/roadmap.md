@@ -426,15 +426,15 @@ the 99 days PR-10, PR-18, PR-19, PR-20 and PR-21 took are the example's cost,
 not a rework this plan owes. This item priced the question as open and the
 largest risk on the page; settled, it moves no total.
 
-PR-11 and PR-12 are the delivered pull requests that do **not** move if the
-domain changes, and both were built that way deliberately: the scaffold
+PR-11 and PR-12 are two of the delivered pull requests that do **not** move if
+the domain changes, and both were built that way deliberately: the scaffold
 copies the service template and excludes Catalog's slice, so it names no
 aggregate, no command and no endpoint (§4.5) — and the Redis helpers are
 shared mechanism in `Common.Infrastructure`, naming no aggregate, no key and
 no cache entry that belongs to any one service
-([§8](backend-architecture/08-caching-redis.md)). That is seven of the 99 days
-an adopter keeps when they replace the domain, which is the split ADR-062
-draws between the example and what is kept.
+([§8](backend-architecture/08-caching-redis.md)). Their seven days are part
+of what an adopter keeps when they replace the domain; ADR-062 draws the whole
+split between the example and what is kept.
 
 **That parenthetical used to read "wired to no service at all", and PR-28
 falsified it.** Both `Catalog.Infrastructure` and `Ordering.Infrastructure`
