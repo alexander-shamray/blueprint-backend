@@ -260,9 +260,12 @@ def _dispatch_options(text: str) -> set[str] | None:
 
 
 def _reader_texts(workflow: Path, smoke: Path) -> tuple[str, str]:
-    """The workflow's and smoke.sh's live text, or why one cannot be read."""
+    """The workflow's live text and smoke.sh's with the parts it sources, or why one cannot be read."""
     try:
-        return _live(workflow.read_text(encoding="utf-8")), _live(smoke.read_text(encoding="utf-8"))
+        parts = [smoke, *sorted((smoke.parent / "smoke").glob("*.sh"))]
+        return (
+            _live(workflow.read_text(encoding="utf-8")),
+            "\n".join(_live(part.read_text(encoding="utf-8")) for part in parts))
     except OSError as error:
         raise PlanError(f"a descriptor reader is not readable: {error}") from error
 
