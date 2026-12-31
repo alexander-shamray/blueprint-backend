@@ -30,8 +30,8 @@ or a pattern. A tuple and a `nameof` are judged by where they stand. A call that
 
 **A document is judged from its caller's side.** A caller of the running version sends what it always did and reads
 what the change answers, so a request may only widen and an answer only narrow. A named schema is judged once for
-each of the two, under its own name, and its break names the first operation that meets it. The document is a record
-because a host has to run to give one: `OpenApiRecord` holds it to the document served, in the suite of every host
+each of the two, under its own name and the side, and its break names the first operation that meets it. The document is a
+record because a host has to run to give one: `OpenApiRecord` holds it to the document served, in the suite of every host
 that serves one, and leaves out the server's address and the examples.
 
 **Nothing here lists a service.** Snapshots, records, documents and `.proto` files are found by their names, and an
@@ -81,8 +81,7 @@ its document are refused, since their callers and consumers still run.
 ## How it runs
 
 `ci.yml`'s `pipeline-gate` job, a required check, runs the suite and then `check`: on a pull request's merge commit
-against `main` under it, and on a push against `main` before it. The merge-time guard runs that job again on the merge
-it is about to land. No rollout runs it yet, which
+against `main` under it, and on a push against `main` before it. No rollout runs it yet, which
 [#3043](https://github.com/alexander-shamray/blueprint-backend/issues/3043) still asks for.
 
 - `check --base <revision>` compares `--head`, `HEAD` unless named, with the running version. It exits 1 on a refusal
