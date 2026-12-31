@@ -59,6 +59,13 @@ class Rendering(unittest.TestCase):
         self.assertIn('-P "$MSSQL_SA_PASSWORD"', rendered)
         self.assertNotIn("${", rendered)
 
+    def test_the_stores_an_order_passes_through_reserve_a_processor_share(self):
+        rendered = cluster.stores(MODEL, IMAGES)
+        for name in ("sql", "rabbitmq"):
+            container = rendered.split(f"        - name: {name}\n")[1].split("\n---")[0]
+            with self.subTest(name):
+                self.assertRegex(container, r"(?m)^          resources: \{ requests: \{ cpu: \d+m \} \}$")
+
     def test_a_store_with_no_image_is_refused(self):
         with self.assertRaises(KeyError):
             cluster.stores(MODEL, {"sql": "example/sql:1"})

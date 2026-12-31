@@ -20,6 +20,8 @@ spec:
         - name: sql
           image: ${sql_image}
           imagePullPolicy: Never
+          # A container that requests nothing comes last when the node is full, behind every pod of a promotion.
+          resources: { requests: { cpu: 750m } }
           env:
             - { name: ACCEPT_EULA, value: "Y" }
             - { name: MSSQL_PID, value: Developer }
@@ -68,6 +70,7 @@ spec:
         - name: rabbitmq
           image: ${rabbitmq_image}
           imagePullPolicy: Never
+          resources: { requests: { cpu: 250m } }
           ports: [ { containerPort: 5671 } ]
           readinessProbe:
             tcpSocket: { port: 5671 }
