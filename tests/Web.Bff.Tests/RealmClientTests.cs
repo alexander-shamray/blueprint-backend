@@ -91,15 +91,6 @@ public class RealmClientTests
         compose.ShouldContain($"Identity__Client__Scope: \"{AuthenticationExtensions.Audience}\"");
     }
 
-    /// <summary>The second client ADR-052 mints, and the reader of Ordering's address.</summary>
-    private const string WorkerClient = "shipping-worker";
-
-    /// <summary>ADR-052's contact reader, which reads a customer's mailbox from the realm itself.</summary>
-    private const string ContactClient = "notifications-worker";
-
-    /// <summary>ADR-368's importer, which writes to Catalog and Inventory.</summary>
-    private const string ImportClient = "exchange-api";
-
     [Fact]
     public void The_service_account_clients_are_exactly_the_credentialed_hosts()
     {
@@ -115,6 +106,14 @@ public class RealmClientTests
         ];
 
         // Each secret holder is a synchronous coupling (§11.5), so an undecided client fails.
-        serviceAccounts.ShouldBe([ClientId, WorkerClient, ContactClient, ImportClient], ignoreOrder: true);
+        // The BFF's own; ADR-052's readers of an address and of a contact; ADR-368's importer.
+        serviceAccounts.ShouldBe(
+            [
+                ClientId,
+                "shipping-worker",
+                "notifications-worker",
+                "exchange-api"
+            ],
+            ignoreOrder: true);
     }
 }

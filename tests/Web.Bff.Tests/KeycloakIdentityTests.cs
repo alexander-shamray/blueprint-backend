@@ -16,7 +16,7 @@ namespace Web.Bff.Tests;
 
 /// <summary>§11.5's and ADR-052's grants against a real Keycloak, as a wrong realm still compiles.</summary>
 [Collection(nameof(KeycloakCollection))]
-public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
+public sealed partial class KeycloakIdentityTests(KeycloakFixture keycloak)
 {
     private const string BffClient = "web-bff";
     private const string BffSecret = "local-dev-secret";
@@ -42,26 +42,17 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
     [Fact]
     public async Task The_BFF_service_account_carries_no_permission_claim()
     {
-        (_, string token) = await keycloak.ClientCredentialsAsync(BffClient, BffSecret);
-
-        JwtSecurityToken jwt = Tokens.ReadJwtToken(token);
-
         // §11.4's vocabulary is a person's; a host holds a permission only where its read crosses subjects (ADR-052).
-        jwt.Claims.ShouldNotContain(c => c.Type == PermissionClaim.Type);
+        await IssuedExactlyAsync(BffClient, BffSecret);
     }
 
-    [Theory]
-    [InlineData(KeycloakFixture.WorkerClient, KeycloakFixture.WorkerSecret, "orders:delivery-address")]
-    [InlineData(KeycloakFixture.ImportClient, KeycloakFixture.ImportSecret, "catalog:import inventory:import")]
-    public async Task A_calling_hosts_client_is_issued_exactly_the_grant_its_record_names(
-        string client,
-        string secret,
-        string grant)
+    /// <summary>A calling host's client gets a token with the audience and exactly the permissions it was granted.
+    /// </summary>
+    private async Task<string> IssuedExactlyAsync(string client, string secret, params string[] grant)
     {
         (bool granted, string token) = await keycloak.ClientCredentialsAsync(client, secret);
 
-        granted.ShouldBeTrue(
-            $"the realm must hold {client} with service accounts enabled (ADR-052, ADR-368)");
+        granted.ShouldBeTrue($"the realm must hold {client} with service accounts enabled (§11.5)");
 
         JwtSecurityToken jwt = Tokens.ReadJwtToken(token);
 
@@ -69,58 +60,17 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
         jwt.Audiences.ShouldContain(AuthenticationExtensions.Audience);
 
         // Exactly, as ADR-052 sizes this credential by what a thief could read with it.
-        string[] permissions =
-        [
-            .. jwt.Claims.Where(c => c.Type == PermissionClaim.Type).Select(c => c.Value)
-        ];
-
-        permissions.ShouldBe(grant.Split(' '), ignoreOrder: true);
-    }
-
-    [Fact]
-    public async Task A_service_requiring_the_permission_accepts_the_worker_and_refuses_the_BFF()
-    {
-        (_, string worker) = await keycloak.ClientCredentialsAsync(
-            KeycloakFixture.WorkerClient,
-            KeycloakFixture.WorkerSecret);
-        (_, string bff) = await keycloak.ClientCredentialsAsync(BffClient, BffSecret);
-
-        await using WebApplication service = await ServiceValidatingTheRealm();
-        using HttpClient client = service.GetTestClient();
-
-        (await StatusOfAsync(client, worker)).ShouldBe(HttpStatusCode.OK);
-
-        // The BFF shares issuer, key and audience, so its 403 can only be the permission (ADR-052).
-        (await StatusOfAsync(client, bff)).ShouldBe(HttpStatusCode.Forbidden);
-    }
-
-    /// <summary>ADR-344's client as the shipped script makes it, its account then given a role it was never owed.
-    /// </summary>
-    [Fact]
-    public async Task An_outside_address_reader_is_issued_the_address_grant_and_no_role_added_to_its_account()
-    {
-        const string Reader = "routing-worker";
-
-        string secret = await keycloak.CreateAddressReaderAsync(Reader);
-        await keycloak.OverGrantAsync(Reader, "orders:list");
-        (bool granted, string token) = await keycloak.ClientCredentialsAsync(Reader, secret);
-
-        granted.ShouldBeTrue("the script prints the secret of the client it created");
-        Tokens
-            .ReadJwtToken(token)
-            .Claims.Where(c => c.Type == PermissionClaim.Type)
+        jwt.Claims
+            .Where(c => c.Type == PermissionClaim.Type)
             .Select(c => c.Value)
-            .ShouldBe([DeliveryAddress]);
+            .ShouldBe(grant, ignoreOrder: true);
 
-        await using WebApplication service = await ServiceValidatingTheRealm();
-        using HttpClient client = service.GetTestClient();
-
-        (await StatusOfAsync(client, token)).ShouldBe(HttpStatusCode.OK);
+        return token;
     }
 
-    private static async Task<HttpStatusCode> StatusOfAsync(HttpClient client, string token)
+    private static async Task<HttpStatusCode> StatusOfAsync(HttpClient client, string path, string token)
     {
-        using HttpRequestMessage request = new(HttpMethod.Get, "/address");
+        using HttpRequestMessage request = new(HttpMethod.Get, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using HttpResponseMessage response = await client.SendAsync(
@@ -138,15 +88,8 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
         await using WebApplication service = await ServiceValidatingTheRealm();
         using HttpClient client = service.GetTestClient();
 
-        using HttpRequestMessage request = new(HttpMethod.Get, "/protected");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-        using HttpResponseMessage response = await client.SendAsync(
-            request,
-            TestContext.Current.CancellationToken);
-
         // The real registration, discovery document, keys and audience, which §12.4's fixture cannot reach.
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await StatusOfAsync(client, "/protected", token)).ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -166,14 +109,7 @@ public sealed class KeycloakIdentityTests(KeycloakFixture keycloak)
         await using WebApplication service = await ServiceValidatingTheRealm();
         using HttpClient client = service.GetTestClient();
 
-        using HttpRequestMessage request = new(HttpMethod.Get, "/protected");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-        using HttpResponseMessage response = await client.SendAsync(
-            request,
-            TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await StatusOfAsync(client, "/protected", token)).ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     /// <summary>A minimal host running the platform's own token validation rather than Catalog (§11.5).</summary>
