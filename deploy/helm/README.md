@@ -8,26 +8,18 @@ can be rolled on its own — which is what §15.1's per-service path filters
 produce — and an environment can be stood up whole.
 
 ```
-common/            the library chart: every template, once
-catalog/           ┐
-inventory/         │ Chart.yaml + values.yaml + one-line templates that include
-payments/          │ the library's. The values ARE the per-service decisions.
-shipping/          │ A chart whose host registers a capability unconditionally
-notifications/     │ carries one template more: the guard on it.
-privacy/           │
-receipts/          │
-exchange/          │
-web-bff/           ┘
-notifications-api/ the same, with no migrate-job.yaml: the worker's chart
-                   migrates the schema it reads, and is rolled first (ADR-118)
-payments-worker/   the same on the payments chart's schema, a worker with no
-                   Service and no broker, rolled in place because nothing
-                   arrives at it for a rung to judge (ADR-250)
+common/            the library chart: every template, once. `_<chart>.tpl` is
+                   what one service alone asks of it, and `_parts.tpl` lists
+                   those (ADR-451)
+<service>/         Chart.yaml + values.yaml + one-line templates that include
+                   the library's. The values ARE the per-service decisions. A
+                   chart whose host registers a capability unconditionally
+                   carries one template more, the guard on it, and one whose
+                   host asks more of a deployment has a README.md beside it
+web-bff/           the same
 web-bff-assistant/ the same over web-bff's image and schema, one replica under
                    Recreate with the model provider on, rolled in place and
                    never up the canary ladder (ADR-153)
-ordering/          the same, plus price-hold.yaml, the rules on how long a price
-                   is held, which it reads while it runs (ADR-418)
 gateway/           the same, plus templates only this chart carries:
                    edge-config.yaml, the two keys no service has (§15.3),
                    own-routes.yaml, the routes a deployment adds (ADR-280),
@@ -37,10 +29,13 @@ platform/          the umbrella — one dependency per service chart and no
 smoke.sh           renders every chart and the umbrella and asserts what
                    comes out
 smoke/             what it asks of one service's charts alone, a file a
-                   service; `tools/remove-service` takes the file with the
-                   service, so a general case is aimed at the gateway's or
-                   the BFF's chart
+                   service
 ```
+
+`tools/remove-service` takes a service's chart, its part of `common/` and its
+file of `smoke/` with the service, so a general case is aimed at the gateway's
+or the BFF's chart, and what this file says of one service is said beside that
+service's chart instead.
 
 ## Setup is one command per chart
 
@@ -48,7 +43,7 @@ smoke/             what it asks of one service's charts alone, a file a
 no network and no chart repository:
 
 ```bash
-helm dependency update deploy/helm/catalog     # and each other service chart
+helm dependency update deploy/helm/web-bff     # and each other service chart
 helm dependency update deploy/helm/platform    # after the service charts
 ```
 
@@ -72,8 +67,8 @@ argues why.
 Every chart refuses to render without an image tag. That is the point:
 
 ```bash
-$ helm template catalog deploy/helm/catalog
-Error: execution error at (catalog/charts/commerce-common/templates/_helpers.tpl:…):
+$ helm template web-bff deploy/helm/web-bff
+Error: execution error at (web-bff/charts/commerce-common/templates/_helpers.tpl:…):
 image.tag is required and values.yaml leaves it empty on purpose: a deploy that
 cannot name its image must fail rather than roll something nobody chose (§15.3).
 ```
@@ -81,18 +76,15 @@ cannot name its image must fail rather than roll something nobody chose (§15.3)
 So a render always carries one:
 
 ```bash
-helm template catalog deploy/helm/catalog --set-string image.tag="$SHA"
+helm template web-bff deploy/helm/web-bff --set-string image.tag="$SHA"
 
-helm upgrade --install catalog-api deploy/helm/catalog \
+helm upgrade --install web-bff deploy/helm/web-bff \
     --namespace commerce --timeout 20m --set-string image.tag="$SHA"
 ```
 
-`notifications-api` is installed at the tag the `notifications` release
-already serves, because the two roll in lockstep and the rollout refuses the
-worker's next tag otherwise
-([ADR-122](../../docs/backend-architecture/adr/ADR-122-notifications-two-hosts-roll-in-lockstep-so-a-migrations-previous-release-is-the-one-both-hosts-run-1038.md)).
-`payments-worker` is installed at the tag `payments-api` serves on the same
-terms (ADR-250).
+A service's second chart on the first one's schema is installed at the tag the
+first serves, because the two roll in lockstep and the rollout refuses the next
+tag otherwise (ADR-122).
 `web-bff-assistant` is installed at the tag `web-bff` serves on the same
 terms, and the rollout upgrades it in place rather than through a canary
 ([ADR-153](../../docs/backend-architecture/adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)).
@@ -124,61 +116,36 @@ has to follow. The stuck age is bounded from below as well: the migrator's
 ([ADR-184](../../docs/backend-architecture/adr/ADR-184-migrations-run-under-a-raised-command-timeout-1644-adding-to-adr-007.md)).
 
 The umbrella takes a tag per subchart, because §15.1 builds and deploys per
-service — a change under `src/Services/Catalog` rebuilds Catalog alone, and
-every other subchart must keep the tag it is already running. Notifications'
-two charts take one tag, because one filter builds all three of its images,
-and the BFF's two take one, because they run one image (ADR-153):
+service — a change under one service rebuilds that one alone, and every other
+subchart must keep the tag it is already running. It takes a line for each
+dependency `platform/Chart.yaml` lists. A service's two charts take one tag,
+because one filter builds its images, and the BFF's two take one, because they
+run one image (ADR-153):
 
 ```bash
 helm upgrade --install platform deploy/helm/platform \
     --namespace commerce \
     --timeout 20m \
     --values environments/staging.yaml \
-    --set-string catalog.image.tag="$CATALOG_SHA" \
-    --set-string ordering.image.tag="$ORDERING_SHA" \
-    --set-string inventory.image.tag="$INVENTORY_SHA" \
-    --set-string payments.image.tag="$PAYMENTS_SHA" \
-    --set-string payments-worker.image.tag="$PAYMENTS_SHA" \
-    --set-string shipping.image.tag="$SHIPPING_SHA" \
-    --set-string notifications.image.tag="$NOTIFICATIONS_SHA" \
-    --set-string notifications-api.image.tag="$NOTIFICATIONS_SHA" \
-    --set-string privacy.image.tag="$PRIVACY_SHA" \
-    --set-string receipts.image.tag="$RECEIPTS_SHA" \
-    --set-string exchange.image.tag="$EXCHANGE_SHA" \
     --set-string gateway.image.tag="$GATEWAY_SHA" \
     --set-string web-bff.image.tag="$BFF_SHA" \
     --set-string web-bff-assistant.image.tag="$BFF_SHA"
 ```
 
-**Payments' provider address is required and is deliberately NOT on that command
-line.** The chart ships no default a cluster could use — §3.2's provider is a
-real third party and Compose's simulator is not one — so the render is refused
-until an environment names it, and the values file is where it belongs.
-Shipping's carrier address and its two retention windows are the same case for
-the same reason — a third party's address and a jurisdiction's statute are facts
-about one deployment, and ADR-053 says a window is refused rather than guessed.
-Receipts' fiscal channel, the seller its receipts name and how long it keeps
-them are the same case (ADR-357, ADR-053), and the seller's tax id is quoted
-there, since YAML reads bare digits as a number; the chart refuses one.
-A second fiscal channel is a name under `fiscal.channels`, with a `baseUrl` and
-an `apiKeySecretRef` of its own, and `fiscal.byPaymentChannel` says which
-payment channels' sales go to it (ADR-363).
-Exchange's ERP is the one address left out rather than required: with
-`erp.baseUrl` empty its host exchanges nothing, and with one the chart requires
-`erp.seller` too (ADR-368).
-Notifications' relay, sender and relay user, its push providers' ids once an app
-names their platform, Keycloak's admin base, and its language set, zone and
-windows are the same case: the relay and the push providers are processors the
-deployment chooses, and the rest are facts about where it runs (ADR-053), and
-the language set is a list, which is the other reason it belongs in a values
-file rather than behind `--set-string`'s comma.
+**A third party's address and a jurisdiction's window are required, and are
+deliberately NOT on that command line.** A chart that calls a provider ships no
+default a cluster could use, because Compose's simulator is not one, so the
+render is refused until an environment names it, and the values file is where it
+belongs. A retention window, a language set or a relay is the same case: a fact
+about one deployment, which ADR-053 says is refused rather than guessed. The
+README beside each such chart says what it asks for.
 
 `--set-string` is the wrong door for it, and this is the hazard
 `.github/workflows/deploy.yml` already spells out for the image tag: Helm
 parses the value with `strvals`, where **a comma separates assignments**. A
 tag survives that because `commerce.tag`'s alphabet has no comma and the
 workflow validates it before Helm sees it; a URL path may legitimately carry
-one, so `https://psp.example/region,blue` is not one assignment but two — and
+one, so `https://provider.example/region,blue` is not one assignment but two — and
 the second is whatever follows the comma. Escaping would work and would have
 to be remembered at every call site. A values file is parsed as YAML and has
 no such rule.
@@ -206,114 +173,18 @@ gateway:
       from: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } } ]
     identity:
       to: [ { ipBlock: { cidr: "203.0.113.0/28" } } ]   # the identity provider's published range
-ordering:
+web-bff:
   networkPolicy:
     identity: { to: [ { ipBlock: { cidr: "203.0.113.0/28" } } ] }
     database: { to: [ { ipBlock: { cidr: "10.60.0.0/24" } } ] }
     redis:    { to: [ { ipBlock: { cidr: "10.61.0.0/24" } } ] }
     broker:   { to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: messaging } } } ] }
-    pricing:  { to: [ { ipBlock: { cidr: "198.51.100.0/28" } } ] }   # the pricing service's published range
-  pricing:
-    service:
-      # ADR-347's pricing service, a connector serving the neutral protocol,
-      # where a deployment has one; its key is ordering-pricing. The rollout
-      # holds it empty while either track predates its reservations (ADR-348,
-      # ADR-352).
-      baseUrl: https://pricing.staging.example.com/
-payments:
-  paymentProvider:
-    # §3.2's provider, per cluster. An absolute HTTPS address;
-    # `commerce.requireUrl` says what the chart refuses.
-    baseUrl: &psp https://psp.staging.example.com/
-payments-worker:
-  paymentProvider:
-    # The same address, which the reconciliation asks (ADR-252).
-    baseUrl: *psp
-shipping:
-  carrier:
-    # §3.2's carrier, per cluster. Compose's simulator is never a cluster's.
-    baseUrl: https://carrier.staging.example.com/
-  jurisdiction:
-    # ADR-053: the windows are the deployment's to state, and the chart ships
-    # neither, so a render without both is refused.
-    addressRetention: "30.00:00:00"
-    trackingRetention: "90.00:00:00"
-notifications:
-  mail:
-    # The relay this deployment submits to, a processor with a country
-    # (ADR-053). Its password is the notifications-mail Secret.
-    host: smtp.staging.example.com
-    from: "Commerce <no-reply@staging.example.com>"
-    userName: notifications
-  sms:
-    # ADR-270's provider, a connector serving the neutral protocol; its key
-    # is notifications-sms. The rollout holds it empty while either track
-    # predates SMS (ADR-126).
-    baseUrl: https://sms.staging.example.com/
-    fallback:
-      # ADR-296's second provider, its key notifications-sms-fallback; held
-      # empty while either track predates the hand-on (ADR-297).
-      baseUrl: https://sms-two.staging.example.com/
   push:
-    # ADR-117's apps; the BFF states the same list, so every token it
-    # registers has a provider here.
+    # ADR-117's apps, which a registration must name. A service that sends a
+    # push states the same list.
     apps: &apps
       - { appId: com.example.shop, platform: fcm }
       - { appId: com.example.shop.ios, platform: apns }
-  fcm:
-    # Required while an app names fcm; its key is notifications-fcm.
-    projectId: commerce-staging
-    clientEmail: notifications@commerce-staging.iam.gserviceaccount.com
-  apns:
-    # Required while an app names apns; its key is notifications-apns.
-    teamId: ABCDE12345
-    keyId: FGHIJ67890
-  contactSource:
-    # Keycloak's admin base; its realm is the authority's, which the chart
-    # refuses to differ.
-    baseUrl: https://id.example.com/
-  jurisdiction:
-    # ADR-053: the deployment's to state, and the chart ships none of them.
-    languages: [ "en", "kk", "ru" ]
-    timeZone: Asia/Almaty
-    logRetention: "2190.00:00:00"
-    contactRetention: "30.00:00:00"
-    orderRetention: "90.00:00:00"
-    consentRetention: "2190.00:00:00"
-    # ADR-120's duties, which take no preference; [] states none.
-    required: &required
-      - order-placed/email
-      - order-confirmed/email
-      - order-packed/email
-      - order-cancelled/email
-      - payment-declined/email
-      - payment-refunded/email
-      - shipment-dispatched/email
-      - shipment-delivered/email
-      - receipt-issued/email
-notifications-api:
-  jurisdiction:
-    # The same list, which the API host reads to show and refuse a duty.
-    required: *required
-receipts:
-  fiscal:
-    # ADR-357's channel, a connector serving the neutral protocol; its key is
-    # receipts-fiscal. Compose's simulator is never a cluster's.
-    baseUrl: https://fiscal.staging.example.com/
-    sellerName: "Example Shop"
-    sellerTaxId: "000000000"
-  jurisdiction:
-    receiptRetention: "1825.00:00:00"
-exchange:
-  erp:
-    # ADR-368's connector, for a deployment that has an ERP; its key is
-    # exchange-erp. The seller is the one its products are sold by.
-    baseUrl: https://erp.staging.example.com/
-    seller: 0199e0a0-0000-7000-8000-000000000001
-web-bff:
-  push:
-    # The same apps, which a registration must name (ADR-117).
-    apps: *apps
 web-bff-assistant:
   push:
     # The same again: the BFF's second chart runs the same host (ADR-153).
@@ -358,13 +229,11 @@ which every rollout after it keeps.
 The order is the descriptors' `migratedBy` (`deploy/canary/deployables/`):
 
 1. Every workload that migrates its own schema, in any order.
-2. `notifications-api` after `notifications`, at the same tag: the worker's
-   hook migrates its schema, and the rollout refuses it at any other revision
-   (ADR-122).
-3. `payments-worker` after `payments-api`, at the same tag, for the same
-   reason (ADR-250). It rolls in place and climbs no rung. The channels its
-   `sharesValues` names equal `payments-api`'s (ADR-125).
-4. `web-bff-assistant` after `web-bff`, at the same tag: one image on one
+2. A service's second chart after the first, at the same tag: the first one's
+   hook migrates the schema both read, and the rollout refuses the second at any
+   other revision (ADR-122, ADR-250). The README beside it says which values the
+   two share (ADR-125).
+3. `web-bff-assistant` after `web-bff`, at the same tag: one image on one
    schema (ADR-153), which `web-bff`'s hook migrates, so the two roll in
    lockstep as §15.3's two hosts on one database do (ADR-122). The values its
    `sharesValues` names equal the main release's (ADR-125).
@@ -373,101 +242,6 @@ From then on a new image or chart is a dispatch of the rollout. A change to the
 release's own values is not, since the rollout keeps the values it finds: it is
 a `helm upgrade` of the installed release at the tag it runs
 ([ADR-348](../../docs/backend-architecture/adr/ADR-348-the-pricing-service-is-a-chart-value-the-rollout-holds-empty-until-both-tracks-ask-it-2493.md)).
-
-## A payment channel's notifications
-
-A channel reports what became of a payment by calling Payments, and that
-call is not the gateway's: `payments-admin` forwards `GET` alone, and
-`payments-refund` one other path
-([ADR-241](../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
-Whatever delivers it in a deployment, a connector that speaks a real
-provider's dialect or an ingress of the deployment's own, is a workload
-ADR-065's fence must be told about, so Payments' `networkPolicy.ingressFrom`
-gains it beside the gateway:
-
-```yaml
-payments:
-  networkPolicy:
-    ingressFrom:
-      - { workload: gateway, port: http }
-      - { workload: psp-connector, port: http }
-  paymentProvider:
-    notificationSecretRef: { name: payments-provider, key: notification-secret }
-```
-
-A deployment with more than one channel states `paymentProvider.channels`
-instead, a map by channel name, and `paymentProvider.defaultChannel` for the
-one a new intent opens on; each entry takes `baseUrl`, `apiKeySecretRef`, and
-the optional `notificationSecretRef`, `notificationSecretPreviousRef`,
-`returnUrl`, `description` and `locale`. The flat keys, those three texts
-among them, render the one channel `default`; the flat address, a flat
-notification reference or a flat text stated beside the map is refused, and
-a flat key reference is ignored.
-`networkPolicy.paymentProvider` opens the port each address dials. A
-channel's name is the host's, but for `__` and a
-`_` at either end, which the chart refuses (ADR-251).
-
-**`payments-worker` states the same channels**, because its reconciliation
-asks each payment's own channel and cannot ask one it was not given (ADR-252).
-The rollout refuses either release while the two differ in `baseUrl`,
-`channels`, `defaultChannel` or `apiKeySecretRef` (ADR-125), so a channel
-added, changed or removed is stated in both releases' values, the
-notification references inside the map included; the flat ones are the API's
-alone:
-
-```yaml
-payments:
-  paymentProvider: &channels
-    defaultChannel: card
-    channels:
-      card:
-        baseUrl: https://psp.example.com/
-        apiKeySecretRef: { name: card-psp, key: api-key }
-        notificationSecretRef: { name: card-psp, key: notification-secret }
-        returnUrl: https://shop.example.com/return
-        locale: en
-payments-worker:
-  paymentProvider: *channels
-```
-
-A release installed from a chart that shipped no `channels` or
-`defaultChannel` holds neither path, which is not the empty default the
-other would roll with, so the first rollout of either is refused. Stating
-`channels: {}` and `defaultChannel: ""` in the other release's values, where
-it is on the flat form, settles it for both.
-
-A channel collected on delivery is `kind: on-delivery` and its
-`notificationSecretRef`, which is required there, and the chart refuses an
-address, a key or a presentation setting beside it. It dials nobody, so it
-opens no port, and whatever reports its collections is admitted by
-`networkPolicy.ingressFrom` as above
-([ADR-271](../../docs/backend-architecture/adr/ADR-271-a-payment-on-delivery-is-a-channel-that-holds-nothing.md)):
-
-```yaml
-payments:
-  paymentProvider: &channels
-    defaultChannel: cash
-    channels:
-      cash:
-        kind: on-delivery
-        notificationSecretRef: { name: cash-reports, key: notification-secret }
-payments-worker:
-  paymentProvider: *channels
-```
-
-A channel that is being retired, or that customers are not to choose, states
-`offered: false` in the map and keeps everything else it states. Payments
-already open on it go on; `GET /v1/payments/channels` leaves it out, and a new
-payment on it is declined. The default channel cannot be one, so
-`defaultChannel` is moved first or in the same change, and the chart accepts
-`true` or `false` alone
-([ADR-435](../../docs/backend-architecture/adr/ADR-435-a-payment-channel-may-be-kept-for-its-open-payments-alone-3242.md)).
-A captured payment still needs its channel for a refund, so the entry is
-removed only once nothing on it will be refunded or is still to be collected.
-
-The secret is a reference, as the provider's key is, and
-[`docs/secrets.md`](../../docs/secrets.md) has its rotation, which is the
-one credential here a restart does not finish.
 
 ## What is deliberately not here
 
@@ -479,12 +253,12 @@ one credential here a restart does not finish.
   installer's decision, and a chart that created one would fight whatever
   manages the cluster's namespaces.
 - ~~**Redis connection strings.**~~ **They joined, and this entry is kept
-  rather than deleted because the reason it gave is the rule.** §15.4's
-  inventory requires them once a host **calls `AddRedisConnections`** — not
+  rather than deleted because the reason it gave is the rule.** §15.4
+  requires them once a host **calls `AddRedisConnections`** — not
   once it reads a cache, which is what this line said until a review caught it:
   the helper reads both connection strings eagerly, and §8.5's store reads the
-  *coordination* instance, which is not a cache. §8.5's PR made Catalog and
-  Ordering the first callers of that helper, so both charts now carry
+  *coordination* instance, which is not a cache. §8.5's PR made two services
+  the first callers of that helper, so their charts carry
   a `redis:` block and `_helpers.tpl` renders the two `secretKeyRef`s. A
   reference to a Secret that does not exist is still a pod that never starts —
   which is why they joined with the PR whose code reads them rather than
@@ -520,7 +294,7 @@ one credential here a restart does not finish.
   - **Mixing the two install modes.** One release owns a *resource* — Helm
     stamps `meta.helm.sh/release-name` on everything and these charts render
     fixed names, so the umbrella and a per-service release cannot both own
-    `catalog-api`; whichever installs second is rejected, in either order. Not
+    `web-bff`; whichever installs second is rejected, in either order. Not
     one release per namespace: production is several per-service releases
     sharing one, which is fine because they own disjoint objects. §15.1's
     per-service pipeline is what production uses; the umbrella stands an
