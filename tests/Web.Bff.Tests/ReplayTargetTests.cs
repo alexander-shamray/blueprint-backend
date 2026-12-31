@@ -31,7 +31,8 @@ public sealed class ReplayTargetTests
             Publisher.All.Count(p => ReplayedEvents.PublishedBy(p).Contains(replayed)).ShouldBe(1, replayed.Name);
     }
 
-    [Theory]
+    // A tree every publisher was removed from has no row to read (ADR-446).
+    [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(Publishers))]
     public void Each_publisher_s_outbox_is_the_table_its_service_maps(string name)
     {
