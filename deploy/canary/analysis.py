@@ -281,15 +281,27 @@ TO_SECONDS = {"s": "", "ms": " / 1000"}
 WORKLOAD_AND_TRACK = 'service_name="$SERVICE", deployment_track="$TRACK"'
 
 
-def _counted(series: str, selector: str) -> str:
+# A pod's first messages are its slowest, and the track it is compared with is warm, so the quantile leaves this out.
+WARM_UP_MINUTES = 1
+
+
+def _counted(series: str, selector: str, window: str = "$WINDOW") -> str:
     """What `series` counted in the window, one sample per matching series.
 
     A series born inside the window gives its value: increase() measures from
     the first sample, so it misses all that was counted before the first export.
     """
     chosen = f"{series}{{{selector}}}"
-    return (f"((last_over_time({chosen}[$WINDOW]) unless {chosen} offset $WINDOW) "
-            f"or increase({chosen}[$WINDOW]))")
+    return (f"((last_over_time({chosen}[{window}]) unless {chosen} offset {window}) "
+            f"or increase({chosen}[{window}]))")
+
+
+def warm(window: str) -> str:
+    """The end of `window` the quantile is read over: all of it but the first `WARM_UP_MINUTES`."""
+    minutes = re.fullmatch(r"(\d+)m", window, re.ASCII)
+    if minutes is None or int(minutes[1]) <= WARM_UP_MINUTES:
+        raise PlanError(f"a window is whole minutes, `10m`, and more than {WARM_UP_MINUTES}; got {window!r}")
+    return f"{int(minutes[1]) - WARM_UP_MINUTES}m"
 
 
 def queries(signal: str, source: Path = ROOT) -> dict[str, str]:
@@ -310,7 +322,7 @@ def queries(signal: str, source: Path = ROOT) -> dict[str, str]:
     return {
         "errorRate": f"(sum({faults}) or vector(0)) / {attempts}",
         "latencyP99Seconds": (
-            f"histogram_quantile(0.99, sum by (le) ({_counted(series['bucket'], timed)}))"
+            f"histogram_quantile(0.99, sum by (le) ({_counted(series['bucket'], timed, '$WARM')}))"
             f"{TO_SECONDS[series['unit']]}"
         ),
         "requests": attempts,

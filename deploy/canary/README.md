@@ -106,9 +106,10 @@ because a branch driven by the file it judges asserts nothing. Every value
 `canary.py check`'s checks, in order; the sixth is about itself:
 
 1. The ladder climbs through weights from 1 to 100%, ends at 100%, and every
-   rung but the last dwells a positive whole number of minutes, the dwells
-   and one climb upgrade's `--timeout` per rung, the longest the climb
-   passes, together inside the rollout job's `timeout-minutes`.
+   rung but the last dwells a whole number of minutes above `analysis.py`'s
+   `WARM_UP_MINUTES`, the dwells and one climb upgrade's `--timeout` per
+   rung, the longest the climb passes, together inside the rollout job's
+   `timeout-minutes`.
 2. Every threshold `analyse` reads is present — it indexes them, so a missing
    key would be a `KeyError` with a canary already serving traffic — and so
    is an integer `tolerance.weightOvershootPoints` that leaves every weight
@@ -225,11 +226,22 @@ A series born inside the window counts whole, at its value: `rate` and
 `increase` measure from a series' first sample, and a new pod's first failures
 are in it. The denominators count the same way, so the two stay one ratio.
 
+**The p99 leaves the window's first minute out**, on both tracks. A new pod's
+first messages are its slowest, and the track it is compared with is warm: on
+the cluster run a good release was rolled back at the 50% rung on them alone,
+at 0.47 s against 0.23 s, where from the second minute on the tracks read
+0.045 s and 0.042 s. Failures in that minute still count, and a release that is
+slow only while it starts is not caught.
+
 Every declared signal is compared with the stable track on both metrics, and
 every declared signal must reach `minimumRequests` on its own: a workload is
 promoted only when each thing it does was observed doing it.
 
 ## What it does not
+
+This is what the suite and `check` leave. The cluster run
+([its README](../../tools/cluster/README.md)) puts the `consume` queries to a
+Prometheus and answers for nothing else below.
 
 - **It reaches no cluster and no Prometheus.** The weight arithmetic and the
   verdict are pure over their arguments; the gate and the templates read the

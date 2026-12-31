@@ -824,7 +824,8 @@ jobs:
               --wait --timeout 20m
 
             # The window equals the dwell, which is what makes the reading
-            # §15.5's "watch": a rate over the dwell, read at the end of it.
+            # §15.5's "watch": a rate over the dwell, read at the end of it. The
+            # p99 leaves the start of it out (analysis.py's WARM_UP_MINUTES).
             sleep "$((CANARY_DWELL_MINUTES * 60))"
             python deploy/canary/read_prometheus.py \
               --workload "$WORKLOAD" \
