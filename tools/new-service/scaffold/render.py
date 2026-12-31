@@ -1314,8 +1314,9 @@ def render_service_compose(repo_root: Path, names: Names, port: int | None) -> s
     # §14.3's start order is the template's own: a rendered service seeds
     # nothing those hosts consume, so it waits on none of them.
     start_order = TEMPLATE_START_ORDER
-    if start_order not in block and not (repo_root / "src/Services/Ordering").is_dir():
-        # A fork that removed Ordering first dropped the wait on it, which Compose would refuse.
+    if start_order not in block and (frozen(repo_root) or not (repo_root / "src/Services/Ordering").is_dir()):
+        # A fork that removed Ordering first dropped the wait on it, which Compose would refuse. The kept
+        # template stays that way, whatever service the fork names Ordering later.
         start_order = start_order.replace(ORDERING_WAIT, "")
     require_once(block, start_order, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
     block = block.replace(start_order, "")
