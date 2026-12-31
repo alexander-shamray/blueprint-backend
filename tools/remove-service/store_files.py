@@ -1,7 +1,7 @@
 """A removed service's account out of the object store: Compose's, and the pair the deployed store is asked with.
 
 ADR-447. The identity named as the service is goes from `s3.json`, with each policy no other identity names, its line of
-`init.txt`, and its pair in `store_check.py` and in the workflow that hands the pair over.
+`init.txt`, and its pair in `store_check.py`, in the workflow that hands the pair over and in the README's secrets.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ IDENTITIES = f"{STORE}/s3.json"
 SCRIPT = f"{STORE}/init.txt"
 CHECK = "deploy/objectstore/store_check.py"
 WORKFLOW = ".github/workflows/object-store.yml"
+NEEDS = "deploy/objectstore/README.md"
 
 
 def without_store_account(repo_root: Path, names: Names) -> tuple[dict[str, str], list[str]]:
@@ -53,5 +54,9 @@ def without_store_account(repo_root: Path, names: Names) -> tuple[dict[str, str]
         kept = [line for line in lines if not re.match(pattern, line)]
         if len(kept) < len(lines):
             edits[relative] = restore("\n".join(kept), newline)
+    if (repo_root / NEEDS).is_file():
+        text, newline = read(repo_root, NEEDS)
+        if (left := re.sub(rf"`OBJECT_STORE_{names.upper}_(?:ACCESS|SECRET)_KEY`, ", "", text)) != text:
+            edits[NEEDS] = restore(left, newline)
     files = [f"{STORE}/policies/{policy}.json" for policy in sorted(lost)]
     return edits, [relative for relative in files if (repo_root / relative).is_file()]

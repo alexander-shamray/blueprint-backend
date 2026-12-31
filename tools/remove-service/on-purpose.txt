@@ -9,7 +9,7 @@
 CLAUDE.md | the example of a migration command
 Directory.Packages.props | StackExchange.Redis, and a comment
 deploy/keycloak/ | the gate asks for a worker's client while its host is in the tree, and its suite makes up realms
-deploy/objectstore/ | comments, and the suite's own two pairs
+deploy/objectstore/ | comments, what the README says of Catalog's read, and the suite's own two pairs
 deploy/observability/alerts/ | comments, cases made up under a sample name, and a matcher of releases that may be absent
 deploy/observability/check.py | comments
 deploy/observability/dashboards/ | the description of a panel that stays

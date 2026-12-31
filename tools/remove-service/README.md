@@ -160,7 +160,8 @@ covers it.
 - **The lists that repeat the realm follow it**: the table of logins in Compose's README, and the clients, roles and
   grants that `RealmImportTests` and `RealmClientTests` name a line each. The README's prose about a role stays.
 - **The object store loses the account named as the service is**, with each policy no other account names, its line of
-  `init.txt`, its pair in `store_check.py` and the workflow's two secrets. The store then has the BFF's pair alone.
+  `init.txt`, its pair in `store_check.py` and the secrets the workflow and the check's
+  README name. The store then has the BFF's pair alone.
 
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
