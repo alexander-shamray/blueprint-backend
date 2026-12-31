@@ -1677,7 +1677,9 @@ grep -ohE 'http://[a-z0-9-]+:[0-9]+' \
     "$ROOT"/src/BFF/Web.Bff/*Hop.cs |
     sed -E 's|http://([a-z0-9-]+):([0-9]+)|\1 \2|' >"$OUT/pairs.txt"
 # A host may dial a peer by its chart's own value instead (ADR-368).
-sed -nE 's#^ *[A-Za-z_]+__BaseUrl: "http://([a-z0-9-]+):([0-9]+)/"$#\1 \2#p' "$OUT/platform.yaml" >>"$OUT/pairs.txt"
+sed -nE 's#^ *([A-Za-z_]+)__BaseUrl: "http://([a-z0-9-]+):([0-9]+)/"$#\1 \2 \3#p' "$OUT/platform.yaml" \
+    >"$OUT/addressed.txt"
+cut -d' ' -f2- "$OUT/addressed.txt" >>"$OUT/pairs.txt"
 sort -u -o "$OUT/pairs.txt" "$OUT/pairs.txt"
 
 cut -d' ' -f1 "$OUT/pairs.txt" | sort -u >"$OUT/dialled.txt"
