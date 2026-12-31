@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from analysis import queries
+from analysis import queries, warm
 from descriptor_model import ROOT, PlanError, entries, load_plan, telemetry_name
 
 TIMEOUT_SECONDS = 30
@@ -102,7 +102,8 @@ def read(
                     expression
                     .replace("$SERVICE", telemetry_name(entry))
                     .replace("$TRACK", label)
-                    .replace("$WINDOW", window),
+                    .replace("$WINDOW", window)
+                    .replace("$WARM", warm(window)),
                 )
                 for name, expression in queries(signal, tree).items()
             }
@@ -114,7 +115,7 @@ def read(
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workload", required=True, help="a descriptor's name under deploy/canary/deployables")
-    parser.add_argument("--window", required=True, help="the step's dwell, as a PromQL duration")
+    parser.add_argument("--window", required=True, help="the step's dwell in whole minutes, as `10m`")
     # ADR-050. Absent, the probe routes excluded are whatever tree this
     # process is running out of, which is the checkout and not either image.
     parser.add_argument("--source", type=Path, default=ROOT, help="the tree the candidate image was built from")

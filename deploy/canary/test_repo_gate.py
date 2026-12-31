@@ -350,15 +350,15 @@ class LadderTests(unittest.TestCase):
         with self.assertRaises(descriptor_model.PlanError):
             analysis.required_stable(5, -5)
 
-    def test_a_dwell_that_is_not_a_positive_whole_number_is_a_failure(self) -> None:
-        for dwell in (0, 0.5, -10, "10", True, None):
+    def test_a_dwell_with_no_whole_minute_after_the_warm_up_is_a_failure(self) -> None:
+        for dwell in (0, 1, 0.5, -10, "10", True, None):
             with self.subTest(dwell=dwell):
                 plan = descriptor_model.load_plan()
                 plan["steps"] = [{"weight": 5, "dwellMinutes": dwell}, *plan["steps"][1:]]
 
                 failures = repo_gate.check(plan)
 
-                self.assertTrue(any("positive whole number of minutes" in f for f in failures), failures)
+                self.assertTrue(any("whole number of minutes above" in f for f in failures), failures)
 
     def test_dwells_the_rollout_job_cannot_outlast_are_a_failure(self) -> None:
         plan = descriptor_model.load_plan()

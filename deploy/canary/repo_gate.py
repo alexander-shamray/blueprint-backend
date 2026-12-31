@@ -27,6 +27,7 @@ from analysis import (
     METER_INSTRUMENTS,
     NOT_STREAMED,
     SIGNALS,
+    WARM_UP_MINUTES,
     _workload_series,
     series_read,
 )
@@ -154,10 +155,10 @@ def check(
         dwells = [step.get("dwellMinutes") for step in steps[:-1]]
         for step, dwell in zip(steps, dwells):
             # deploy.yml sleeps on it with the canary installed, so a dwell it cannot sleep fails the climb.
-            if not isinstance(dwell, int) or isinstance(dwell, bool) or dwell <= 0:
+            if not isinstance(dwell, int) or isinstance(dwell, bool) or dwell <= WARM_UP_MINUTES:
                 failures.append(
                     f"the {step.get('weight')}% step's dwell is {dwell!r}, not a "
-                    "positive whole number of minutes: §15.5 watches each weight "
+                    f"whole number of minutes above {WARM_UP_MINUTES}: §15.5 watches each weight "
                     "for ten, and a step with no window is a step whose query has "
                     "nothing to average over"
                 )

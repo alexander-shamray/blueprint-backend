@@ -12,6 +12,7 @@ import descriptor_model
 import read_prometheus
 import repo_gate
 from canary_testing import readings
+from descriptor_model import PlanError
 
 
 THRESHOLDS = {
@@ -373,21 +374,22 @@ class TemplateTests(unittest.TestCase):
             .replace("$SERVICE", self.SERVICE)
             .replace("$TRACK", self.TRACK)
             .replace("$WINDOW", self.WINDOW)
+            .replace("$WARM", analysis.warm(self.WINDOW))
             for role, template in analysis.queries(signal).items()
         }
 
     @staticmethod
-    def counted(series: str, where: str) -> str:
+    def counted(series: str, where: str, window: str = "10m") -> str:
         """What a series counted in the window, one born inside it included."""
         chosen = f"{series}{{{where}}}"
-        return (f"((last_over_time({chosen}[10m]) unless {chosen} offset 10m) "
-                f"or increase({chosen}[10m]))")
+        return (f"((last_over_time({chosen}[{window}]) unless {chosen} offset {window}) "
+                f"or increase({chosen}[{window}]))")
 
     def test_the_http_queries(self) -> None:
         where = f"{self.WHERE}, {self.PROBES}"
         server = self.counted(f"{self.HTTP}_count", where + ', http_response_status_code=~"5.."')
         grpc = self.counted(f"{self.HTTP}_count", where + ', rpc_grpc_status_code=~"2|4|12|13|14|15"')
-        buckets = self.counted(f"{self.HTTP}_bucket", where + ', http_response_streamed!="true"')
+        buckets = self.counted(f"{self.HTTP}_bucket", where + ', http_response_streamed!="true"', "9m")
         attempts = f"sum({self.counted(f'{self.HTTP}_count', where)})"
         self.assertEqual(
             self.rendered("http"),
@@ -403,7 +405,7 @@ class TemplateTests(unittest.TestCase):
                 series = f"messaging_masstransit_{signal}"
                 faults = self.counted(f"{series}_errors_ea_total", self.WHERE)
                 attempts = f"sum({self.counted(f'{series}_ea_total', self.WHERE)})"
-                buckets = self.counted(f"{series}_duration_milliseconds_bucket", self.WHERE)
+                buckets = self.counted(f"{series}_duration_milliseconds_bucket", self.WHERE, "9m")
                 self.assertEqual(
                     self.rendered(signal),
                     {
@@ -457,8 +459,15 @@ class TemplateTests(unittest.TestCase):
         for signal in analysis.SIGNALS:
             for role, template in analysis.queries(signal).items():
                 with self.subTest(signal=signal, role=role):
-                    for placeholder in ("$SERVICE", "$TRACK", "$WINDOW"):
+                    window = "$WARM" if role == "latencyP99Seconds" else "$WINDOW"
+                    for placeholder in ("$SERVICE", "$TRACK", window):
                         self.assertIn(placeholder, template)
+
+    def test_a_window_that_leaves_no_minute_after_the_warm_up_is_refused(self) -> None:
+        self.assertEqual("1m", analysis.warm("2m"))
+        for window in ("1m", "0m", "600s", "10", ""):
+            with self.subTest(window), self.assertRaises(PlanError):
+                analysis.warm(window)
 
     def test_only_the_error_rate_numerator_is_coalesced(self) -> None:
         """A clean canary matches no numerator series, and PromQL carries the
@@ -642,7 +651,7 @@ class FetchTests(unittest.TestCase):
             read_prometheus.query = original
 
         self.assertTrue(all("Inventory.Api" in e for e in asked), asked)
-        self.assertFalse(any("$SERVICE" in e for e in asked), asked)
+        self.assertFalse(any("$" in e for e in asked), asked)
 
     def test_an_unknown_workload_is_refused(self) -> None:
         """The name is deliberately not a service's. Spelled as one a service
