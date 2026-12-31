@@ -128,14 +128,19 @@ class Stack:
                     stdout=said,
                     stderr=subprocess.STDOUT,
                     env={**os.environ, "DEADLINE_SECONDS": "280"})
-            while "placed" not in log.read_text(encoding="utf-8") and walking.poll() is None:
-                time.sleep(0.05)
-            self.compose("stop", *self.held.hosts)
-            caught = walking.poll() is None
-            if caught:
-                self.choose(hosts_new=hosts_new, migrators_new=True)
-            self.up()
-            ended = walking.wait()
+            try:
+                while "placed" not in log.read_text(encoding="utf-8") and walking.poll() is None:
+                    time.sleep(0.05)
+                self.compose("stop", *self.held.hosts)
+                caught = walking.poll() is None
+                if caught:
+                    self.choose(hosts_new=hosts_new, migrators_new=True)
+                self.up()
+                ended = walking.wait()
+            finally:
+                # Windows removes no scratch folder whose log a walk still holds.
+                walking.kill()
+                walking.wait()
             print(log.read_text(encoding="utf-8"), flush=True)
             if ended:
                 raise Broken("an order one version placed is not finished by the other")
