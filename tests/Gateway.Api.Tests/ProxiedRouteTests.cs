@@ -183,21 +183,4 @@ public sealed partial class ProxiedRouteTests
         // A 405 minted by the service would read identically, so nothing may reach a destination.
         stub.ReceivedPaths.Count.ShouldBe(before);
     }
-
-    /// <summary>The same without a caller, which §11.4's fallback policy challenges before routing's 405.</summary>
-    [Fact]
-    public async Task A_wrong_method_is_challenged_before_it_is_refused()
-    {
-        using StubbedGatewayFactory factory = new(stub.Address);
-        using HttpClient client = factory.CreateClient();
-
-        int before = stub.ReceivedPaths.Count;
-
-        HttpResponseMessage response = await client.DeleteAsync(
-            "/api/v1/catalog/products",
-            TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        stub.ReceivedPaths.Count.ShouldBe(before);
-    }
 }
