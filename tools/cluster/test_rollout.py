@@ -238,6 +238,39 @@ class Traffic(unittest.TestCase):
             with self.subTest(answered=answered, failed=failed), self.assertRaises(ClusterError):
                 self.count(answered, failed)
 
+    def drain(self, counts, queues="payments-events\t0\t0\n", seconds=60):
+        """`await_recorded` for ten orders, on a clock each wait moves by `seconds`; the last count then stands."""
+        counts, now = list(counts), [0.0]
+        clock = mock.Mock(monotonic=lambda: now[0], sleep=lambda _: now.__setitem__(0, now[0] + seconds))
+        with (
+            mock.patch.object(rollout, "time", clock),
+            mock.patch.object(rollout, "recorded", lambda _: counts.pop(0) if len(counts) > 1 else counts[0]),
+            mock.patch.object(rollout, "kubectl", return_value=queues)
+        ):
+            rollout.await_recorded("c", 10)
+        return now[0]
+
+    def test_a_count_that_grows_is_waited_for_past_the_stall(self):
+        self.assertGreater(self.drain(range(11)), rollout.STALL_SECONDS)
+
+    def test_a_count_that_stands_still_fails_with_it_and_with_the_queues(self):
+        queues = "ordering-commands\t4\t0\npayments-events\t0\t1\npayments-events_error\t2\t0\n"
+        with self.assertRaises(ClusterError) as raised:
+            self.drain([6, 7], queues)
+        said = str(raised.exception)
+        self.assertIn("7 of 10 orders recorded", said)
+        self.assertIn("payments-events: 0 ready, 1 unacknowledged", said)
+        self.assertIn("payments-events_error: 2 ready, 0 unacknowledged", said)
+        self.assertNotIn("ordering-commands", said)
+
+    def test_a_count_that_grows_too_slowly_still_ends(self):
+        with self.assertRaisesRegex(ClusterError, "still growing"):
+            self.drain([0] * 2 + [1] * 2 + [2] * 2 + [3] * 2 + [4] * 2 + [5] * 2 + [6] * 2 + [7] * 20, seconds=90)
+
+    def test_the_queue_read_is_the_one_the_service_takes_orders_from(self):
+        source = (rollout.ROOT / "src/Services/Payments/Payments.Infrastructure/Messaging/DependencyInjection.cs")
+        self.assertIn(f'EventsQueue = "{rollout.EVENTS_QUEUE}"', source.read_text(encoding="utf-8"))
+
     def test_an_order_is_one_message_the_service_can_tell_from_any_other(self):
         sent = traffic.order_placed("an-order", "a-customer")
         envelope = json.loads(sent["payload"])

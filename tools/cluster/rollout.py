@@ -12,11 +12,12 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import traffic
-from kube import HERE, ROOT, STATE, ClusterError, call, forwarded, kubectl, say, step, wait_for
+from kube import HERE, ROOT, STATE, ClusterError, call, forwarded, kubectl, say, step
 
 WORKFLOW = ROOT / ".github" / "workflows" / "deploy.yml"
 COLLECTOR_CONFIG = ROOT / "deploy" / "compose" / "otel" / "config.yaml"
@@ -34,6 +35,11 @@ LATENCY_FLOOR_SECONDS = 0.5
 # §13.6's error threshold, held to the requests here as the ladder holds it to the messages.
 FAILED_REQUESTS = 0.01
 STEP_SECONDS = 1800
+# The endpoint that records an order; one whose every retry failed (§9.8) is in the queue of that name and `_error`.
+EVENTS_QUEUE = "payments-events"
+# How long the count of recorded orders may stand still, past an order's whole retry ladder, and the whole wait's bound.
+STALL_SECONDS = 180
+DRAIN_SECONDS = 900
 
 LADDER = "Whether the workload climbs the ladder"
 CLIMB = "Climb the ladder"
@@ -240,6 +246,42 @@ def recorded(customer: str) -> int:
         f"SET NOCOUNT ON; SELECT COUNT(*) FROM payments.PaymentOrders WHERE CustomerId = '{customer}'"))
 
 
+def event_queues() -> str:
+    """What the broker holds of the orders, waiting, with a consumer or given up on."""
+    listed = kubectl(
+        "-n",
+        "stores",
+        "exec",
+        "deployment/rabbitmq",
+        "--",
+        "rabbitmqctl",
+        "-q",
+        "list_queues",
+        "--no-table-headers",
+        "name",
+        "messages_ready",
+        "messages_unacknowledged")
+    queues = [line.split("\t") for line in listed.splitlines() if line.startswith(EVENTS_QUEUE)]
+    return "; ".join(f"{name}: {ready} ready, {taken} unacknowledged" for name, ready, taken in queues)
+
+
+def await_recorded(customer: str, published: int) -> None:
+    """Wait while the count grows, so a slow drain passes and orders that will not arrive are said to be missing."""
+    started = grew = time.monotonic()
+    count = recorded(customer)
+    while count < published:
+        time.sleep(1)
+        now, latest = time.monotonic(), recorded(customer)
+        if latest > count:
+            count, grew = latest, now
+        if count >= published:
+            return
+        stalled = now - grew >= STALL_SECONDS
+        if stalled or now - started >= DRAIN_SECONDS:
+            how = f"none for {now - grew:.0f}s" if stalled else f"still growing after {now - started:.0f}s"
+            raise ClusterError(f"{count} of {published} orders recorded, {how}; {event_queues()}")
+
+
 def served(name: str) -> str:
     """The tag a Deployment's pods run, empty where there is no such Deployment."""
     image = kubectl(
@@ -328,7 +370,7 @@ def start_telemetry(collector: str, prometheus: str) -> None:
 def check_traffic(orders: traffic.Orders) -> None:
     """Every order the broker took is recorded, and the requests that failed are counted and few."""
     published = orders.stop()
-    wait_for(f"{published} orders recorded", lambda: recorded(orders.customer) >= published, 180)
+    await_recorded(orders.customer, published)
     say(f"  {published} orders were published and every one is recorded")
     answered, failed = traffic.answers()
     say(f"  {answered} requests were answered and {len(failed)} failed")
