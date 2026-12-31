@@ -9,6 +9,7 @@ using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Common.Web;
+using Grpc.Net.Client.Balancer;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -91,6 +92,8 @@ public class ShippingWorkerFactory(
                 ConfigureAuthentication(services);
 
                 ConfigureTokens(services);
+
+                services.AddSingleton<IBackoffPolicyFactory, StoppableBackoff>();
 
                 // Only the outbox dispatcher: MassTransit's bus is a hosted service too. Left running, the dispatcher
                 // drains rows underneath assertions about them; AddHostedService<T> is what sets ImplementationType.
