@@ -1370,8 +1370,8 @@ answers out is tested on MassTransit's in-memory test harness, which needs no
 infrastructure either: that an event finds its own order's row, that what was
 decided about it is sent, armed and stored, and what a missing row or a late
 timer means. A rule about one event is a test of the plain class; the harness
-walks one path of several events, the declined payment below, and judges no other
-rule. The outbox and the row lock are the database's, so
+judges one path of such rules, the declined payment below, and walks others only
+to reach a missing row or a late timer. The outbox and the row lock are the database's, so
 `OrderFulfilmentSagaEndpointTests` holds those over a real one. In the reference
 domain the suite is the `OrderFulfilmentSaga*Tests` classes in
 `tests/Ordering.Application.Tests/`, two of which start no harness to judge the
