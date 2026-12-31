@@ -28,6 +28,8 @@ WORKLOAD = "payments-api"
 CANARY = f"{WORKLOAD}-canary"
 # The plan takes whole minutes, and canary.json's own dwell would make a run over an hour.
 DWELL_MINUTES = 2
+# Above what a busy runner adds to a good release's p99 and below the slow one's; README.md, *The rollouts*, says why.
+LATENCY_FLOOR_SECONDS = 0.5
 # §13.6's error threshold, held to the requests here as the ladder holds it to the messages.
 FAILED_REQUESTS = 0.01
 STEP_SECONDS = 1800
@@ -128,14 +130,15 @@ def assignments(written: str) -> dict[str, str]:
     return dict(line.split("=", 1) for line in written.splitlines() if "=" in line)
 
 
-def shortened(plan: dict) -> dict:
-    """The plan with each rung's dwell brought down to this run's."""
+def adapted(plan: dict) -> dict:
+    """The plan with each rung's dwell brought down to this run's, and the p99's floor raised to it."""
     rungs = [{**rung, "dwellMinutes": min(rung["dwellMinutes"], DWELL_MINUTES)} for rung in plan["steps"]]
-    return {**plan, "steps": rungs}
+    thresholds = {**plan["thresholds"], "latencyP99FloorSeconds": LATENCY_FLOOR_SECONDS}
+    return {**plan, "steps": rungs, "thresholds": thresholds}
 
 
 class Rollout:
-    """deploy.yml's rollout job, run from a copy of the tree whose ladder dwells for less."""
+    """deploy.yml's rollout job, run from a copy of the tree whose plan is `adapted`."""
 
     def __init__(self, directory: Path, registry: str, authority: str, prometheus: int):
         self.tree, self.temp = directory / "tree", directory / "runner"
@@ -145,7 +148,7 @@ class Rollout:
         python_shim(tools)
         shutil.copytree(ROOT / "deploy", self.tree / "deploy")
         plan = self.tree / "deploy" / "canary" / "canary.json"
-        plan.write_text(json.dumps(shortened(json.loads(plan.read_text(encoding="utf-8")))), encoding="utf-8")
+        plan.write_text(json.dumps(adapted(json.loads(plan.read_text(encoding="utf-8")))), encoding="utf-8")
         self.scripts = workflow_steps(WORKFLOW.read_text(encoding="utf-8"))
         self.shell = bash()
         self.environment = {
