@@ -37,5 +37,12 @@ journey=(-e "STRESS_PRODUCTS=$products" -e "STRESS_CURRENCY=$currency")
 
 **What a run leaves.** The orders stay, owned by the users, and go on through the
 saga, and their bookings and notices are still draining when k6 exits. Wait
-until both overdue gauges are near zero, as
-[the SLO run's last block](../slo/journey.md) reads them, before the next run.
+until both overdue gauges are near zero before the next run:
+
+```bash
+for gauge in shipping_shipments_overdue_seconds notifications_overdue_seconds; do
+  curl -fsS -G http://localhost:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
+    --data-urlencode "query=max($gauge)"
+  echo
+done
+```
