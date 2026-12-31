@@ -702,6 +702,8 @@ def proto_breaks(owner: str, old: dict[str, str], new: dict[str, str]) -> list[B
 
 
 VERBS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+NUMBERS = {"integer", "number"}
+KINDS = {bool: "boolean", float: "number", int: "integer", str: "string"}
 TYPES = {"array", "boolean", "integer", "null", "number", "object", "string"}
 GROWN = {("int32", "int64"), ("int32", "double"), ("float", "double")}
 # What `Http.shape` reads by name, and what says nothing a caller holds to. Any other keyword is compared whole.
@@ -826,7 +828,7 @@ class Http:
                     order)
         for keyword in sorted(reads.said.keys() - READ - SAID):
             # The generator writes a number's pattern from its type, which is judged above.
-            if keyword == "pattern" and old_type != new_type:
+            if keyword == "pattern" and old_type != new_type and was.types & NUMBERS and now.types & NUMBERS:
                 continue
             if self.whole(self.old, was.said.get(keyword)) != self.whole(
                 self.new,
@@ -850,9 +852,15 @@ class Http:
         for name in sorted(given - before.keys()) if sent else ():
             self.refuse(f"{at}.{name} required", "does not send it", ASKED)
         for keyword, mark in (("items", "[]"), ("additionalProperties", "{}")):
-            inner = [side.said.get(keyword) for side in (was, now)]
-            if all(isinstance(each, dict) for each in inner):
-                self.shape(*inner, f"{at}{mark}", sent)
+            old, new = (side.said.get(keyword, True) for side in (was, now))
+            writes, reads = (old, new) if sent else (new, old)
+            if isinstance(old, dict) and isinstance(new, dict):
+                self.shape(old, new, f"{at}{mark}", sent)
+            elif old != new and reads is not True and writes is not False:
+                self.refuse(
+                    f"{at} {keyword} changed",
+                    f"{'sends' if sent else 'reads'} what the old one allows",
+                    ASKED if sent else ANSWERED)
 
     @staticmethod
     def schema(document: dict, node: dict) -> Shape:
@@ -869,16 +877,20 @@ class Http:
                 break
         kinds = node.get("type", [])
         types = {kinds} if isinstance(kinds, str) else set(kinds)
-        if None in node.get("enum", []):
-            node, null = {**node, "enum": [value for value in node["enum"] if value is not None]}, True
+        if "enum" in node:
+            values = [value for value in node["enum"] if value is not None]
+            types = types or {KINDS[type(value)] for value in values}
+            node, null = {**node, "enum": values}, null or len(values) < len(node["enum"])
         return Shape(name, (types or TYPES) | ({"null"} if null else set()), node)
 
-    def whole(self, document: dict, value: object, inside: tuple[str, ...] = ()) -> object:
+    def whole(self, document: dict, value: object, inside: tuple[str, ...] = (), named: bool = False) -> object:
         """A keyword's value with every reference in it followed once, so a change behind one is a change."""
         if isinstance(value, dict):
             if (to := value.get("$ref")) and to not in inside:
                 return self.whole(document, pointed(document, to), (*inside, to))
-            return {key: self.whole(document, held, inside) for key, held in value.items() if key not in SAID}
+            # Under `properties` a key is a member's name, whatever keyword it spells.
+            return {key: self.whole(document, held, inside, key == "properties" and not named)
+                    for key, held in value.items() if named or key not in SAID}
         return [self.whole(document, held, inside) for held in value] if isinstance(value, list) else value
 
 

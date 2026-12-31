@@ -477,6 +477,37 @@ class HttpTests(Compared):
             ["Item.count may be absent"],
             self.changed(lambda _, __, item: item["required"].remove("count")))
 
+    def test_a_null_among_values_with_no_type_is_a_null(self) -> None:
+        values = {"enum": ["Open", "Shut", None]}
+        either = {"oneOf": [{"type": "null"}, {"enum": ["Open", "Shut"]}]}
+        for held in (values, either):
+            with self.subTest(held):
+                self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(state=held)))
+                self.assertEqual(
+                    ["Item.state may be null"],
+                    self.changed(lambda _, __, item: item["properties"].update(state=held)))
+        old, new = self.document(), self.document()
+        old["components"]["schemas"]["Ask"]["properties"]["state"] = values
+        self.assertEqual(
+            ["Ask.state may not be null"],
+            self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
+
+    def test_a_dictionary_that_opens_or_closes_is_refused_by_whoever_reads_it(self) -> None:
+        counts = {"type": "object", "additionalProperties": {"type": "integer"}}
+        for used, before, after, expected in (
+            ("Ask", {"type": "object"}, {"type": "object", "additionalProperties": False}, 1),
+            ("Item", {"type": "object"}, {"type": "object", "additionalProperties": False}, 0),
+            ("Ask", counts, {"type": "object"}, 0),
+            ("Item", counts, {"type": "object"}, 1),
+        ):
+            with self.subTest(used=used, after=after):
+                old, new = self.document(), self.document()
+                old["components"]["schemas"][used]["properties"]["held"] = before
+                new["components"]["schemas"][used]["properties"]["held"] = after
+                self.assertEqual(
+                    [f"{used}.held additionalProperties changed"] * expected,
+                    self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
+
     def test_a_reference_that_may_be_null_is_judged_where_it_is_used(self) -> None:
         held = {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/Item"}]}
         self.assertEqual(
@@ -523,12 +554,16 @@ class HttpTests(Compared):
                 type="number",
                 format="double",
                 pattern="x")))
+        self.assertEqual(
+            ["Ask.id pattern changed"],
+            self.changed(lambda _, ask, __: ask["properties"].update(id={"type": "string", "pattern": "x"})))
         either = {"oneOf": [{"$ref": "#/components/schemas/Item"}, {"type": "string"}]}
         old, new = self.document(), self.document()
         for each in (old, new):
+            each["components"]["schemas"]["Item"]["properties"]["title"] = {"type": "string"}
             each["paths"]["/v1/items/{id}"]["put"]["responses"]["200"]["content"]["application/json"] = {
                 "schema": either}
-        new["components"]["schemas"]["Item"]["properties"].pop("note")
+        new["components"]["schemas"]["Item"]["properties"].pop("title")
         self.assertEqual(
             ["PUT /v1/items/{id} 200 oneOf changed"],
             self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
