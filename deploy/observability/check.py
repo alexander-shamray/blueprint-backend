@@ -24,6 +24,7 @@ WORKFLOW = ROOT / WORKFLOW_PATH
 LOADED_RULES = OBSERVABILITY / "alerts" / "platform-alerts.yaml"
 AWAITING_RULES = OBSERVABILITY / "alerts" / "awaiting-signal.yaml"
 DOCKERFILE = OBSERVABILITY / "Dockerfile"
+REMOVED_RUNBOOKS = OBSERVABILITY / "removed-runbooks.txt"
 CHAPTER = ROOT / "docs" / "backend-architecture" / "13-observability.md"
 CORRELATION_MIDDLEWARE = ROOT / "src" / "BuildingBlocks" / "Common.Web" / "CorrelationIdExtensions.cs"
 SCOPE_KEY = re.compile(r"BeginScope\(new Dictionary<string, object> \{ \[\"(\w+)\"\]")
@@ -1010,6 +1011,8 @@ def check_outbox_metrics_per_service() -> None:
     if not services:
         fail("found no services under src/Services — the reader, not the tree")
         return
+    if [entry.name for entry in services] == [".gitkeep"]:
+        return                           # tools/remove-service --all leaves this and nothing else (ADR-447)
 
     dispatching, instrumented, owed = set(), set(), set()
     for service in services:
@@ -1060,6 +1063,12 @@ def check_outbox_metrics_per_service() -> None:
             f"either publishes outbox gauges now or hosts no dispatcher. Remove the entry")
 
 
+def removed_runbooks(source: Path) -> set[str]:
+    """The runbooks tools/remove-service deleted and the chapter still names (ADR-448); none without the file."""
+    lines = read(source).splitlines() if source.is_file() else []
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
 def check_chapter_inventories(runbooks: set[str]) -> None:
     """§13.6's Runbook columns and §13.9's table, against the runbooks on disk.
 
@@ -1101,6 +1110,15 @@ def check_chapter_inventories(runbooks: set[str]) -> None:
     # README.md is reachable in the prose because the gate's own paragraph
     # names it; it is not a runbook, on check 1 and 2's terms.
     prefixed -= NOT_A_RUNBOOK
+
+    # A listed name is excused from the disk, never from the chapter: a line that excuses nothing is refused.
+    removed = removed_runbooks(REMOVED_RUNBOOKS)
+    for name in sorted(removed & runbooks):
+        fail(f"{REMOVED_RUNBOOKS.name}: {name} is in docs/runbooks. Remove the line")
+    for name in sorted(removed - prefixed - bare):
+        fail(f"{REMOVED_RUNBOOKS.name}: 13-observability.md no longer names {name}. Remove the line")
+    prefixed -= removed - runbooks
+    bare -= removed - runbooks
 
     for name in sorted(prefixed - runbooks):
         fail(f"13-observability.md: §13.9's table names docs/runbooks/{name}, "

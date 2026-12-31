@@ -67,6 +67,56 @@ class OutboxMetricsTests(unittest.TestCase):
         self.assertTrue(any("found no service hosting OutboxDispatcher" in f for f in found), found)
 
 
+class RemovedServiceTests(unittest.TestCase):
+    """What tools/remove-service leaves: no service at all, and a chapter naming a runbook it deleted (ADR-448)."""
+
+    def setUp(self) -> None:
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+
+    def test_a_services_directory_emptied_on_purpose_passes_and_an_unmarked_one_does_not(self) -> None:
+        services = self.root / "src" / "Services"
+        services.mkdir(parents=True)
+        for marker, expected in ((None, 1), (".gitkeep", 0), ("notes.md", 1)):
+            with (
+                self.subTest(marker=marker),
+                mock.patch.object(check, "ROOT", self.root),
+                mock.patch.object(check, "failures", []) as failures,
+            ):
+                if marker:
+                    (services / marker).touch()
+                check.check_outbox_metrics_per_service()
+                self.assertEqual(len(failures), expected, failures)
+
+    def failures_for(self, listed: str, on_disk: set[str]) -> list[str]:
+        """Check 9 over a chapter that names kept.md and gone.md in both spellings."""
+        chapter, removed = self.root / "chapter.md", self.root / "removed-runbooks.txt"
+        chapter.write_text(
+            "`docs/runbooks/kept.md` `kept.md` `docs/runbooks/gone.md` `gone.md`\n", encoding="utf-8")
+        removed.write_text(listed, encoding="utf-8")
+        with (
+            mock.patch.object(check, "CHAPTER", chapter),
+            mock.patch.object(check, "REMOVED_RUNBOOKS", removed),
+            mock.patch.object(check, "failures", []) as failures,
+        ):
+            check.check_chapter_inventories(on_disk)
+            return list(failures)
+
+    def test_a_listed_runbook_may_be_off_the_disk_and_an_unlisted_one_may_not(self) -> None:
+        self.assertEqual(self.failures_for("# why\ngone.md\n", {"kept.md"}), [])
+        self.assertEqual(len(self.failures_for("# why\n", {"kept.md"})), 2)
+
+    def test_a_line_for_a_runbook_on_disk_or_out_of_the_chapter_is_refused(self) -> None:
+        for listed, on_disk, expected in (
+            ("gone.md\n", {"kept.md", "gone.md"}, "gone.md is in docs/runbooks"),
+            ("gone.md\nother.md\n", {"kept.md"}, "no longer names other.md"),
+        ):
+            with self.subTest(expected):
+                found = self.failures_for(listed, on_disk)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(expected, found[0])
+
+
 class InstrumentUnitTests(unittest.TestCase):
     """A unit outside UNIT_SUFFIX and not an annotation is refused rather than dropped."""
 
