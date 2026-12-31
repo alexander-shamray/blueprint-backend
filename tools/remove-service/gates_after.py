@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The gates that judge the tree a removal left: each passes on it, then fails on a mistake planted for it (ADR-447).
 
-Run after remove_service.py, in a tree you can throw away. A part that cuts one more shared artefact adds its gate here.
+Run after remove_service.py, in a tree you can throw away, and again with --built once the solution is built there.
 """
 
 from __future__ import annotations
@@ -23,6 +23,16 @@ CHAPTER = "docs/backend-architecture/01-planted.md"
 OBSERVABILITY = "deploy/observability/check.py"
 RULES = "deploy/observability/alerts/platform-alerts.yaml"
 SCENARIO = "tools/game-day/scenarios/planted.py"
+GATEWAY_UNIT = "deploy/compose/services/gateway.yml"
+ROUTE_FILE = "src/Gateway/Gateway.Api/appsettings.json"
+PLANTED_ROUTE = b"""
+      "planted": {
+        "ClusterId": "planted",
+        "Match": { "Path": "/api/v1/planted/{**catch-all}" },
+        "AuthorizationPolicy": "authenticated",
+        "RateLimiterPolicy": "authenticated",
+        "Transforms": [ { "PathRemovePrefix": "/api" } ]
+      },"""
 PLANTED_RULE = b"""
       - alert: Planted
         expr: planted_refused_total > 0
@@ -91,6 +101,31 @@ def a_game_day_without_its_runbook(root: Path) -> Iterator[None]:
         scenario.unlink(missing_ok=True)
 
 
+@contextlib.contextmanager
+def written_after(root: Path, relative: str, anchor: bytes, mistake: bytes) -> Iterator[None]:
+    """The mistake written into a file, once, straight after the anchor."""
+    path = root / relative
+    before = path.read_bytes()
+    kept, found, rest = before.partition(anchor)
+    if not found:
+        raise ValueError(f"{relative} holds no {anchor.decode()!r} to plant a mistake after")
+    try:
+        path.write_bytes(kept + found + mistake + rest)
+        yield
+    finally:
+        path.write_bytes(before)
+
+
+def a_wait_on_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The gateway waiting for a service no unit defines, as a cut that forgot the wait would leave."""
+    return written_after(root, GATEWAY_UNIT, b"depends_on:", b"\n      planted-api: { condition: service_started }")
+
+
+def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A route whose cluster is not there, as a cut that forgot the route would leave."""
+    return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
+
+
 @dataclass(frozen=True)
 class Gate:
     """A gate's command, the mistake planted for it, and what it has to say about that one."""
@@ -98,6 +133,7 @@ class Gate:
     command: tuple[str, ...]
     plant: Callable[[Path], contextlib.AbstractContextManager[None]]
     refusal: str
+    program: tuple[str, ...] = (sys.executable, "-X", "utf8")
 
 
 GATES = (
@@ -110,12 +146,31 @@ GATES = (
         ("-m", "unittest", "discover", "-s", "tools/game-day", "-p", "test_coverage.py"),
         a_game_day_without_its_runbook,
         "scenarios/planted.py: no runbook of that name"),
+    Gate(
+        ("compose", "-f", "deploy/compose/docker-compose.yml", "config", "-q"),
+        a_wait_on_nothing,
+        "planted-api",
+        ("docker",)),
+)
+
+# The gateway reads its route file where it stands, so the planted one needs no second build.
+BUILT_GATES = (
+    Gate(
+        (
+            "test",
+            "--test-modules",
+            "artifacts/test-hosts/release/Gateway.Api.Tests",
+            "--filter",
+            "FullyQualifiedName~RouteConfigurationTests"),
+        a_route_to_nothing,
+        "planted",
+        ("dotnet",)),
 )
 
 
 def run(root: Path, gate: Gate) -> tuple[int, str]:
     done = subprocess.run(
-        [sys.executable, "-X", "utf8", *gate.command],
+        [*gate.program, *gate.command],
         cwd=root,
         capture_output=True,
         text=True,
@@ -144,11 +199,14 @@ def problems(root: Path, gates: tuple[Gate, ...] = GATES) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gates_after.py", description="Run the gates a removal has to leave green.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
-    found = problems(parser.parse_args(argv).repo_root)
+    parser.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
+    args = parser.parse_args(argv)
+    gates = BUILT_GATES if args.built else GATES
+    found = problems(args.repo_root, gates)
     for problem in found:
         print(f"gates_after.py: {problem}", file=sys.stderr)
     if not found:
-        print(f"{len(GATES)} gates pass on what the removal left, and each refuses the mistake planted for it.")
+        print(f"{len(gates)} gate(s) pass on what the removal left, and each refuses the mistake planted for it.")
     return 1 if found else 0
 
 

@@ -16,7 +16,6 @@ deploy/compose/ | simulators
 deploy/compose/keycloak/ | realm
 deploy/compose/object-store/ | object store
 deploy/compose/rabbitmq/ | contracts
-deploy/compose/services/gateway.yml | routes
 deploy/compose/services/web-bff.yml | BFF
 deploy/helm/ | charts
 deploy/keycloak/ | realm
@@ -29,8 +28,7 @@ docs/protocols/ | simulators
 docs/runbooks/unattributed-order.md | BFF
 src/BFF/ | BFF
 src/BuildingBlocks/Common.Contracts/ | contracts
-src/Composite/Platform.Composite/composite.json | routes
-src/Gateway/ | routes
+src/Composite/Platform.Composite/composite.json | BFF
 tests/Common.Infrastructure.Tests/DocumentedRedisGrant.cs | contracts
 tests/Common.Infrastructure.Tests/OperatorSwitchBrokerTests.cs | contracts
 tests/Common.Infrastructure.Tests/RabbitFixture.cs | contracts
@@ -39,7 +37,6 @@ tests/Common.Infrastructure.Tests/SourceExchangeFilterBrokerTests.cs | contracts
 tests/Common.TestSupport/ServiceFixture.cs | contracts
 tests/Common.Web.Tests/RealmImportTests.cs | realm
 tests/ErpSimulator.Tests/ | simulators
-tests/Gateway.Api.Tests/ | routes
 tests/Keycloak.PhoneSignIn.Tests/ | realm
 tests/Platform.Composite.Tests/ | BFF
 tests/Platform.IntegrationTests/ | contracts

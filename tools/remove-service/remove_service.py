@@ -52,6 +52,7 @@ from alert_files import without_alerts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
 from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
+from route_files import without_routes  # noqa: E402
 from shared_tests import service_names, without_service  # noqa: E402
 
 SLNX = "Platform.slnx"
@@ -594,6 +595,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     for source, to in rendered.moved.items():
         rendered.updated[to] = restore(*read(repo_root, source))
     rendered.updated.update(without_ci(repo_root, names, rendered.deleted))
+    rendered.updated.update(without_routes(repo_root, names, unit, rendered.updated))
     alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
     rendered.updated.update(alerts)
     updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)

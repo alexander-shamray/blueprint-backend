@@ -694,6 +694,10 @@ jobs:
             exit 1
           fi
 
+      # The gateway's suite again, over a route file with a route nothing serves (ADR-447).
+      - name: The gates that run a built suite
+        run: python tools/remove-service/gates_after.py --built
+
       # Pulled first, and checked below, as the integration shards do it.
       - name: Pull the shared suites' images
         run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq seaweedfs nginx mailpit
