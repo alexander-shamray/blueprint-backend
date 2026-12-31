@@ -317,8 +317,9 @@ is designed and not running, or is off until a deployment turns it on, says so.
 - CI, and images signed and published with an SBOM
   ([§15](backend-architecture/15-cicd-deployment.md),
   [ADR-109](backend-architecture/adr/ADR-109-images-are-pushed-to-ghcr-signed-and-attested-by-digest-on-main-and-the-rollout-verifies-them-before-helm-438.md)).
-- A Helm chart per deployable and an umbrella, rendered and checked in CI, and
-  one of them installed daily on a throwaway cluster
+- A Helm chart per deployable and an umbrella, rendered and checked in CI. Every
+  deployable's is installed daily on a throwaway cluster, where an order is
+  walked, the network policies are tried and the databases are restored
   ([`deploy/helm/`](../deploy/helm/README.md),
   [`tools/cluster/`](../tools/cluster/README.md)).
 - A canary release: its plan is data and its decision a tested function, and one
