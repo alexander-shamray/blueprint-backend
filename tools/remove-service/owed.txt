@@ -1,0 +1,46 @@
+# The files that still name a sample service because this tool does not take the service out of them yet, one
+# `<path> | <the part that will>` a line, in the form of on-purpose.txt. ADR-447 names the parts and their gates. The
+# part that lands deletes its lines; the suite refuses a line that no file needs any longer.
+
+.github/messaging-gate/outside.txt | contracts
+.github/secret-scan/allowed/ | with the file each entry is for
+.github/workflows/cluster.yml | charts
+.github/workflows/erp-simulator.yml | simulators
+.github/workflows/object-store.yml | object store
+.github/workflows/realm.yml | realm
+deploy/canary/ | charts
+deploy/compose/ | simulators
+deploy/compose/keycloak/ | realm
+deploy/compose/object-store/ | object store
+deploy/compose/rabbitmq/ | contracts
+deploy/compose/services/gateway.yml | routes
+deploy/compose/services/web-bff.yml | BFF
+deploy/helm/ | charts
+deploy/keycloak/ | realm
+deploy/objectstore/ | object store
+deploy/observability/ | alerts
+docs/personal-data.md | contracts
+docs/protocols/ | simulators
+docs/runbooks/ | alerts
+src/BFF/ | BFF
+src/BuildingBlocks/Common.Contracts/ | contracts
+src/Composite/Platform.Composite/composite.json | routes
+src/Gateway/ | routes
+tests/Common.Infrastructure.Tests/DocumentedRedisGrant.cs | contracts
+tests/Common.Infrastructure.Tests/RabbitFixture.cs | contracts
+tests/Common.Infrastructure.Tests/RedisAclTests.cs | contracts
+tests/Common.TestSupport/ServiceFixture.cs | contracts
+tests/Common.Web.Tests/RealmImportTests.cs | realm
+tests/ErpSimulator.Tests/ | simulators
+tests/Gateway.Api.Tests/ | routes
+tests/Keycloak.PhoneSignIn.Tests/ | realm
+tests/Platform.Composite.Tests/ | BFF
+tests/Platform.IntegrationTests/ | contracts
+tests/Web.Bff.TestSupport/ | BFF
+tests/Web.Bff.Tests/ | BFF
+tools/bff-replay/ | BFF
+tools/cluster/ | charts
+tools/dead-letters/ | contracts
+tools/erp-simulator/ | simulators
+tools/game-day/ | alerts
+tools/psp-simulator/ | simulators

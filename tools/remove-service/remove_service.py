@@ -48,7 +48,9 @@ from scaffold.render import (  # noqa: E402
 from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
+from ci_files import without_ci  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
+from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
 from shared_tests import service_names, without_service  # noqa: E402
 
 SLNX = "Platform.slnx"
@@ -590,6 +592,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(links)
     for source, to in rendered.moved.items():
         rendered.updated[to] = restore(*read(repo_root, source))
+    rendered.updated.update(without_ci(repo_root, names, rendered.deleted))
     updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
@@ -729,6 +732,7 @@ def main(argv: list[str] | None = None) -> int:
     unread: list[str] = []
     unsearched: dict[str, int] = {}
     try:
+        not_on_purpose(args.repo_root, [])  # A list that cannot be read is refused before anything is written.
         if args.every:
             plans, left = plan_every(args.repo_root, unread, unsearched)
         else:
@@ -755,9 +759,13 @@ def main(argv: list[str] | None = None) -> int:
     removed = " or ".join(plans) if len(plans) < 3 else "one of them"
     for relative in unread:
         print(f"  could not read {relative}; it may still name {removed}")
-    if left:
-        print(f"Still naming {removed} in {len(left)} files, yours to decide:")
-        for relative, lines in sorted(left.items()):
+    open_files = not_on_purpose(args.repo_root, left)
+    if len(open_files) < len(left):
+        print(f"{len(left) - len(open_files)} files name {removed} on purpose, as {ON_PURPOSE.name} says.")
+    if open_files:
+        print(f"Still naming {removed} in {len(open_files)} files, yours to decide:")
+        for relative in sorted(open_files):
+            lines = left[relative]
             shown = ", ".join(str(n) for n in lines[:5]) + (", ..." if len(lines) > 5 else "")
             print(f"  {relative}: {len(lines)} line(s), at {shown}")
     if unsearched:
