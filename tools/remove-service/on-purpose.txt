@@ -8,6 +8,8 @@
 .github/ | a gate's comments, and the trees its suite makes up under a sample name
 CLAUDE.md | the example of a migration command
 Directory.Packages.props | StackExchange.Redis, and a comment
+deploy/keycloak/ | the gate asks for a worker's client while its host is in the tree, and its suite makes up realms
+deploy/objectstore/ | comments, and the suite's own two pairs
 deploy/observability/alerts/ | comments, cases made up under a sample name, and a matcher of releases that may be absent
 deploy/observability/check.py | comments
 deploy/observability/dashboards/ | the description of a panel that stays
@@ -18,6 +20,7 @@ docs/runbooks/ | a runbook whose alert stays, with a sample service as its examp
 src/BuildingBlocks/ | the broker's exchange, StackExchange.Redis, the assistant's catalogue, and comments
 src/Composite/ | StackExchange.Redis and Interlocked.CompareExchange
 tests/Common. | fixtures under a sample name, and the broker's exchange
+tests/Keycloak.PhoneSignIn.Tests/ | a token exchange, which is no service
 tools/ci-cost/ | the suite's made-up package names
 tools/new-service/ | the scaffold renders from Catalog (ADR-446)
 tools/quality-sets/ | findings and reviews quoted as they were written

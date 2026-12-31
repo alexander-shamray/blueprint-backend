@@ -152,6 +152,16 @@ covers it.
 - **Every other Compose unit stops waiting for what the service's unit defined**, the gateway's among them. A wait on
   a service no file defines fails the whole model.
 
+- **The realm loses the permissions nothing left names**: a role of `commerce-api` that the service's code or its
+  client's scope named, once no other C# under `src/` names it in a literal and no client that stays is capped at it.
+  So `catalog:write` stays for the BFF. The service's own clients go, `<name>-api` and `<name>-worker`, with their
+  accounts and scope mappings, and so does a login spelt as the service, `privacy`. `demo` stays, with whatever roles
+  are left. The export is written out again as JSON, which puts its few one-line lists on a line each.
+- **The lists that repeat the realm follow it**: the table of logins in Compose's README, and the clients, roles and
+  grants that `RealmImportTests` and `RealmClientTests` name a line each. The README's prose about a role stays.
+- **The object store loses the account named as the service is**, with each policy no other account names, its line of
+  `init.txt`, its pair in `store_check.py` and the workflow's two secrets. The store then has the BFF's pair alone.
+
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
 which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
