@@ -26,11 +26,10 @@ whole tree. A shared file the scaffold learns to edit fails that comparison
 until this tool learns to revert it. The tool holds its own list in code, and
 the table is what that list is checked against.
 
-**It then prints the files it searched that still name the service.**
-Contracts under `Common.Contracts`, the gateway's routes and permissions, the
-BFF, the Helm charts, the chapters and the ADRs all stay, because whether a
-contract dies with its owner or a chapter's evidence moves is the adopter's
-decision and not a text substitution. The list is what is left to read.
+**It then prints the files it searched that still name the service**, but for
+those that name one on purpose, which it only counts. The contracts under
+`Common.Contracts`, the gateway's routes, the BFF and the charts are among
+those it prints: the tool does not cut them yet, as the next section says.
 
 The search skips what is not part of the tree or cannot be read as text:
 `.git`, `bin`, `obj`, `node_modules`, `artifacts`, `TestResults` and
@@ -39,6 +38,26 @@ The search skips what is not part of the tree or cannot be read as text:
 and reported as "Not searched", so neither a list nor a "Nothing else names"
 line is read as complete when files went unread. Removing Catalog also leaves out
 `tools/new-service/template/`, where every file names it on purpose.
+
+## Which file may name a service
+
+**A file may go on naming a removed sample service only where the name wires nothing.** That is so for
+([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)):
+
+- a document, but for one that goes with an artefact: a runbook, a protocol, `docs/personal-data.md`, and the README
+  beside what is cut;
+- a record kept as it was written;
+- this tool, the scaffold that renders from Catalog, and the harness;
+- a suite that makes up a tree or a row under the name, and proves the same without the service;
+- a comment or an example;
+- a word that is not the service, as the broker's exchange and `StackExchange.Redis` are.
+
+[`on-purpose.txt`](on-purpose.txt) lists those files. A file `.harness/manifest.json` lists is the harness's and needs
+no line. Every other file is the tool's to cut, and [`owed.txt`](owed.txt) lists the ones it does not cut yet, each with
+the part of the work that will. The longest path of the two decides for a file, so one line can take a file out of its
+directory's. The suite removes every service from a copy of this repository and fails on a file neither list covers, on
+a line no file needs and on a path in both, so a new file that names a service needs a line only where no directory's
+covers it.
 
 ## What it refuses, and what it skips
 
@@ -105,6 +124,14 @@ line is read as complete when files went unread. Removing Catalog also leaves ou
   test factory's. A deployment's own `privacy.responders` is its values file's,
   so whoever runs one takes the name out there.
 - **The composite form's stress override loses the keys of its hosts.**
+- **`ci.yml` loses the service's legs, filter, output and shard.** A leg of the images matrix goes with its Dockerfile,
+  and a filter goes, with its output and its comment, once no leg reads it. Another filter loses its lines for a
+  removed path. The integration shard that selects the service's suites goes, and so does its exclusion from the other
+  shards, which then run what else it selected. `dependabot.yml` loses the removed directories.
+
+`gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
+are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
+which reads nothing there is not taken for a green one. `removal-build` runs it after every removal.
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
@@ -123,4 +150,4 @@ entries, so an entry added by hand below that stays.
 
 Stdlib only. `cd tools/remove-service && py -3.14 -m unittest`
 runs the suite, which copies the template and the shared files into a temporary
-directory and never edits the checkout.
+directory, and once the whole repository, and never edits the checkout.

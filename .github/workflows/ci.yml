@@ -663,6 +663,10 @@ jobs:
           REMOVES: ${{ matrix.removal.removes }}
         run: python tools/remove-service/remove_service.py "$REMOVES"
 
+      # Each on what the removal left, and again with a mistake it has to refuse (ADR-447).
+      - name: The gates of what the removal cuts
+        run: python tools/remove-service/gates_after.py
+
       - run: dotnet restore Platform.slnx
 
       - run: dotnet build Platform.slnx --no-restore -c Release

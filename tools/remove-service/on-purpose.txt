@@ -1,0 +1,20 @@
+# The files that name a sample service on purpose, one `<path> | <reason>` a line; a path that ends in a slash is
+# everything under it. README.md, "Which file may name a service", holds the rule, and the longest path of this list
+# and owed.txt together decides. A file `.harness/manifest.json` lists needs no line. The suite removes every service
+# and refuses a file that still names one and is on neither list, and a line nothing needs.
+
+.claude/ | the harness's commands and suites use a service as an example
+.gitattributes | a comment on the template that Catalog leaves
+.github/ | a gate's comments, and the trees its suite makes up under a sample name
+CLAUDE.md | the example of a migration command
+Directory.Packages.props | StackExchange.Redis, and a comment
+deploy/workflow_paths/ | the suite's made-up paths
+docs/ | the tool edits no document (ADR-102, ADR-447)
+src/BuildingBlocks/ | the broker's exchange, StackExchange.Redis, the assistant's catalogue, and comments
+src/Composite/ | StackExchange.Redis and Interlocked.CompareExchange
+tests/Common. | fixtures under a sample name, and the broker's exchange
+tools/ci-cost/ | the suite's made-up package names
+tools/new-service/ | the scaffold renders from Catalog (ADR-446)
+tools/quality-sets/ | findings and reviews quoted as they were written
+tools/remove-service/ | this tool
+tools/rename-product/ | the suite's made-up projects

@@ -1,0 +1,276 @@
+"""The tree every removal leaves, made once from this repository: its CI files, its gates and the files that still name
+a sample service (ADR-447). Run: cd tools/remove-service && py -3.14 -m unittest
+"""
+
+import contextlib
+import io
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import remove_service  # first: it puts tools/new-service on sys.path
+import ci_files
+import gates_after
+import named_files
+import shared_tests
+from new_service import Names, ScaffoldError
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def copy_of_the_repository(destination: Path) -> Path:
+    """Every file a commit would hold, so a developer's own ignored files decide nothing."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO_ROOT, capture_output=True, check=True).stdout.decode("utf-8")
+    made: set[Path] = set()
+    for relative in filter(None, listed.split("\0")):
+        source, target = REPO_ROOT / relative, destination / relative
+        if not source.is_file():
+            continue
+        if target.parent not in made:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            made.add(target.parent)
+        shutil.copyfile(source, target)
+    return destination
+
+
+class EmptyPlatformTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._directory = tempfile.TemporaryDirectory(prefix="rs-")
+        cls.addClassCleanup(cls._directory.cleanup)
+        cls.root = copy_of_the_repository(Path(cls._directory.name) / "t")
+        cls.services = [Names(name) for name in shared_tests.service_names(cls.root)]
+        cls.out = io.StringIO()
+        with contextlib.redirect_stdout(cls.out):
+            cls.code = remove_service.main(["--all", "--repo-root", str(cls.root)])
+        cls.left = remove_service.mentions(cls.root, cls.services, remove_service.Plan(), [], {})
+
+    def test_every_file_that_still_names_a_service_is_on_one_list_and_no_line_is_idle(self):
+        self.assertEqual(self.code, 0)
+        self.assertGreater(len(self.left), 0, "no file names a service, so this proves nothing")
+        self.assertEqual(named_files.problems(self.root, self.left), [])
+
+    def test_the_run_lists_the_files_owed_and_only_counts_those_on_purpose(self):
+        listed = set(re.findall(r"^  (\S+): \d+ line\(s\), at ", self.out.getvalue(), re.MULTILINE))
+
+        self.assertIn("src/Gateway/Gateway.Api/appsettings.json", listed)
+        self.assertNotIn("docs/roadmap.md", listed)
+        self.assertRegex(self.out.getvalue(), r"\d+ files name one of them on purpose")
+
+    def test_each_gate_passes_and_refuses_the_mistake_planted_for_it(self):
+        before = (self.root / ci_files.CI).read_bytes()
+
+        self.assertEqual(gates_after.problems(self.root), [])
+
+        self.assertEqual((self.root / ci_files.CI).read_bytes(), before)
+        self.assertEqual([path.name for path in (self.root / "src/Services").iterdir()], [".gitkeep"])
+
+    def test_the_ci_files_name_no_removed_path(self):
+        for relative in (ci_files.CI, ci_files.DEPENDABOT):
+            lines = (self.root / relative).read_text(encoding="utf-8").splitlines()
+            for names in self.services:
+                wired = [
+                    line for line in lines
+                    if re.search(rf"^ *(?:- '|- /|dockerfile: )(?:src/Services|tests)/{names.pascal}\b", line)
+                    or f"Name~{names.pascal}." in line or f"outputs.{names.lower} " in line
+                ]
+                with self.subTest(file=relative, service=names.pascal):
+                    self.assertEqual(wired, [])
+
+
+class GateRunnerTests(unittest.TestCase):
+    """The runner itself: a red gate, one that sees nothing and one red for another reason are each a problem."""
+
+    def problems(self, script: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "gate.py").write_text(script, encoding="utf-8")
+
+            @contextlib.contextmanager
+            def plant(tree: Path):
+                (tree / "planted").touch()
+                yield
+                (tree / "planted").unlink()
+
+            return gates_after.problems(root, (gates_after.Gate(("gate.py",), plant, "planted is wrong"),))
+
+    def test_a_gate_that_refuses_the_mistake_by_name_is_the_one_that_passes(self):
+        planted = "import os, sys\nsys.exit('planted is wrong' if os.path.exists('planted') else 0)\n"
+        self.assertEqual(self.problems(planted), [])
+        self.assertIn("fails on the tree", self.problems("raise SystemExit(1)\n")[0])
+        self.assertIn("passes over the mistake", self.problems("")[0])
+        self.assertIn("for another reason", self.problems(planted.replace("'planted is wrong'", "'no'"))[0])
+
+
+class NamedFilesTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        for constant, text in (
+            ("ON_PURPOSE", "# a comment\n\ndocs/ | prose\ntests/Common. | fixtures\n"),
+            ("OWED", "docs/runbooks/ | alerts\n"),
+        ):
+            source = self.root / f"{constant}.txt"
+            source.write_text(text, encoding="utf-8")
+            patched = mock.patch.object(named_files, constant, source)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def test_the_longest_line_decides(self):
+        paths = ["docs/a.md", "docs/runbooks/b.md", "tests/Common.Web.Tests/C.cs", "src/d.cs"]
+
+        self.assertEqual(named_files.not_on_purpose(self.root, paths), ["docs/runbooks/b.md", "src/d.cs"])
+
+    def test_a_file_on_no_list_and_a_line_no_file_needs_are_each_a_problem(self):
+        found = named_files.problems(self.root, ["docs/runbooks/b.md", "tests/Common.Web.Tests/C.cs", "src/d.cs"])
+
+        self.assertEqual(len(found), 2)
+        self.assertIn("src/d.cs names a sample service", found[0])
+        self.assertIn("no file needs the line for docs/", found[1])
+
+    def test_a_file_the_harness_manages_needs_no_line(self):
+        (self.root / ".harness").mkdir()
+        (self.root / named_files.MANIFEST).write_text('{"files": {"src/d.cs": "x"}}', encoding="utf-8")
+
+        self.assertEqual(named_files.not_on_purpose(self.root, ["src/d.cs"]), [])
+
+    def test_a_path_on_both_lists_a_repeated_one_and_a_line_with_no_reason_are_refused(self):
+        named_files.OWED.write_text("docs/ | alerts\n", encoding="utf-8")
+        self.assertIn("docs/ is on both lists", named_files.problems(self.root, []))
+        for text in ("docs/ | a\ndocs/ | b\n", "docs/\n", "docs/ | \n"):
+            with self.subTest(text=text), self.assertRaises(ScaffoldError):
+                named_files.OWED.write_text(text, encoding="utf-8")
+                named_files.read_list(named_files.OWED)
+
+
+CI_TEXT = """\
+jobs:
+  changes:
+    outputs:
+      yankee: ${{ steps.changes.outputs.yankee }}
+      probe: ${{ steps.changes.outputs.probe }}
+      zulu: ${{ steps.changes.outputs.zulu }}
+    steps:
+      - with:
+          filters: |
+            yankee:
+              - 'src/Services/Yankee/**'
+              - 'tests/Yankee.*/**'
+              - 'src/Services/Zulu/Zulu.Api/Protos/**'
+
+            # The probe's own.
+            probe:
+              - 'tests/Zulu.Probe/**'
+            # Zulu's.
+            zulu:
+              - 'src/Services/Zulu/**'
+              - 'tests/Zulu.*/**'
+              - 'deploy/zulu-simulator/**'
+            all:
+              - 'src/Services/**'
+              - 'src/Services/Zulu2/**'
+  integration:
+    strategy:
+      matrix:
+        include:
+          - shard: zulu
+            selects: FullyQualifiedName~Zulu.
+          - shard: yankee
+            selects: >-
+              FullyQualifiedName~Yankee.&FullyQualifiedName!~Zulu.
+          - shard: rest
+            selects: FullyQualifiedName!~Zulu.&FullyQualifiedName!~Yankee.
+  images:
+    strategy:
+      matrix:
+        include:
+          - filter: yankee
+            image: yankee-api
+            dockerfile: src/Services/Yankee/Yankee.Api/Dockerfile
+          # The probe's image.
+          - filter: probe
+            image: probe
+            dockerfile: tests/Zulu.Probe/Dockerfile
+          - filter: zulu
+            image: zulu-api
+            dockerfile: src/Services/Zulu/Zulu.Api/Dockerfile
+"""
+CI_LEFT = """\
+jobs:
+  changes:
+    outputs:
+      yankee: ${{ steps.changes.outputs.yankee }}
+    steps:
+      - with:
+          filters: |
+            yankee:
+              - 'src/Services/Yankee/**'
+              - 'tests/Yankee.*/**'
+
+            all:
+              - 'src/Services/**'
+              - 'src/Services/Zulu2/**'
+  integration:
+    strategy:
+      matrix:
+        include:
+          - shard: yankee
+            selects: >-
+              FullyQualifiedName~Yankee.
+          - shard: rest
+            selects: FullyQualifiedName!~Yankee.
+  images:
+    strategy:
+      matrix:
+        include:
+          - filter: yankee
+            image: yankee-api
+            dockerfile: src/Services/Yankee/Yankee.Api/Dockerfile
+"""
+
+
+class CiFilesTests(unittest.TestCase):
+    GONE = ["src/Services/Zulu", "tests/Zulu.Probe"]
+
+    def edited(self, ci: str, dependabot: str = "") -> dict[str, str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ci_files.CI).parent.mkdir(parents=True)
+            (root / ci_files.CI).write_text(ci, encoding="utf-8", newline="")
+            (root / ci_files.DEPENDABOT).write_text(dependabot, encoding="utf-8", newline="")
+            return ci_files.without_ci(root, Names("Zulu"), self.GONE)
+
+    def test_the_service_leaves_the_filters_the_outputs_the_shards_and_the_matrix(self):
+        self.assertEqual(self.edited(CI_TEXT), {ci_files.CI: CI_LEFT})
+        self.assertEqual(
+            self.edited(CI_TEXT.replace("\n", "\r\n")), {ci_files.CI: CI_LEFT.replace("\n", "\r\n")})
+        self.assertEqual(self.edited(CI_LEFT), {})
+
+    def test_a_filter_another_image_still_reads_stays_without_the_removed_paths(self):
+        text = CI_TEXT.replace("- filter: yankee", "- filter: zulu")
+
+        left = self.edited(text)[ci_files.CI]
+
+        self.assertIn("            zulu:\n              - 'deploy/zulu-simulator/**'\n", left)
+        self.assertIn("outputs.zulu }}", left)
+
+    def test_dependabot_loses_the_removed_directories_alone(self):
+        text = "    directories:\n      - /src/**/*\n      - /tests/Zulu.Probe\n      - /tests/Yankee.Probe\n"
+
+        self.assertEqual(
+            self.edited(CI_LEFT, text), {ci_files.DEPENDABOT: text.replace("      - /tests/Zulu.Probe\n", "")})
+
+    def test_a_tree_without_either_file_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(ci_files.without_ci(Path(directory), Names("Zulu"), self.GONE), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
