@@ -456,6 +456,7 @@ decision looks wrong.
 | **ADR-447** | [The empty platform loses one shared artefact at a time, each with the gate that judges it (#3032), amending ADR-102](adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md) |
 | **ADR-448** | [A removed service takes the alerts only it could raise (#3032), amending ADR-447](adr/ADR-448-a-removed-service-takes-the-alerts-only-it-could-raise-3032-amending-adr-447.md) |
 | **ADR-449** | [The canary's p99 leaves out a warm-up longer than an export interval (#3295, #3297), amending ADR-047](adr/ADR-449-the-canarys-p99-leaves-out-a-warm-up-longer-than-an-export-interval-3297-amending-adr-047.md) |
+| **ADR-450** | [A load run is an engine and a journey, and a removal takes the journey (#3032), amending ADR-448](adr/ADR-450-a-load-run-is-an-engine-and-a-journey-and-a-removal-takes-the-journey-3032-amending-adr-448.md) |
 
 ---
 
