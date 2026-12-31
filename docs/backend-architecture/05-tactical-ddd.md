@@ -757,9 +757,11 @@ Points worth noticing:
   methods driven by events should tolerate repetition.
 - **`now` is a parameter.** The domain never reads the clock. This makes every
   time-dependent rule trivially testable without freezing time globally.
-  `BannedSymbols.txt`, in `Common.Domain`, lists the members that read it, and
-  the banned-API analyser fails the build of a Domain project that names one.
-  It never sees a clock reached another way, such as a `Stopwatch`.
+  `BannedSymbols.txt`, in `Common.Domain`, lists the members that hand it over,
+  and the banned-API analyser fails the build of a Domain project that names
+  one. It never sees a clock read by a member off the list, such as
+  `DateTime.Today`, a `Stopwatch` or the `Guid.CreateVersion7()` that stamps an
+  identifier.
 - **Other aggregates are referenced by ID**, never by object. `CustomerId`, not
   `Customer`. This is what keeps the aggregate loadable in one query and the
   transaction boundary honest.
