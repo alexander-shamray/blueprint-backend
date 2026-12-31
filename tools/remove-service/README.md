@@ -58,8 +58,7 @@ line is read as complete when files went unread.
   without `src/Composite/Platform.Composite` has no such form and nothing is
   looked for; a tree with it and without one of its files is refused. What a
   peer still holds for the removed host, a gateway cluster's destination or a
-  caller's hop in `composite.json`, stays and is in the list of mentions, and
-  so are the allow-list entries a person wrote for the composite file.
+  caller's hop in `composite.json`, stays and is in the list of mentions.
 
 - **A `.proto` that a remaining project compiles is kept**
   ([ADR-443](../../docs/backend-architecture/adr/ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)).
@@ -91,7 +90,7 @@ line is read as complete when files went unread.
 - **Catalog leaves the scaffold its template**
   ([ADR-446](../../docs/backend-architecture/adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)).
   What a render copies moves to `tools/new-service/template/`, which
-  [the scaffold's README](../new-service/README.md) describes, and a render there is byte for byte the one it was.
+  [the scaffold's README](../new-service/README.md) describes, and the files a render creates there are byte for byte the ones they were.
 - **The last service leaves an empty `src/Services/.gitkeep`**, because the composite image and several suites read
   that directory and git keeps no empty one.
 - **The secret scan's allow-list loses each entry whose literal went**, and keeps each whose literal stands, one under
@@ -103,9 +102,9 @@ line is read as complete when files went unread.
 - **The composite form's stress override loses the keys of its hosts.**
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
-service under `src/Services` but those its `PENDING` names, and then all of them together, one run
-of the tool after another. `PENDING` holds a service whose removal alone leaves a suite that does not build or pass,
-which is Catalog today: the composite suite's fixture uses its types.
+service under `src/Services`, and then all of them together, one run of the tool after
+another. A service that has to wait for its tests goes in its `PENDING`, which is empty
+and which holds the combined case back while it is not.
 
 ## What it does not do
 

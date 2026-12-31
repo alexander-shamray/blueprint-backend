@@ -956,14 +956,21 @@ class RemainingListTests(unittest.TestCase):
 class CaseTests(unittest.TestCase):
     """What CI removes, read from the tree."""
 
-    def test_every_service_is_removed_with_the_rest_and_each_but_the_pending_alone(self):
+    def test_every_service_is_removed_alone_and_then_with_the_rest(self):
         services = shared_tests.service_names(REPO_ROOT)
         self.assertGreater(len(services), 1)
-        self.assertLess(cases.PENDING, set(services))
 
         removed = [case["services"] for case in cases.cases(REPO_ROOT)]
 
-        self.assertEqual(removed, [*(name for name in services if name not in cases.PENDING), " ".join(services)])
+        self.assertEqual(removed, [*services, " ".join(services)])
+
+    def test_a_pending_service_is_not_removed_and_holds_the_combined_case_back(self):
+        pending = mock.patch.object(cases, "PENDING", frozenset({"Zulu"}))
+        with tempfile.TemporaryDirectory() as directory, pending:
+            for name in ("Catalog", "Yankee", "Zulu"):
+                (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
+
+            self.assertEqual([case["services"] for case in cases.cases(Path(directory))], ["Catalog", "Yankee"])
 
     def test_a_service_added_later_is_in_both_kinds_of_case_with_no_edit(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -971,7 +978,7 @@ class CaseTests(unittest.TestCase):
                 (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
 
             removed = [case["services"] for case in cases.cases(Path(directory))]
-            self.assertEqual(removed, ["Yankee", "Zulu", "Catalog Yankee Zulu"])
+            self.assertEqual(removed, ["Catalog", "Yankee", "Zulu", "Catalog Yankee Zulu"])
 
 
 class TemplateTests(unittest.TestCase):
