@@ -457,8 +457,9 @@ tools/remove-service/        the scaffold's inverse: deletes a service and
                              and compares the tree
 tools/rename-product/        gives a fresh clone another product name and
                              package prefix (ADR-445), then checks that no old
-                             one is left; stdlib Python, and its suite works the
-                             rename out over this repository
+                             one is left outside the list in its README; stdlib
+                             Python, and its suite works the rename out over
+                             this repository
 tools/suite-budget/          the review helpers' suite run a module at a
                              time against a ceiling each, on Windows, where
                              CI's Linux job cannot time it; stdlib Python
