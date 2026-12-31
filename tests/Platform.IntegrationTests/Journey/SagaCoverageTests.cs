@@ -1,17 +1,15 @@
 // Removed with: Inventory, Notifications, Ordering, Payments, Privacy, Receipts, Shipping
 using System.Reflection;
-using MassTransit;
 using Ordering.Application.Tests;
-using Ordering.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
 
 namespace Platform.IntegrationTests.Journey;
 
-/// <summary>Every transition the order saga declares is driven by a journey or held by a named suite (§12.1).</summary>
+/// <summary>Every event the order saga does not refuse is driven by a journey or held by a suite (§12.1).</summary>
 /// <remarks>
-/// Read off the machine, so a new <c>During</c> block fails until classified. The undrivable ones are arrivals
-/// the broker orders (§12.5).
+/// Read off the saga's decisions, so a new branch fails until classified. The undrivable ones are arrivals the broker
+/// orders (§12.5).
 /// </remarks>
 public sealed class SagaCoverageTests
 {
@@ -21,13 +19,6 @@ public sealed class SagaCoverageTests
     private static readonly Assembly Journeys = typeof(SagaCoverageTests).Assembly;
 
     private static readonly Assembly InMemorySuite = typeof(CoversAttribute).Assembly;
-
-    /// <summary>MassTransit's own event on every schedule, which only discards a message from a stale token.</summary>
-    private const string AnyReceivedSuffix = ".AnyReceived";
-
-    /// <summary>The lifecycle event <c>BeforeEnterAny</c> binds to stamp <c>StateEnteredAt</c>; nothing
-    /// arrives.</summary>
-    private const string BeforeEnterSuffix = ".BeforeEnter";
 
     /// <summary>Transitions an arrival race or a duplicate causes, each claimed by an in-memory suite's test.</summary>
     private static readonly HashSet<(string State, string Event)> InMemory =
@@ -153,20 +144,9 @@ public sealed class SagaCoverageTests
 
     private static HashSet<(string State, string Event)> Declared()
     {
-        OrderFulfilmentSaga saga = new();
-        HashSet<(string State, string Event)> declared = [];
+        HashSet<(string State, string Event)> declared = [.. FulfilmentHappenings.Accepted()];
 
-        foreach (State state in saga.States)
-        {
-            foreach (Event @event in saga.NextEvents(state))
-            {
-                if (!@event.Name.EndsWith(AnyReceivedSuffix, StringComparison.Ordinal) &&
-                    !@event.Name.EndsWith(BeforeEnterSuffix, StringComparison.Ordinal))
-                    declared.Add((state.Name, @event.Name));
-            }
-        }
-
-        // A machine read as empty would hold every claim to nothing, which every claim passes.
+        // Decisions read as empty would hold every claim to nothing, which every claim passes.
         declared.Count.ShouldBeGreaterThan(20);
 
         return declared;
