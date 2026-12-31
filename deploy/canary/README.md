@@ -233,7 +233,9 @@ first messages are its slowest, and the track it is compared with is warm: on
 the cluster run a good release was rolled back at the 50% rung on them alone,
 at 0.47 s against 0.23 s, where from the second minute on the tracks read
 0.045 s and 0.042 s. Failures in that minute still count, and a release that is
-slow only while it starts is not caught.
+slow only while it starts may not be caught. The minute is cut by when a sample
+was exported: a pod whose first export comes after it has its first messages
+counted, which can roll a good release back (#3297).
 
 Every declared signal is compared with the stable track on both metrics, and
 every declared signal must reach `minimumRequests` on its own: a workload is
