@@ -22,7 +22,7 @@ export const LEVELS = {
 export const LEVEL_RAMP_SECONDS = 30;
 export const LEVEL_HOLD_SECONDS = 120;
 
-// No warm-up unless asked for. One longer than Ordering's
+// No warm-up unless asked for. One longer than
 // SagaInboxCleanupService.DuplicateDetectionWindow gives that cleanup rows
 // to delete before the first measured step, as a deployment always has.
 export const DEFAULT_WARMUP_SECONDS = 0;
@@ -36,6 +36,11 @@ export const RUN_LIMIT_SECONDS = 3 * 60 * 60;
 // MiB each (710 MiB for 3,000 on 2026-10-28), and setup() makes one Keycloak
 // user per VU. High's top is the most a workstation is asked for by default.
 export const DEFAULT_MAX_USERS = 12800;
+
+// Users pause between two requests, as a person reading a page does: without
+// the pause each VU is a tight loop and the VU count stops meaning users.
+export const THINK_MIN_SECONDS = 1;
+export const THINK_MAX_SECONDS = 5;
 
 export const STOP_RULES = ['knee', 'errors'];
 
@@ -236,7 +241,7 @@ export function stepAt(elapsedSeconds, holds) {
 
 /**
  * The most orders the staircase can place: every VU of every stage running
- * sessions of the shortest length end to end, the ordering share of them
+ * sessions of the shortest length end to end, `orderShare` of them
  * ending in an order. Ramps count at their target, so this is an upper bound.
  */
 export function maxOrders(steps, rampSeconds, holdSeconds, shortestSessionSeconds, orderShare, warmupSeconds = 0) {

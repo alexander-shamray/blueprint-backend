@@ -1,5 +1,5 @@
 // The stress run of deploy/observability/README.md: distinct signed-in users
-// walk the domain's typical journey through the gateway, and their number
+// walk journey.js's visit through the gateway, and their number
 // rises in steps until the platform gives out. It is NOT the SLO run and NOT
 // a gate: it asserts nothing. Its stop rule, STRESS_STOP, ends it at the end
 // of the first hold whose figures cross report.js's knee (`knee`, exit 108),
@@ -20,8 +20,7 @@
 //   # and PROM_URL; --address turns on k6's REST API, which the knee stop reads.
 //   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.stress.yml \
 //     run --rm k6 run --address 127.0.0.1:6565 \
-//     -e STRESS_PRODUCTS=<ids with a row in ordering.ProductPrices, comma-separated> \
-//     -e STRESS_CURRENCY=<their currency> \
+//     <-e the variables journey.js asks for> \
 //     -e STRESS_OUT=artifacts/stress/<run> \
 //     deploy/observability/stress/stress.js
 //
@@ -49,7 +48,17 @@ import {
     promRange,
 } from './report.js';
 import {
-    maxOrders,
+    JOURNEY,
+    OPERATIONS,
+    SERVICE_ROLE,
+    USER_ROLE,
+    refusalBefore,
+    unconfigured,
+    visit,
+} from './journey.js';
+import {
+    THINK_MAX_SECONDS,
+    THINK_MIN_SECONDS,
     parseAbortErrorRate,
     parseGenerator,
     parseStop,
@@ -63,7 +72,6 @@ import {
 const BASE_URL = __ENV.BASE_URL;
 const KEYCLOAK_URL = __ENV.KEYCLOAK_URL;
 const OUT = __ENV.STRESS_OUT;
-const PRODUCTS = (__ENV.STRESS_PRODUCTS || '').split(',').map((id) => id.trim()).filter(Boolean);
 const K6_API = __ENV.STRESS_K6_API || 'http://127.0.0.1:6565';
 const PROM_URL = __ENV.PROM_URL || DEFAULT_PROM_URL;
 
@@ -80,30 +88,6 @@ const GENERATOR = parseGenerator(__ENV.STRESS_GENERATOR);
 // the knee rule crosses on errors far below it.
 const ABORT_ERROR_RATE = STOP === 'errors' ? parseAbortErrorRate(__ENV.STRESS_ABORT_ERROR_RATE, 0.2) : 0;
 
-// THE JOURNEY'S SHAPE. A quarter of sessions order, the rest browse and
-// quote: a shop converts far fewer, but every order is the saga, the outbox,
-// four services' consumers and the workers, so this share keeps the write path
-// loaded at every step instead of only at the last. Users pause one to five
-// seconds between steps, as a person reading a page does; without the pause
-// each VU is a tight loop and the VU count stops meaning users.
-const ORDER_SHARE = 0.25;
-const THINK_MIN_SECONDS = 1;
-const THINK_MAX_SECONDS = 5;
-
-// At most three product pages a session, chosen from the listing just read.
-const PRODUCT_VIEWS_MAX = 3;
-
-// The shortest way to an order: the listing, the address and the quote, each
-// followed by the shortest pause; a listing that failed or came back empty
-// leaves no product page. maxOrders() reads it, to size the stock setup()
-// checks for.
-const SHORTEST_SESSION_SECONDS = 3 * THINK_MIN_SECONDS;
-
-// Orders are spread evenly over every product STRESS_PRODUCTS names, so the
-// run loads the saga and the queues rather than one stock row's lock. Naming
-// a single id is the hot-row variant, which stresses Inventory's reservation.
-const STOCK = 100000;
-
 // Below the gateway's own deadline would cut a request the edge was about to
 // answer with a 504; above it, the 504 arrives first and is counted as a 5xx.
 const REQUEST_TIMEOUT = '30s';
@@ -112,7 +96,7 @@ const REQUEST_TIMEOUT = '30s';
 // lapses in flight; the realm's access-token lifespan sets the expiry.
 const TOKEN_MARGIN_SECONDS = 30;
 
-const OPS = ['listing', 'product', 'address_read', 'address_save', 'quote', 'order', 'my_orders', 'token'];
+const OPS = [...OPERATIONS, 'token'];
 const FAILURE_KINDS = ['429', '4xx', '5xx', 'timeout', 'connection'];
 
 // Each journey request's duration, Keycloak's token calls left out, so a slow
@@ -198,12 +182,10 @@ function userName(index) {
 }
 
 export function setup() {
-    // A run with no product or no output directory measures nothing it can report.
-    const missing = ['BASE_URL', 'KEYCLOAK_URL', 'KEYCLOAK_ADMIN_PASSWORD', 'STRESS_CURRENCY', 'STRESS_OUT']
-        .filter((name) => !__ENV[name]);
-
-    if (PRODUCTS.length === 0)
-        missing.push('STRESS_PRODUCTS');
+    // A run with no journey or no output directory measures nothing it can report.
+    const missing = ['BASE_URL', 'KEYCLOAK_URL', 'KEYCLOAK_ADMIN_PASSWORD', 'STRESS_OUT']
+        .filter((name) => !__ENV[name])
+        .concat(unconfigured());
 
     if (missing.length > 0)
         fail(`Stress run is not configured: missing ${missing.join(', ')}`);
@@ -237,11 +219,11 @@ export function setup() {
     const admin = adminHeaders();
 
     // The client every user signs in through, and whose service account
-    // restocks. Made here rather than in realm-export.json, as the SLO run's
-    // is: a deployment's realm must never carry a password-grant client.
+    // prepares the journey. Made here rather than in realm-export.json, as the
+    // SLO run's is: a deployment's realm must never carry a password-grant client.
     const client = ensureClient(realm, admin);
     const api = one(http.get(`${realm}/clients?clientId=commerce-api`, admin), 'commerce-api client');
-    const ordersWrite = roleOf(realm, admin, api.id, 'orders:write');
+    const held = roleOf(realm, admin, api.id, USER_ROLE);
 
     // Before the passwords are reset, so each is stored at the cheap hash.
     const policy = hashPolicy(http.get(realm, admin).json('passwordPolicy'));
@@ -252,7 +234,7 @@ export function setup() {
 
     // A fresh admin token a batch: the master realm's lasts a minute, and a level's users can take longer.
     for (let first = 1; first <= USERS; first += 25)
-        ensureUsers(realm, adminHeaders(), api.id, ordersWrite, userPassword, first, Math.min(first + 24, USERS));
+        ensureUsers(realm, adminHeaders(), api.id, held, userPassword, first, Math.min(first + 24, USERS));
 
     const secret = http.get(`${realm}/clients/${client.id}/client-secret`, adminHeaders()).json('value');
     const service = tokenRequest({ grant_type: 'client_credentials', client_id: 'stress-run', client_secret: secret });
@@ -260,7 +242,15 @@ export function setup() {
     if (service.status !== 200)
         fail(`service-account token returned ${service.status}: ${service.body}`);
 
-    restock(service.json('access_token'));
+    const refusal = refusalBefore(service.json('access_token'), {
+        steps: STEPS,
+        rampSeconds: RAMP_SECONDS,
+        holdSeconds: HOLD_SECONDS,
+        warmupSeconds: WARMUP_SECONDS,
+    });
+
+    if (refusal !== null)
+        fail(refusal);
 
     return { password: userPassword, secret, policy: policy.restore, startedAt: Date.now() };
 }
@@ -318,7 +308,7 @@ function roleOf(realm, admin, clientId, name) {
     return { id: response.json('id'), name: response.json('name') };
 }
 
-// Confidential, so its service account can hold inventory:admin, and with
+// Confidential, so its service account can hold SERVICE_ROLE, and with
 // direct grants on, so a VU signs in with a password as no browser does: the
 // run measures the platform behind the token, not a login page.
 function ensureClient(realm, admin) {
@@ -347,17 +337,17 @@ function ensureClient(realm, admin) {
     // Granting a held role changes nothing, so this is safe on every run.
     const granted = http.post(
         `${realm}/users/${account}/role-mappings/clients/${api.id}`,
-        JSON.stringify([roleOf(realm, admin, api.id, 'inventory:admin')]),
+        JSON.stringify([roleOf(realm, admin, api.id, SERVICE_ROLE)]),
         admin);
 
     if (granted.status !== 204)
-        fail(`granting inventory:admin returned ${granted.status}`);
+        fail(`granting ${SERVICE_ROLE} returned ${granted.status}`);
 
     return client;
 }
 
 // Made once, then found: a second run resets each password and grants what is
-// already held. A Keycloak user's id is a GUID, which is the `sub` an order's
+// already held. A Keycloak user's id is a GUID, which is the `sub` a row's
 // owner is bound from.
 function ensureUsers(realm, admin, apiId, role, password, first, last) {
     const names = [];
@@ -398,37 +388,6 @@ function ensureUsers(realm, admin, apiId, role, password, first, last) {
 
     if (refused.length > 0)
         fail(`preparing users ${first}-${last}: ${refused.length} calls refused, the first ${refused[0].status}`);
-}
-
-// Each product must cover its share of every order the staircase could
-// place, or the saga cancels orders out_of_stock after their 200. A product
-// short of it is set to an absolute count, so a repeat sets the same one; one
-// that already covers it is left as it is.
-function restock(token) {
-    const auth = { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } };
-    const needed = Math.ceil(
-        maxOrders(STEPS, RAMP_SECONDS, HOLD_SECONDS, SHORTEST_SESSION_SECONDS, ORDER_SHARE, WARMUP_SECONDS) /
-        PRODUCTS.length);
-    const available = (product) =>
-        Number(http.get(`${BASE_URL}/api/v1/inventory/stock/${product}`, auth).json('available'));
-
-    for (const product of PRODUCTS) {
-        if (available(product) >= needed)
-            continue;
-
-        // A level's top can need more than STOCK of one product.
-        const put = http.put(`${BASE_URL}/api/v1/inventory/stock/${product}`,
-            JSON.stringify({ onHand: Math.max(STOCK, needed) }), auth);
-
-        // A command with no value answers 204 (§10.5's ToHttpResult); the read below is the real check.
-        if (put.status !== 204)
-            fail(`restocking ${product} returned ${put.status}: ${put.body}`);
-
-        const after = available(product);
-
-        if (!(after >= needed))
-            fail(`product ${product} has ${after} available and the staircase can order ${needed} of it`);
-    }
 }
 
 // Per VU, since each VU has its own runtime: the user's tokens and when they lapse.
@@ -519,10 +478,6 @@ function think() {
     sleep(THINK_MIN_SECONDS + (Math.random() * (THINK_MAX_SECONDS - THINK_MIN_SECONDS)));
 }
 
-function pick(list) {
-    return list[Math.floor(Math.random() * list.length)];
-}
-
 // A body is kept only where the session reads it, the listing's: k6 still
 // reads every byte off the wire, so the timings are unchanged, but no VU holds
 // or copies a response it never looks at.
@@ -543,66 +498,10 @@ function call(op, method, path, body, token, expected, responseType = 'none') {
     return response;
 }
 
-const ADDRESS = JSON.stringify({
-    line1: '1 Example Street',
-    line2: null,
-    city: 'London',
-    postalCode: 'EC1A 1BB',
-    country: 'GB',
-});
-
-// One session: what a signed-in shopper does on a visit. Every request goes
-// through the gateway, as the web client's do.
+// One visit of journey.js's, with the request, the pause and the token it is
+// made of. k6 looks for a scenario's `exec` among this module's own exports.
 export function session(data) {
-    // The listing is anonymous, as a visitor's first page is.
-    const listing = call('listing', 'GET', '/api/v1/catalog/products?limit=20', null, null, [200], 'text');
-    think();
-
-    const listed = listing.status === 200 ? (listing.json('items') || []).map((item) => item.productId) : [];
-    const views = 1 + Math.floor(Math.random() * PRODUCT_VIEWS_MAX);
-
-    for (let i = 0; i < views && listed.length > 0; i++) {
-        call('product', 'GET', `/api/v1/catalog/products/${pick(listed)}`, null, null, [200]);
-        think();
-    }
-
-    const token = bearer(data);
-
-    // Nothing past the listing is reachable without a token; the failure is already counted.
-    if (!token) {
-        think();
-        return;
-    }
-
-    // A first visit has no saved address, and saves one.
-    const saved = call('address_read', 'GET', '/bff/v1/saved-address', null, token, [200, 404]);
-
-    if (saved.status === 404)
-        call('address_save', 'PUT', '/bff/v1/saved-address', ADDRESS, token, [200]);
-
-    think();
-
-    const product = pick(PRODUCTS);
-    call('quote', 'POST', '/bff/v1/checkout/quote', JSON.stringify({
-        currency: __ENV.STRESS_CURRENCY,
-        lines: [{ productId: product, quantity: 1 }],
-    }), token, [200]);
-    think();
-
-    if (Math.random() >= ORDER_SHARE)
-        return;
-
-    // PlaceOrderCommand's wire shape, as slo.js's placeOrder sends it; 200 is the success.
-    call('order', 'POST', '/api/v1/orders', JSON.stringify({
-        commandId: uuid(),
-        items: [{ productId: product, quantity: 1 }],
-        shippingAddress: JSON.parse(ADDRESS),
-        currency: __ENV.STRESS_CURRENCY,
-    }), token, [200]);
-    think();
-
-    call('my_orders', 'GET', '/bff/v1/orders?limit=10', null, token, [200]);
-    think();
+    visit({ call, think, token: () => bearer(data) });
 }
 
 function promScalar(expr, atMs) {
@@ -685,15 +584,6 @@ function hex(bytes) {
     return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// A version-4 UUID, as slo.js builds one, so an order is never a replay of another.
-function uuid() {
-    const b = new Uint8Array(randomBytes(16));
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    const h = hex(b.buffer);
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
-
 // What summarise.mjs reads: the run's own clock and plan, and every per-step
 // figure the thresholds above named. Of setup()'s data only its finishing time
 // is read, which is when the scenario's stages start; the rest holds this
@@ -736,9 +626,8 @@ export function handleSummary(data) {
             rampSeconds: RAMP_SECONDS,
             holdSeconds: HOLD_SECONDS,
             warmupSeconds: WARMUP_SECONDS,
-            orderShare: ORDER_SHARE,
+            journey: JOURNEY,
             thinkSeconds: [THINK_MIN_SECONDS, THINK_MAX_SECONDS],
-            products: PRODUCTS.length,
             abortErrorRate: ABORT_ERROR_RATE,
             generator: GENERATOR,
         },

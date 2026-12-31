@@ -18,7 +18,7 @@ test('the summary names the commit of the checkout holding summarise.mjs, not of
         // A run that reached no step queries Prometheus for nothing, so an unreachable PROM_URL changes nothing.
         writeFileSync(join(elsewhere, 'raw.json'),
             JSON.stringify({
-                plan: { steps: [], rampSeconds: 30, holdSeconds: 60, orderShare: 0.2, products: 1 },
+                plan: { steps: [], rampSeconds: 30, holdSeconds: 60, journey: 'none' },
                 steps: [],
                 startedAt: 0,
                 endedAt: 0,

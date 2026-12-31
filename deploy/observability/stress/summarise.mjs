@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OUTCOMES } from './outcomes.js';
 import {
     DEFAULT_PROM_URL,
     LOCK_WAITS_READ,
@@ -176,10 +177,11 @@ async function serverRow(window, range) {
         query('queue depth', `topk(5, max by (queue) (max_over_time(${WORK_QUEUES}[${range}])))`, end),
     ]);
 
-    const placed = await scalar('orders.placed', `sum(increase(orders_placed_total[${range}]))`, end);
     const gateway = await scalar('gateway p95', gatewayP95(range), end);
-    const confirmed = await scalar(
-        'orders confirmed', `sum(increase(orders_fulfilment_duration_seconds_count[${range}]))`, end);
+    const outcomes = {};
+
+    for (const { name, query: expression } of OUTCOMES)
+        outcomes[name] = await scalar(name, expression(range), end);
 
     return {
         ...services,
@@ -202,14 +204,7 @@ async function serverRow(window, range) {
             `(rate(messaging_delivery_lag_seconds_bucket{service_name="Web.Bff"}[${range}])))`, end),
         bffUnattributed: await scalar('bff.orders.unattributed',
             `max(max_over_time(bff_orders_unattributed_seconds[${range}]))`, end),
-        fulfilmentP95: await scalar('orders.fulfilment.duration p95',
-            `histogram_quantile(0.95, sum by (le) (rate(orders_fulfilment_duration_seconds_bucket[${range}])))`, end),
-        placed,
-        confirmedShare: placed > 0 && confirmed !== null ? confirmed / placed : null,
-        shippingOverdue: await scalar('shipping.shipments.overdue',
-            `max(max_over_time(shipping_shipments_overdue_seconds[${range}]))`, end),
-        notificationsOverdue: await scalar('notifications.overdue',
-            `max(max_over_time(notifications_overdue_seconds[${range}]))`, end),
+        outcomes,
         // The share of time each consumed queue could hand a message straight to a consumer: low is a consumer
         // that cannot keep up. A queue nobody consumes has nothing to say here.
         leastUtilised: (await query('consumer utilisation', 'bottomk(5, min by (queue) ' +
@@ -396,7 +391,7 @@ function markdown(s) {
         `- Staircase ${s.plan.steps.join(', ')} VUs, ${s.plan.rampSeconds} s ramps, ${s.plan.holdSeconds} s holds` +
             (s.plan.warmupSeconds > 0 ? `, after a ${s.plan.warmupSeconds} s warm-up at ${s.plan.steps[0]} VUs` : '') +
             '; ' +
-            `${percent(s.plan.orderShare)} of sessions order, over ${s.plan.products} products`,
+            (s.plan.journey ?? 'no journey recorded'),
         '',
         `**${s.verdict}**`,
         '',
@@ -433,12 +428,12 @@ function markdown(s) {
         '## Server',
         '',
         '| Step | outbox oldest s, middle → end | queued, middle → end | error queues | delivery lag p95 s | ' +
-            'BFF lag p95 s | fulfilment p95 s | confirmed | shipping overdue s | notifications overdue s |',
-        '|---|---|---|---|---|---|---|---|---|---|',
+            `BFF lag p95 s |${OUTCOMES.map((o) => ` ${o.heading} |`).join('')}`,
+        `|---|---|---|---|---|---|${OUTCOMES.map(() => '---|').join('')}`,
         ...s.steps.map((r) => `| ${r.step} | ${seconds(r.outboxMiddle)} → ${seconds(r.outboxEnd)} | ` +
             `${ms(r.queueMiddle)} → ${ms(r.queueEnd)} | ${ms(r.errorQueues)} | ${seconds(r.deliveryLagP95)} | ` +
-            `${seconds(r.bffLagP95)} | ${seconds(r.fulfilmentP95)} | ${percent(r.confirmedShare)} | ` +
-            `${seconds(r.shippingOverdue)} | ${seconds(r.notificationsOverdue)} |`),
+            `${seconds(r.bffLagP95)} |` +
+            OUTCOMES.map((o) => ` ${r.outcomes[o.name] === null ? '—' : o.format(r.outcomes[o.name])} |`).join('')),
         '',
         'Slowest request types (p95 s), deepest queues, the consumed queues least able to hand a message',
         'straight to a consumer, and the services with the most work waiting for a thread (peak items) and the',
