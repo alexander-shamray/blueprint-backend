@@ -11,8 +11,8 @@ namespace Common.Infrastructure.Tests;
 
 /// <summary><see cref="SourceExchangeFilter{T}"/> on a real broker, where a delivery names its exchange.</summary>
 /// <remarks>
-/// Each test names its own exchanges under the <c>payments-</c> prefix, the one <c>payments-svc</c> may bind. The
-/// delayed routes need ADR-021's plugin, which this stock image lacks, so Ordering's and Payments' suites hold them.
+/// Each test names its own exchanges under the <c>bff-</c> prefix, the one <c>bff-svc</c> may bind. The
+/// delayed routes need ADR-021's plugin, which this stock image lacks, so the suite of a service that schedules holds them.
 /// </remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)
@@ -63,9 +63,9 @@ public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)
         {
             string run = Guid.NewGuid().ToString("N");
             return new(
-                $"payments-source-check-{run}",
-                $"payments-source-granted-{run}",
-                $"payments-source-forged-{run}");
+                $"bff-source-check-{run}",
+                $"bff-source-granted-{run}",
+                $"bff-source-forged-{run}");
         }
     }
 

@@ -37,28 +37,27 @@ public sealed class RedisAclTests(RedisFixture fixture)
         await using ConnectionMultiplexer connection = await ConnectAsAsync("aclpeer-svc", "aclpeer:*");
 
         RedisServerException refused = await Should.ThrowAsync<RedisServerException>(
-            () => connection.GetDatabase().StringGetAsync("Ordering.Api:cache:x"));
+            () => connection.GetDatabase().StringGetAsync("Another.Api:cache:x"));
         refused.Message.ShouldStartWith("NOPERM");
     }
 
     [Fact]
     public void Every_service_user_in_users_conf_carries_the_rules_these_cases_prove()
     {
-        // The rules are read from Catalog's line; a second service granted otherwise would be proved by nothing.
-        string[] users = [.. DocumentedRedisGrant.UserLines()];
-        users.Length.ShouldBeGreaterThan(1, "a file read as one user or none proves nothing about the rest");
-        foreach (string line in users)
+        // The rules are read from the example's line; a service granted otherwise would be proved by nothing.
+        ILookup<bool, string> users = DocumentedRedisGrant.UserLines()
+            .ToLookup(l => l.StartsWith("user default ", StringComparison.Ordinal));
+
+        // The health checks' user is always there, so a file read as holding none was not read. No service may be left.
+        users[true].ShouldHaveSingleItem();
+        foreach (string line in users[false])
             DocumentedRedisGrant.RulesOf(line).ShouldBe(DocumentedRedisGrant.Rules(), line);
     }
 
     [Fact]
-    public void The_outside_service_example_carries_the_platform_s_rules_on_its_own_prefix()
-    {
+    public void The_outside_service_example_logs_nobody_in_and_keeps_to_its_own_prefix() =>
         // ADR-288: an adopter's copy differs from the example by its names alone, so the example is the grant.
-        string line = OutsideServiceLine();
-        line.ShouldStartWith("user loyalty-svc on ~Loyalty.Api:* ");
-        DocumentedRedisGrant.RulesOf(line).ShouldBe(DocumentedRedisGrant.Rules());
-    }
+        DocumentedRedisGrant.OutsideServiceLine().ShouldStartWith("user loyalty-svc on ~Loyalty.Api:* ");
 
     [Fact]
     public async Task An_outside_service_s_user_mounted_as_Compose_mounts_it_reaches_its_own_keys_alone()
@@ -68,7 +67,7 @@ public sealed class RedisAclTests(RedisFixture fixture)
         File.ReadLines(DocumentedRedisGrant.PathOf("users.conf"))
             .Single(l => l.StartsWith("include ", StringComparison.Ordinal)).ShouldBe($"include {outside}*.conf");
         // The example logs nobody in, so it takes the password an adopter adds after `on`.
-        string user = OutsideServiceLine().Replace(" on ", " on >s3cret ", StringComparison.Ordinal) + "\n";
+        string user = DocumentedRedisGrant.OutsideServiceLine().Replace(" on ", " on >s3cret ", StringComparison.Ordinal) + "\n";
 
         await using RedisContainer redis = new RedisBuilder(ComposeImage.Of("redis-coordination"))
             .WithResourceMapping(
@@ -88,13 +87,9 @@ public sealed class RedisAclTests(RedisFixture fixture)
         await database.StringSetAsync("Loyalty.Api:own", "1");
         ((string?)await database.StringGetAsync("Loyalty.Api:own")).ShouldBe("1");
         RedisServerException refused = await Should.ThrowAsync<RedisServerException>(
-            () => database.StringGetAsync("Catalog.Api:cache:x"));
+            () => database.StringGetAsync("Another.Api:cache:x"));
         refused.Message.ShouldStartWith("NOPERM");
     }
-
-    private static string OutsideServiceLine() =>
-        File.ReadLines(DocumentedRedisGrant.PathOf("outside-service.conf"))
-            .Single(l => l.StartsWith("user ", StringComparison.Ordinal));
 
     private async Task<ConnectionMultiplexer> ConnectAsAsync(string user, string keys)
     {
