@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The gates that judge the tree a removal left: each passes on it, then fails on a mistake planted for it (ADR-447).
 
-Run after remove_service.py, in a tree you can throw away, then with --charts (Helm 3) and, once built, with --built
-and --containers.
+Run after remove_service.py in a throwaway tree, then with --charts (Helm 3) and, once built, --built and --containers.
 """
 
 from __future__ import annotations
