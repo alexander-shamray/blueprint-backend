@@ -60,8 +60,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     };
 
     /// <summary>The service a suite runs beside the gateway in a second composite host.</summary>
-    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers. A tree without it has
-    /// Catalog's, whose one queue is fed by Inventory and awaited by no suite here.</remarks>
+    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers. A tree without it
+    /// (ADR-439) has Catalog's, whose one queue is fed by Inventory and awaited by no suite here.</remarks>
     public static string Second { get; } =
         HostTable.All.Any(row => row.Key == "notifications-api") ? "notifications-api" : "catalog-api";
 
