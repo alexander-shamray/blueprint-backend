@@ -11,7 +11,7 @@ python tools/remove-service/remove_service.py Yankee
 
 | | |
 |---|---|
-| `name` | The service as it is spelt under `src/Services`, PascalCase. `Catalog` is refused: every render copies it |
+| `name` | The service as it is spelt under `src/Services`, PascalCase |
 | `--dry-run` | Print what would be deleted and edited, and what still names the service, and change nothing |
 | `--repo-root` | Defaults to this script's repository |
 
@@ -88,6 +88,14 @@ line is read as complete when files went unread.
 - **A test project whose every file needs the service is refused**, since
   removing it would leave a suite that proves nothing.
 
+- **Catalog leaves the scaffold its template**
+  ([ADR-446](../../docs/backend-architecture/adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)).
+  What a render copies moves to `tools/new-service/template/`, which
+  [the scaffold's README](../new-service/README.md) describes, and a render there is byte for byte the one it was.
+- **The last service leaves an empty `src/Services/.gitkeep`**, because the composite image and several suites read
+  that directory and git keeps no empty one.
+- **The secret scan's allow-list loses each entry whose literal went**, and keeps each whose literal stands, one under
+  the service's own heading included. The scan refuses an entry that matches nothing.
 - **The service leaves the lists of holders an erasure request waits for**
   (ADR-092): Compose's, the composite form's, the Helm smoke's and Privacy's
   test factory's. A deployment's own `privacy.responders` is its values file's,
@@ -95,9 +103,9 @@ line is read as complete when files went unread.
 - **The composite form's stress override loses the keys of its hosts.**
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
-service under `src/Services` but the template, and then all of them together, one run
-of the tool after another. A service that has to wait for its tests goes in its `PENDING`,
-which is empty and which holds the combined case back while it is not.
+service under `src/Services` but those its `PENDING` names, and then all of them together, one run
+of the tool after another. `PENDING` holds a service whose removal alone leaves a suite that does not build or pass,
+which is Catalog today: the composite suite's fixture uses its types.
 
 ## What it does not do
 

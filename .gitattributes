@@ -12,6 +12,8 @@
 # already are, so this renormalises nothing — and checks out CRLF everywhere,
 # which is what .editorconfig has always asked for.
 *.cs text eol=crlf
+# The scaffold's template once a fork has removed Catalog (ADR-446): it renders C#, so it keeps C#'s endings.
+*.cs.tmpl text eol=crlf
 
 # Two file types override the rule above, and neither is a preference.
 # A CRLF shebang makes the kernel look for an interpreter named `python3\r` —

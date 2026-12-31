@@ -22,7 +22,8 @@ import shared_tests
 import new_service
 from new_service import Names, ScaffoldError, plan as render_plan, apply as render_apply
 from scaffold import composite
-from scaffold.verify import SCAN_GATE
+from scaffold.template import FROZEN, SUFFIX
+from scaffold.verify import SCAN_ALLOW_LIST, SCAN_GATE, load_scan_gate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 README = REPO_ROOT / "tools" / "new-service" / "README.md"
@@ -467,10 +468,6 @@ class RefusalTests(unittest.TestCase):
         (self.root / "src" / "Services" / "Yankee").mkdir(parents=True)
         (self.root / "src" / "Services" / "Catalog").mkdir()
 
-    def test_the_template_is_refused(self):
-        with self.assertRaisesRegex(ScaffoldError, "scaffold's template"):
-            remove_service.plan(self.root, "Catalog")
-
     def test_a_service_that_is_not_there_is_refused(self):
         with self.assertRaisesRegex(ScaffoldError, "does not exist"):
             remove_service.plan(self.root, "Xray")
@@ -889,8 +886,6 @@ class KeptProtoTests(unittest.TestCase):
 
     def test_every_proto_a_project_of_the_real_tree_links_is_there_after_any_removal(self):
         for name in shared_tests.service_names(REPO_ROOT):
-            if name == remove_service.TEMPLATE:
-                continue
             with self.subTest(removed=name):
                 rendered = remove_service.plan(REPO_ROOT, name)
                 gone = [path for path in rendered.deleted if (REPO_ROOT / path).is_dir()]
@@ -961,21 +956,14 @@ class RemainingListTests(unittest.TestCase):
 class CaseTests(unittest.TestCase):
     """What CI removes, read from the tree."""
 
-    def test_every_service_but_the_template_is_removed_alone_and_then_with_the_rest(self):
-        services = [name for name in shared_tests.service_names(REPO_ROOT) if name != remove_service.TEMPLATE]
+    def test_every_service_is_removed_with_the_rest_and_each_but_the_pending_alone(self):
+        services = shared_tests.service_names(REPO_ROOT)
         self.assertGreater(len(services), 1)
+        self.assertLess(cases.PENDING, set(services))
 
         removed = [case["services"] for case in cases.cases(REPO_ROOT)]
 
-        self.assertEqual(removed, [*services, " ".join(services)])
-
-    def test_a_pending_service_is_not_removed_and_holds_the_combined_case_back(self):
-        pending = mock.patch.object(cases, "PENDING", frozenset({"Zulu"}))
-        with tempfile.TemporaryDirectory() as directory, pending:
-            for name in ("Catalog", "Yankee", "Zulu"):
-                (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
-
-            self.assertEqual([case["services"] for case in cases.cases(Path(directory))], ["Yankee"])
+        self.assertEqual(removed, [*(name for name in services if name not in cases.PENDING), " ".join(services)])
 
     def test_a_service_added_later_is_in_both_kinds_of_case_with_no_edit(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -983,7 +971,105 @@ class CaseTests(unittest.TestCase):
                 (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
 
             removed = [case["services"] for case in cases.cases(Path(directory))]
-            self.assertEqual(removed, ["Yankee", "Zulu", "Yankee Zulu"])
+            self.assertEqual(removed, ["Yankee", "Zulu", "Catalog Yankee Zulu"])
+
+
+class TemplateTests(unittest.TestCase):
+    """Catalog's removal keeps what the scaffold renders from, and every render is the one it was (ADR-446)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._directory = tempfile.TemporaryDirectory()
+        cls.before = template_root(Path(cls._directory.name) / "before")
+        cls.after = Path(cls._directory.name) / "after"
+        shutil.copytree(cls.before, cls.after)
+        remove_service.apply(cls.after, remove_service.plan(cls.after, remove_service.TEMPLATE))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._directory.cleanup()
+
+    def test_catalog_is_gone_and_its_slice_is_not_kept(self):
+        self.assertFalse((self.after / "src/Services/Catalog").exists())
+        kept = [path for path in manifest(self.after / FROZEN) if "Product" in path]
+        self.assertEqual(kept, [])
+
+    def test_no_kept_file_is_one_a_build_or_a_restore_would_take(self):
+        names = list(manifest(self.after / FROZEN))
+        self.assertGreater(len(names), 50)
+        self.assertEqual([name for name in names if not name.endswith(SUFFIX) and name != "shared.json"], [])
+
+    def test_every_shape_renders_the_same_service_as_before(self):
+        for label, shape in SHAPES.items():
+            with self.subTest(shape=label):
+                before, after = (
+                    render_plan(root, PROBE, shape["port"], MIGRATION_ID, shape["host"], shape["pure_consumer"])
+                    for root in (self.before, self.after))
+                self.assertEqual(after.created, before.created)
+                self.assertEqual(set(after.updated), set(before.updated))
+
+    def test_a_removal_undoes_a_render_in_a_tree_without_catalog(self):
+        untouched = manifest(self.after)
+        for label, shape in SHAPES.items():
+            with self.subTest(shape=label):
+                root = Path(self._directory.name) / label.replace(" ", "-")
+                shutil.copytree(self.after, root)
+                render_into(root, PROBE, shape)
+
+                remove_service.apply(root, remove_service.plan(root, PROBE))
+
+                self.assertEqual(manifest(root), untouched)
+
+    def test_a_tree_with_neither_catalog_nor_what_it_left_is_refused(self):
+        root = Path(self._directory.name) / "neither"
+        shutil.copytree(self.after, root)
+        shutil.rmtree(root / FROZEN)
+
+        with self.assertRaisesRegex(ScaffoldError, "no template to render"):
+            render_into(root, PROBE, SHAPES["api"])
+
+    def test_the_last_service_leaves_its_directory_in_git(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            shutil.copytree(self.after, root)
+            for path in (root / "src/Services").iterdir():
+                if path.is_dir():
+                    shutil.rmtree(path)
+            render_into(root, PROBE, SHAPES["api"])
+
+            self.assertIn("src/Services/.gitkeep", remove_service.plan(root, PROBE).updated)
+        self.assertNotIn("src/Services/.gitkeep", remove_service.plan(REPO_ROOT, "Exchange").updated)
+
+
+class ScanTests(unittest.TestCase):
+    """§15.1's scan is as green after a removal as before it."""
+
+    def test_no_entry_is_left_for_a_literal_that_went_and_none_goes_whose_literal_stands(self):
+        gate = load_scan_gate(REPO_ROOT)
+        rules = {rule.id for rule in gate.RULES}
+        for name in shared_tests.service_names(REPO_ROOT):
+            with self.subTest(removed=name), tempfile.TemporaryDirectory() as directory:
+                rendered = remove_service.plan(REPO_ROOT, name)
+                doomed = tuple(f"{path}/" for path in rendered.deleted)
+                for source in (REPO_ROOT / SCAN_ALLOW_LIST).glob("*.txt"):
+                    text = rendered.updated.get(f"{SCAN_ALLOW_LIST}/{source.name}", source.read_text(encoding="utf-8"))
+                    (Path(directory) / source.name).write_text(text, encoding="utf-8", newline="")
+                entries, problems = gate.read_allowed(Path(directory), rules)
+                self.assertEqual(problems, [])
+                accepted = {entry.key() for entry in entries}
+                before, _ = gate.read_allowed(REPO_ROOT / SCAN_ALLOW_LIST, rules)
+
+                standing = set()
+                for relative in {entry.path for entry in [*before, *entries]} | set(rendered.updated):
+                    if relative in rendered.deleted or relative.startswith(doomed):
+                        continue
+                    text = rendered.updated.get(relative)
+                    if text is None:
+                        text = (REPO_ROOT / relative).read_text(encoding="utf-8")
+                    if not relative.startswith(SCAN_ALLOW_LIST):
+                        standing |= {finding.key() for finding in gate.scan_text(relative, text, gate.RULES)}
+
+                self.assertEqual(accepted, standing)
 
 
 class CommandLineTests(unittest.TestCase):
@@ -1033,10 +1119,10 @@ class CommandLineTests(unittest.TestCase):
         self.assertRegex(out, r"Not searched, so the list is not complete: \d+ not UTF-8")
 
     def test_a_refusal_is_one_line_on_stderr_and_exit_one(self):
-        code, out, err = self.run_main("Catalog", "--repo-root", str(self.base))
+        code, out, err = self.run_main("Xray", "--repo-root", str(self.base))
 
         self.assertEqual((code, out), (1, ""))
-        self.assertRegex(err, r"^remove_service\.py: Catalog is the scaffold's template")
+        self.assertRegex(err, r"^remove_service\.py: src/Services/Xray does not exist; .*\n$")
 
 
 if __name__ == "__main__":

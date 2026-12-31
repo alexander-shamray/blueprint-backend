@@ -25,6 +25,9 @@ holders that are left, the one suite that publishes Ordering's own event is remo
 projects reads the services from the tree. `PENDING` is empty, and `removal-build` removes Ordering, and every service
 but the template together.
 
+**Amended by [ADR-446](ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)**: the
+tool removes the template too, so the last case removes every service, and `PENDING` holds Catalog's removal alone.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

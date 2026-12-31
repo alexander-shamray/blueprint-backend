@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import API_HOST, TEMPLATE, Names, ScaffoldError, read, require_once, restore
 from .render import COMPOSE_DIR, COMPOSE_UNITS, HOST_IP, LOOPBACK, compose_included, compose_unit
+from .template import frozen
 
 COMPOSITE_ROOT = "src/Composite/Platform.Composite"
 COMPOSITE_PROJECT = f"{COMPOSITE_ROOT}/Platform.Composite.csproj"
@@ -25,8 +26,10 @@ COMPOSITE_FILES = (COMPOSITE_PROJECT, HOST_TABLE, COMPOSITE_DEFAULTS, COMPOSITE_
 LAST_ROW = '        new("gateway", GatewayApi::Program.Build)\n    ];\n'
 
 HOST_REFERENCE = re.compile(r'^    <ProjectReference Include="\.\.\\\.\.\\Services\\([^"]+)" Aliases="\w+" />$')
+ALIASED_REFERENCE = re.compile(r'^    <ProjectReference Include="[^"]+" Aliases="\w+" />$')
 EXTERN_ALIAS = re.compile(r"^extern alias (\w+);$")
 PROJECT_COPY = re.compile(r"^COPY src/Services/(\S+\.csproj) \S+/$")
+SHARED_PROJECT_COPY = re.compile(r"^COPY src/BuildingBlocks/\S+\.csproj \S+/$")
 EXPOSE = re.compile(r"^EXPOSE( \d+)+$")
 
 # composite.json holds comments, so it is edited as text: a host's subtree opens and closes at this indent.
@@ -35,6 +38,9 @@ HOST_CLOSE = "    }"
 DEFAULTS_TAIL = "\n  }\n}\n"
 ENDPOINT_PORT = re.compile(rf'"Url": "http://{HOST_IP}:(\d+)"')
 WORKER_PORT = re.compile(rf'"Health": {{ "Url": "http://{HOST_IP}:(\d+)" }}')
+# Where a worker's ports start in a tree that has none: above the block §14.1's first APIs take.
+FIRST_WORKER_PORT = 5107
+WORKER_SUBTREE = re.compile(r'^    "[a-z0-9-]+-worker": \{', re.MULTILINE)
 
 # The `composite` service's lines in its Compose file, each at the indent the file gives it.
 COMPOSITE_SERVICE = "  composite:"
@@ -50,18 +56,26 @@ def host_key(names: Names) -> str:
     return f"{names.lower}-{names.host.lower()}"
 
 
-def template_line(text: str, line: str, where: str) -> str:
-    """The template's own line in a shared file, required once; what is written is this, renamed."""
-    require_once(text, line, where)
+def template_line(repo_root: Path, text: str, line: str, where: str) -> str:
+    """The template's own line in a shared file, required once while Catalog is there; what is written is this, renamed."""
+    if not frozen(repo_root):
+        require_once(text, line, where)
     return line
 
 
 def insert_sorted(lines: list[str], entry: str, pattern: re.Pattern[str], where: str) -> None:
-    """One line into the run of lines a pattern matches, before the first that sorts after it."""
+    """One line into the run of lines a pattern matches, before the first that sorts after it.
+
+    With no service left the run is empty, and the line goes after the edge hosts' references.
+    """
     run = [(i, m.group(1)) for i, line in enumerate(lines) if (m := pattern.fullmatch(line))]
     key = pattern.fullmatch(entry).group(1)
     if any(existing == key for _, existing in run):
         raise ScaffoldError(f"{where} already holds `{entry.strip()}`")
+    if not run:
+        run = [(i, "") for i, line in enumerate(lines) if ALIASED_REFERENCE.fullmatch(line)]
+        if not run:
+            raise ScaffoldError(f"{where} has no line to place `{entry.strip()}` beside")
     at = next((i for i, existing in run if existing > key), run[-1][0] + 1)
     lines.insert(at, entry)
 
@@ -79,6 +93,7 @@ def update_project(repo_root: Path, names: Names, created: dict[str, str]) -> st
 
     text, newline = read(repo_root, COMPOSITE_PROJECT)
     reference = template_line(
+        repo_root,
         text,
         f'    <ProjectReference Include="..\\..\\Services\\{TEMPLATE}\\{TEMPLATE}.{API_HOST}\\'
         f'{TEMPLATE}.{API_HOST}.csproj" Aliases="{TEMPLATE}{API_HOST}" />',
@@ -91,8 +106,9 @@ def update_project(repo_root: Path, names: Names, created: dict[str, str]) -> st
 def update_host_table(repo_root: Path, names: Names) -> str:
     """The alias and the row, ahead of the gateway's."""
     text, newline = read(repo_root, HOST_TABLE)
-    alias = template_line(text, f"extern alias {TEMPLATE}{API_HOST};", HOST_TABLE)
+    alias = template_line(repo_root, text, f"extern alias {TEMPLATE}{API_HOST};", HOST_TABLE)
     row = template_line(
+        repo_root,
         text,
         f'        new("{TEMPLATE.lower()}-{API_HOST.lower()}", {TEMPLATE}{API_HOST}::Program.Build),\n',
         HOST_TABLE)
@@ -131,12 +147,13 @@ def update_defaults(repo_root: Path, names: Names, port: int | None) -> str:
     taken = {int(found) for found in ENDPOINT_PORT.findall(text)}
     if port is None:
         workers = [int(found) for found in WORKER_PORT.findall(text)]
-        if not workers:
+        if not workers and WORKER_SUBTREE.search(text):
             raise ScaffoldError(
-                f"{COMPOSITE_DEFAULTS} gives no worker a `Health` endpoint, so there is no port to allot "
-                f"this one beside")
+                f"{COMPOSITE_DEFAULTS} holds a worker and gives none a `Health` endpoint this script reads, so "
+                f"there is no port to allot this one beside")
         taken |= published_ports(repo_root)
-        port = next(candidate for candidate in range(max(workers) + 1, 65536) if candidate not in taken)
+        after = max(workers, default=FIRST_WORKER_PORT - 1) + 1
+        port = next(candidate for candidate in range(after, 65536) if candidate not in taken)
         endpoint = "Health"
     else:
         if port in taken:
@@ -163,6 +180,7 @@ def update_dockerfile(repo_root: Path, names: Names, port: int | None) -> str:
         API_HOST)
     copies = [
         template_line(
+            repo_root,
             text,
             f"COPY src/Services/{TEMPLATE}/{TEMPLATE}.{layer}/{TEMPLATE}.{layer}.csproj "
             f"src/Services/{TEMPLATE}/{TEMPLATE}.{layer}/",
@@ -174,6 +192,10 @@ def update_dockerfile(repo_root: Path, names: Names, port: int | None) -> str:
     run = [(i, m.group(1)) for i, line in enumerate(lines) if (m := PROJECT_COPY.fullmatch(line))]
     if any(path.startswith(f"{names.pascal}/") for _, path in run):
         raise ScaffoldError(f"{COMPOSITE_DOCKERFILE} already copies src/Services/{names.pascal}/ project files")
+    if not run:
+        run = [(i, "") for i, line in enumerate(lines) if SHARED_PROJECT_COPY.fullmatch(line)]
+        if not run:
+            raise ScaffoldError(f"{COMPOSITE_DOCKERFILE} copies no project file to place {names.pascal}'s after")
     at = next((i for i, path in run if path.split("/")[0] > names.pascal), run[-1][0] + 1)
     lines[at:at] = [names.rename(copy) for copy in copies]
 
@@ -228,6 +250,7 @@ def update_compose(repo_root: Path, names: Names, port: int | None, unit: str) -
     host = host_key(names)
     prefix = HOST_PREFIX.format(host=host)
     migrator = template_line(
+        repo_root,
         text,
         f"  {TEMPLATE.lower()}-migrator:\n"
         f"    extends: {{ file: {COMPOSE_UNITS}/{TEMPLATE.lower()}.yml, service: {TEMPLATE.lower()}-migrator }}\n"
@@ -235,6 +258,7 @@ def update_compose(repo_root: Path, names: Names, port: int | None, unit: str) -
         f"      sql: {{ condition: service_healthy }}\n",
         COMPOSITE_COMPOSE)
     wait = template_line(
+        repo_root,
         text,
         f"      {TEMPLATE.lower()}-migrator: {{ condition: service_completed_successfully }}\n",
         COMPOSITE_COMPOSE)
