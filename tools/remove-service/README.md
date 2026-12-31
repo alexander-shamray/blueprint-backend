@@ -44,8 +44,8 @@ line is read as complete when files went unread. Removing Catalog also leaves ou
 **A file may go on naming a removed sample service only where the name wires nothing.** That is so for
 ([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)):
 
-- a document, but for one that goes with an artefact: a runbook, a protocol, `docs/personal-data.md`, and the README
-  beside what is cut;
+- a document, but for one that goes with an artefact: a runbook whose alert goes, a protocol, `docs/personal-data.md`,
+  and the README beside what is cut;
 - a record kept as it was written;
 - this tool, the scaffold that renders from Catalog, and the harness;
 - a suite that makes up a tree or a row under the name, and proves the same without the service;
@@ -128,6 +128,17 @@ covers it.
   and a filter goes, with its output and its comment, once no leg reads it. Another filter loses its lines for a
   removed path. The integration shard that selects the service's suites goes, and so does its exclusion from the other
   shards, which then run what else it selected. `dependabot.yml` loses the removed directories.
+- **An alert goes when the removal takes the last source of a metric it reads**
+  ([ADR-448](../../docs/backend-architecture/adr/ADR-448-a-removed-service-takes-the-alerts-only-it-could-raise-3032-amending-adr-447.md)),
+  and so does a dashboard panel. An alert that waits for its signal has no source, so it goes by the service's name at
+  the front of its metric. With an alert go its promtool cases, its runbook, where no other alert names that one, and
+  the runbook's game-day script or reason for having none. A link to a deleted runbook from one that stays becomes
+  plain text.
+- **`deploy/observability/removed-runbooks.txt` lists the deleted runbooks** the observability chapter still names, and
+  the observability gate excuses those. Take a runbook out of the chapter and the gate asks for its line to go too.
+- **An alert, a runbook or a panel that serves every service stays**, with a sample service as its example. The SLO and
+  stress runs stay too, though they load a shop that is gone, and so do the game days' own suites, of which `coverage`
+  alone is kept green.
 
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate

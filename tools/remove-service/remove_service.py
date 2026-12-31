@@ -48,6 +48,7 @@ from scaffold.render import (  # noqa: E402
 from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
+from alert_files import without_alerts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
 from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
@@ -593,15 +594,17 @@ def plan(repo_root: Path, name: str) -> Plan:
     for source, to in rendered.moved.items():
         rendered.updated[to] = restore(*read(repo_root, source))
     rendered.updated.update(without_ci(repo_root, names, rendered.deleted))
+    alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
+    rendered.updated.update(alerts)
     updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
-    rendered.updated.update(without_allowed_entries(repo_root, names, shared))
+    rendered.updated.update(without_allowed_entries(repo_root, names, [*shared, *procedures]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *unlinked])
+    rendered.deleted.extend([*shared, *unlinked, *procedures])
     return rendered
 
 
