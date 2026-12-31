@@ -51,6 +51,7 @@ from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from alert_files import without_alerts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
+from load_files import without_load_runs  # noqa: E402
 from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
 from realm_files import without_realm  # noqa: E402
 from route_files import without_routes  # noqa: E402
@@ -603,15 +604,17 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(accounts)
     alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
     rendered.updated.update(alerts)
+    journeys, runs = without_load_runs(repo_root, names, rendered.updated)
+    rendered.updated.update(journeys)
     updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
-    rendered.updated.update(without_allowed_entries(repo_root, names, [*shared, *procedures, *policies]))
+    rendered.updated.update(without_allowed_entries(repo_root, names, [*shared, *procedures, *policies, *runs]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *unlinked, *procedures, *policies])
+    rendered.deleted.extend([*shared, *unlinked, *procedures, *policies, *runs])
     return rendered
 
 

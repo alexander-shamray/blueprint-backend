@@ -535,6 +535,9 @@ deploy/observability/        §13.8's dashboards, §13.6's alert rules and
                              list self-clearing instead of a list of alerts
                              nobody ever turned on. It reaches no Prometheus
                              and does not validate rule syntax, and says so.
+                             Each load run is an engine and a `journey.js`,
+                             which is the shop's, and check.py holds that to
+                             the routes and the series there are (ADR-450).
                              `Dockerfile` is the loaded rules and the
                              dashboards as a published image (ADR-279)
 deploy/objectstore/          §10.8's permissions asked of a deployed store.
