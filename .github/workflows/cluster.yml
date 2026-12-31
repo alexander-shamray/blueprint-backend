@@ -1,7 +1,8 @@
 name: Cluster
 
-# `run` starts a throwaway cluster, installs a service on it from its own chart and rolls it by deploy.yml's steps;
-# tools/cluster/README.md owns what a pass proves and why a change to a service's source waits for the schedule.
+# `run` starts a throwaway cluster, installs a service on it from its own chart and rolls it by deploy.yml's steps, and
+# `releases` starts another with every release on it. tools/cluster/README.md owns what a pass of each proves and why a
+# change to a service's source waits for the schedule.
 on:
   pull_request:
     paths:
@@ -9,8 +10,7 @@ on:
       - '.github/workflows/cluster.yml'
       - '.github/workflows/helm.yml'
       - 'deploy/workflow_paths/**'
-      - 'deploy/helm/common/**'
-      - 'deploy/helm/payments/**'
+      - 'deploy/helm/**'
       - 'deploy/canary/**'
       - 'deploy/compose/otel/config.yaml'
       - '.github/workflows/deploy.yml'
@@ -21,8 +21,7 @@ on:
       - '.github/workflows/cluster.yml'
       - '.github/workflows/helm.yml'
       - 'deploy/workflow_paths/**'
-      - 'deploy/helm/common/**'
-      - 'deploy/helm/payments/**'
+      - 'deploy/helm/**'
       - 'deploy/canary/**'
       - 'deploy/compose/otel/config.yaml'
       - '.github/workflows/deploy.yml'
@@ -84,10 +83,33 @@ jobs:
       - name: Install a service on a cluster, ask it and roll it
         run: python tools/cluster/cluster.py run
 
+  releases:
+    needs: suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Build every image from the layer cache
+        env:
+          LAYER_CACHE: ghcr.io/${{ github.repository }}/compose-cache
+        run: bash .github/pipeline-gate/compose_build.sh deploy/compose/docker-compose.yml
+
+      - name: Install every release, walk an order, dial past the policies and restore the databases
+        run: python tools/cluster/releases.py
+
   # A red push is main-red.yml's to file and a schedule's is not. Its own job, with no checkout, so the grant is spent
   # where nothing from the tree runs (ADR-197).
   file:
-    needs: [suite, run]
+    needs: [suite, run, releases]
     if: >-
       always() && github.event_name == 'schedule' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -121,8 +143,9 @@ jobs:
           ## What to do
 
           The log names the step that failed and prints the cluster's pods, warnings and logs.
-          \`py -3.14 tools/cluster/cluster.py run\` repeats it on a developer's machine. Dispatch the
-          workflow once it is mended, and close this issue on its green run.
+          \`py -3.14 tools/cluster/cluster.py run\` repeats the \`run\` job on a developer's machine and
+          \`py -3.14 tools/cluster/releases.py\` the \`releases\` job. Dispatch the workflow once it is
+          mended, and close this issue on its green run.
 
           ## Severity
 

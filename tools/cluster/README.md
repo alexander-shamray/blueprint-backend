@@ -1,22 +1,24 @@
 # The cluster run
 
 The charts are rendered by [`deploy/helm/smoke.sh`](../../deploy/helm/README.md), which reaches no cluster. This tool
-starts one, installs a service on it from the repository's own chart and images, asks that service for something, and
-rolls it by the steps `.github/workflows/deploy.yml` runs. It is short-lived: a run removes what it made. This README
-owns what a pass proves and what it does not.
+starts one, in one of two runs. `cluster.py` installs a service from the repository's own chart and images, asks it for
+something, and rolls it by the steps `.github/workflows/deploy.yml` runs. `releases.py` installs every release, walks
+an order through them, tries the network policies and loses the databases' server to restore it. A run is short-lived:
+it removes what it made. This README owns what a pass of each proves and what it does not.
 
 ```bash
 py -3.14 tools/cluster/cluster.py run          # start, install, ask, roll, remove
-py -3.14 tools/cluster/cluster.py run --keep   # leave a cluster that passed running
-py -3.14 tools/cluster/cluster.py down         # remove a kept one
+py -3.14 tools/cluster/releases.py             # every release: install, order, policies, restore, remove
+py -3.14 tools/cluster/cluster.py run --keep   # leave a cluster that passed; releases.py takes --keep too
+py -3.14 tools/cluster/cluster.py down         # remove a kept one, of either run
 cd tools/cluster && py -3.14 -m unittest       # the suite; needs no Docker
 ```
 
 It needs Docker, `git`, `bash`, `helm` and `kubectl` on `PATH`, and nothing else: on Windows the `bash` is the one
-beside `git`, and Kubernetes is k3s in one privileged container, whose
-version is `K3S` in `cluster.py`. The container is `blueprint-cluster`, so a machine runs one at a time, and a second
-run refuses rather than replacing it. The API is published on loopback, on a port Docker picks. The images a run builds
-stay in Docker, so the next one builds from their layers.
+beside `git`, and Kubernetes is k3s in one privileged container, whose version is `K3S` in `cluster.py`. The container
+is `blueprint-cluster`, so a machine runs one of either at a time, and a second run refuses rather than replacing it.
+The API is published on loopback, on a port Docker picks. The images a run builds stay in Docker, so the next one
+builds from their layers.
 
 Helm is the major version `deploy.yml` pins, and a run refuses any other. Under Helm 4 the promotion fails: it applies
 on the server, where the autoscaler's floor the rollout patched is another manager's field.
@@ -28,7 +30,7 @@ stores' certificate is signed by:
 kubectl --kubeconfig artifacts/cluster/kubeconfig get pods -A
 ```
 
-## What a run does
+## What `cluster.py run` does
 
 1. Builds the service, its migrator, the broker and Keycloak from Compose's own model, under a project and a tag of its
    own, and takes SQL Server's and the collector's images from the same model. It builds the service and its migrator a
@@ -81,7 +83,7 @@ one stall on a busy runner can double it: a good release was rolled back at 0.17
 reads over two seconds, so it is refused as before. `canary.json` itself keeps its floor, because a production rung is
 read over nine minutes. The weights and every other threshold are the plan's.
 
-## What a pass proves, and what it does not
+## What a pass of it proves, and what it does not
 
 The API server accepts the chart's manifests under the `restricted` Pod Security posture, the migration hook runs before
 the pods, and the autoscaler's minimum of replicas becomes ready. Every store is dialled over TLS, with nothing named
@@ -93,7 +95,7 @@ the queries the verdict rests on match the series a collector on Compose's confi
 
 It does not prove that:
 
-- the policies refuse anything, since nothing here tries an edge they close;
+- the policies refuse anything, since nothing here tries an edge they close (`releases.py` does);
 - §7.1's two database logins are enough, since both Secrets hold `sa`, as on Compose;
 - the earlier release runs on the later one's schema, unless the last change to the service brought a migration;
 - a slow leak or a rare fault is caught, which is what the plan's longer dwell is for;
@@ -104,9 +106,68 @@ It does not prove that:
 - the images are signed or the realm is checked, since those steps are in `NOT_RUN`;
 - replicas spread, since there is one node.
 
+## What `releases.py` does
+
+1. Renders every chart under `deploy/canary/deployables/` with `releases.json`'s values, builds the images they name,
+   and makes every Secret they mount from what Compose gives the same variable of the same host. Compose has no mail
+   password and no key for the assistant's model, so those two are made up.
+2. Starts the stores `cluster.py` starts, both Redis instances, the mail sink and the simulators of the payment
+   provider, the carrier, the fiscal channel and the SMS provider, each on Compose's image and files. They are dialled
+   over TLS too; nginx stands in front of each simulator, which has none.
+3. Installs the releases, with the migration hook where the chart has one, after the ones that run what Compose's
+   `depends_on` names. That holds a first install's order ([`deploy/helm/README.md`](../../deploy/helm/README.md)), and
+   starts Ordering and the BFF before Catalog, whose seeded prices are announced once.
+4. Walks an order, as `deploy/compose/walk-an-order.sh` does: `demo` places it through the gateway, and the buyer's
+   read has to say that the goods have left.
+5. Dials past the network policies, as below.
+6. Loses the databases' server and restores it, as below.
+
+Two things differ from a deployment for the run's sake: the migrators Compose seeds are told to seed by their image,
+since no chart can (§14.3), and no release scales past three replicas, since there is one node.
+
+### The network policies
+
+`policies.py` puts a container into one pod of every release, so the policy it is under is the release's own, and dials
+every port the pods of `commerce`, `stores` and `observability` declare, and the API server. A pod no policy names does
+the same from `commerce` and from `stores`. What opened is compared with what the NetworkPolicies on both ends name,
+read back from the cluster: a port that opened past them fails the run, and so does an edge they name that stayed shut,
+which is also what tells a refusal from a store that is down. A release with no policy on its ingress or its egress
+fails it too.
+
+Whether a policy names the right edges is `deploy/helm/smoke.sh`'s to judge. A migrator's own policy is not dialled
+past, since its pod is gone by then; it reaches its database under it.
+
+### The lost store
+
+[ADR-064](../../docs/backend-architecture/adr/ADR-064-every-store-is-run-outside-this-repository-to-a-stated-recovery-point.md)
+demands that whoever runs a service's database has rehearsed its restore. `restore.py` is that rehearsal on SQL Server,
+which here holds every service's database:
+
+1. every database is backed up in full, and the copies leave the server;
+2. a second order is placed and sent;
+3. the server's pod is deleted, and its disk with it, and the one that replaces it has to hold no database;
+4. the copies are restored, and orders are placed until the platform takes one, with no release restarted by hand.
+
+The order from before the backup has to be there, the one placed after it has to be gone, and the one taken after the
+restore has to be sent. The run prints **the data lost**, which is that order and the rows fewer in each database, and
+**the time taken**, from the deletion to the first order taken, split into the server, the data and the hosts.
+
+Neither figure is a recovery point or a recovery time for a deployment. The loss is whatever was written since the last
+backup, so its size is the backup's schedule, and here the databases are nearly empty and the server is a container.
+
+### What a pass does not prove
+
+Beside what is listed above for one service, it does not prove that:
+
+- the broker's or Keycloak's loss can be restored, which ADR-064 demands of a deployment as well;
+- a restore is consistent when one service's database goes back and the others do not, since here all go back together;
+- the object store, the ERP, the push providers, the pricing service or the assistant's model are reached, since none is
+  started and nothing dials one;
+- the gateway's Ingress admits anyone, since no controller runs and the order arrives by a port-forward.
+
 ## In CI
 
-`.github/workflows/cluster.yml` runs it daily, and on a pull request and a push that change this tool, the chart it
-installs, `deploy.yml` or the canary's tree. A change to a service's source or to a store's image waits for the daily
-run: it is judged by its own tests and by the Compose smoke, and a cluster on every such pull request would cost more
-than it finds. A red daily run files the issue *The cluster run is red*, or comments on the open one.
+`.github/workflows/cluster.yml` runs both daily, each in a job of its own, and on a pull request and a push that change
+this tool, a chart, `deploy.yml` or the canary's tree. A change to a service's source or to a store's image waits for
+the daily run: it is judged by its own tests and by the Compose smoke, and a cluster on every such pull request would
+cost more than it finds. A red daily run files the issue *The cluster run is red*, or comments on the open one.

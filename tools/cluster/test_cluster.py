@@ -18,6 +18,7 @@ from unittest import mock
 
 import cluster
 import kube
+import releases
 import rollout
 
 sys.path.append(str(cluster.ROOT / "deploy" / "workflow_paths"))
@@ -329,7 +330,7 @@ class Calling(unittest.TestCase):
 class Workflow(unittest.TestCase):
     PATH = cluster.ROOT / ".github" / "workflows" / "cluster.yml"
 
-    def test_both_triggers_cover_the_tool_and_the_chart_it_installs(self):
+    def test_both_triggers_cover_the_tool_and_the_charts_it_installs(self):
         required = [
             "tools/cluster",
             ".github/workflows/cluster.yml",
@@ -338,8 +339,8 @@ class Workflow(unittest.TestCase):
             "deploy/canary",
             rollout.COLLECTOR_CONFIG.relative_to(cluster.ROOT).as_posix(),
             workflow_paths.HOME,
-            "deploy/helm/common",
-            cluster.CHART.relative_to(cluster.ROOT).as_posix()]
+            releases.CHARTS.relative_to(cluster.ROOT).as_posix(),
+            releases.DESCRIPTORS.relative_to(cluster.ROOT).as_posix()]
         self.assertEqual(
             [],
             workflow_paths.check_workflow_covers_inputs(self.PATH, required, reader="the cluster run"))
@@ -354,8 +355,14 @@ class Workflow(unittest.TestCase):
     def test_helm_is_the_version_the_charts_are_rendered_and_rolled_with(self):
         rendered = (self.PATH.parent / "helm.yml").read_text(encoding="utf-8")
         pin = re.search(r"uses: azure/setup-helm@.*\n +with:\n +version: v[\d.]+\n", rendered)[0]
-        for path in (self.PATH, rollout.WORKFLOW):
-            self.assertIn(pin, path.read_text(encoding="utf-8"), path.name)
+        for path, jobs in ((self.PATH, 2), (rollout.WORKFLOW, 1)):
+            self.assertEqual(jobs, path.read_text(encoding="utf-8").count(pin), path.name)
+
+    def test_a_red_schedule_of_any_job_is_filed(self):
+        text = self.PATH.read_text(encoding="utf-8")
+        jobs = re.findall(r"(?m)^  (\S+):\n(?:    .*\n)*?    runs-on:", text[text.index("\njobs:\n"):])
+        self.assertEqual("file", jobs[-1])
+        self.assertIn(f"\n    needs: [{', '.join(jobs[:-1])}]\n", text)
 
 
 if __name__ == "__main__":

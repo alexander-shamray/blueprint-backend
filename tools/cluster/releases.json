@@ -1,0 +1,75 @@
+{
+  "every release": {
+    "identity": { "authority": "https://keycloak.stores:8443/realms/commerce" },
+    "resources": { "requests": { "cpu": "25m", "memory": "96Mi" } },
+    "autoscaling": { "maxReplicas": 3 },
+    "networkPolicy": {
+      "ingressController": { "from": [ { "namespaceSelector": { "matchLabels": { "kubernetes.io/metadata.name": "ingress" } } } ] },
+      "identity": { "to": "keycloak" },
+      "database": { "to": "sql" },
+      "broker": { "to": "rabbitmq" },
+      "redis": { "to": "redis-cache redis-coordination" },
+      "mail": { "to": "mailpit" },
+      "paymentProvider": { "to": "psp-simulator" },
+      "carrier": { "to": "carrier-simulator" },
+      "fiscal": { "to": "receipt-simulator" },
+      "sms": { "to": "sms-simulator" },
+      "objectStore": { "to": "object-store" },
+      "assistant": { "to": "assistant" }
+    }
+  },
+  "catalog-api": {
+    "objectStore": { "endpoint": "https://objects.stores", "publicBaseUrl": "https://images.example.invalid" }
+  },
+  "gateway": {
+    "ingress": { "trustedNetworks": [ "10.42.0.0/16" ] }
+  },
+  "notifications": {
+    "mail": {
+      "host": "mailpit.stores",
+      "from": "Commerce <no-reply@commerce.test>",
+      "userName": "notifications"
+    },
+    "sms": { "baseUrl": "https://sms-simulator.stores/" },
+    "contactSource": { "baseUrl": "https://keycloak.stores:8443/" },
+    "jurisdiction": {
+      "languages": [ "en", "kk", "ru" ],
+      "timeZone": "Asia/Kathmandu",
+      "logRetention": "1001.00:00:00",
+      "contactRetention": "13.00:00:00",
+      "orderRetention": "97.00:00:00",
+      "consentRetention": "1009.00:00:00",
+      "required": [ "order-placed/email", "order-confirmed/email", "shipment-dispatched/email" ]
+    }
+  },
+  "notifications-api": {
+    "jurisdiction": {
+      "required": [ "order-placed/email", "order-confirmed/email", "shipment-dispatched/email" ]
+    }
+  },
+  "payments-api": {
+    "paymentProvider": { "baseUrl": "https://psp-simulator.stores/" }
+  },
+  "payments-worker": {
+    "paymentProvider": { "baseUrl": "https://psp-simulator.stores/" }
+  },
+  "privacy-api": {
+    "privacy": {
+      "responders": [ "ordering", "payments", "shipping", "notifications", "bff", "receipts" ],
+      "completionSlo": "30.00:00:00"
+    }
+  },
+  "receipts-api": {
+    "fiscal": {
+      "baseUrl": "https://receipt-simulator.stores/",
+      "sellerName": "Example Shop",
+      "sellerTaxId": "000000000",
+      "paymentMeans": { "default": "card" }
+    },
+    "jurisdiction": { "receiptRetention": "1021.00:00:00" }
+  },
+  "shipping": {
+    "carrier": { "baseUrl": "https://carrier-simulator.stores/" },
+    "jurisdiction": { "addressRetention": "11.00:00:00", "trackingRetention": "23.00:00:00" }
+  }
+}
