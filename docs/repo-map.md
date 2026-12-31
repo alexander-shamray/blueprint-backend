@@ -177,11 +177,13 @@ Platform.slnx                the solution, and the only list of its projects
                              renders a service in each mode, COMPILES it and
                              runs its architecture tests, because the
                              scaffold suite reads text and an SDK in that job
-                             would cost every run; and `removal-build`, which
+                             would cost every run; `removal-build`, which
                              removes each service ADR-439 covers and builds
-                             and tests what is left. The job list is the file's
-                             own. Unfiltered at its trigger, filtered per job
-                             inside
+                             and tests what is left; and `rename-build`, which
+                             renames the checkout, builds it and runs the tests
+                             that start no container and the BFF's (ADR-445).
+                             The job list is the file's own.
+                             Unfiltered at its trigger, filtered per job inside
 .github/workflows/compose.yml  smoke path-filtered by the file's own list, as
                              §15.1 says — config -q, an image build,
                              up --wait, the local Grafana's loaded rules and
@@ -453,6 +455,10 @@ tools/remove-service/        the scaffold's inverse: deletes a service and
                              the shared test projects, then lists what still
                              names it; its suite renders a service, removes it
                              and compares the tree
+tools/rename-product/        gives a fresh clone another product name and
+                             package prefix (ADR-445), then checks that no old
+                             one is left; stdlib Python, and its suite works the
+                             rename out over this repository
 tools/suite-budget/          the review helpers' suite run a module at a
                              time against a ceiling each, on Windows, where
                              CI's Linux job cannot time it; stdlib Python
