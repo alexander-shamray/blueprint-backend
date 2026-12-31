@@ -20,6 +20,11 @@ MassTransit behind MassTransit.
 the review point is the report of a trial of Wolverine, in place of the date above, or earlier where a security problem
 in version 8 brings it forward.
 
+**Amended by
+[ADR-441](ADR-441-masstransit-stays-on-the-pinned-version-8-after-the-trial-of-wolverine-3049-amending-adr-003-adr-014-and-adr-436.md)**:
+the trial's report is judged and version 8 stays. The review point is now either of the two events that record names,
+and the exits have an order: version 9 is priced first and Wolverine is second.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
