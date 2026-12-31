@@ -117,7 +117,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
     public async Task The_same_message_delivered_twice_counts_once_and_a_reissued_answer_keeps_the_larger_count()
     {
         Guid request = await RaiseAsync();
-        PersonalDataDeleteCompleted first = Completion(request, "ordering", 5);
+        PersonalDataDeleteCompleted first = Completion(request, Holders[0], 5);
         using SemaphoreSlim suppressed = new(0);
         using MeterListener listener = ListenForSuppression(suppressed);
 
@@ -129,7 +129,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
         (await suppressed.WaitAsync(DeliveryBudget, TestContext.Current.CancellationToken))
             .ShouldBeTrue("the redelivery has to be dropped by the inbox, not absorbed by the aggregate");
 
-        await SendAsync(Completion(request, "ordering", 0));
+        await SendAsync(Completion(request, Holders[0], 0));
 
         (await fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM privacy.ErasureCompletions WHERE RequestId = {0}",
@@ -138,7 +138,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
             "SELECT Value = Count FROM privacy.ErasureCompletions WHERE RequestId = {0}",
             request)).ShouldBe(5, "a reissue that finds nothing left must not overwrite what the first pass removed");
 
-        await SendAsync(Completion(request, "ordering", 8));
+        await SendAsync(Completion(request, Holders[0], 8));
 
         (await fixture.ScalarAsync<int>(
             "SELECT Value = Count FROM privacy.ErasureCompletions WHERE RequestId = {0}",
@@ -150,7 +150,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
     public async Task An_answer_redelivered_without_its_inbox_row_is_counted_once()
     {
         Guid request = await RaiseAsync();
-        PersonalDataDeleteCompleted answer = Completion(request, "ordering", 5);
+        PersonalDataDeleteCompleted answer = Completion(request, Holders[0], 5);
         await SendAsync(answer);
 
         // The row a crash after the command's commit would never have written (§9.5); the same record keeps its id.
@@ -174,7 +174,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
     [Fact]
     public async Task An_answer_for_a_request_nobody_raised_is_acked_and_creates_nothing()
     {
-        PersonalDataDeleteCompleted stray = Completion(Guid.CreateVersion7(), "ordering", 1);
+        PersonalDataDeleteCompleted stray = Completion(Guid.CreateVersion7(), Holders[0], 1);
 
         await SendAsync(stray);
 
@@ -189,7 +189,7 @@ public sealed class ErasureCompletionsTests(ServiceFixture fixture) : IAsyncLife
         foreach (string holder in Holders)
             await CompleteAsync(request, holder, 1);
 
-        await CompleteAsync(request, "ordering", 99);
+        await CompleteAsync(request, Holders[0], 99);
         await CompleteAsync(request, "catalog", 1);
 
         (await fixture.ScalarAsync<int>(

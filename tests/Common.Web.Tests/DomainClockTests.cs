@@ -24,7 +24,17 @@ public sealed class DomainClockTests
         ];
         string[] names = [.. projects.Select(path => Path.GetFileNameWithoutExtension(path))];
         names.ShouldContain("Common.Domain");
-        names.ShouldContain("Ordering.Domain");
+        // Read from the tree, so a fork that removes any service still passes, and a service the walk misses does not.
+        string[] services =
+        [
+            .. Directory
+                .EnumerateDirectories(
+                    Path.Combine(RepositoryRoot(), "src", "Services"),
+                    "*.Domain",
+                    SearchOption.AllDirectories)
+                .Select(path => Path.GetFileName(path))
+        ];
+        services.ShouldBeSubsetOf(names);
 
         ParallelOptions few = new() { MaxDegreeOfParallelism = 4, CancellationToken = Ct };
         await Parallel.ForEachAsync(
