@@ -228,8 +228,8 @@ them, each pull ended and tried again if it stalls, so a registry that stays slo
 step and names the image. `pulls` in `ci.yml`'s `integration` matrix holds a
 shard's names, and a step after the suites fails the job if one of them pulled
 an image left out, so a fixture that starts a new image adds it there, and to the
-pull of every other job that runs its suite: `removal-build`'s for a `Platform.*`
-one, `rename-build`'s for `Web.Bff.Tests`.
+pull of every other job that runs its suite, as `removal-build` runs the
+`Platform.*` ones and `rename-build` runs `Web.Bff.Tests`.
 Testcontainers' own reaper image is the exception.
 Locally, the first run after an image moves still pulls inside the limit, and
 `docker pull` beforehand avoids it.
