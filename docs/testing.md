@@ -532,6 +532,10 @@ py -3.14 .github/release-gate/release_gate.py history --since <revision> --jobs 
 ```
 
 What it reads and claims is [its README](../.github/release-gate/README.md)'s.
+It reads the OpenAPI document of each host that serves one from the record beside
+that host's suite, `tests/<Host>.Tests/openapi.json`. A change to the document fails
+`The_served_document_is_the_recorded_one`, whose message names the file to
+replace and the live one to replace it from.
 
 **The duplication gate needs Node and the jscpd it pins**, installed outside
 the checkout before it measures. Its suite needs neither:

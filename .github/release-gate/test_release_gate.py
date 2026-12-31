@@ -9,6 +9,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 import release_gate as gate
@@ -20,6 +21,7 @@ STATUS = f"{SERVICE}/Sample.Domain/Status.cs"
 ENTITY = f"{SERVICE}/Sample.Domain/Item.cs"
 MAPPING = f"{SERVICE}/Sample.Infrastructure/Persistence/ItemConfiguration.cs"
 SHAPES = "tests/Contracts/Sample/contract-shapes.json"
+OPENAPI = "tests/Sample.Api.Tests/openapi.json"
 REASONS = "src/BuildingBlocks/Common.Contracts/Sample/V1/Reasons.cs"
 
 ID = 'b.Property<Guid>("Id").HasColumnType("uniqueidentifier");'
@@ -385,6 +387,182 @@ enum Kind { NONE = 0; ONE = 1; }
         self.assertEqual([], self.changed("ONE = 1;", "UN = 1;"))
 
 
+class HttpTests(Compared):
+    """Each change to a document from the caller's side: what it sends may only widen, what it reads only narrow."""
+
+    def document(self) -> dict:
+        def schema(name: str) -> dict:
+            return {
+                "type": "object",
+                "required": ["id", "count"],
+                "properties": {
+                    "id": {"type": "string", "format": "uuid"},
+                    "count": {"type": "integer", "format": "int32"},
+                    "note": {"type": ["null", "string"]},
+                    "state": {"enum": ["Open", "Shut"]},
+                    "parts": {"type": "array", "items": {"$ref": f"#/components/schemas/{name}"}}}}
+
+        def content(name: str) -> dict:
+            return {"content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{name}"}}}}
+
+        return {
+            "paths": {"/v1/items/{id}": {"put": {
+                "parameters": [
+                    {"in": "path", "name": "id", "required": True, "schema": {"type": "string"}},
+                    {"in": "query", "name": "take", "schema": {"type": "integer", "format": "int32"}}],
+                "requestBody": {"required": True, **content("Ask")},
+                "responses": {"200": content("Item"), "404": {"description": "Not Found"}}}}},
+            "components": {"schemas": {"Item": schema("Item"), "Ask": schema("Ask")}}}
+
+    def changed(self, change: Callable[[dict, dict, dict], object]) -> list[str]:
+        """What `change` breaks, given the operation, the schema it is sent and the one it answers with."""
+        new = self.document()
+        schemas = new["components"]["schemas"]
+        change(new["paths"]["/v1/items/{id}"]["put"], schemas["Ask"], schemas["Item"])
+        return self.names({OPENAPI: json.dumps(self.document())}, {OPENAPI: json.dumps(new)})
+
+    def test_an_operation_a_parameter_a_body_and_an_answer_taken_away_are_refused(self) -> None:
+        self.assertEqual(
+            ["PUT /v1/items/{id} removed"],
+            self.names(
+                {OPENAPI: json.dumps(self.document())},
+                {OPENAPI: json.dumps({**self.document(), "paths": {}})}))
+        self.assertEqual(
+            ["PUT /v1/items/{id} query take removed"],
+            self.changed(lambda put, _, __: put["parameters"].pop()))
+        self.assertEqual(
+            ["PUT /v1/items/{id} body removed"],
+            self.changed(lambda put, _, __: put.pop("requestBody")))
+        self.assertEqual(
+            ["PUT /v1/items/{id} 200 removed"],
+            self.changed(lambda put, _, __: put["responses"].update({"202": put["responses"].pop("200")})))
+        self.assertEqual(
+            ["PUT /v1/items/{id} 200 application/json removed"],
+            self.changed(lambda put, _, __: put["responses"]["200"].pop("content")))
+        self.assertEqual([], self.changed(lambda put, _, __: put["responses"].pop("404")))
+
+    def test_what_a_caller_does_not_send_yet_may_not_be_required(self) -> None:
+        added = {"in": "query", "name": "by", "schema": {"type": "string"}}
+        self.assertEqual([], self.changed(lambda put, _, __: put["parameters"].append(added)))
+        self.assertEqual(
+            ["PUT /v1/items/{id} query by required"],
+            self.changed(lambda put, _, __: put["parameters"].append({**added, "required": True})))
+        self.assertEqual(
+            ["PUT /v1/items/{id} query take required"],
+            self.changed(lambda put, _, __: put["parameters"][1].update(required=True)))
+
+        def new_member(_: dict, ask: dict, item: dict) -> None:
+            for each in (ask, item):
+                each["properties"]["extra"] = {"type": "string"}
+                each["required"].append("extra")
+
+        self.assertEqual(["Ask.extra required"], self.changed(new_member))
+
+    def test_a_member_removed_is_refused_on_either_side(self) -> None:
+        self.assertEqual(["Ask.note removed"], self.changed(lambda _, ask, __: ask["properties"].pop("note")))
+        self.assertEqual(["Item.note removed"], self.changed(lambda _, __, item: item["properties"].pop("note")))
+
+    def test_null_and_absence_are_refused_where_the_other_side_does_not_expect_them(self) -> None:
+        loose, strict = {"type": ["null", "integer"], "format": "int32"}, {"type": "string"}
+        self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(count=loose)))
+        self.assertEqual(
+            ["Item.count may be null"],
+            self.changed(lambda _, __, item: item["properties"].update(count=loose)))
+        self.assertEqual([], self.changed(lambda _, __, item: item["properties"].update(note=strict)))
+        self.assertEqual(
+            ["Ask.note may not be null"],
+            self.changed(lambda _, ask, __: ask["properties"].update(note=strict)))
+        self.assertEqual([], self.changed(lambda _, ask, __: ask["required"].remove("count")))
+        self.assertEqual(
+            ["Item.count may be absent"],
+            self.changed(lambda _, __, item: item["required"].remove("count")))
+
+    def test_a_reference_that_may_be_null_is_judged_where_it_is_used(self) -> None:
+        held = {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/Item"}]}
+        self.assertEqual(
+            ["Item.parts[] may be null"],
+            self.changed(lambda _, __, item: item["properties"]["parts"].update(items=held)))
+
+    def test_a_type_may_widen_where_it_is_sent_and_narrow_where_it_is_read(self) -> None:
+        long = {"type": "integer", "format": "int64"}
+        self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(count=long)))
+        self.assertEqual(
+            ["Item.count integer int32 -> integer int64"],
+            self.changed(lambda _, __, item: item["properties"].update(count=long)))
+        text = {"type": "string"}
+        self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(id=text)))
+        self.assertEqual(
+            ["Item.id string uuid -> string"],
+            self.changed(lambda _, __, item: item["properties"].update(id=text)))
+        self.assertEqual(
+            ["Ask.count integer int32 -> string"],
+            self.changed(lambda _, ask, __: ask["properties"].update(count=text)))
+
+    def test_a_value_is_refused_by_whoever_does_not_know_it(self) -> None:
+        more, fewer = {"enum": ["Open", "Shut", "Lost"]}, {"enum": ["Open"]}
+        self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(state=more)))
+        self.assertEqual(
+            ["Item.state Lost answered"],
+            self.changed(lambda _, __, item: item["properties"].update(state=more)))
+        self.assertEqual([], self.changed(lambda _, __, item: item["properties"].update(state=fewer)))
+        self.assertEqual(
+            ["Ask.state Shut refused"],
+            self.changed(lambda _, ask, __: ask["properties"].update(state=fewer)))
+
+    def test_a_keyword_the_gate_does_not_know_is_compared_whole(self) -> None:
+        self.assertEqual(
+            ["Ask.id maxLength changed"],
+            self.changed(lambda _, ask, __: ask["properties"]["id"].update(maxLength=9)))
+        self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"]["id"].update(description="An id")))
+        self.assertEqual(
+            ["Ask.count maximum changed"],
+            self.changed(lambda _, ask, __: ask["properties"]["count"].update(format="int64", maximum=9)))
+        self.assertEqual(
+            [],
+            self.changed(lambda _, ask, __: ask["properties"]["count"].update(
+                type="number",
+                format="double",
+                pattern="x")))
+        either = {"oneOf": [{"$ref": "#/components/schemas/Item"}, {"type": "string"}]}
+        old, new = self.document(), self.document()
+        for each in (old, new):
+            each["paths"]["/v1/items/{id}"]["put"]["responses"]["200"]["content"]["application/json"] = {
+                "schema": either}
+        new["components"]["schemas"]["Item"]["properties"].pop("note")
+        self.assertEqual(
+            ["PUT /v1/items/{id} 200 oneOf changed"],
+            self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
+
+    def test_a_name_no_caller_sends_may_change(self) -> None:
+        new = json.dumps(self.document()).replace("{id}", "{key}").replace('"name": "id"', '"name": "key"')
+        self.assertEqual(
+            [],
+            self.names(
+                {OPENAPI: json.dumps(self.document())},
+                {OPENAPI: new.replace("schemas/Item", "schemas/Thing").replace('"Item":', '"Thing":')}))
+
+    def test_a_break_names_its_host_its_caller_and_the_order(self) -> None:
+        new = self.document()
+        new["components"]["schemas"]["Item"]["properties"].pop("note")
+        found, _ = self.compared({OPENAPI: json.dumps(self.document())}, {OPENAPI: json.dumps(new)})
+        self.assertEqual(
+            [gate.Break(
+                "http",
+                "Sample.Api",
+                "Item.note removed",
+                "a caller of PUT /v1/items/{id} still running reads it",
+                gate.PROTOCOL)],
+            found)
+
+    def test_a_record_taken_away_is_refused_and_one_that_does_not_resolve_is_no_verdict(self) -> None:
+        old = {OPENAPI: json.dumps(self.document())}
+        self.assertEqual([f"{OPENAPI} removed"], self.names(old, {OPENAPI: None}))
+        self.assertEqual([], self.names({}, old))
+        for broken in ("{", json.dumps({**self.document(), "components": {}})):
+            with self.subTest(broken), self.assertRaisesRegex(gate.Refused, "openapi.json"):
+                self.names(old, {OPENAPI: broken})
+
+
 class CommandTests(unittest.TestCase):
     """The two commands over a real repository."""
 
@@ -491,6 +669,24 @@ class CoverageTests(unittest.TestCase):
                     len(re.findall(r"^\s*rpc ", source, re.MULTILINE)),
                     sum(" -> " in what for what in gate.proto(source).values()))
         self.assertTrue(gate.shapes(self.head.read(self.head.paths(gate.SHAPES))))
+
+    def test_every_host_that_serves_a_document_records_it_and_every_record_is_read_whole(self) -> None:
+        serving = {path.split("/")[-2] for path, source in self.head.read(self.head.paths(gate.SOURCE)).items()
+                   if ".MapOpenApi()" in gate.without_comments(source)}
+        records = self.head.read(self.head.paths(gate.OPENAPI))
+        self.assertTrue(serving)
+        self.assertEqual({f"tests/{host}.Tests/openapi.json" for host in serving}, set(records))
+        self.assertTrue(any(gate.Http.operations(json.loads(text)) for text in records.values()))
+        for path, text in records.items():
+            with self.subTest(path):
+                document = json.loads(text)
+                told = sum(verb in gate.VERBS for item in document["paths"].values() for verb in item)
+                self.assertEqual(told, len(gate.Http.operations(document)))
+                self.assertEqual([], gate.Http("x", document, document).breaks())
+                # The record is the host's only while its suite compares the two.
+                suite = [other for other in self.head.blobs if other.startswith(path.rpartition("/")[0] + "/")
+                         and other.endswith(".cs")]
+                self.assertTrue(any("OpenApiRecord.Stale(" in source for source in self.head.read(suite).values()))
 
 
 if __name__ == "__main__":
