@@ -6,10 +6,14 @@ import base64
 import contextlib
 import io
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import cluster
@@ -213,6 +217,38 @@ class Lifetime(unittest.TestCase):
         self.assertIsInstance(error, cluster.ClusterError)
         stubs["install"].assert_not_called()
         stubs["down"].assert_not_called()
+
+
+class Keeping(unittest.TestCase):
+    """The kubeconfig `start_cluster` leaves, over one an earlier run left open to every user."""
+
+    def setUp(self):
+        self.state = Path(self.enterContext(tempfile.TemporaryDirectory())) / "artifacts" / "cluster"
+        self.state.mkdir(parents=True)
+        self.state.chmod(0o755)
+        self.kubeconfig = self.state / "kubeconfig"
+        self.kubeconfig.write_text("an earlier run's", encoding="utf-8")
+        self.kubeconfig.chmod(0o644)
+
+    def start(self):
+        said = ["127.0.0.1:49153\n", "server: https://127.0.0.1:6443\n", "rolled out"]
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            mock.patch.object(cluster, "STATE", self.state),
+            mock.patch.object(cluster, "call", side_effect=said)
+        ):
+            cluster.start_cluster()
+
+    def test_an_earlier_kubeconfig_is_replaced(self):
+        self.start()
+        self.assertEqual("server: https://127.0.0.1:49153\n", self.kubeconfig.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(os.name == "posix", "Windows keeps no POSIX mode to read")
+    def test_no_other_user_can_read_the_kubeconfig(self):
+        self.addCleanup(os.umask, os.umask(0))
+        self.start()
+        self.assertEqual(0o700, stat.S_IMODE(self.state.stat().st_mode))
+        self.assertEqual(0o600, stat.S_IMODE(self.kubeconfig.stat().st_mode))
 
 
 class Calling(unittest.TestCase):
