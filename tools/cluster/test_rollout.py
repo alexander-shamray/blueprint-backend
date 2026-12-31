@@ -99,7 +99,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(
             [rung["weight"] for rung in self.plan["steps"]],
             [rung["weight"] for rung in self.adapted["steps"]])
-        self.assertEqual([2, 2, 2, 0], [rung["dwellMinutes"] for rung in self.adapted["steps"]])
+        self.assertEqual([5, 5, 5, 0], [rung["dwellMinutes"] for rung in self.adapted["steps"]])
 
     def test_the_copy_is_raised_and_the_production_file_is_not(self):
         production = rollout.ROOT / "deploy" / "canary" / "canary.json"

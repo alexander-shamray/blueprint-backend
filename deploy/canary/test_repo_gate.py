@@ -351,7 +351,7 @@ class LadderTests(unittest.TestCase):
             analysis.required_stable(5, -5)
 
     def test_a_dwell_with_no_whole_minute_after_the_warm_up_is_a_failure(self) -> None:
-        for dwell in (0, 1, 0.5, -10, "10", True, None):
+        for dwell in (0, 1, 2, 0.5, -10, "10", True, None):
             with self.subTest(dwell=dwell):
                 plan = descriptor_model.load_plan()
                 plan["steps"] = [{"weight": 5, "dwellMinutes": dwell}, *plan["steps"][1:]]

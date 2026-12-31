@@ -26,8 +26,9 @@ PROMETHEUS = ("prom/prometheus:v3.17.0"
 NAMESPACE = "commerce"
 WORKLOAD = "payments-api"
 CANARY = f"{WORKLOAD}-canary"
-# The plan takes whole minutes, and canary.json's own dwell would make a run over an hour.
-DWELL_MINUTES = 2
+# canary.json's own dwell would make a run over an hour. What the warm-up leaves of this one holds more than one
+# export of the SDK's minute, and `increase` reads nothing from a single sample.
+DWELL_MINUTES = 5
 # Above what a busy runner adds to a good release's p99 and below the slow one's; README.md, *The rollouts*, says why.
 LATENCY_FLOOR_SECONDS = 0.5
 # §13.6's error threshold, held to the requests here as the ladder holds it to the messages.
