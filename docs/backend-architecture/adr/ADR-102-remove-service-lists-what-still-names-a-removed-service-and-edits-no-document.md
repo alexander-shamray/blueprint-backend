@@ -36,6 +36,11 @@ Appendix E has no per-service unit, so this ADR stands.
 the tool also cuts the test projects several services share. This record is
 otherwise unchanged.
 
+**Amended by [ADR-447](ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)**:
+the tool also cuts the artefacts the services share, one part at a time, and lists which files may go on naming a
+service, which a run counts and no longer prints, Appendix E among them. A runbook, a protocol, `docs/personal-data.md`
+and the README beside an artefact go with their artefact; it still edits no other document.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
