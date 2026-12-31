@@ -33,6 +33,9 @@ PLANTED_ROUTE = b"""
         "RateLimiterPolicy": "authenticated",
         "Transforms": [ { "PathRemovePrefix": "/api" } ]
       },"""
+REALM_GATE = "deploy/keycloak"
+REALM = "deploy/compose/keycloak/realm-export.json"
+STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 PLANTED_RULE = b"""
       - alert: Planted
         expr: planted_refused_total > 0
@@ -121,6 +124,17 @@ def a_wait_on_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, GATEWAY_UNIT, b"depends_on:", b"\n      planted-api: { condition: service_started }")
 
 
+def a_client_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
+    """Shipping's realm client where Shipping is gone, or a second one where it is not."""
+    return written_after(root, REALM, b'"clients": [', b'\n    { "clientId": "shipping-worker" },')
+
+
+def an_account_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
+    """An object store account no unit holds the key of, as a cut that forgot the account would leave."""
+    planted = b'\n    { "name": "planted", "credentials": [{ "accessKey": "planted" }] },'
+    return written_after(root, STORE_ACCOUNTS, b'"identities": [', planted)
+
+
 def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     """A route whose cluster is not there, as a cut that forgot the route would leave."""
     return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
@@ -146,6 +160,9 @@ GATES = (
         ("-m", "unittest", "discover", "-s", "tools/game-day", "-p", "test_coverage.py"),
         a_game_day_without_its_runbook,
         "scenarios/planted.py: no runbook of that name"),
+    Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
+    Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
+    Gate(("deploy/objectstore/store_check.py", "accounts"), an_account_of_nobody, "account planted: no unit"),
     Gate(
         ("compose", "-f", "deploy/compose/docker-compose.yml", "config", "-q"),
         a_wait_on_nothing,

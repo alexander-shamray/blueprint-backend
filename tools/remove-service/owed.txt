@@ -9,17 +9,12 @@
 .github/secret-scan/allowed/ | with the file each entry is for
 .github/workflows/cluster.yml | charts
 .github/workflows/erp-simulator.yml | simulators
-.github/workflows/object-store.yml | object store
-.github/workflows/realm.yml | realm
 deploy/canary/ | charts
 deploy/compose/ | simulators
-deploy/compose/keycloak/ | realm
-deploy/compose/object-store/ | object store
+deploy/compose/keycloak/ | BFF
 deploy/compose/rabbitmq/ | contracts
 deploy/compose/services/web-bff.yml | BFF
 deploy/helm/ | charts
-deploy/keycloak/ | realm
-deploy/objectstore/ | object store
 deploy/observability/README.md | load runs
 deploy/observability/slo/ | load runs
 deploy/observability/stress/ | load runs
@@ -35,9 +30,8 @@ tests/Common.Infrastructure.Tests/RabbitFixture.cs | contracts
 tests/Common.Infrastructure.Tests/RedisAclTests.cs | contracts
 tests/Common.Infrastructure.Tests/SourceExchangeFilterBrokerTests.cs | contracts
 tests/Common.TestSupport/ServiceFixture.cs | contracts
-tests/Common.Web.Tests/RealmImportTests.cs | realm
+tests/Common.Web.Tests/RealmImportTests.cs | BFF
 tests/ErpSimulator.Tests/ | simulators
-tests/Keycloak.PhoneSignIn.Tests/ | realm
 tests/Platform.Composite.Tests/ | BFF
 tests/Platform.IntegrationTests/ | contracts
 tests/Web.Bff.TestSupport/ | BFF

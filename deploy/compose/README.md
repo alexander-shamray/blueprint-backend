@@ -272,7 +272,7 @@ fallback is what ended that, because a route saying nothing now inherits the
 fallback and answers 401. The route says what it means instead — which is the
 same reason the OpenAPI documents above changed and this one did not.
 
-The realm ships three logins, all development defaults in the sense §14.1
+The realm ships these logins, all development defaults in the sense §14.1
 already uses for `admin/admin` and the broker's service accounts:
 
 | User | Password | Holds |
