@@ -33,9 +33,10 @@ rejected, because a reader that lost its directory looks the same as a platform 
 them apart.
 **Consequences.** Until the last part lands the empty platform still has red gates, and `owed.txt` says which files they
 are red over. Two more refuse a platform with no service until one is rendered, the declared-reference gate and CI's
-`removal-cases`, and no part settles them yet. Some suites read a service's file without naming the service, which `owed.txt` cannot show: the ones of the comment, SQL style and declared-reference gates. A new file that names a
-sample service in a place no line covers fails the tool's suite, on a pull request that has nothing to do with removing
-one. A line for a directory covers the files in it that would have deserved a look, which is the price of not listing a
+`removal-cases`, and no part settles them yet. Some suites read a service's file without naming the service, which
+`owed.txt` cannot show: the ones of the comment, SQL style and declared-reference gates. A new file that names a sample
+service in a place no line covers fails the tool's suite, on a pull request that has nothing to do with removing one. A
+line for a directory covers the files in it that would have deserved a look, which is the price of not listing a
 thousand of them. The messaging gate compares the code with a table in Appendix E, which the adopter replaces and the
 tool does not edit, so the part that cuts the contracts has to settle what that gate asks of a platform with no service.
 [ADR-443](ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md) keeps the BFF and a removed
