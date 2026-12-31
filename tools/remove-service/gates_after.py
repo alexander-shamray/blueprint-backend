@@ -78,7 +78,11 @@ GATES = (
 
 def run(root: Path, gate: Gate) -> tuple[int, str]:
     done = subprocess.run(
-        [sys.executable, "-X", "utf8", *gate.command], cwd=root, capture_output=True, text=True, encoding="utf-8")
+        [sys.executable, "-X", "utf8", *gate.command],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8")
     return done.returncode, done.stdout + done.stderr
 
 
