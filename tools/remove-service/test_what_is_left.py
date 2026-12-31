@@ -26,7 +26,9 @@ def copy_of_the_repository(destination: Path) -> Path:
     """Every file a commit would hold, so a developer's own ignored files decide nothing."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=REPO_ROOT, capture_output=True, check=True).stdout.decode("utf-8")
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True).stdout.decode("utf-8")
     made: set[Path] = set()
     for relative in filter(None, listed.split("\0")):
         source, target = REPO_ROOT / relative, destination / relative
@@ -249,8 +251,7 @@ class CiFilesTests(unittest.TestCase):
 
     def test_the_service_leaves_the_filters_the_outputs_the_shards_and_the_matrix(self):
         self.assertEqual(self.edited(CI_TEXT), {ci_files.CI: CI_LEFT})
-        self.assertEqual(
-            self.edited(CI_TEXT.replace("\n", "\r\n")), {ci_files.CI: CI_LEFT.replace("\n", "\r\n")})
+        self.assertEqual(self.edited(CI_TEXT.replace("\n", "\r\n")), {ci_files.CI: CI_LEFT.replace("\n", "\r\n")})
         self.assertEqual(self.edited(CI_LEFT), {})
 
     def test_a_filter_another_image_still_reads_stays_without_the_removed_paths(self):
@@ -265,7 +266,8 @@ class CiFilesTests(unittest.TestCase):
         text = "    directories:\n      - /src/**/*\n      - /tests/Zulu.Probe\n      - /tests/Yankee.Probe\n"
 
         self.assertEqual(
-            self.edited(CI_LEFT, text), {ci_files.DEPENDABOT: text.replace("      - /tests/Zulu.Probe\n", "")})
+            self.edited(CI_LEFT, text),
+            {ci_files.DEPENDABOT: text.replace("      - /tests/Zulu.Probe\n", "")})
 
     def test_a_tree_without_either_file_is_left_alone(self):
         with tempfile.TemporaryDirectory() as directory:
