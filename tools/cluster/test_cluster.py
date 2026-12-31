@@ -17,6 +17,8 @@ from pathlib import Path
 from unittest import mock
 
 import cluster
+import kube
+import rollout
 
 sys.path.append(str(cluster.ROOT / "deploy" / "workflow_paths"))
 import workflow_paths  # noqa: E402
@@ -30,6 +32,7 @@ MODEL = {
         "sql": {"image": "example/sql:1", "environment": {"MSSQL_SA_PASSWORD": MARK}},
         "rabbitmq": {},
         "keycloak": {},
+        "otel-collector": {"image": "example/collector:1"},
         "payments-migrator": {
             "environment": {"ConnectionStrings__PaymentsMigrator": f"Server=sql;User Id=ddl;{TRUST}"}},
         "payments-api": {
@@ -88,6 +91,40 @@ class Rendering(unittest.TestCase):
         items = cluster.prerequisites(MODEL, CERTS)["items"]
         commerce = next(i for i in items if i["kind"] == "Namespace" and i["metadata"]["name"] == "commerce")
         self.assertEqual({"pod-security.kubernetes.io/enforce": "restricted"}, commerce["metadata"]["labels"])
+
+
+class Releases(unittest.TestCase):
+    def test_both_releases_trust_the_authority_and_run_their_own_build(self):
+        files = cluster.layered()
+        for name in cluster.HOSTS:
+            for tag, build in (("cluster", "cluster-build"), ("cluster-earlier", "cluster-earlier-build")):
+                with self.subTest(name=name, tag=tag):
+                    dockerfile = files[f"blueprint.local/{name}:{tag}"]
+                    self.assertTrue(dockerfile.startswith(f"FROM blueprint.local/{name}:{build}\n"))
+                    self.assertIn("/etc/ssl/certs/ca-certificates.crt\n", dockerfile)
+
+    def test_the_release_that_cannot_migrate_differs_in_its_migrator_alone(self):
+        tagged = [image for image in cluster.layered() if image.endswith(f":{cluster.UNMIGRATED_TAG}")]
+        self.assertEqual(["blueprint.local/payments-migrator:cluster-unmigrated"], tagged)
+
+    def test_the_authority_a_rollout_pins_is_the_one_the_release_was_installed_with(self):
+        values = (cluster.HERE / "values" / "payments-api.yaml").read_text(encoding="utf-8")
+        self.assertIn(f"\n  authority: {cluster.AUTHORITY}\n", values)
+
+    def test_the_earlier_release_is_the_commit_before_the_services_last_change(self):
+        asked = []
+
+        def git(*argv):
+            asked.append(argv[3:])
+            if argv[3] == "archive":
+                Path(argv[5]).write_bytes(b"tar")
+            return "abc123\n" if argv[3] == "log" else "def456\n"
+
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(cluster, "call", side_effect=git):
+            self.assertEqual(b"tar", cluster.earlier_release())
+        self.assertEqual(("log", "-1", "--format=%H", "--", "src/Services/Payments"), asked[0])
+        self.assertEqual(("rev-parse", "abc123^"), asked[1])
+        self.assertEqual("def456", asked[2][-1])
 
 
 class Reading(unittest.TestCase):
@@ -155,8 +192,10 @@ class Lifetime(unittest.TestCase):
     """`run` with every step stubbed, so what is left is which cluster it removes and when."""
 
     STEPS = (
+        "earlier_release",
+        "build",
         "certificates",
-        "build_trusting",
+        "build_layered",
         "create_node",
         "start_node",
         "start_cluster",
@@ -164,6 +203,7 @@ class Lifetime(unittest.TestCase):
         "start_stores",
         "install",
         "request",
+        "roll",
         "diagnose",
         "down")
 
@@ -172,9 +212,10 @@ class Lifetime(unittest.TestCase):
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             stubs = {name: stack.enter_context(mock.patch.object(cluster, name)) for name in self.STEPS}
             stubs["certificates"].return_value = CERTS
-            stubs["build_trusting"].return_value = []
+            stubs["build_layered"].return_value = []
             stack.enter_context(mock.patch.object(cluster, "compose", return_value=json.dumps(MODEL)))
-            stack.enter_context(mock.patch.object(cluster, "call", return_value=""))
+            stack.enter_context(mock.patch.object(rollout, "check_helm"))
+            stack.enter_context(mock.patch.object(rollout, "start_telemetry"))
             stack.enter_context(mock.patch.object(cluster, "STATE", mock.MagicMock()))
             for name, error in failing.items():
                 stubs[name].side_effect = error
@@ -198,6 +239,12 @@ class Lifetime(unittest.TestCase):
 
     def test_a_failure_is_diagnosed_and_then_removed_even_when_kept(self):
         stubs, error = self.run_with(keep=True, install=cluster.ClusterError("no"))
+        self.assertIsInstance(error, cluster.ClusterError)
+        stubs["diagnose"].assert_called_once()
+        stubs["down"].assert_called_once()
+
+    def test_a_rollout_that_went_wrong_fails_the_run(self):
+        stubs, error = self.run_with(roll=cluster.ClusterError("promoted"))
         self.assertIsInstance(error, cluster.ClusterError)
         stubs["diagnose"].assert_called_once()
         stubs["down"].assert_called_once()
@@ -231,11 +278,12 @@ class Keeping(unittest.TestCase):
         self.kubeconfig.chmod(0o644)
 
     def start(self):
-        said = ["127.0.0.1:49153\n", "server: https://127.0.0.1:6443\n", "rolled out"]
+        said = mock.Mock(side_effect=["127.0.0.1:49153\n", "server: https://127.0.0.1:6443\n", "rolled out"])
         with (
             contextlib.redirect_stdout(io.StringIO()),
             mock.patch.object(cluster, "STATE", self.state),
-            mock.patch.object(cluster, "call", side_effect=said)
+            mock.patch.object(cluster, "call", said),
+            mock.patch.object(kube, "call", said)
         ):
             cluster.start_cluster()
 
@@ -286,6 +334,9 @@ class Workflow(unittest.TestCase):
             "tools/cluster",
             ".github/workflows/cluster.yml",
             ".github/workflows/helm.yml",
+            rollout.WORKFLOW.relative_to(cluster.ROOT).as_posix(),
+            "deploy/canary",
+            rollout.COLLECTOR_CONFIG.relative_to(cluster.ROOT).as_posix(),
             workflow_paths.HOME,
             "deploy/helm/common",
             cluster.CHART.relative_to(cluster.ROOT).as_posix()]
@@ -293,14 +344,18 @@ class Workflow(unittest.TestCase):
             [],
             workflow_paths.check_workflow_covers_inputs(self.PATH, required, reader="the cluster run"))
 
+    def test_the_run_has_the_history_the_earlier_release_is_read_from(self):
+        self.assertRegex(self.PATH.read_text(encoding="utf-8"), r"  run:\n(?:.*\n)*?          fetch-depth: 0\n")
+
     def test_the_images_it_builds_from_the_cache_are_the_tools(self):
         text = self.PATH.read_text(encoding="utf-8")
         self.assertIn(f"deploy/compose/docker-compose.yml\n          {' '.join(cluster.BUILT)}\n", text)
 
-    def test_helm_is_the_version_the_charts_are_rendered_with(self):
+    def test_helm_is_the_version_the_charts_are_rendered_and_rolled_with(self):
         rendered = (self.PATH.parent / "helm.yml").read_text(encoding="utf-8")
-        pin = re.search(r"version: v[\d.]+", rendered)[0]
-        self.assertIn(pin, self.PATH.read_text(encoding="utf-8"))
+        pin = re.search(r"uses: azure/setup-helm@.*\n +with:\n +version: v[\d.]+\n", rendered)[0]
+        for path in (self.PATH, rollout.WORKFLOW):
+            self.assertIn(pin, path.read_text(encoding="utf-8"), path.name)
 
 
 if __name__ == "__main__":

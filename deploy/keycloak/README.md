@@ -295,7 +295,8 @@ py -3.14 deploy/keycloak/realm_check.py check --kind local
   stable-values.yaml` carries the value forward — but a change that started
   moving authorities would owe this file a second look.
 - **Anything about a cluster.** Neither deployed moment has ever run, because
-  `deploy.yml` has never reached a cluster and says so in its own header, and
+  no dispatch of `deploy.yml` has reached a cluster and the cluster run
+  ([its README](../../tools/cluster/README.md)) leaves the realm steps out, and
   the scheduled job's first command is a `helm get values` that needs the same
   missing login. What has been executed is the local half — which is exactly
   why the local half exists: a deploy-time check nothing has ever run is a

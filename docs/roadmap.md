@@ -367,9 +367,9 @@ again — the runbooks, and beside them the metrics type §13.6 had specified
 and nobody had built, plus a second render-time gate.
 
 **PR-25 has landed and M6 with it, and the prediction above was right about
-where the work would be.** "A canary nobody has run" is still a fair
-description of what shipped — no environment exists to roll to — but the invisible work was
-not the running, it was the deciding. §15.5 named a behaviour and no chapter
+where the work would be.** "A canary nobody has run" was a fair
+description of what shipped, and no environment exists to roll to yet, but
+the invisible work was not the running, it was the deciding. §15.5 named a behaviour and no chapter
 had chosen a mechanism, so the pull request had to take
 [ADR-022](backend-architecture/adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md);
 the attribute the analysis compares on turned out to be constant across every

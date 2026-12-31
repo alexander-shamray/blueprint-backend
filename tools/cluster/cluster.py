@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A throwaway Kubernetes cluster that installs a service from its own chart and asks it for something.
+"""A throwaway Kubernetes cluster that installs a service from its own chart, asks it for something and rolls it.
 
 Usage: py -3.14 tools/cluster/cluster.py run [--keep], or down. README.md owns what a pass proves.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import io
 import json
 import os
 import re
@@ -16,33 +17,42 @@ import ssl
 import string
 import subprocess
 import sys
+import tarfile
 import tempfile
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-HERE = Path(__file__).resolve().parent
+import rollout
+import traffic
+from kube import HERE, NAME, ROOT, STATE, ClusterError, call, forwarded, kubectl, say, step, text, wait_for
+
 COMPOSE_FILE = ROOT / "deploy" / "compose" / "docker-compose.yml"
 REALM = ROOT / "deploy" / "compose" / "keycloak" / "realm-export.json"
 CHART = ROOT / "deploy" / "helm" / "payments"
-STATE = ROOT / "artifacts" / "cluster"
+SOURCE = "src/Services/Payments"
 
-NAME = "blueprint-cluster"
 # The tag for a reader, the digest for the bytes. Kubernetes in one container, so nothing is installed to run it.
 K3S = ("rancher/k3s:v1.36.8-k3s1"
        "@sha256:be6b5f16c4979560eb7a6450470bff646e84e7c1f00d6cfc473c6c0894b2a834")
 WORKLOAD = "payments-api"
 BUILT = ("payments-api", "payments-migrator", "rabbitmq", "keycloak")
-TRUSTING = ("payments-api", "payments-migrator")
+HOSTS = {"payments-api": "Payments.Api", "payments-migrator": "Payments.Migrator"}
 REGISTRY = "blueprint.local"
 BUILD_TAG = "cluster-build"
+EARLIER_BUILD_TAG = "cluster-earlier-build"
+# The release this checkout is, the one it replaces, and one whose migration fails.
 TAG = "cluster"
-SAN = "DNS:sql.stores,DNS:rabbitmq.stores,DNS:keycloak.stores,DNS:localhost"
+EARLIER_TAG = "cluster-earlier"
+UNMIGRATED_TAG = "cluster-unmigrated"
+PROMETHEUS = f"{REGISTRY}/prometheus:{TAG}"
+# What values/payments-api.yaml states, and deploy.yml pins again on every upgrade.
+AUTHORITY = "https://keycloak.stores:8443/realms/commerce"
+SAN ="DNS:sql.stores,DNS:rabbitmq.stores,DNS:keycloak.stores,DNS:localhost"
 
 MSSQL_CONF = """[network]
 tlscert = /tls/tls.crt
@@ -60,53 +70,6 @@ ssl_options.fail_if_no_peer_cert = false
 """
 
 PEM = re.compile(r"-----BEGIN ([A-Z ]+)-----.*?-----END \1-----\n?", re.DOTALL)
-
-
-class ClusterError(Exception):
-    """A step that did not do what it was asked."""
-
-
-def say(message: str) -> None:
-    print(message, flush=True)
-
-
-def text(output: bytes | None) -> str:
-    return (output or b"").decode("utf-8", errors="replace")
-
-
-def call(
-    *argv: str,
-    stdin: str | None = None,
-    env: dict[str, str] | None = None,
-    show: bool = False,
-    timeout: float = 900
-) -> str:
-    """Run one command to its end and return its output; `show` lets a long one print as it goes instead."""
-    try:
-        done = subprocess.run(
-            argv,
-            # Bytes, since text mode on Windows hands a container's shell CRLF.
-            input=(stdin or "").encode(),
-            stdout=None if show else subprocess.PIPE,
-            stderr=None if show else subprocess.PIPE,
-            env={**os.environ, **(env or {})},
-            timeout=timeout)
-    except FileNotFoundError:
-        raise ClusterError(f"{argv[0]} is not on PATH") from None
-    except subprocess.TimeoutExpired:
-        raise ClusterError(f"`{' '.join(argv[:4])} …` did not end within {timeout:.0f}s") from None
-    if done.returncode:
-        raise ClusterError(f"`{' '.join(argv[:4])} …` exited {done.returncode}\n{text(done.stderr)}")
-    return text(done.stdout)
-
-
-def wait_for(what: str, ready: Callable[[], bool], seconds: float) -> None:
-    """Ask until it holds, and once more at the deadline."""
-    deadline = time.monotonic() + seconds
-    while not ready():
-        if time.monotonic() >= deadline:
-            raise ClusterError(f"{what}: not within {seconds:.0f}s")
-        time.sleep(1)
 
 
 def compose(*args: str, show: bool = False) -> str:
@@ -144,19 +107,63 @@ def split_pem(printed: str) -> dict[str, str]:
     return dict(zip(("ca.crt", "tls.crt", "tls.key"), (block for _, block in blocks)))
 
 
-def build_trusting(ca: str) -> list[str]:
-    """Each host's image with the throwaway authority as the only one it trusts: the chart mounts no certificate."""
-    built = []
-    with tempfile.TemporaryDirectory() as context:
+def earlier_release() -> bytes:
+    """The tree of the release this one replaces, as a tar: the commit before the last change to the service."""
+    git = ("git", "-C", str(ROOT))
+    changed = call(*git, "log", "-1", "--format=%H", "--", SOURCE).strip()
+    revision = call(*git, "rev-parse", f"{changed}^").strip()
+    say(f"  the earlier release is {revision}, which {changed[:9]} changed")
+    with tempfile.TemporaryDirectory() as directory:
+        tree = Path(directory, "tree.tar")
+        call(*git, "archive", "-o", str(tree), revision)
+        return tree.read_bytes()
+
+
+def build(tree: bytes) -> None:
+    """Both releases' images, and the ones that are pulled, side by side."""
+    with ThreadPoolExecutor() as pool:
+        work = [
+            pool.submit(compose, "build", *BUILT, show=True),
+            pool.submit(compose, "pull", "--policy", "missing", "-q", "sql", "otel-collector")]
+        for name, project in HOSTS.items():
+            image = f"{REGISTRY}/{name}:{EARLIER_BUILD_TAG}"
+            dockerfile = f"{SOURCE}/{project}/Dockerfile"
+            work.append(pool.submit(call, "docker", "build", "-q", "-t", image, "-f", dockerfile, "-", stdin=tree))
+        for each in work:
+            each.result()
+
+
+def layered() -> dict[str, str]:
+    """The Dockerfile of each image of the service the cluster runs, by the image's name."""
+    files = {}
+    for source, tag in ((BUILD_TAG, TAG), (EARLIER_BUILD_TAG, EARLIER_TAG)):
+        for name in HOSTS:
+            # The chart mounts no certificate, so the throwaway authority is in the image, the only one it trusts. The
+            # metrics leave every five seconds, since the SDK's minute is half of a dwell here.
+            files[f"{REGISTRY}/{name}:{tag}"] = (
+                f"FROM {REGISTRY}/{name}:{source}\n"
+                "COPY ca.crt /etc/ssl/certs/ca-certificates.crt\n"
+                "ENV OTEL_METRIC_EXPORT_INTERVAL=5000\n")
+    # The hook runs ahead of the pods, so no image of the host is asked for under this tag.
+    files[f"{REGISTRY}/payments-migrator:{UNMIGRATED_TAG}"] = (
+        f'FROM {REGISTRY}/payments-migrator:{BUILD_TAG}\nENTRYPOINT ["dotnet", "no-such-migrator.dll"]\n')
+    # `docker save` drops the name of an image asked for by its digest, so this one is given a name.
+    files[PROMETHEUS] = f"FROM {rollout.PROMETHEUS}\n"
+    return files
+
+
+def build_layered(ca: str) -> list[str]:
+    files = layered()
+    with tempfile.TemporaryDirectory() as context, ThreadPoolExecutor() as pool:
         Path(context, "ca.crt").write_text(ca, encoding="utf-8", newline="\n")
-        for name in TRUSTING:
-            Path(context, "Dockerfile").write_text(
-                f"FROM {REGISTRY}/{name}:{BUILD_TAG}\nCOPY ca.crt /etc/ssl/certs/ca-certificates.crt\n",
-                encoding="utf-8")
-            image = f"{REGISTRY}/{name}:{TAG}"
-            call("docker", "build", "-q", "-t", image, context)
-            built.append(image)
-    return built
+        work = []
+        for number, (image, lines) in enumerate(files.items()):
+            dockerfile = Path(context, f"{number}.Dockerfile")
+            dockerfile.write_text(lines, encoding="utf-8")
+            work.append(pool.submit(call, "docker", "build", "-q", "-t", image, "-f", str(dockerfile), context))
+        for each in work:
+            each.result()
+    return list(files)
 
 
 def side_load(images: list[str]) -> None:
@@ -198,10 +205,6 @@ def keep_kubeconfig(config: str) -> None:
     path.unlink(missing_ok=True)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
         file.write(config)
-
-
-def kubectl(*args: str, stdin: str | None = None, timeout: float = 900) -> str:
-    return call("kubectl", "--kubeconfig", str(STATE / "kubeconfig"), *args, stdin=stdin, timeout=timeout)
 
 
 def create_node() -> None:
@@ -312,14 +315,26 @@ def start_stores(model: dict, images: dict[str, str], certs: dict[str, str]) -> 
         kubectl("-n", "stores", "rollout", "status", f"deployment/{name}", "--timeout=300s")
 
 
-def install() -> None:
-    call("helm", "dependency", "update", str(CHART))
+def install(tree: bytes) -> None:
+    """The earlier release, from the chart in its own tree."""
+    with tempfile.TemporaryDirectory() as directory:
+        with tarfile.open(fileobj=io.BytesIO(tree)) as archive:
+            charts = [member for member in archive if member.name.startswith("deploy/helm/")]
+            archive.extractall(directory, charts, filter="data")
+        install_chart(Path(directory) / CHART.relative_to(ROOT))
+
+    # Helm waits for the one replica the Deployment starts at; the autoscaler raises it to the chart's minimum later.
+    wait_for(f"{WORKLOAD}'s replicas", scaled, 180)
+
+
+def install_chart(chart: Path) -> None:
+    call("helm", "dependency", "update", str(chart))
     call(
         "helm",
         "upgrade",
         "--install",
         WORKLOAD,
-        str(CHART),
+        str(chart),
         "--kubeconfig",
         str(STATE / "kubeconfig"),
         "--namespace",
@@ -332,43 +347,13 @@ def install() -> None:
         "--set-string",
         f"image.registry={REGISTRY}",
         "--set-string",
-        f"image.tag={TAG}")
-
-    # Helm waits for the one replica the Deployment starts at; the autoscaler raises it to the chart's minimum later.
-    wait_for(f"{WORKLOAD}'s replicas", scaled, 180)
+        f"image.tag={EARLIER_TAG}")
 
 
 def scaled() -> bool:
     minimum = kubectl("-n", "commerce", "get", f"hpa/{WORKLOAD}", "-o", "jsonpath={.spec.minReplicas}")
     ready = kubectl("-n", "commerce", "get", f"deployment/{WORKLOAD}", "-o", "jsonpath={.status.readyReplicas}")
     return int(ready or 0) >= int(minimum)
-
-
-@contextlib.contextmanager
-def forwarded(namespace_: str, service: str, port: int) -> Iterator[int]:
-    """A Service's port on this machine, on a free one kubectl picks and prints."""
-    process = subprocess.Popen(
-        [
-            "kubectl",
-            "--kubeconfig",
-            str(STATE / "kubeconfig"),
-            "-n",
-            namespace_,
-            "port-forward",
-            f"service/{service}",
-            f":{port}"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        encoding="utf-8")
-    try:
-        line = process.stdout.readline()
-        match = re.search(r"127\.0\.0\.1:(\d+)", line)
-        if match is None:
-            raise ClusterError(f"no port-forward to {service}: {line.strip()}")
-        yield int(match[1])
-    finally:
-        process.terminate()
-        process.wait()
 
 
 def ask(
@@ -406,7 +391,7 @@ def check(get: Callable[[str, str | None], tuple[int, str]], token: str) -> None
 
 
 def request(ca: str) -> None:
-    with forwarded("stores", "keycloak", 8443) as port:
+    with forwarded("stores", "service/keycloak", 8443) as port:
         status, body = ask(
             f"https://localhost:{port}/realms/commerce/protocol/openid-connect/token",
             form={"grant_type": "password", "client_id": "web-app", "username": "demo", "password": "demo"},
@@ -414,8 +399,20 @@ def request(ca: str) -> None:
     if status != 200:
         raise ClusterError(f"Keycloak gave demo no token: {status} {body[:500]}")
     token = json.loads(body)["access_token"]
-    with forwarded("commerce", WORKLOAD, 8080) as port:
+    with forwarded("commerce", f"service/{WORKLOAD}", 8080) as port:
         check(lambda path, bearer: ask(f"http://127.0.0.1:{port}{path}", bearer), token)
+
+
+def roll(model: dict, images: dict[str, str], ca: str) -> None:
+    """The releases rolled over the installed one, with orders and requests arriving all the while."""
+    orders = traffic.Orders(model["services"]["ordering-api"]["environment"]["ConnectionStrings__RabbitMq"])
+    tags = {"earlier": EARLIER_TAG, "later": TAG, "unmigrated": UNMIGRATED_TAG}
+    traffic.start_requests(images["rabbitmq"], ca)
+    orders.start()
+    try:
+        rollout.roll(REGISTRY, AUTHORITY, tags, orders)
+    finally:
+        orders.end()
 
 
 def diagnose() -> None:
@@ -424,6 +421,7 @@ def diagnose() -> None:
         ("get", "pods,jobs", "-A", "-o", "wide"),
         ("get", "events", "-A", "--field-selector", "type=Warning", "--sort-by", ".lastTimestamp"),
         ("-n", "stores", "logs", "-l", "app", "--tail", "40", "--prefix"),
+        ("-n", "observability", "logs", "-l", "app", "--tail", "40", "--prefix"),
         ("-n", "commerce", "logs", "-l", "app.kubernetes.io/part-of=commerce", "--tail", "60", "--prefix"),
         ("-n", "commerce", "logs", "-l", "job-name", "--tail", "60", "--prefix")
     ):
@@ -440,15 +438,9 @@ def down() -> None:
         (STATE / name).unlink(missing_ok=True)
 
 
-def step(what: str, action: Callable):
-    started = time.monotonic()
-    result = action()
-    say(f"[{time.monotonic() - started:4.0f}s] {what}")
-    return result
-
-
 def run(keep: bool) -> None:
     """Every step in order, on a cluster this run made and removes, unless it passed and was asked to keep it."""
+    rollout.check_helm()
     # Outside the `try`: Docker refuses a name that is taken, and that node is another run's to remove.
     create_node()
     passed = False
@@ -457,16 +449,20 @@ def run(keep: bool) -> None:
         start_node()
         model = json.loads(compose("config", "--format", "json"))
         images = store_images(model)
-        step("built the images", lambda: compose("build", *BUILT, show=True))
-        step("pulled SQL Server", lambda: compose("pull", "--policy", "missing", "-q", "sql"))
+        collector = model["services"]["otel-collector"]["image"]
+        tree = earlier_release()
+        step("built and pulled the images", lambda: build(tree))
         certs = step("made the certificates", lambda: certificates(images["rabbitmq"]))
-        trusting = step("gave the hosts the authority", lambda: build_trusting(certs["ca.crt"]))
+        layers = step("gave the hosts the authority", lambda: build_layered(certs["ca.crt"]))
         step("reached the cluster", start_cluster)
         (STATE / "ca.crt").write_text(certs["ca.crt"], encoding="utf-8")
-        step("loaded the images", lambda: side_load([*images.values(), *trusting]))
+        step("loaded the images", lambda: side_load([*images.values(), *layers, collector]))
         step("started the stores", lambda: start_stores(model, images, certs))
-        step(f"installed {WORKLOAD}", install)
+        step("started the telemetry", lambda: rollout.start_telemetry(collector, PROMETHEUS))
+        step(f"installed the earlier {WORKLOAD}", lambda: install(tree))
         step("asked it", lambda: request(certs["ca.crt"]))
+        roll(model, images, certs["ca.crt"])
+        step("asked the release that replaced it", lambda: request(certs["ca.crt"]))
         passed = True
     except ClusterError:
         diagnose()

@@ -4,6 +4,9 @@ identity:
 paymentProvider:
   # Required, and dialled by nothing here: no payment is opened.
   baseUrl: https://psp.example.invalid/
+# Half the chart's requests: the ladder's third rung runs nineteen pods of each track, on one node of a CI runner.
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
 networkPolicy:
   identity: { to: &stores [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: stores } } } ] }
   database: { to: *stores }

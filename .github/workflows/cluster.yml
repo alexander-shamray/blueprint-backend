@@ -1,7 +1,7 @@
 name: Cluster
 
-# `run` starts a throwaway cluster and installs a service on it from its own chart; tools/cluster/README.md owns what a
-# pass proves and why a change to a service's source waits for the schedule.
+# `run` starts a throwaway cluster, installs a service on it from its own chart and rolls it by deploy.yml's steps;
+# tools/cluster/README.md owns what a pass proves and why a change to a service's source waits for the schedule.
 on:
   pull_request:
     paths:
@@ -11,6 +11,9 @@ on:
       - 'deploy/workflow_paths/**'
       - 'deploy/helm/common/**'
       - 'deploy/helm/payments/**'
+      - 'deploy/canary/**'
+      - 'deploy/compose/otel/config.yaml'
+      - '.github/workflows/deploy.yml'
   push:
     branches: [main]
     paths:
@@ -20,6 +23,9 @@ on:
       - 'deploy/workflow_paths/**'
       - 'deploy/helm/common/**'
       - 'deploy/helm/payments/**'
+      - 'deploy/canary/**'
+      - 'deploy/compose/otel/config.yaml'
+      - '.github/workflows/deploy.yml'
   # Off the top of the hour, which GitHub sheds first under load.
   schedule:
     - cron: '23 3 * * *'
@@ -51,9 +57,12 @@ jobs:
   run:
     needs: suite
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
+      # The whole history, since the release that is replaced is built from the commit before the service last changed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -72,7 +81,7 @@ jobs:
           bash .github/pipeline-gate/compose_build.sh deploy/compose/docker-compose.yml
           payments-api payments-migrator rabbitmq keycloak
 
-      - name: Install a service on a cluster and ask it
+      - name: Install a service on a cluster, ask it and roll it
         run: python tools/cluster/cluster.py run
 
   # A red push is main-red.yml's to file and a schedule's is not. Its own job, with no checkout, so the grant is spent

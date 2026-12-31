@@ -611,9 +611,9 @@ window, so CI runs the suite on pull requests and the run itself only by
 schedule. [Its README](../tools/game-day/README.md) owns what a pass proves,
 and its *Running it in CI* why the run is not scheduled.
 
-**The cluster run installs a service on a throwaway Kubernetes cluster and
-asks it for something.** Its suite needs no daemon; the run needs one, and
-`helm` and `kubectl` on `PATH`:
+**The cluster run installs a service on a throwaway Kubernetes cluster, asks
+it for something and rolls it by `deploy.yml`'s own steps.** Its suite needs
+`bash` and no daemon; the run needs one, and `helm` and `kubectl` on `PATH`:
 
 ```bash
 (cd tools/cluster && py -3.14 -m unittest)

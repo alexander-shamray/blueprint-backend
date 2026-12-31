@@ -382,8 +382,8 @@ the case that proves the rule rather than an oversight** — nothing here reads 
 deployed broker either, and no row claims otherwise, because a broker's
 permissions are not legible in a document a rollout can fetch. A reader of the
 rows above would have no reason to look for a new `deploy/**` subtree, a fifth
-path-filtered workflow of §15.1, or three new steps in a rollout that has
-never reached a cluster.
+path-filtered workflow of §15.1, or three new steps in a rollout that had
+never reached a cluster when they landed.
 
 | PR | Title | Depends | Delivers |
 |---|---|---|---|
