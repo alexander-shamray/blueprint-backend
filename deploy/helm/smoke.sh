@@ -530,7 +530,7 @@ section 'Every part of the library chart is on the list that renders it (ADR-451
 # --------------------------------------------------------------------------
 # A part's template on no list renders nowhere and says nothing, which is a refusal or a setting lost in silence.
 LIBRARY="$CHARTS_DIR/common/templates"
-awk '/^\{\{- define "commerce\.parts\./ { split($0, name, "\""); hook = substr(name[2], 16); lists++; next }
+awk '/^\{\{- define "commerce\.parts\./ { split($0, name, "\""); hook = name[2]; sub(/.*\./, "", hook); lists++; next }
     /^\{\{- end/ { hook = "" }
     hook != "" { print "commerce." $0 "." hook }
     END { print lists + 0 >"/dev/stderr" }' "$LIBRARY/_parts.tpl" 2>"$OUT/part-lists.txt" | sort >"$OUT/parts-listed.txt"
