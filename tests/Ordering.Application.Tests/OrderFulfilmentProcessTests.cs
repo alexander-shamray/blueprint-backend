@@ -12,7 +12,7 @@ public class OrderFulfilmentProcessTests
     [Fact]
     public void Every_state_the_machine_rests_in_names_what_it_waits_for()
     {
-        // The names are strings on this side of §4.2, so the machine's own list is what holds them.
+        // WaitsFor takes the state as a string, so the machine's own list is what holds the names.
         OrderFulfilmentSaga saga = new();
         string[] resting = [.. saga.States.Select(s => s.Name).Where(n => n is not ("Initial" or "Final"))];
 
