@@ -62,7 +62,7 @@ inputs.
 | 6 | Every dashboard panel's metric is published; a dashboard that takes a correlation id compares it with the name §10.4's scope writes, or with `trace_id`, and with the first at least once |
 | 7 | The workflow's triggers cover every path outside this tree that the gate reads |
 | 8 | Every service with a Domain project hosts §9.4's dispatcher and one with none hosts none; every service hosting it publishes its gauges or is on a declared exemption |
-| 9 | §13.6's and §13.9's tables name exactly the runbooks on disk, both ways |
+| 9 | §13.6's and §13.9's tables name exactly the runbooks on disk, both ways, but for those `removed-runbooks.txt` lists |
 | 10 | The published image copies the loaded rule file and the dashboards, and nothing else |
 | 11 | Every label a loaded rule or a panel groups by, joins on or matches is one the metric is written with, and every value matched is one the code records |
 
@@ -85,6 +85,11 @@ corrected.** A total in front of a table only records how stale the sentence
 is. What check 9 pins is the table, which is the claim a reader can check —
 §13.9 names each runbook with its `docs/runbooks/` prefix, §13.6's alert rows
 name it bare in the Runbook column, and both sets must equal the directory.
+
+**`removed-runbooks.txt` exists only in a tree a service was removed from.**
+[`tools/remove-service`](../../tools/remove-service/README.md) writes there each runbook it deleted, because it edits no
+chapter. Check 9 lets the chapter go on naming those, and refuses a line for a runbook that is on disk or that the
+chapter names no longer. In such a tree check 8 also passes a `src/Services` that holds `.gitkeep` alone.
 
 **The pairing is not one-to-one and this check does not require it to be.**
 §13.8's ownership split makes error rate two rules over one procedure, declared
