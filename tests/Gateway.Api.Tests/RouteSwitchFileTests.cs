@@ -1,3 +1,4 @@
+// Removed with: Privacy
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -14,7 +15,7 @@ namespace Gateway.Api.Tests;
 public sealed class RouteSwitchFileTests(StubDestination stub) : IClassFixture<StubDestination>
 {
     private const string Suspendable = "privacy-erase";
-    private const string Other = "catalog-public";
+    private const string Other = ProbeRoute.PublicId;
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
 
     [Fact]
@@ -162,7 +163,7 @@ public sealed class RouteSwitchFileTests(StubDestination stub) : IClassFixture<S
     /// <summary>Read once, since a poll asks for a route every 250 ms and a read builds a host.</summary>
     private static readonly Lazy<IReadOnlyList<RouteConfiguration>> Shipped = new(() =>
     {
-        using GatewayFactory factory = new();
+        using StubbedGatewayFactory factory = new("http://127.0.0.1:9");
 
         return RouteConfiguration.ReadAll(factory.Services.GetRequiredService<IConfiguration>());
     });

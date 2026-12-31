@@ -45,8 +45,14 @@ public sealed class GrantablePermissionTests(GatewayFactory factory) : IClassFix
                 .Get<string[]>() ?? []
         ];
 
-        // A vocabulary that emptied would satisfy every assertion below.
-        required.ShouldNotBeEmpty();
+        // The routes' own names, so a vocabulary that emptied, or one that outlived its route, fails here.
+        RouteConfiguration
+            .ReadAll(factory.Services.GetRequiredService<IConfiguration>())
+            .Select(r => r.AuthorizationPolicy)
+            .OfType<string>()
+            .Where(p => p.Contains(':', StringComparison.Ordinal))
+            .Distinct()
+            .ShouldBe(required, ignoreOrder: true);
 
         foreach (string permission in required)
         {

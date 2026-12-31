@@ -19,9 +19,14 @@ public sealed class RoutePermissionsTests(StubDestination stub) : IClassFixture<
 
         (await client.SendAsync(Request(user: null, permission: null), ct))
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await client.SendAsync(Request("018f4c2e", permission: null), ct))
-            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await client.SendAsync(Request("018f4c2e", GatewayPermissions.InventoryAdmin), ct))
+
+        HttpResponseMessage forbidden = await client.SendAsync(Request("018f4c2e", permission: null), ct);
+
+        // 403, not 401, for a caller who signed in, and in §10.5's one error shape.
+        forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await GatewayPipelineTests.ShouldBeProblemJson(forbidden);
+
+        (await client.SendAsync(Request("018f4c2e", "partner:write"), ct))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         stub.ReceivedPaths.ShouldNotContain("/v1/partner/items", "a refused request reaches no destination");
@@ -44,7 +49,7 @@ public sealed class RoutePermissionsTests(StubDestination stub) : IClassFixture<
     /// <summary>Case-blind, as the policy map is, so no entry replaces a policy a shipped route runs under.</summary>
     [Theory]
     [InlineData("authenticated")]
-    [InlineData("Inventory:Admin")]
+    [InlineData("Authenticated")]
     [InlineData("PARTNER:read")]
     public void A_configured_name_another_policy_holds_refuses_to_start(string taken)
     {

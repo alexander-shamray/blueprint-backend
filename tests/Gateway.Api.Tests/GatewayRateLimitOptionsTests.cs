@@ -10,7 +10,7 @@ namespace Gateway.Api.Tests;
 /// <summary>§10.3's budgets as configuration: the platform's numbers when unset, and honoured when set.</summary>
 public sealed partial class GatewayRateLimitOptionsTests(StubDestination stub) : IClassFixture<StubDestination>
 {
-    private const string PublicRoute = "/api/v1/catalog/products";
+    private const string PublicRoute = ProbeRoute.Public;
 
     private static ValidateOptionsResult Validate(GatewayRateLimitOptions options) =>
         new GatewayRateLimitOptionsValidator().Validate(null, options);

@@ -29,7 +29,7 @@ public sealed class RouteSwitchFileKeysTests : IDisposable
                     "Match": { "Path": "/{**catch-all}" }
                   }
                 },
-                "Clusters": { "ordering": { "Destinations": { "d1": { "Address": "http://elsewhere" } } } }
+                "Clusters": { "orders-cluster": { "Destinations": { "d1": { "Address": "http://elsewhere" } } } }
               },
               "Authentication": { "Authority": "https://elsewhere" }
             }
@@ -40,9 +40,9 @@ public sealed class RouteSwitchFileKeysTests : IDisposable
         configuration[$"ReverseProxy:Routes:orders:Metadata:{SuspendedRoute.MetadataKey}"].ShouldBe("true");
         configuration["ReverseProxy:Routes:orders:Metadata:Other"].ShouldBeNull();
         configuration["ReverseProxy:Routes:orders:AuthorizationPolicy"].ShouldBe("orders:write");
-        configuration["ReverseProxy:Routes:orders:ClusterId"].ShouldBe("ordering");
+        configuration["ReverseProxy:Routes:orders:ClusterId"].ShouldBe("orders-cluster");
         configuration["ReverseProxy:Routes:orders:Match:Path"].ShouldBe("/api/orders/{**catch-all}");
-        configuration["ReverseProxy:Clusters:ordering:Destinations:d1:Address"].ShouldBe("http://ordering");
+        configuration["ReverseProxy:Clusters:orders-cluster:Destinations:d1:Address"].ShouldBe("http://orders-cluster");
         configuration["Authentication:Authority"].ShouldBe("https://keycloak");
     }
 
@@ -79,9 +79,9 @@ public sealed class RouteSwitchFileKeysTests : IDisposable
         configuration.AddInMemoryCollection(
         [
             new("ReverseProxy:Routes:orders:AuthorizationPolicy", "orders:write"),
-            new("ReverseProxy:Routes:orders:ClusterId", "ordering"),
+            new("ReverseProxy:Routes:orders:ClusterId", "orders-cluster"),
             new("ReverseProxy:Routes:orders:Match:Path", "/api/orders/{**catch-all}"),
-            new("ReverseProxy:Clusters:ordering:Destinations:d1:Address", "http://ordering"),
+            new("ReverseProxy:Clusters:orders-cluster:Destinations:d1:Address", "http://orders-cluster"),
             new("Authentication:Authority", "https://keycloak"),
             new(RouteSwitchFile.PathKey, FilePath)
         ]);

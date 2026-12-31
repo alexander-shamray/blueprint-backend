@@ -14,7 +14,7 @@ public sealed class ForwardedHeadersTests(StubDestination stub) : IClassFixture<
     /// <summary>§10.3's anonymous fixed window, at its default.</summary>
     private static readonly int PermitLimit = new GatewayRateLimitOptions().AnonymousPermitLimit;
 
-    private const string PublicRoute = "/api/v1/catalog/products";
+    private const string PublicRoute = ProbeRoute.Public;
 
     /// <summary>Two addresses from the documentation range (RFC 5737).</summary>
     private const string FirstClient = "203.0.113.7";

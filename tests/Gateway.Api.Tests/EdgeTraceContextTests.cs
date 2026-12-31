@@ -14,7 +14,7 @@ public sealed class EdgeTraceContextTests(StubDestination stub) : IClassFixture<
         using StubbedGatewayFactory factory = new(stub.Address);
         using HttpClient client = factory.CreateClient();
 
-        using HttpRequestMessage request = new(HttpMethod.Get, "/api/v1/catalog/products");
+        using HttpRequestMessage request = new(HttpMethod.Get, ProbeRoute.Public);
         request.Headers.Add("traceparent", $"00-{ClientTraceId}-b7ad6b7169203331-01");
         request.Headers.Add("tracestate", "client=chosen");
         request.Headers.Add("baggage", "tenant=chosen");

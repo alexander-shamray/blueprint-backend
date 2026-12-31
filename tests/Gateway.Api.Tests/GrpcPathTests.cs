@@ -9,9 +9,11 @@ namespace Gateway.Api.Tests;
 /// <summary>The edge reaches no gRPC method, from either end (§9.7, ADR-052).</summary>
 public sealed class GrpcPathTests(GatewayFactory factory) : IClassFixture<GatewayFactory>
 {
-    /// <summary>Every gRPC method the platform serves, by hand, so this project references no service host.</summary>
+    /// <summary>Every gRPC method the platform serves, by hand, so this project references no service host, and gRPC's
+    /// own health method, so the list outlives every service.</summary>
     private static readonly string[] MethodPaths =
     [
+        "/grpc.health.v1.Health/Check",
         "/catalog.pricing.v1.Pricing/GetPrices",
         "/catalog.pricing.v1.Pricing/SearchPrices",
         "/inventory.stock.v1.Stock/GetAvailability",

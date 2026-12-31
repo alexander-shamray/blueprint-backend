@@ -14,7 +14,7 @@ public sealed class RateLimitPartitionTests(StubDestination stub) : IClassFixtur
     /// <summary>The <c>anonymous</c> policy's fixed window (§10.3), at its default.</summary>
     private static readonly int PermitLimit = new GatewayRateLimitOptions().AnonymousPermitLimit;
 
-    private const string PublicRoute = "/api/v1/catalog/products";
+    private const string PublicRoute = ProbeRoute.Public;
 
     [Theory]
     [InlineData("2001:db8:1:2::1", "2001:db8:1:2:ffff:ffff:ffff:ffff")]

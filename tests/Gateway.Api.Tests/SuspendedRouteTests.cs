@@ -1,3 +1,4 @@
+// Removed with: Privacy
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -54,27 +55,6 @@ public sealed class SuspendedRouteTests(StubDestination stub) : IClassFixture<St
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         stub.ReceivedPaths.Count.ShouldBe(before + 1);
-    }
-
-    /// <summary>ADR-104 keeps four services on, so a route to one cannot carry the switch.</summary>
-    [Fact]
-    public void Every_route_to_any_other_cluster_refuses_the_switch_at_startup()
-    {
-        RouteConfiguration[] routes =
-            [.. ReadRoutes().Where(r => !SuspendedRoute.SuspendableClusters.Contains(r.ClusterId))];
-        routes.ShouldNotBeEmpty("with no other route there is nothing to hold to the rule");
-
-        foreach (RouteConfiguration route in routes)
-        {
-            using SwitchedOffFactory factory = new(stub.Address, route.Id);
-
-            InvalidOperationException thrown =
-                Should.Throw<InvalidOperationException>(() => _ = factory.Services, route.Id);
-
-            // ToString, since YARP wraps the filter's exception.
-            thrown.ToString().ShouldContain(route.Id);
-            thrown.ToString().ShouldContain("ADR-104");
-        }
     }
 
     private static IReadOnlyList<RouteConfiguration> ReadRoutes()

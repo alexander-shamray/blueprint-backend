@@ -97,7 +97,7 @@ public sealed class ConditionalBlockTests
         using CorsFactory factory = new();
         using HttpClient client = factory.CreateClient();
 
-        using HttpRequestMessage preflight = new(HttpMethod.Options, "/api/v1/orders/018f4c2e");
+        using HttpRequestMessage preflight = new(HttpMethod.Options, ProbeRoute.Authenticated);
         preflight.Headers.Add("Origin", CorsFactory.Origin);
         preflight.Headers.Add("Access-Control-Request-Method", "GET");
         preflight.Headers.Add("Access-Control-Request-Headers", "authorization");
@@ -114,14 +114,14 @@ public sealed class ConditionalBlockTests
             h => h.Contains("authorization", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>A preflight is an <c>OPTIONS</c>, a method <c>catalog-public</c> does not match (§10.2).</summary>
+    /// <summary>A preflight is an <c>OPTIONS</c>, a method the public route does not match (§10.2).</summary>
     [Fact]
     public async Task Cors_answers_a_preflight_for_the_method_limited_public_route()
     {
         using CorsFactory factory = new();
         using HttpClient client = factory.CreateClient();
 
-        using HttpRequestMessage preflight = new(HttpMethod.Options, "/api/v1/catalog/products");
+        using HttpRequestMessage preflight = new(HttpMethod.Options, ProbeRoute.Public);
         preflight.Headers.Add("Origin", CorsFactory.Origin);
         preflight.Headers.Add("Access-Control-Request-Method", "GET");
 
@@ -141,7 +141,7 @@ public sealed class ConditionalBlockTests
         using CorsWithOriginFactory factory = new("capacitor://localhost");
         using HttpClient client = factory.CreateClient();
 
-        using HttpRequestMessage preflight = new(HttpMethod.Options, "/api/v1/orders/018f4c2e");
+        using HttpRequestMessage preflight = new(HttpMethod.Options, ProbeRoute.Authenticated);
         preflight.Headers.Add("Origin", sent);
         preflight.Headers.Add("Access-Control-Request-Method", "GET");
         preflight.Headers.Add("Access-Control-Request-Headers", "authorization");
@@ -288,6 +288,7 @@ public sealed class ConditionalBlockTests
 
         protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
         [
+            .. ProbeRoute.Settings("http://127.0.0.1:9"),
             new("Cors:Enabled", "true"),
             new("Cors:Origins:0", Origin)
         ];

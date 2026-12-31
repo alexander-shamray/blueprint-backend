@@ -36,7 +36,7 @@ public sealed class UnresolvablePolicyTests
     {
         protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
         [
-            new("ReverseProxy:Routes:broken:ClusterId", "catalog"),
+            new("ReverseProxy:Routes:broken:ClusterId", "web-bff"),
             new("ReverseProxy:Routes:broken:Match:Path", "/api/v1/broken/{**catch-all}"),
             new("ReverseProxy:Routes:broken:AuthorizationPolicy", "no-such-policy"),
             new("ReverseProxy:Routes:broken:RateLimiterPolicy", GatewayRateLimiterPolicies.Anonymous)
@@ -47,7 +47,7 @@ public sealed class UnresolvablePolicyTests
     {
         protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
         [
-            new("ReverseProxy:Routes:broken:ClusterId", "catalog"),
+            new("ReverseProxy:Routes:broken:ClusterId", "web-bff"),
             new("ReverseProxy:Routes:broken:Match:Path", "/api/v1/broken/{**catch-all}"),
             new("ReverseProxy:Routes:broken:RateLimiterPolicy", "no-such-policy")
         ];
