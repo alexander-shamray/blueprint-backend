@@ -22,6 +22,9 @@ from pathlib import Path
 import read_admin
 
 
+# What the contact worker's token carries, spelt here since these realms are made up and the worker may be gone.
+CONTACT_GRANT = ("query-groups", "query-users", "view-users")
+
 # What the admin API answers for a profile where only an administrator edits the SMS attributes (ADR-270),
 # with an attribute a customer edits beside them and a field the gate never reads.
 PROFILE = {
@@ -746,7 +749,7 @@ class WhatItWrites(Stubbed):
             realm_check.DEPLOYED,
             300,
             realm_check.read_audience(),
-            realm_check.read_contact_grant())
+            CONTACT_GRANT)
 
     def test_the_profile_is_asked_for_and_written_as_the_projection_the_gate_reads(self):
         self.serve({"realm": "commerce", "accessTokenLifespan": 300})
@@ -818,7 +821,7 @@ class WhatItWrites(Stubbed):
                 realm_check.DEPLOYED,
                 300,
                 realm_check.read_audience(),
-                realm_check.read_contact_grant()),
+                CONTACT_GRANT),
             [])
 
     def test_a_realm_the_fetch_returns_is_judged_and_can_fail(self):
@@ -841,7 +844,7 @@ class WhatItWrites(Stubbed):
             realm_check.DEPLOYED,
             300,
             realm_check.read_audience(),
-            realm_check.read_contact_grant())
+            CONTACT_GRANT)
         self.assertEqual(len(found), 1, found)
         self.assertIn("accessTokenLifespan", found[0])
 
@@ -871,7 +874,7 @@ class WhatItWrites(Stubbed):
                     realm_check.DEPLOYED,
                     300,
                     realm_check.read_audience(),
-                    realm_check.read_contact_grant())
+                    CONTACT_GRANT)
                 self.assertEqual(len(found), expected, found)
                 self.assertTrue(all("client 'routing-worker' has fullScopeAllowed=True" in one for one in found))
 
@@ -900,7 +903,7 @@ class WhatItWrites(Stubbed):
                     realm_check.DEPLOYED,
                     300,
                     realm_check.read_audience(),
-                    realm_check.read_contact_grant())
+                    CONTACT_GRANT)
                 self.assertEqual(len(found), expected, found)
                 self.assertTrue(all("carries commerce-api ['payments:admin']" in one for one in found), found)
 
@@ -923,7 +926,7 @@ class WhatItWrites(Stubbed):
             realm_check.DEPLOYED,
             300,
             realm_check.read_audience(),
-            realm_check.read_contact_grant())
+            CONTACT_GRANT)
         self.assertEqual(len(found), 1, found)
         self.assertIn(f"client {realm_check.CONTACT_CLIENT!r} carries realm-management ['manage-users']", found[0])
 

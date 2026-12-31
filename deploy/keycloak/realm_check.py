@@ -25,6 +25,13 @@ LIFETIME_SOURCE = "src/BuildingBlocks/Common.Web/AuthenticationExtensions.cs"
 # carry on realm-management: view-users as Keycloak expands it (ADR-052, ADR-088).
 GRANT_SOURCE = "src/Services/Notifications/Notifications.Infrastructure/Contacts/GrantCheckedTokenCache.cs"
 
+# The host that holds each worker's client. A service taken out of the tree
+# takes its client with it, and the project file says which it is: a moved
+# GRANT_SOURCE is still an error while its host stands (ADR-447).
+SHIPPING_HOST = "src/Services/Shipping/Shipping.Worker/Shipping.Worker.csproj"
+NOTIFICATIONS_HOST = "src/Services/Notifications/Notifications.Worker/Notifications.Worker.csproj"
+EXCHANGE_HOST = "src/Services/Exchange/Exchange.Api/Exchange.Api.csproj"
+
 # The default subject, §14.1's Compose realm. A constant rather than CI's
 # argv, so that the reads-direction self-check below can see
 # it; the deploy path always passes `--realm`, because the realm it checks is
@@ -56,6 +63,9 @@ CANARY_PLAN = "deploy/canary"
 SOURCE_INPUTS = [
     LIFETIME_SOURCE,
     GRANT_SOURCE,
+    SHIPPING_HOST,
+    NOTIFICATIONS_HOST,
+    EXCHANGE_HOST,
     COMPOSE_REALM,
     CHART_VALUES,
     DEPLOY_WORKFLOW,
@@ -114,6 +124,9 @@ BFF_CLIENT = "web-bff"
 # wider token, so this cap is its only one. Judged where a realm holds it: a
 # deployment that names no ERP creates none (ADR-368).
 IMPORT_CLIENT = "exchange-api"
+
+# Whose client each worker's is, for `absent_workers`.
+WORKER_HOSTS = {WORKER_CLIENT: SHIPPING_HOST, CONTACT_CLIENT: NOTIFICATIONS_HOST, IMPORT_CLIENT: EXCHANGE_HOST}
 
 NAMED_CLIENTS = (BROWSER_CLIENT, MOBILE_CLIENT, WORKER_CLIENT, CONTACT_CLIENT, BFF_CLIENT, IMPORT_CLIENT)
 
@@ -408,11 +421,19 @@ def read_audience(root: Path = ROOT) -> str:
     return matches[0]
 
 
+def absent_workers(root: Path = ROOT) -> frozenset[str]:
+    """The worker clients whose host this tree does not hold, which a realm owes nothing and may not keep."""
+    return frozenset(client for client, host in WORKER_HOSTS.items() if not (root / host).is_file())
+
+
 def read_contact_grant(root: Path = ROOT) -> tuple[str, ...]:
-    """The roles the contact worker refuses a token without, taken out of `GrantCheckedTokenCache.Grant`.
+    """The roles the contact worker refuses a token without, taken out of `GrantCheckedTokenCache.Grant`; none in a
+    tree without the worker.
 
     Whole-line `//` comments are skipped, and the declaration must open its line after whitespace and
     modifiers only, so a trailing comment, a `*` line or a field with a longer name cannot match."""
+    if CONTACT_CLIENT in absent_workers(root):
+        return ()
     source = root / GRANT_SOURCE
     try:
         text = source.read_text(encoding="utf-8")
@@ -731,15 +752,17 @@ def clients_of(realm: dict) -> list[dict]:
     return clients if isinstance(clients, list) else []
 
 
-def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_grant: tuple[str, ...]) -> list[str]:
-    """The obligations of §11.3, ADR-033 and ADR-034, against one realm document.
+def check_realm(
+    realm: dict,
+    kind: str,
+    lifetime: int,
+    audience: str,
+    contact_grant: tuple[str, ...],
+    absent: frozenset[str] = frozenset(),
+) -> list[str]:
+    """The obligations of §11.3, ADR-033 and ADR-034, against one realm document; `absent` is `absent_workers`.
 
-    Every check that follows names a client or a realm key, so the first thing
-    established is that there are clients to name. A realm document with no
-    `clients` array satisfies "no client overrides the lifetime" and "no client
-    enables the implicit flow" perfectly, and answering that with a pass is the
-    vacuous-gate failure this repository repeats most.
-    """
+    A document with no `clients` array satisfies every per-client obligation, so that it has one is judged first."""
     if kind not in KINDS:
         return [f"the realm kind {kind!r} is not one of {', '.join(KINDS)}"]
 
@@ -769,7 +792,7 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
             "without it")
 
     worker = [c for c in clients if isinstance(c, dict) and c.get("clientId") == WORKER_CLIENT]
-    if len(worker) != 1:
+    if len(worker) != 1 and WORKER_CLIENT not in absent:
         problems.append(
             f"the realm declares the address reader {WORKER_CLIENT!r} "
             f"{len(worker)} time(s), expected exactly one. ADR-052 sizes that "
@@ -777,7 +800,7 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
             "obligation below is a property of the client object")
 
     contact = [c for c in clients if isinstance(c, dict) and c.get("clientId") == CONTACT_CLIENT]
-    if len(contact) != 1:
+    if len(contact) != 1 and CONTACT_CLIENT not in absent:
         problems.append(
             f"the realm declares the contact reader {CONTACT_CLIENT!r} "
             f"{len(contact)} time(s), expected exactly one. ADR-052 sizes that "
@@ -797,6 +820,16 @@ def check_realm(realm: dict, kind: str, lifetime: int, audience: str, contact_gr
             f"the realm declares the import client {IMPORT_CLIENT!r} {len(importer)} "
             "time(s), expected at most one. Every obligation below is judged on "
             "one client object, so a second would go unjudged (ADR-368)")
+
+    # Refused rather than ignored: it is a secret with a grant and nobody to use it (ADR-447).
+    for client in sorted(absent):
+        if any(isinstance(c, dict) and c.get("clientId") == client for c in clients):
+            problems.append(
+                f"the realm still declares the client {client!r}, whose host {WORKER_HOSTS[client]} is "
+                "not in this tree. Take the client out with the service")
+    worker = [] if WORKER_CLIENT in absent else worker
+    contact = [] if CONTACT_CLIENT in absent else contact
+    importer = [] if IMPORT_CLIENT in absent else importer
 
     problems += check_flags_are_booleans(clients)
     problems += check_attributes_are_objects(clients)
@@ -2323,7 +2356,7 @@ def main(argv: list[str]) -> int:
     audience = read_audience()
     contact_grant = read_contact_grant()
     realm = load_realm(args.realm)
-    problems = check_realm(realm, args.kind, lifetime, audience, contact_grant)
+    problems = check_realm(realm, args.kind, lifetime, audience, contact_grant, absent_workers())
     if code := fail(problems, f"the {args.kind} realm in {args.realm}"):
         return code
     print(f"realm-gate: the {args.kind} realm in {args.realm} holds all "
