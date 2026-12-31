@@ -1,11 +1,13 @@
 using MassTransit;
+using Ordering.Application.Fulfilment;
 using Ordering.Infrastructure.Messaging;
 using Shouldly;
 using Xunit;
 
 namespace Ordering.Application.Tests;
 
-/// <summary>§9.6's saga read without running it: the states, events and schedules the machine declares.</summary>
+/// <summary>§9.6's saga read without running it: the states, events and schedules the machine declares, and what the
+/// decisions accept of them.</summary>
 [Collection(nameof(OrderFulfilmentSagaCollection))]
 public class OrderFulfilmentSagaDefinitionTests
 {
@@ -90,13 +92,7 @@ public class OrderFulfilmentSagaDefinitionTests
                 "every event this machine declares must be classified as reachable in " +
                 "Compensating or not; an event in neither list is one nobody decided about (§9.6).");
 
-        // .AnyReceived is MassTransit's own, accepted in every state, so it says nothing about a branch; nor does
-        // .BeforeEnter, which BeforeEnterAny binds to stamp StateEnteredAt.
-        saga
-            .NextEvents(saga.Compensating)
-            .Select(e => e.Name)
-            .Where(n => !n.EndsWith(".AnyReceived", StringComparison.Ordinal))
-            .Where(n => !n.EndsWith(".BeforeEnter", StringComparison.Ordinal))
+        AcceptedIn(saga.Compensating)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ShouldBe(
                 reachableHere.OrderBy(n => n, StringComparer.Ordinal),
@@ -114,7 +110,6 @@ public class OrderFulfilmentSagaDefinitionTests
 
         // StockReleased can beat the saga's own OrderCancelled, since Inventory releases on the event (ADR-029).
         Accepts(
-            saga,
             saga.AwaitingStock,
             [
                 nameof(saga.StockReserved),
@@ -125,7 +120,6 @@ public class OrderFulfilmentSagaDefinitionTests
             ]);
 
         Accepts(
-            saga,
             saga.AwaitingPayment,
             [
                 nameof(saga.StockReserved),
@@ -145,7 +139,6 @@ public class OrderFulfilmentSagaDefinitionTests
 
         // The attempt may have been paid before its end was asked for, so both verdicts are accepted here too.
         Accepts(
-            saga,
             saga.EndingPayment,
             [
                 nameof(saga.StockReserved),
@@ -165,7 +158,6 @@ public class OrderFulfilmentSagaDefinitionTests
 
         // No verdict: nothing is being paid, and one that lands is money nobody can account for.
         Accepts(
-            saga,
             saga.AwaitingPrice,
             [
                 nameof(saga.StockReserved),
@@ -183,7 +175,6 @@ public class OrderFulfilmentSagaDefinitionTests
 
         // A despatch can beat the acknowledgement, since §9.4 orders nothing between OrderConfirmed's consumers.
         Accepts(
-            saga,
             saga.AwaitingConfirmation,
             [
                 nameof(saga.StockReserved),
@@ -201,7 +192,6 @@ public class OrderFulfilmentSagaDefinitionTests
 
         // A second OrderConfirmed here is a duplicate, and StockReleased is Inventory acting on the event alone.
         Accepts(
-            saga,
             saga.Confirmed,
             [
                 nameof(saga.StockReserved),
@@ -221,20 +211,10 @@ public class OrderFulfilmentSagaDefinitionTests
     [Fact]
     public void Every_declared_event_is_handled_in_some_state()
     {
-        // Both sides are read from the machine, so there is no list to forget.
-        OrderFulfilmentSaga saga = new();
-
         string[] declared = DeclaredEvents();
         declared.ShouldNotBeEmpty("the reflection scan found no events on this machine");
 
-        string[] handled =
-        [
-            .. saga.States
-                .SelectMany(saga.NextEvents)
-                .Select(e => e.Name)
-                .Where(n => !n.EndsWith(".AnyReceived", StringComparison.Ordinal))
-                .Distinct()
-        ];
+        string[] handled = [.. FulfilmentHappenings.Accepted().Select(pair => pair.Event).Distinct()];
 
         declared
             .Except(handled)
@@ -245,6 +225,39 @@ public class OrderFulfilmentSagaDefinitionTests
                 "transition behind it, which faults on every delivery and reaches the error " +
                 "queue once §9.8's five retries are spent.");
     }
+
+    [Fact]
+    public void The_machine_hands_every_declared_event_to_the_decisions_in_every_state()
+    {
+        // An event bound in one state and forgotten in another would be refused with nobody having decided it.
+        OrderFulfilmentSaga saga = new();
+        string[] declared = DeclaredEvents();
+        declared.ShouldBe(FulfilmentHappenings.All.Keys, ignoreOrder: true);
+
+        BoundIn(saga, saga.Initial).ShouldBe([nameof(saga.OrderPlaced)]);
+
+        foreach (State state in saga.States.Where(s => s.Name is not ("Initial" or "Final")))
+            BoundIn(saga, state).ShouldBe(declared, ignoreOrder: true, state.Name);
+    }
+
+    [Fact]
+    public void The_machines_states_are_the_decisions_stages() =>
+        // By name, which is what the row stores and the adapter parses.
+        new OrderFulfilmentSaga()
+            .States
+            .Select(s => s.Name)
+            .Where(n => n is not "Final")
+            .ShouldBe(Enum.GetNames<FulfilmentStage>(), ignoreOrder: true);
+
+    // .AnyReceived is MassTransit's own, accepted in every state to drop a stale timer.
+    private static IEnumerable<string> BoundIn(OrderFulfilmentSaga saga, State state) =>
+        saga
+            .NextEvents(state)
+            .Select(e => e.Name)
+            .Where(n => !n.EndsWith(".AnyReceived", StringComparison.Ordinal));
+
+    private static IEnumerable<string> AcceptedIn(State state) =>
+        FulfilmentHappenings.Accepted().Where(pair => pair.State == state.Name).Select(pair => pair.Event);
 
     /// <summary>Every declared event, a <see cref="Schedule{TInstance, TMessage}"/> as its <c>.Received</c>.</summary>
     private static string[] DeclaredEvents() =>
@@ -260,13 +273,8 @@ public class OrderFulfilmentSagaDefinitionTests
             .Select(pi => $"{pi.Name}.Received")
     ];
 
-    private static void Accepts(OrderFulfilmentSaga saga, State state, string[] expected) =>
-        saga
-            .NextEvents(state)
-            .Select(e => e.Name)
-            .Where(n => !n.EndsWith(".AnyReceived", StringComparison.Ordinal))
-            // The lifecycle event BeforeEnterAny binds to each state: stamping StateEnteredAt, not an arrival.
-            .Where(n => !n.EndsWith(".BeforeEnter", StringComparison.Ordinal))
+    private static void Accepts(State state, string[] expected) =>
+        AcceptedIn(state)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ShouldBe(
                 expected.OrderBy(n => n, StringComparer.Ordinal),
