@@ -361,6 +361,12 @@ function ms(value) {
     return value === null || value === undefined ? '—' : `${Math.round(value)}`;
 }
 
+// A step k6 never reached was given no server readings, so it has no outcomes either.
+function outcome(row, { name, format }) {
+    const value = row.outcomes?.[name] ?? null;
+    return value === null ? '—' : format(value);
+}
+
 function seconds(value) {
     return value === null || value === undefined ? '—' : value.toFixed(1);
 }
@@ -433,7 +439,7 @@ function markdown(s) {
         ...s.steps.map((r) => `| ${r.step} | ${seconds(r.outboxMiddle)} → ${seconds(r.outboxEnd)} | ` +
             `${ms(r.queueMiddle)} → ${ms(r.queueEnd)} | ${ms(r.errorQueues)} | ${seconds(r.deliveryLagP95)} | ` +
             `${seconds(r.bffLagP95)} |` +
-            OUTCOMES.map((o) => ` ${r.outcomes[o.name] === null ? '—' : o.format(r.outcomes[o.name])} |`).join('')),
+            OUTCOMES.map((o) => ` ${outcome(r, o)} |`).join('')),
         '',
         'Slowest request types (p95 s), deepest queues, the consumed queues least able to hand a message',
         'straight to a consumer, and the services with the most work waiting for a thread (peak items) and the',
