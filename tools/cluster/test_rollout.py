@@ -295,6 +295,12 @@ class Traffic(unittest.TestCase):
 
 
 class Telemetry(unittest.TestCase):
+    def test_the_hosts_errors_reach_the_collectors_own_log(self):
+        text = (rollout.HERE / "telemetry.yaml").read_text(encoding="utf-8")
+        logs = re.search(r"(?m)^ +logs: \{ (processors: .+) \}$", text)[1]
+        self.assertIn("filter/errors", logs)
+        self.assertIn("exporters: [ debug ]", logs)
+
     def test_no_image_is_pulled_by_the_node(self):
         text = (rollout.HERE / "telemetry.yaml").read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r"(?m)^ +image: ", text)), text.count("imagePullPolicy: Never"))
