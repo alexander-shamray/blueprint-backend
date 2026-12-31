@@ -334,8 +334,7 @@ k6 run \
   -e PROM_URL=http://prometheus.observability:9090 \
   -e TOKEN_URL=https://id.staging.example.com/realms/commerce/protocol/openid-connect/token \
   -e CLIENT_ID=slo-run \
-  -e SLO_PRODUCT_ID=... \
-  -e SLO_CURRENCY=... \
+  <-e the variables journey.js asks for> \
   deploy/observability/slo/slo.js
 ```
 
