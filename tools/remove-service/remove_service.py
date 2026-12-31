@@ -49,6 +49,7 @@ from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from alert_files import without_alerts  # noqa: E402
+from chart_files import without_charts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
 from load_files import without_load_runs  # noqa: E402
@@ -485,9 +486,14 @@ def without_allowed_entries(
     """Each allow-list file with the service's block and entries out of it.
 
     The scaffold's headed block goes, but for its entries for a file that stays: `without_stale_entries` settles those.
-    Entries for the service's own trees and `shared` files go wherever they are, and a comment above one stays.
+    Entries for the service's own trees and what is `shared`, a file or a directory, go; a comment above one stays.
     """
-    owned = (f"src/Services/{names.pascal}/", f"tests/{names.pascal}.", compose_unit(names))
+    owned = (
+        f"src/Services/{names.pascal}/",
+        f"tests/{names.pascal}.",
+        compose_unit(names),
+        *(f"{path}/" for path in shared)
+    )
 
     def stands(line: str) -> bool:
         path = line.split("|")[0].strip()
@@ -606,15 +612,20 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(alerts)
     journeys, runs = without_load_runs(repo_root, names, rendered.updated)
     rendered.updated.update(journeys)
+    deployment, charts = without_charts(repo_root, names)
+    rendered.updated.update(deployment)
     updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
-    rendered.updated.update(without_allowed_entries(repo_root, names, [*shared, *procedures, *policies, *runs]))
+    rendered.updated.update(without_allowed_entries(
+        repo_root,
+        names,
+        [*shared, *procedures, *policies, *runs, *charts]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *unlinked, *procedures, *policies, *runs])
+    rendered.deleted.extend([*shared, *unlinked, *procedures, *policies, *runs, *charts])
     return rendered
 
 

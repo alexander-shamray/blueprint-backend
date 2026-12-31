@@ -28,7 +28,7 @@ the table is what that list is checked against.
 
 **It then prints the files it searched that still name the service**, but for
 those that name one on purpose, which it only counts. The contracts under
-`Common.Contracts`, the BFF and the charts are among
+`Common.Contracts`, the BFF and the library chart are among
 those it prints: the tool does not cut them yet, as the next section says.
 
 The search skips what is not part of the tree or cannot be read as text:
@@ -171,11 +171,23 @@ covers it.
   `init.txt`, its pair in `store_check.py` and the secrets the workflow and the check's
   README name. The store then has the BFF's pair alone.
 
+- **A chart goes with its descriptor.** Each file of `deploy/canary/deployables/` names the tree its chart deploys, so
+  the ones under the service's tree go, both of a service with two releases, with their charts and the umbrella's
+  dependencies. A chart that stays loses the removed workloads from its `ingressFrom` and `egressTo`, and a list left
+  with none is written `[]`. The gateway's chart loses the routes, permissions and limiters its list repeats from the
+  image.
+- **The Helm smoke run asks each service's questions in a file of its own**, `deploy/helm/smoke/<service>.sh`, which
+  says so on its first line and goes with the service, as `deploy/canary/test_reference_services.py` does. `smoke.sh`
+  and the rest of the canary's suite aim every general case at the gateway's and the BFF's charts, which no removal
+  takes. The library chart is not cut yet, so what it refuses of a removed service's settings stays.
+
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
 which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
-solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route.
+solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route. With
+`--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
+a workload no chart renders.
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also

@@ -18,6 +18,7 @@ PERMISSIONS = "src/Gateway/Gateway.Api/GatewayPermissions.cs"
 LIMITERS = "src/Gateway/Gateway.Api/GatewayRateLimiterPolicies.cs"
 BUDGETS = "src/Gateway/Gateway.Api/GatewayRateLimitOptions.cs"
 SWITCHES = "src/Gateway/Gateway.Api/SuspendedRoute.cs"
+OWN_ROUTES = "deploy/helm/gateway/templates/own-routes.yaml"
 COMPOSITE = "src/Composite/Platform.Composite/composite.json"
 STRESS = ("deploy/compose/docker-compose.stress.yml", "deploy/compose/docker-compose.composite.stress.yml")
 UNITS = "deploy/compose/services"
@@ -31,6 +32,8 @@ PLATFORM_LIMITERS = frozenset({"anonymous", "authenticated"})
 ENTRY = re.compile(r'^ *"(?P<id>[^"]+)": \{$')
 ADDRESS = re.compile(r'"Address": "https?://(?P<host>[^:/"]+)')
 CONSTANT = re.compile(r'^    public const string (?P<name>\w+) = "(?P<value>[^"]+)";$')
+
+SHIPPED = re.compile(r'^  "(?P<list>routes|clusters|suspendable|permissions|limiters)": \[(?P<ids>.*)\](?P<comma>,?)$')
 
 
 def entries(lines: list[str], section: str) -> dict[str, tuple[int, int]]:
@@ -187,6 +190,24 @@ def without_routes(repo_root: Path, names: Names, unit: str, updated: dict[str, 
     listed = re.compile(rf'"{names.lower}", |, "{names.lower}"|"{names.lower}" ')
     edit(SWITCHES, lambda text: [listed.sub("", line) if "new HashSet<string>(" in line else line for line in text])
     edit(GRPC_SUITE, without_lines(rf'^ +"/{names.lower}\.'))
+
+    shipped = {
+        "routes": cut,
+        "clusters": lost,
+        "suspendable": {names.lower},
+        "permissions": permissions,
+        "limiters": limiters,
+    }
+
+    def without_shipped(text: list[str]) -> list[str]:
+        """The gateway chart's own list of what the image holds, which its smoke run compares with the image's."""
+        for at, line in enumerate(text):
+            if (found := SHIPPED.match(line)) is not None:
+                kept = [one for one in re.findall('"([^"]+)"', found["ids"]) if one not in shipped[found["list"]]]
+                text[at] = f'  "{found["list"]}": [{", ".join(f'"{one}"' for one in kept)}]{found["comma"]}'
+        return text
+
+    edit(OWN_ROUTES, without_shipped)
     if not lost:
         return edits
 

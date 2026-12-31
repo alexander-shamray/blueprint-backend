@@ -677,6 +677,14 @@ jobs:
       - name: The gates of what the removal cuts
         run: python tools/remove-service/gates_after.py
 
+      # The pin is helm.yml's, whose gate this is.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: The charts that are left
+        run: python tools/remove-service/gates_after.py --charts
+
       - run: dotnet restore Platform.slnx
 
       - run: dotnet build Platform.slnx --no-restore -c Release

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The gates that judge the tree a removal left: each passes on it, then fails on a mistake planted for it (ADR-447).
 
-Run after remove_service.py, in a tree you can throw away, and again with --built once the solution is built there.
+Run after remove_service.py, in a tree you can throw away, then with --charts (Helm 3) and, once built, with --built.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,9 @@ PLANTED_ROUTE = b"""
       },"""
 REALM_GATE = "deploy/keycloak"
 REALM = "deploy/compose/keycloak/realm-export.json"
+CANARY = "deploy/canary/canary.py"
+DESCRIPTORS = "deploy/canary/deployables"
+GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
 STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 PLANTED_RULE = b"""
       - alert: Planted
@@ -147,6 +151,24 @@ def an_account_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, STORE_ACCOUNTS, b'"identities": [', planted)
 
 
+@contextlib.contextmanager
+def a_release_of_nothing(root: Path) -> Iterator[None]:
+    """A descriptor whose chart and source are gone, as a cut that forgot the descriptor would leave."""
+    descriptor = root / DESCRIPTORS / "planted-api.json"
+    entry = json.loads((root / DESCRIPTORS / "gateway.json").read_text(encoding="utf-8"))
+    entry.update(serviceName="Planted.Api", chart="planted", source=PLANTED)
+    try:
+        descriptor.write_text(json.dumps(entry), encoding="utf-8")
+        yield
+    finally:
+        descriptor.unlink(missing_ok=True)
+
+
+def a_peer_nobody_deploys(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The gateway's fence open to a workload no chart renders, as a cut that forgot the peer would leave."""
+    return written_after(root, GATEWAY_CHART, b"egressTo:", b"\n    - { workload: planted-api, port: http }")
+
+
 def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     """A route whose cluster is not there, as a cut that forgot the route would leave."""
     return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
@@ -180,12 +202,22 @@ GATES = (
         "scenarios/planted.py: no runbook of that name"),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
+    Gate((CANARY, "check"), a_release_of_nothing, "workloads.planted-api.chart is 'planted', which is not a chart"),
     Gate(("deploy/objectstore/store_check.py", "accounts"), an_account_of_nobody, "account planted: no unit"),
     Gate(
         ("compose", "-f", "deploy/compose/docker-compose.yml", "config", "-q"),
         a_wait_on_nothing,
         "planted-api",
         ("docker",)),
+)
+
+# Apart, since it renders with Helm 3 under Bash, which the rest of the gates do without.
+CHART_GATES = (
+    Gate(
+        ("deploy/helm/smoke.sh",),
+        a_peer_nobody_deploys,
+        "FAIL gateway's egress to planted-api on http",
+        ("bash",)),
 )
 
 # The gateway reads its route file where it stands, so the planted one needs no second build.
@@ -234,9 +266,11 @@ def problems(root: Path, gates: tuple[Gate, ...] = GATES) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gates_after.py", description="Run the gates a removal has to leave green.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
-    parser.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
+    apart = parser.add_mutually_exclusive_group()
+    apart.add_argument("--charts", action="store_true", help="the smoke run of the charts, which needs Helm 3, alone")
+    apart.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
     args = parser.parse_args(argv)
-    gates = BUILT_GATES if args.built else GATES
+    gates = BUILT_GATES if args.built else CHART_GATES if args.charts else GATES
     found = problems(args.repo_root, gates)
     for problem in found:
         print(f"gates_after.py: {problem}", file=sys.stderr)
