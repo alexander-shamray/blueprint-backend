@@ -2547,14 +2547,20 @@ internal static class Endpoints
 > activities call `.Send(ctx => ...)` with no address; it reads more cleanly
 > and fails at runtime rather than compile time if a mapping is missed.
 
-Here, in the reference domain, the machine is `OrderFulfilmentSaga` in
-`Ordering.Infrastructure/Messaging`
-([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)), and the
-diagram above is its specification: every state, event and schedule the file
-declares is an arrow
-there, and every arrow is a transition in the file. What the excerpts below
-carry is the rules the file is built on rather than its transitions, which
-the diagram already states.
+**What the saga decides is a plain class, and MassTransit carries it out**
+([ADR-442](adr/ADR-442-an-orders-fulfilment-is-decided-in-a-plain-class-and-masstransit-carries-it-out-3267.md)).
+Here, in the reference domain
+([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)),
+`OrderFulfilmentDecisions` in `Ordering.Application/Fulfilment` takes what the
+instance holds, one event or timer, and the time, and returns what the instance
+now holds and a list of effects: send this command, arm or disarm this timer,
+finish. It holds no MassTransit type, reads no clock and does no I/O.
+`OrderFulfilmentSaga` in `Ordering.Infrastructure/Messaging` is the machine: it
+finds the instance, hands it every event in every state, and carries out what
+comes back. The diagram above is the specification of both: every state, event
+and schedule the machine declares is an arrow there, and every arrow is a branch
+of the decisions. What the excerpts below carry is the rules the two are built
+on rather than the transitions, which the diagram already states.
 
 **One schedule per wait.** "Every wait has a timeout" is a rule the machine
 must be able to express, not a habit to remember at each transition, so each
@@ -2578,9 +2584,10 @@ despatch wait has no automatic compensation, so it escalates to a human
 instead, because a wait with no compensating action still needs a bound.
 
 **Nothing catches an unhandled event, and the missing-instance policy is
-per event.** The machine keeps MassTransit's default for an event reaching a
-state with no transition for it — the trap below says why — and states, for
-each event, what a missing instance means; these are, in the reference domain,
+per event.** The decisions refuse an event their state does not name, and the
+machine answers a refusal with the exception MassTransit throws by default where
+a state has no transition — the trap below says why. The machine also states,
+for each event, what a missing instance means; these are, in the reference domain,
 the three events whose policy differs
 ([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)):
 
@@ -2648,42 +2655,40 @@ private static Task NoInstanceForCancellation(ConsumeContext<OrderCancelled> con
 
 **Commands are sent, mapped rather than forwarded.** The initial transition
 is the shape every forward step takes: record what the instance needs, arm
-the next wait in the same activity that begins it, send to one owner;
+the next wait in the same decision that begins it, send to one owner;
 in the reference domain it is
 ([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)):
 
 ```csharp
-Initially(
-    When(OrderPlaced)
-        .Then(ctx =>
-        {
-            ctx.Saga.OrderId = ctx.Message.OrderId;
-            ctx.Saga.Total = ctx.Message.TotalAmount;
-            // What AuthorisePayment asks for: each line at its upper bound, beside the
-            // charges (ADR-315, ADR-339).
-            ctx.Saga.AuthorisationAmount = ctx.Message.AuthorisationAmount;
-            ctx.Saga.Currency = ctx.Message.Currency;
-            ctx.Saga.StartedAt = ctx.Message.OccurredAt;
-            ctx.Saga.PriceHeldUntil = ctx.Message.PriceHeldUntil;
-            ctx.Saga.PriceLimit = ctx.Message.PriceLimit;
-        })
-        .Schedule(StockTimeout, ctx => new StockReservationExpired(ctx.Saga.OrderId))
-        // Send, not Publish — these are commands with one owner.
-        // Mapped, not forwarded: ReserveStock owns its line type, so
-        // versioning OrderPlaced does not version Inventory's command.
-        .Send(
-            InventoryQueue,
-            ctx => new ReserveStock(
-                ctx.Saga.OrderId,
-                [
-                    .. ctx.Message.Lines.Select(l =>
-                        new StockLine(l.ProductId, l.Quantity) { LocationId = l.LocationId })
-                ]))
-        .TransitionTo(AwaitingStock));
+OrderPlaced placed => Enter(
+    order with
+    {
+        OrderId = placed.OrderId,
+        Total = placed.TotalAmount,
+        // What AuthorisePayment asks for: each line at its upper bound, beside the
+        // charges (ADR-315, ADR-339).
+        AuthorisationAmount = placed.AuthorisationAmount,
+        Currency = placed.Currency,
+        StartedAt = placed.OccurredAt,
+        PriceHeldUntil = placed.PriceHeldUntil,
+        PriceLimit = placed.PriceLimit
+    },
+    FulfilmentStage.AwaitingStock,
+    now,
+    new ArmTimer(FulfilmentTimer.Stock, delays.Stock),
+    // Mapped, not forwarded: ReserveStock owns its line type, so
+    // versioning OrderPlaced does not version Inventory's command.
+    ToInventory(
+        new ReserveStock(
+            placed.OrderId,
+            [
+                .. placed.Lines.Select(l =>
+                    new StockLine(l.ProductId, l.Quantity) { LocationId = l.LocationId })
+            ]))),
 ```
 
 **An obligation is recorded where it is incurred, and every exit asks about
-the other half.** `PaymentVerdictOutstanding` is set in the activity that
+the other half.** `PaymentVerdictOutstanding` is set in the decision that
 sends `AuthorisePayment` and cleared by the first `PaymentAuthorised`,
 `PaymentDeclined` or `PaymentAttemptEnded` for that attempt to arrive in any
 state that waits for one, and by a timeout only in
@@ -2694,21 +2699,25 @@ in the reference domain
 ([E.5.3](appendix-e-reference-domain.md#e53-the-fulfilment-saga)) the first is:
 
 ```csharp
-// The first of Compensating's two stock exits; ReleaseTimeout.Received is
-// the other, and it raises stock_not_released beside the same CancelOrder.
-When(StockReleased)
-    .Unschedule(ReleaseTimeout)
-    .Then(ctx => ctx.Saga.StockReleaseSettled = true)
-    // The reason recorded on entry, not a literal: this transition
-    // is reached from a decline and from a timeout alike.
-    .Send(
-        OrderingQueue,
-        ctx => new CancelOrder(ctx.Saga.OrderId, ctx.Saga.CancelReason))
-    // The order is cancelled either way — that command goes now
-    // and does not wait on Payments. What waits is the instance.
-    .If(
-        ctx => !ctx.Saga.PaymentVerdictOutstanding,
-        settled => settled.Finalize())
+// The first of Compensating's two stock exits; the release timer's is the
+// other, and it raises stock_not_released beside the same CancelOrder.
+// The order is cancelled either way — that command goes now and does not
+// wait on Payments. What waits is the instance.
+StockReleased => Settle(
+    order with { StockReleaseSettled = true },
+    new DisarmTimer(FulfilmentTimer.Release),
+    // The reason recorded on entry, not a literal: this branch is reached
+    // from a decline and from a timeout alike.
+    ToOrdering(new CancelOrder(order.OrderId, order.CancelReason!))),
+```
+
+`Settle` adds the `Finish` only where both halves have come to rest:
+
+```csharp
+private static FulfilmentDecision Settle(OrderFulfilment order, params FulfilmentEffect[] effects) =>
+    order is { StockReleaseSettled: true, PaymentVerdictOutstanding: false }
+        ? Take(order, [.. effects, new Finish()])
+        : Take(order, effects);
 ```
 
 The payment timeout that leaves `AwaitingPayment` leaves the obligation set and
@@ -2793,7 +2802,7 @@ that never comes, take the timeout's
 > **What makes the comment true is enumeration**: every event that
 > legitimately arrives in a state with no work for it gets its own `Ignore`,
 > or a recording branch where something is learnt, and a structural test
-> partitions the machine's declared next-events so a new one cannot be
+> partitions the machine's declared events so a new one cannot be
 > forgotten. A `StockReserved` in a state after `AwaitingStock` is such an
 > arrival: a `ReserveStock` delivered twice is answered twice, and the second
 > answer is an event of its own, whose id no inbox has seen. A
@@ -2906,21 +2915,21 @@ that never comes, take the timeout's
 > it.** What does is enumerating every declared event, asking which of them
 > `Compensating` can receive, and writing each of those out. A callback
 > justified by an invariant is only as good as the invariant, and the
-> invariant is enforced by a structural test reading
-> `NextEvents(Compensating)` off the machine and partitioning the declared set
-> against it. The predicate is: every event the machine declares is classified
+> invariant is enforced by a structural test asking the decisions about every
+> declared event in `Compensating` and partitioning the declared set against
+> the answers. The predicate is: every event the machine declares is classified
 > as reachable in `Compensating` or not, the two halves account for all of
-> them, and the reachable half equals what the machine says it accepts.
+> them, and the reachable half equals what the decisions do not refuse.
 >
 > **Every state carries a written argument, and one of them is a
 > partition where the others are lists — the difference is load-bearing.**
 > `Compensating` classifies every *declared* event into reachable and not, so
 > an event nobody thought about fails there. The others compare
-> `NextEvents` against a written list, so an event declared with no branch in
+> what the decisions accept against a written list, so an event declared with no branch in
 > that state and no entry in that list changes neither side and passes — the
 > fail-open shape. A third test closes it from the other end: every declared
-> event must be receivable in **some** state, with both sides read from the
-> machine rather than from one more list. Measured, because a gate nobody has
+> event must be receivable in **some** state, with one side read from the
+> machine and the other from the decisions rather than from one more list. Measured, because a gate nobody has
 > seen red is a gate nobody has established is looking at anything —
 > declaring an unhandled event fails it, and classifying that event as
 > unreachable in `Compensating` leaves every other assertion in the file
@@ -2951,7 +2960,7 @@ that never comes, take the timeout's
 > | `AwaitingPrice` | Stock held and **no payment under way**. The order's own cancellation, on a price declined, never answered or not put to anyone, arrives here too | Release and wait for the stock alone, recording `OrderCancelled.Reason` |
 > | `AwaitingConfirmation` | The card is authorised, and **nothing downstream has been told** — `ConfirmOrder` is in flight, so no `OrderConfirmed` has been published and the shipping service has nothing to prepare | `AwaitingPayment`'s compensation unchanged, one state later: release, wait, cancel. It escalates nothing, because the payment service voids off `OrderCancelled` itself and there is no despatch to stop. **What it cannot see is whether the aggregate confirmed a moment before the customer cancelled** — that is caught in `Compensating` below, on the confirmation's arrival, or, where the release ended the instance first, on the despatch of the cancelled order ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)) |
 > | `Confirmed` | The card is authorised **and the shipping service has been told** | Escalate — `cancelled_after_confirmation`, because a despatch may still be moving — and finalise. A second `OrderConfirmed` is absorbed here rather than faulted: it is either §9.5's unrecorded redelivery or a rollout handing this replica an instance the previous release advanced |
-> | `Compensating` | A cancellation is already the outcome — but the money, the reservation, the **confirmation** and the news of a parcel that left may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `When(PaymentAuthorised)` escalates `payment_authorised_during_compensation`; `When(OrderConfirmed)` escalates `cancelled_after_confirmation`; `When(ShipmentDispatched)` sends `MarkOrderShipped` and raises nothing itself, since the cancelled order raises that same row ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)); `When(PaymentDeclined)`, `When(PaymentAttemptEnded)` for the attempt that is owed and `When(PaymentTimeout.Received)` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
+> | `Compensating` | A cancellation is already the outcome — but the money, the reservation, the **confirmation** and the news of a parcel that left may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `PaymentAuthorised` escalates `payment_authorised_during_compensation`; `OrderConfirmed` escalates `cancelled_after_confirmation`; `ShipmentDispatched` sends `MarkOrderShipped` and raises nothing itself, since the cancelled order raises that same row ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)); `PaymentDeclined`, `PaymentAttemptEnded` for the attempt that is owed and `PaymentTimeout` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
 >
 > **Every row above is what happens when the cancellation ARRIVES, and the
 > harder case is the interval before it does.** Each of those transitions
@@ -2998,7 +3007,7 @@ that never comes, take the timeout's
 > is a second, redundant instruction, not the release itself — which is the
 > decision
 > [ADR-029](adr/ADR-029-inventory-releases-on-the-cancellation-not-on-the-sagas-word.md)
-> records. `Confirmed`'s `When(StockReleased)` is that fact arriving as an
+> records. `Confirmed`'s branch for `StockReleased` is that fact arriving as an
 > event: Inventory answering a cancellation this saga never forwarded, kept
 > rather than discarded, so a despatch arriving afterwards still raises the
 > row instead of finalising clean. Whether Inventory should decline to release
@@ -3349,8 +3358,8 @@ public sealed class OrderFulfilmentState : SagaStateMachineInstance
     public Guid CorrelationId { get; set; }
     public string CurrentState { get; set; } = null!;
 
-    // Same value as CorrelationId, kept because the transitions read better
-    // as ctx.Saga.OrderId. Assigned once in Initially; never written again.
+    // Same value as CorrelationId, kept because the decisions know the order
+    // by that name. It takes its value from OrderPlaced and keeps it.
     public Guid OrderId { get; set; }
     public decimal Total { get; set; }
 
