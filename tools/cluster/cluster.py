@@ -187,7 +187,10 @@ def point_at(kubeconfig: str, port: str) -> str:
 
 
 def keep_kubeconfig(config: str) -> None:
-    """Cluster-admin on a privileged container, so no other user of the machine may read it."""
+    """Cluster-admin on a privileged container, so on a POSIX system no other user of the machine may read it.
+
+    Windows keeps no such mode: there the file is as private as the checkout's own access list makes it.
+    """
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     # `mkdir` leaves the mode of a directory already there, and `open` that of a file, so neither is taken as found.
     STATE.chmod(0o700)
