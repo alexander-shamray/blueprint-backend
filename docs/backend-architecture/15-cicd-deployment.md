@@ -306,9 +306,9 @@ hook annotations of [§7.4](07-persistence.md), the ConfigMap/Secret split of
 a grant of its own and on none of the others (§11.5,
 [ADR-052](adr/ADR-052-a-contact-is-read-from-its-owner-by-a-worker-and-kept-in-the-readers-own-table.md)).
 Rendering only — no cluster is reached, so schema validation against a live API
-server is named in the script as not covered. It stays a deploy-time gate but
-for the chart that [the cluster run](../../tools/cluster/README.md) installs on
-a throwaway cluster.
+server is named in the script as not covered. It stays a deploy-time gate, but
+for the throwaway cluster [the cluster run](../../tools/cluster/README.md)
+installs the charts on.
 
 The third is the observability tree. `.github/workflows/observability.yml`,
 path-filtered to `deploy/observability/**`, runs
@@ -1186,7 +1186,7 @@ explicit `Seed:Enabled` flag *and* a Development environment name, and this
 chart supplies neither: the migration Job renders exactly one `env` entry —
 the migrator connection string of §7.1 — and no template here sets an
 environment name for any workload, so every deployed migrator runs as
-`Production`. Turning seeding on in a cluster would therefore take a new entry
+`Production`. Turning seeding on in a deployment would therefore take a new entry
 in the library chart's Job template as well as a `seed.enabled: true` in a
 values file, both of them lines somebody reviews. That is the first exception
 to this section's rule that a key joins a chart when a host's code reads it:
