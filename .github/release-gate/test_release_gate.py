@@ -687,6 +687,127 @@ class CommandTests(unittest.TestCase):
         self.assertIn("1 of 2 push(es) refused", said)
 
 
+class RolloutTests(unittest.TestCase):
+    """What a roll is held to: what each installed release serves, and nothing of the services it does not roll."""
+
+    SHARED = f"{SERVICE}/Sample.Worker"
+    PEER = "src/Services/Other"
+    PEER_SNAPSHOT = f"{PEER}/Other.Infrastructure/Persistence/Migrations/OtherDbContextModelSnapshot.cs"
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.git("init", "--quiet")
+        for workload, source in {"sample-api": SERVICE, "sample-worker": self.SHARED, "other-api": self.PEER}.items():
+            self.write(f"{gate.DESCRIPTORS}/{workload}.json", json.dumps({"source": source}))
+        self.first = self.commit({
+            SNAPSHOT: snapshot(SchemaTests.COUNT),
+            self.PEER_SNAPSHOT: snapshot(SchemaTests.COUNT).replace("Sample", "Other"),
+            SHAPES: self.shapes(count="optional Int32")})
+
+    @staticmethod
+    def shapes(**members: str) -> str:
+        return json.dumps({"Common.Contracts.Sample.V1.Made": members})
+
+    def git(self, *arguments: str) -> str:
+        return gate.git(
+            self.root,
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            *arguments)
+
+    def write(self, path: str, text: str) -> None:
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text, encoding="utf-8")
+
+    def commit(self, files: dict[str, str]) -> str:
+        for path, text in files.items():
+            self.write(path, text)
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "--message", "x")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def roll(self, workload: str, head: str, **served: str) -> dict[str, list[str]]:
+        peers = [(name.replace("_", "-"), commit) for name, commit in served.items()]
+        return {beside.partition(" at ")[0]: [each.name for each in found]
+                for beside, found in gate.rolled(self.root, workload, head, peers)}
+
+    def test_a_roll_past_two_safe_releases_is_refused_beside_the_first(self) -> None:
+        second = self.commit({SNAPSHOT: snapshot(SchemaTests.COUNT, SchemaTests.NAME.replace("IsRequired()", ""))})
+        last = self.commit({SNAPSHOT: snapshot()})
+        self.assertIn(
+            "schema Sample sample.Items.Count removed",
+            self.roll("sample-api", last, sample_api=self.first)["sample-api"])
+        self.assertEqual({}, self.roll("sample-api", second, sample_api=self.first))
+
+    def test_a_schema_binds_each_workload_on_it_and_no_other(self) -> None:
+        last = self.commit({SNAPSHOT: snapshot()})
+        self.assertEqual(
+            {"sample-worker": ["schema Sample sample.Items.Count removed"]},
+            self.roll("sample-api", last, sample_api=last, sample_worker=self.first, other_api=self.first))
+
+    def test_what_another_service_changed_is_not_this_rolls(self) -> None:
+        last = self.commit({self.PEER_SNAPSHOT: snapshot().replace("Sample", "Other")})
+        self.assertEqual({}, self.roll("sample-api", last, sample_api=self.first, other_api=self.first))
+        self.assertEqual(["other-api"], [*self.roll("other-api", last, sample_api=self.first, other_api=self.first)])
+
+    def test_a_contract_binds_every_release(self) -> None:
+        last = self.commit({SHAPES: self.shapes()})
+        self.assertEqual(
+            {"other-api": ["contract Sample Common.Contracts.Sample.V1.Made.count removed"]},
+            self.roll("sample-api", last, sample_api=last, other_api=self.first))
+
+    def test_a_rollback_is_asked_whether_it_can_live_on_what_was_rolled(self) -> None:
+        grown = self.commit({SNAPSHOT: snapshot(SchemaTests.COUNT, SchemaTests.NAME.replace("IsRequired()", ""))})
+        self.assertEqual({}, self.roll("sample-api", self.first, sample_api=grown))
+        dropped = self.commit({SNAPSHOT: snapshot(SchemaTests.NAME)})
+        self.assertEqual(
+            ["schema Sample sample.Items.Count removed"],
+            [each for each in self.roll("sample-api", self.first, sample_api=dropped)["sample-api"] if "Count" in each])
+
+    def test_what_cannot_be_compared_is_no_pass(self) -> None:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            for served in (
+                ["sample-api=nowhere"],
+                ["other-api=HEAD"],
+                ["sample-api"],
+                ["sample-api=HEAD", "gone-api=HEAD"]
+            ):
+                with self.subTest(served):
+                    named = [part for each in served for part in ("--served", each)]
+                    self.assertEqual(
+                        2,
+                        gate.main(
+                            [
+                                "rollout",
+                                "--root",
+                                str(self.root),
+                                "--workload",
+                                "sample-api",
+                                "--head",
+                                "HEAD",
+                                *named]))
+            self.assertEqual(
+                0,
+                gate.main(
+                    [
+                        "rollout",
+                        "--root",
+                        str(self.root),
+                        "--workload",
+                        "sample-api",
+                        "--head",
+                        "HEAD",
+                        "--served",
+                        "sample-api=HEAD"]))
+
+
 class ExceptionTests(Compared):
     """ADR-440's clauses 5 to 7: one entry, one break, in the change that makes it."""
 
@@ -751,6 +872,28 @@ class CoverageTests(unittest.TestCase):
     def test_the_record_is_where_the_gate_reads_it_and_whole(self) -> None:
         self.assertTrue(gate.RECORD in self.head.blobs, gate.RECORD)
         gate.recorded(self.head)
+
+    def test_every_deployable_is_rolled_with_a_folder_that_holds_its_source(self) -> None:
+        workloads = [path.stem for path in (gate.ROOT / gate.DESCRIPTORS).glob("*.json")]
+        self.assertTrue(workloads)
+        units = {gate.unit_of(gate.ROOT, workload) for workload in workloads}
+        for unit in units:
+            with self.subTest(unit):
+                self.assertTrue(any(path.startswith(f"{unit}/") for path in self.head.blobs))
+        for path in (*self.head.paths(gate.SNAPSHOT), *self.head.paths(gate.PROTO)):
+            with self.subTest(path):
+                self.assertTrue(any(path.startswith(f"{unit}/") for unit in units))
+        names = {unit.rpartition("/")[2] for unit in units}
+        self.assertLessEqual({path.split("/")[-2] for path in self.head.paths(gate.SHAPES)}, names)
+        self.assertLessEqual({path.split("/")[1].partition(".")[0] for path in self.head.paths(gate.OPENAPI)}, names)
+
+    def test_the_rollout_asks_before_its_first_change_to_the_cluster(self) -> None:
+        workflow = (gate.ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        said = "\n".join(line for line in workflow.splitlines() if not line.lstrip().startswith("#"))
+        asked = said.index("release_gate.py rollout ")
+        changes = [found.start() for found in re.finditer(r"\b(?:helm upgrade|kubectl (?:patch|scale|delete))\b", said)]
+        self.assertTrue(changes)
+        self.assertLess(asked, min(changes))
 
     def test_every_context_has_a_snapshot_the_gate_reads_whole(self) -> None:
         contexts = {path.rpartition("/")[0] for path in self.head.paths(gate.MIGRATION)}

@@ -59,7 +59,24 @@ its document are refused, since their callers and consumers still run.
 - **An entry counts only in the change that adds it.** The break and its entry land together, and after that `main` is
   past both. An older entry lets nothing through, so the same break made again needs an approval of its own.
 - **An entry that matches no break the change makes is refused**, so the record holds only what it let through.
-- **An excepted break is still named** beside the verdict. No rollout may cross it.
+- **An excepted break is still named** beside the verdict. No rollout crosses it: `rollout` does not read the record.
+
+## At a rollout
+
+`rollout` holds the workload being rolled to what every installed release serves, its own stable track and any canary
+among them. For each one it takes the older of the two revisions and lays the newer side's own folder over it, with
+the building blocks, contract shapes and OpenAPI documents that go with that folder, and then compares as `check`
+does.
+
+- **What the roll does not carry is not judged.** Another service's change between the two revisions is that service's
+  own roll to answer for.
+- **A schema and a stored value bind the workloads that share them**, which are those whose descriptors name one
+  service or host. A contract, a stored vocabulary among the contracts, a `.proto` and an HTTP document bind every
+  release, whether it reads them or not.
+- **A rollback is asked the other way round.** No migration is taken back, so the older tag has to live on what the
+  newer release made. A peer ahead of the tag is asked the same way.
+- **SQL written by hand is not named here.** `check` named it on the pull request that brought it.
+- **No exception counts.** Rolling across one is an operator's change outside `deploy.yml`.
 
 ## The two versions on real servers
 
@@ -112,8 +129,8 @@ What it does not claim:
 ## How it runs
 
 `ci.yml`'s `pipeline-gate` job, a required check, runs the suite and then `check`: on a pull request's merge commit
-against `main` under it, and on a push against `main` before it. No rollout runs it yet, which
-[#3043](https://github.com/alexander-shamray/blueprint-backend/issues/3043) still asks for.
+against `main` under it, and on a push against `main` before it. `deploy.yml`'s `rollout` job runs `rollout` before its
+first change to the cluster. That job has never been dispatched, since no cluster exists for it.
 
 `release-gate.yml` runs `two_versions.py` on a pull request whose paths its filter names, and it is no required check.
 It does not run on a push, since `main`'s images are by then the change's own.
@@ -123,6 +140,8 @@ It does not run on a push, since `main`'s images are by then the change's own.
 - `history --since <revision>` says what `check` would have answered to each past push, a pull request's commits taken
   as one by their `PR:` trailers. It exits 0 however many it finds refused, and 2 on what it could not read. `--jobs`
   shares the range between processes.
+- `rollout --workload <descriptor> --head <commit>` takes one `--served <descriptor>=<commit>` for each installed
+  release, the one being rolled included, and a canary goes by its workload's descriptor. It exits as `check` does.
 - `two_versions.py --base <revision> --old <images>` runs the two versions. `--base` is the commit whose Compose units
   name the running version's images, and `--old` is where they are pulled from, `{}` standing for the name. It exits 1
   on a break, or on a stack that does not start, and 2 on a record it could not read. It leaves the stack up.

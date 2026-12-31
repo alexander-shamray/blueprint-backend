@@ -7,6 +7,7 @@ Stdlib only, on the licence gate's terms.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import subprocess
@@ -28,6 +29,9 @@ PROTO = re.compile(r"^src/.*\.proto$")
 OPENAPI = re.compile(r"^tests/[^/]+/openapi\.json$")
 SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
 RECORD = ".github/release-gate/exceptions.json"
+DESCRIPTORS = "deploy/canary/deployables"
+# What one service says to another. The rest binds the workloads that share a schema.
+CROSSING = {"contract", "grpc", "http"}
 DECISION = re.compile(r"^docs/backend-architecture/adr/(ADR-\d+)-[^/]*\.md$")
 APPROVAL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?")
 
@@ -1038,6 +1042,59 @@ def settled(found: list[Break], old: Revision, new: Revision) -> tuple[list[Brea
     return [each for each in found if each.name not in {held.breaks for held in let}] + idle, let
 
 
+# --- the rollout ----------------------------------------------------------------------------------------------------
+
+
+def unit_of(root: Path, workload: str) -> str:
+    """The folder a workload shares with every other on its schema, from its descriptor."""
+    path = root / DESCRIPTORS / f"{workload}.json"
+    try:
+        parts = json.loads(path.read_text(encoding="utf-8"))["source"].split("/")
+    except (OSError, ValueError, KeyError, AttributeError) as failure:
+        raise Refused(f"{workload} has no source in {DESCRIPTORS}: {failure!r}") from failure
+    return "/".join(parts[:3 if parts[1:2] == ["Services"] else 2])
+
+
+def laid(old: Revision, new: Revision, unit: str) -> Revision:
+    """`old` with one unit as `new` has it, its records and the building blocks its image was built with included. The
+    rest of `new` is not rolled, so no break in it is this roll's."""
+    name = unit.rpartition("/")[2]
+
+    def taken(path: str) -> bool:
+        record = SHAPES.search(path) and path.split("/")[-2] == name
+        document = OPENAPI.search(path) and path.startswith(f"tests/{name}.")
+        return bool(path.startswith((f"{unit}/", "src/BuildingBlocks/")) or record or document)
+
+    both = copy.copy(old)
+    both.blobs = {path: blob for path, blob in old.blobs.items() if not taken(path)}
+    both.blobs |= {path: blob for path, blob in new.blobs.items() if taken(path)}
+    return both
+
+
+def rolled(root: Path, workload: str, head: str, served: list[tuple[str, str]]) -> list[tuple[str, list[Break]]]:
+    """Each release that cannot live beside the roll, and why. The older of the two is always the one asked, since a
+    rollback takes no migration back and a peer may be ahead of the tag."""
+    def commit(name: str) -> str:
+        return git(root, "rev-parse", "--verify", "--end-of-options", f"{name}^{{commit}}").strip()
+
+    tag, unit, refused = commit(head), unit_of(root, workload), []
+    for release, name in served:
+        other, home = commit(name), unit_of(root, release)
+        base = git(root, "merge-base", tag, other).strip()
+        if base not in (tag, other):
+            raise Refused(f"{release} serves {name}, which is on another line of history than {head}")
+        ahead = base == other
+        first, last = (other, tag) if ahead else (tag, other)
+        older, newer = Revision(root, first), Revision(root, last)
+        found = compare(older, laid(older, newer, unit if ahead else home))[0]
+        if home != unit:
+            found = [each for each in found if each.kind in CROSSING or each.owner == "contracts"]
+        if found:
+            old, new = (release, workload) if ahead else (workload, release)
+            refused.append((f"{old} at {first[:9]} cannot live beside {new} at {last[:9]}", found))
+    return refused
+
+
 def pushes(root: Path, since: str, until: str) -> list[tuple[str, str, str]]:
     """Each push of a range as its parent, its last commit and its pull request, read from the `PR:` trailers."""
     grouped: list[list[str]] = []
@@ -1076,7 +1133,16 @@ def main(arguments: list[str]) -> int:
     past.add_argument("--since", required=True)
     past.add_argument("--until", default="HEAD")
     past.add_argument("--jobs", type=int, default=1, help="how many processes share the range")
-    for command in (checking, past):
+    rolling = commands.add_parser("rollout", help="refuse a roll that a version some release serves cannot live beside")
+    rolling.add_argument("--workload", required=True, help="the descriptor to roll")
+    rolling.add_argument("--head", required=True, help="the commit its tag names")
+    rolling.add_argument(
+        "--served",
+        required=True,
+        action="append",
+        metavar="WORKLOAD=COMMIT",
+        help="what an installed release serves, the one being rolled included")
+    for command in (checking, past, rolling):
         command.add_argument("--root", type=Path, default=ROOT)
     options = parser.parse_args(arguments)
     try:
@@ -1093,6 +1159,17 @@ def main(arguments: list[str]) -> int:
             for each in let:
                 print(f"  = {each.breaks}: excepted by {each.adr}, approved at {each.approved}. No rollout crosses it.")
             return 1 if found else 0
+        if options.command == "rollout":
+            served = [tuple(each.split("=", 1)) for each in options.served if "=" in each]
+            if len(served) != len(options.served) or options.workload not in dict(served):
+                raise Refused(f"--served names each release as WORKLOAD=COMMIT, {options.workload} among them")
+            refused = rolled(options.root, options.workload, options.head, served)
+            for beside, found in refused:
+                print(f"release-gate: {beside} (ADR-440):")
+                report(found, [])
+            if not refused:
+                print(f"release-gate: {options.workload} breaks none of the {len(served)} release(s) served")
+            return 1 if refused else 0
         every = pushes(options.root, options.since, options.until)
         size = max(1, len(every) // (options.jobs * 4))
         kinds: Counter[str] = Counter()

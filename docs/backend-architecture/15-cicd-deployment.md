@@ -1944,6 +1944,8 @@ unrecoverable without downtime, which defeats the point of the canary.
 Which revision the previous release is, how many back must work and who approves
 an exception are
 [ADR-440](adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md)'s.
+[The release gate](../../.github/release-gate/README.md) compares definitions at the rollout, and refuses a roll that
+breaks a version an installed release serves. What it does not read is its README's.
 
 **The messaging equivalent is the same shape and it is owned by
 [§9.2](09-messaging.md): consumer capability ships before the producer that
