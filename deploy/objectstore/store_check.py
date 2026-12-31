@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ask a deployed object store whether it refuses each image credential pair a delete and a list, and the BFF's a
 write under `products/`, as §10.8 says (ADR-110, ADR-215), once an allowed write and read show the bucket is
-theirs (ADR-148): `store_check.py check`."""
+theirs (ADR-148): `store_check.py check`. `store_check.py accounts` holds Compose's store to those pairs."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import argparse
 import datetime
 import hashlib
 import hmac
+import json
 import os
 import re
 import sys
@@ -16,6 +17,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# Compose's store: its identities, their policies and the script that puts each policy.
+COMPOSE_STORE = "deploy/compose/object-store"
+COMPOSE_UNITS = "deploy/compose/services"
 
 ENDPOINT, BUCKET, REGION = "OBJECT_STORE_ENDPOINT", "OBJECT_STORE_BUCKET", "OBJECT_STORE_REGION"
 
@@ -210,18 +218,55 @@ def refused(label: str, status: int, body: str, may: str) -> str:
 
 def control(env: dict[str, str], addressing: str) -> list[str]:
     """What stops the two allowed requests: a bucket the pairs have no grant on refuses them, and it refuses
-    every probe as the right one does (ADR-148). A write not taken leaves nothing to read, so none is asked."""
+    every probe as the right one does (ADR-148). A write not taken leaves nothing to read, so none is asked. A
+    platform with no pair but the BFF's has nobody to read it back."""
     url = sentinel(env[ENDPOINT], env[BUCKET], addressing)
-    (bff_access, bff_secret), (catalog_access, catalog_secret) = PAIRS["bff"], PAIRS["catalog"]
-    status, body = ask("PUT", url, env[bff_access], env[bff_secret], env[REGION])
+    access, secret = PAIRS["bff"]
+    status, body = ask("PUT", url, env[access], env[secret], env[REGION])
     if status != 200:
         return [refused(f"bff pair, write a sentinel under {SENTINEL_PREFIX}", status, body, "write")]
-    status, body = ask("GET", url, env[catalog_access], env[catalog_secret], env[REGION])
-    if status != 200:
-        return [refused("catalog pair, read the sentinel back", status, body, "read")]
-    if body:
-        return ["catalog pair, read the sentinel back: it held a body, so the read found another object"]
-    return []
+    violations = []
+    for host, (access, secret) in PAIRS.items():
+        if host == "bff":
+            continue
+        status, body = ask("GET", url, env[access], env[secret], env[REGION])
+        if status != 200:
+            violations.append(refused(f"{host} pair, read the sentinel back", status, body, "read"))
+        elif body:
+            violations.append(
+                f"{host} pair, read the sentinel back: it held a body, so the read found another object")
+    return violations
+
+
+def accounts(root: Path = ROOT) -> list[str]:
+    """What is wrong with the accounts of Compose's store: each is a pair above that a unit holds, each names
+    policies that are there and put, and no policy is there for nobody."""
+    store = root / COMPOSE_STORE
+    identities = {
+        one["name"]: one
+        for one in json.loads((store / "s3.json").read_text(encoding="utf-8"))["identities"]
+        if one.get("credentials")
+    }
+    units = "\n".join(path.read_text(encoding="utf-8") for path in sorted((root / COMPOSE_UNITS).glob("*.yml")))
+    put = re.findall(
+        r"^s3\.policy -put -name (\S+) -file \S+/policies/\1\.json$",
+        (store / "init.txt").read_text(encoding="utf-8"),
+        re.MULTILINE)
+    policies = {path.stem for path in (store / "policies").glob("*.json")}
+
+    found = [f"account {name}: not one of the pairs the check asks" for name in sorted(identities.keys() - PAIRS.keys())]
+    found += [f"account {name}: a pair the check asks, and not in s3.json" for name in PAIRS if name not in identities]
+    named: set[str] = set()
+    for name, identity in identities.items():
+        for credential in identity["credentials"]:
+            if f'"{credential["accessKey"]}"' not in units:
+                found.append(f"account {name}: no unit under {COMPOSE_UNITS} holds its access key")
+        for policy in identity.get("policyNames", []):
+            named.add(policy)
+            if policy not in policies or put.count(policy) != 1:
+                found.append(f"account {name}: its policy {policy} needs one file and one line of init.txt")
+    found += [f"policy {name}: no account names it" for name in sorted((policies | set(put)) - named)]
+    return found
 
 
 def require_https(name: str, value: str, reason: str) -> None:
@@ -272,8 +317,14 @@ def check(env: dict[str, str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("check", "heartbeat"))
+    parser.add_argument("command", choices=("check", "heartbeat", "accounts"))
     command = parser.parse_args(argv).command
+    if command == "accounts":
+        for line in (found := accounts()):
+            print(f"::error::{line}")
+        if not found:
+            print(f"Compose's store holds {len(PAIRS)} account(s), each a pair the check asks.")
+        return 1 if found else 0
     try:
         if command == "heartbeat":
             heartbeat(dict(os.environ))
@@ -287,7 +338,7 @@ def main(argv: list[str]) -> int:
         print(f"::error::{line}")
     if violations:
         return 1
-    print("Both credential pairs reach the bucket, neither can delete or list it, and the BFF's cannot write "
+    print("Every credential pair reaches the bucket, none can delete or list it, and the BFF's cannot write "
           f"under {PUBLIC_PREFIX}.")
     return 0
 
