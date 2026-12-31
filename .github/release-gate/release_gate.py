@@ -32,6 +32,7 @@ SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
 RECORD = ".github/release-gate/exceptions.json"
 DESCRIPTORS = "deploy/canary/deployables"
 NAMESPACE = re.compile(r"\bCommon\.Contracts\.\w+\.V\d+\b")
+CALLED = re.compile(r'"/?(v\d+/[^"{?\s]+)')
 LINKED = re.compile(r'<Protobuf\s[^>]*?\bInclude="([^"]+)"')
 DECISION = re.compile(r"^docs/backend-architecture/adr/(ADR-\d+)-[^/]*\.md$")
 APPROVAL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?")
@@ -1074,7 +1075,7 @@ def laid(old: Revision, new: Revision, unit: str) -> Revision:
 
 class Image:
     """What a release was built from: its own folder and the building blocks, the `.proto` files its projects compile
-    from any service, and the contracts its code names."""
+    from any service, and the contracts and the routes its code names."""
 
     def __init__(self, revision: Revision, unit: str) -> None:
         self.tree, self.unit = copy.copy(revision), unit
@@ -1089,6 +1090,19 @@ class Image:
         self.served = {path: parsed(path, proto, text) for path, text in revision.read(sorted(self.protos)).items()}
         self.namespaces = {name for source in own.values() for name in NAMESPACE.findall(source)}
         self.shapes = shapes(revision.read(revision.paths(SHAPES)))
+        self.routes = tuple({f"/{route}" for source in own.values() for route in CALLED.findall(source)})
+        self.documents = revision.read(revision.paths(OPENAPI))
+
+    def called(self, host: Image, documents: dict[str, str]) -> dict[str, str]:
+        """The documents of `host`'s service, cut to the operations this one's code names a route of."""
+        found = {}
+        for path, text in documents.items():
+            if path.startswith(f"tests/{host.unit.rpartition('/')[2]}."):
+                document = parsed(path, json.loads, text)
+                paths = {at: said for at, said in document["paths"].items() if at.startswith(self.routes)}
+                if paths:
+                    found[path] = json.dumps({**document, "paths": paths})
+        return found
 
     def owns(self, path: str) -> bool:
         return path.startswith(f"{self.unit}/")
@@ -1111,6 +1125,8 @@ def met(old: Image, new: Image) -> list[Break]:
             {name: members for name, members in old.shapes.items() if name.rpartition(".")[0] in both},
             new.shapes)
         found += [each for each in value_breaks(old.tree, new.tree) if each.owner == "contracts"]
+    for caller, host in ((old, new), (new, old)):
+        found += http_breaks(caller.called(host, old.documents), new.documents)
     return sorted(set(found))
 
 
