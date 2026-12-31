@@ -9,7 +9,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHARTS_DIR="$ROOT/deploy/helm"
 # What is asked of one service's charts alone, a file a service, run last. Its first line says which service it goes
 # with (tools/remove-service), so a case here is aimed at a chart no removal takes.
-SERVICE_PARTS="$(find "$CHARTS_DIR/smoke" -name '*.sh' 2>/dev/null | sort)"
+SERVICE_PARTS=''
+# A platform without a service has no such directory.
+if [ -d "$CHARTS_DIR/smoke" ]; then SERVICE_PARTS="$(find "$CHARTS_DIR/smoke" -name '*.sh' | sort)"; fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
