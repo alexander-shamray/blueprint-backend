@@ -583,8 +583,8 @@ was found by writing the assertion rather than by reading the template:
 the rollout checksum hashed only the ConfigMap the library renders, so editing
 `cors.origins` changed a mounted ConfigMap and left the pod template
 byte-identical — a deploy that reports success and rolls nothing. The
-annotation now hashes the whole of `.Values`, which over-triggers on a few keys
-the container never sees and is the safe direction.
+annotation now hashes `.Values` less what §15.3 leaves out, which over-triggers
+on a few keys the container never sees and is the safe direction.
 
 CI runs the same script, path-filtered to this tree **and to every input it
 reads outside it** — the routing literals, the Kestrel listeners, the probe

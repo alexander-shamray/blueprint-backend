@@ -46,7 +46,9 @@ spec:
         {{- /* Without `switches`: the switch exists so that throwing it rolls
         nothing (ADR-113), and a value in this sum would roll every pod. Its
         refusal for a chart that is not suspendable still runs. `routeSwitch`
-        and `priceHold` are left out for the same reason (ADR-119, ADR-418). */}}
+        and `priceHold` are left out for the same reason (ADR-119, ADR-418), and
+        `replicaCount` because each rung of a rollout would otherwise replace the
+        canary pods it has just judged. */}}
         {{- $_ := include "commerce.switches" . }}
         {{- /* Only the gateway chart renders the ConfigMap this mounts. */}}
         {{- if and .Values.routeSwitch (ne .Chart.Name "gateway") }}
@@ -55,7 +57,7 @@ spec:
         {{- if and .Values.priceHold (ne .Chart.Name "ordering") }}
         {{- fail (printf "priceHold is set on the %s chart, and only the ordering chart renders the ConfigMap it mounts: the pod would wait for it forever (ADR-418)." .Chart.Name) }}
         {{- end }}
-        checksum/values: {{ printf "%s%s%s" (toYaml (omit .Values "switches" "routeSwitch" "priceHold")) (include "commerce.configmap" .) $extra | sha256sum }}
+        checksum/values: {{ printf "%s%s%s" (toYaml (omit .Values "switches" "routeSwitch" "priceHold" "replicaCount")) (include "commerce.configmap" .) $extra | sha256sum }}
         {{- /* ADR-224: the name and track this pod's telemetry is filed under, which the deployed collector
         writes over the resource attributes the sender reports, so a pod cannot report another's series. The
         semantic conventions' own keys, which k8sattributes reads with otel_annotations on; ADR-224 says what else
