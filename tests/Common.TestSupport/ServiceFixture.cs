@@ -28,7 +28,7 @@ namespace Common.TestSupport;
 /// Each service's <c>ServiceFixture</c> derives from this and keeps its names, migrator and stubs (ADR-056). The
 /// two §7.1 identities share the container's <c>sa</c> login but keep separate keys.
 /// </remarks>
-public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsyncLifetime
+public abstract partial class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsyncLifetime
     where TFactory : WebApplicationFactory<TEntryPoint>
     where TEntryPoint : class
     where TDbContext : DbContext
@@ -728,31 +728,6 @@ public abstract class ServiceFixture<TFactory, TEntryPoint, TDbContext> : IAsync
     /// <summary>One account's grant on the default vhost, as the broker holds it rather than as a file says.</summary>
     public async Task<(string Configure, string Write, string Read)> BrokerPermissionsAsync(string user) =>
         (await _management!.PermissionsAsync(user, TestContext.Current.CancellationToken)).Single();
-
-    /// <summary>Privacy's receive side of <c>privacy-completions</c>: its queue and its same-name exchange.</summary>
-    /// <remarks>
-    /// A holder sends to the exchange and binds nothing (ADR-190), so until Privacy has bound its queue a completion
-    /// is dropped. This declares it as Privacy's own account, whose password is §14.1's local-development default.
-    /// </remarks>
-    public async Task DeclarePrivacyCompletionsAsync()
-    {
-        const string owner = "privacy";
-        UriBuilder broker = new(BrokerConnectionString) { UserName = $"{owner}-svc", Password = $"local-dev-{owner}" };
-
-        // A bus per attempt, since a start cancelled at the budget stops the bus it was starting.
-        await DaemonRetry.RetryBoundedAsync(
-            ct => Bus.Factory
-                .CreateUsingRabbitMq(cfg =>
-                {
-                    cfg.Host(broker.Uri);
-                    cfg.DeployTopologyOnly = true;
-                    cfg.ReceiveEndpoint("privacy-completions", _ => { });
-                })
-                .DeployAsync(ct),
-            BrokerCallBudget,
-            DaemonRetry.Backoff,
-            TestContext.Current.CancellationToken);
-    }
 
     /// <summary>Imports a definitions file of §14.1's broker directory beside the platform's, as ADR-273 has an
     /// adopter do, and returns its one account's address.</summary>
