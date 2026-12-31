@@ -92,6 +92,20 @@ class StackTests(unittest.TestCase):
         self.assertEqual(["-p", "other"], self.project("--project", "other"))
 
 
+    def test_sql_server_starts_alone_and_healthy_before_the_rest(self) -> None:
+        stack = mock.Mock()
+        stack.held.known = {"sample-api"}
+        stack.walk.side_effect = run.Broken("far enough")
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(run.Broken):
+            run.run(stack)
+        names = [name for name, _, _ in stack.method_calls]
+        started = [call.args for call in stack.compose.call_args_list if call.args[0] == "up"]
+        self.assertEqual(1, len(started))
+        self.assertEqual("sql", started[0][-1])
+        self.assertIn("--wait", started[0])
+        self.assertLess(max(at for at, name in enumerate(names) if name == "compose"), names.index("up"))
+
+
 class CarryTests(unittest.TestCase):
     def carried(self, walking: mock.Mock, **compose: object) -> str:
         """What `carry` refuses with, the walk being `walking`."""
@@ -188,6 +202,14 @@ class RepositoryTests(unittest.TestCase):
         for path in {*declaring, *head.paths(gate.SNAPSHOT), *head.paths(gate.MIGRATION), *head.paths(gate.PROTO)}:
             with self.subTest(path):
                 self.assertTrue(any(PurePosixPath(path).full_match(each) for each in filters))
+
+    def test_the_workflow_keeps_sql_servers_report_before_it_tears_the_stack_down(self) -> None:
+        workflow = (run.ROOT / ".github" / "workflows" / "release-gate.yml").read_text(encoding="utf-8")
+        steps = [line for line in workflow.splitlines() if line.lstrip().startswith("run: ")]
+        kept = [at for at, line in enumerate(steps) if "deploy/compose/keep-sql-report.sh" in line]
+        down = [at for at, line in enumerate(steps) if " down -v" in line]
+        self.assertEqual((1, 1), (len(kept), len(down)))
+        self.assertLess(kept[0], down[0])
 
     def test_every_published_image_is_found_where_the_running_versions_are_read(self) -> None:
         inside = subprocess.run(
