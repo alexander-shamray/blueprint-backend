@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What CI removes, a job matrix: each service but the template and PENDING, then all once none is pending (ADR-443)."""
+"""What CI removes, a job matrix: each service alone but those in PENDING, then all of them in one tree (ADR-446)."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ from pathlib import Path
 import remove_service  # first: it puts tools/new-service on sys.path
 from shared_tests import service_names
 
-TOGETHER = f"every-service-but-{remove_service.TEMPLATE}"
+TOGETHER = "every-service"
 
-# A service whose removal leaves a suite red goes here until its tests are cut; none does (ADR-443).
-PENDING: frozenset[str] = frozenset()
+# Not removed alone yet: the composite suite's fixture holds Catalog's types beside the parts of services that stay.
+PENDING = frozenset({remove_service.TEMPLATE})
 
 # The fewest test projects that must have run a test, so a run that found few of them fails.
 FLOOR = 20
-FLOOR_TOGETHER = 12
+FLOOR_TOGETHER = 10
 
 
 def case(name: str, services: list[str], floor: int) -> dict[str, str | int]:
@@ -24,11 +24,9 @@ def case(name: str, services: list[str], floor: int) -> dict[str, str | int]:
 
 
 def cases(repo_root: Path) -> list[dict[str, str | int]]:
-    services = [name for name in service_names(repo_root) if name != remove_service.TEMPLATE]
+    services = service_names(repo_root)
     alone = [case(name, [name], FLOOR) for name in services if name not in PENDING]
-    if len(services) < 2 or PENDING.intersection(services):
-        return alone
-    return [*alone, case(TOGETHER, services, FLOOR_TOGETHER)]
+    return [*alone, case(TOGETHER, services, FLOOR_TOGETHER)] if len(services) > 1 else alone
 
 
 if __name__ == "__main__":

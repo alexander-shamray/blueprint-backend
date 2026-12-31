@@ -12,7 +12,7 @@ import os
 import re
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,6 +37,7 @@ from scaffold.composite import (  # noqa: E402
     HOST_TABLE,
     service_block,
 )
+from scaffold.freeze import allowed, freeze  # noqa: E402
 from scaffold.render import (  # noqa: E402
     COMPOSE_INDEX,
     ENV_MARKER,
@@ -44,7 +45,8 @@ from scaffold.render import (  # noqa: E402
     compose_unit,
 )
 from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
-from scaffold.verify import SCAN_ALLOW_LIST  # noqa: E402
+from scaffold.template import FROZEN  # noqa: E402
+from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
 from shared_tests import without_service  # noqa: E402
 
@@ -467,13 +469,26 @@ def block_end(lines: list[str], heading: int) -> int:
     return min(index, len(lines))
 
 
-def without_allowed_entries(repo_root: Path, names: Names, shared: Sequence[str] = ()) -> dict[str, str]:
+def without_allowed_entries(
+    repo_root: Path,
+    names: Names,
+    shared: Sequence[str] = (),
+    edited_files: Collection[str] = (),
+) -> dict[str, str]:
     """Each allow-list file with the service's block and entries out of it.
 
-    The scaffold's headed block goes whole; entries for the service's own trees and
-    for `shared` files go wherever they are, and a comment above one stays.
+    The scaffold's headed block goes, but for a person's entry there for a file the removal leaves as it is.
+    Entries for the service's own trees and `shared` files go wherever they are, and a comment above one stays.
     """
     owned = (f"src/Services/{names.pascal}/", f"tests/{names.pascal}.", compose_unit(names))
+
+    def stands(line: str) -> bool:
+        path = line.split("|")[0].strip()
+        return (
+            bool(path) and not path.startswith(("#", *owned)) and path not in shared
+            and path not in edited_files and (repo_root / path).is_file()
+        )
+
     written: dict[str, str] = {}
     directory = repo_root / SCAN_ALLOW_LIST
     for source in sorted(directory.glob("*.txt")) if directory.is_dir() else []:
@@ -485,7 +500,8 @@ def without_allowed_entries(repo_root: Path, names: Names, shared: Sequence[str]
         for at in reversed(headings):
             if RENDERED_HEADING.fullmatch(lines[at]).group(1) != names.pascal:
                 continue
-            lines = lines[:lead(lines, at)] + lines[block_end(lines, at):]
+            end = block_end(lines, at)
+            lines = lines[:lead(lines, at)] + [line for line in lines[at:end] if stands(line)] + lines[end:]
             headings = [i for i, line in enumerate(lines) if RENDERED_HEADING.fullmatch(line)]
 
         lines = [
@@ -499,14 +515,51 @@ def without_allowed_entries(repo_root: Path, names: Names, shared: Sequence[str]
     return written
 
 
+def without_stale_entries(repo_root: Path, updated: dict[str, str]) -> dict[str, str]:
+    """The allow-list less each entry for a literal these edits take out of a shared file.
+
+    §15.1's scan refuses an entry that matches nothing, so one left behind would turn it red.
+    """
+    gate = load_scan_gate(repo_root)
+    if gate is None:
+        return {}
+
+    def keys(relative: str, text: str) -> set[tuple[str, str, str]]:
+        return {finding.key() for finding in gate.scan_text(relative, text, gate.RULES)}
+
+    stale: set[tuple[str, str, str]] = set()
+    for relative, text in updated.items():
+        if (repo_root / relative).is_file() and not relative.startswith(f"{SCAN_ALLOW_LIST}/"):
+            stale |= keys(relative, read(repo_root, relative)[0]) - keys(relative, text.replace("\r\n", "\n"))
+    edits: dict[str, str] = {}
+    for source in sorted((repo_root / SCAN_ALLOW_LIST).glob("*.txt")) if stale else []:
+        relative = f"{SCAN_ALLOW_LIST}/{source.name}"
+        text, newline = read(repo_root, relative)
+        lines = updated.get(relative, text).replace("\r\n", "\n").split("\n")
+        kept = [
+            line for line in lines
+            if line.startswith("#") or tuple(part.strip() for part in line.split("|")[:3]) not in stale
+        ]
+        if kept != lines:
+            edits[relative] = restore("\n".join(kept), newline)
+    return edits
+
+
+def keep_template(repo_root: Path, rendered: Plan) -> None:
+    """What the scaffold renders from, kept where it looks once Catalog is gone (ADR-446)."""
+    kept = freeze(repo_root)
+    rendered.updated.update(kept)
+    if (entries := allowed(repo_root, kept)) is not None:
+        relative, lines = entries
+        text, newline = read(repo_root, relative)
+        text = rendered.updated.get(relative, text).replace("\r\n", "\n")
+        rendered.updated[relative] = restore("\n".join([text.rstrip("\n"), "", "", *lines, ""]), newline)
+
+
 def plan(repo_root: Path, name: str) -> Plan:
     """Everything the run would change, validated. Nothing is changed here."""
     if not NAME.fullmatch(name):
         raise ScaffoldError(f"'{name}' is not a PascalCase service name")
-    if name.lower() == TEMPLATE.lower():
-        raise ScaffoldError(
-            f"{name} is the scaffold's template: new_service.py renders every service from it, "
-            f"so removing it leaves nothing to render from")
     services = repo_root / "src" / "Services"
     if name not in ({path.name for path in services.iterdir() if path.is_dir()} if services.is_dir() else set()):
         raise ScaffoldError(f"src/Services/{name} does not exist; there is no such service to remove")
@@ -531,6 +584,9 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_composite_host(repo_root, names, rendered))
 
     rendered.deleted = [*roots, *([unit] if (repo_root / unit).exists() else [])]
+    if [path.name for path in services.iterdir() if path.is_dir()] == [name]:
+        # Git keeps no empty directory, and the composite image and several suites read this one.
+        rendered.updated["src/Services/.gitkeep"] = ""
     rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted)
     rendered.updated.update(links)
     for source, to in rendered.moved.items():
@@ -539,7 +595,10 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
-    rendered.updated.update(without_allowed_entries(repo_root, names, shared))
+    rendered.updated.update(without_allowed_entries(repo_root, names, shared, rendered.updated))
+    rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
+    if name == TEMPLATE:
+        keep_template(repo_root, rendered)
     rendered.deleted.extend([*shared, *unlinked])
     return rendered
 
@@ -585,7 +644,7 @@ def mentions(
             if d not in SKIP_DIRS and (d if here == "." else f"{here}/{d}") not in SKIP_PATHS)
         for filename in sorted(files):
             relative = filename if here == "." else f"{here}/{filename}"
-            if relative in rendered.deleted or relative.startswith(doomed):
+            if relative in rendered.deleted or relative.startswith((*doomed, f"{FROZEN}/")):
                 continue
             if relative in rendered.updated:
                 body = rendered.updated[relative]

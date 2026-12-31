@@ -35,6 +35,7 @@ from scaffold.render import (
 )
 from scaffold.composite import update_composite
 from scaffold.stress import STRESS_OVERRIDE, update_stress
+from scaffold.template import SHARED, frozen
 from scaffold.verify import SCAN_REASONS, TOOL_ROOT, update_allowed_secrets
 
 # The rest of the package's surface, named here so that importing this module
@@ -228,8 +229,8 @@ def plan(
         )
     if port is not None and port not in PORTS:
         raise ScaffoldError(f"port {port} is outside 1–65535 and Docker cannot publish it")
-    if not (repo_root / COPY_ROOTS[0]).is_dir():
-        raise ScaffoldError(f"{repo_root} does not look like the repository: no {COPY_ROOTS[0]}")
+    if not (repo_root / COPY_ROOTS[0]).is_dir() and not frozen(repo_root):
+        raise ScaffoldError(f"{repo_root} holds neither {COPY_ROOTS[0]} nor {SHARED}, so there is no template to render")
 
     names = Names(name, host, pure_consumer)
 

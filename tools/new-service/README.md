@@ -351,6 +351,16 @@ copy of the wiring rather than two that drift — and the risk it accepts is
 that Catalog moves under the script's anchors. Only rendering the tree that
 actually exists catches that.
 
+**A fork that has removed Catalog renders from `template/` in this directory**
+([ADR-446](../../docs/backend-architecture/adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)).
+`tools/remove-service` writes it as Catalog goes: each file a render copies, at
+the path it had with `.tmpl` after its name, and `shared.json`, which holds
+Catalog's own block of `.env.example`, its broker grant and its Redis user.
+`scaffold/freeze.py` writes the two and `scaffold/template.py` reads them. There
+they are yours to edit: a change to a building block that a new service has to
+follow is made in them as well. This suite reads Catalog, so it does not run in
+such a fork.
+
 So a Catalog change that breaks the scaffold fails here, loudly, naming the
 file. If it does, reconcile `scaffold/` with the template in the same
 change: a file added under `src/Services/Catalog` has to be classified as

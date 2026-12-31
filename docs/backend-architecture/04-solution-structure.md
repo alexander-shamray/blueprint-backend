@@ -1344,7 +1344,9 @@ there is exactly one copy of the wiring — the copy CI builds and `dotnet test`
 exercises — and an improvement to the template reaches the next service the next
 time it runs. A tokenised copy beside it would be a second `DbContext`, a second
 migrator host and a second Dockerfile that nothing builds and nothing
-reconciles.
+reconciles. A fork that removes Catalog has its template files moved to one, and
+so still has one copy
+([ADR-446](adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)).
 
 **It copies no domain.** In the reference domain ([E.2.8](appendix-e-reference-domain.md#e28-the-scaffold-template))
 Catalog's `Product`, its command, its query and its endpoints are excluded by

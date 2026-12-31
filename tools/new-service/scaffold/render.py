@@ -6,12 +6,14 @@ Every function here returns text; `apply` in `new_service.py` is the writer.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from scaffold import API_HOST, TEMPLATE, Names, ScaffoldError, read, require_once, restore
 from scaffold.patch import PATCHES, PURE_CONSUMER_PATCHES, PURE_CONSUMER_SPANS, WORKER_PATCHES
+from scaffold.template import frozen, read_template, shared_entry, template_files
 
 # The service projects §4.1 gives a service, its test projects, and
 # Catalog.TestSupport, which §4.1 says is not a test project and which is copied
@@ -715,15 +717,7 @@ def classify(repo_root: Path, labels: tuple[str, ...]) -> list[str]:
     `labels` is the caller's MIGRATION_LABELS rather than this module's, so
     the pairing below checks the table the run was actually given.
     """
-    discovered: list[str] = []
-    for root in COPY_ROOTS:
-        for path in sorted((repo_root / root).rglob("*")):
-            if not path.is_file():
-                continue
-            relative = PurePosixPath(path.relative_to(repo_root).as_posix())
-            if "bin" in relative.parts or "obj" in relative.parts:
-                continue
-            discovered.append(str(relative))
+    discovered = template_files(repo_root, COPY_ROOTS)
 
     copied: list[str] = []
     for relative in discovered:
@@ -999,7 +993,7 @@ def render_projects(repo_root: Path, names: Names, migration_id: str, labels: tu
     for relative in classify(repo_root, labels):
         if names.pure_consumer and pure_consumer_omits(relative):
             continue
-        text, newline = read(repo_root, relative)
+        text, newline = read_template(repo_root, relative)
         if relative.endswith(".cs"):
             csharp_newline = newline
 
@@ -1114,6 +1108,9 @@ def render_projects(repo_root: Path, names: Names, migration_id: str, labels: tu
     return created
 
 
+TESTS_FOLDER = '  <Folder Name="/tests/">\n'
+
+
 def update_solution(repo_root: Path, names: Names) -> str:
     """The service's projects in their own solution folder and its test entries, alphabetical."""
     text, newline = read(repo_root, "Platform.slnx")
@@ -1132,17 +1129,20 @@ def update_solution(repo_root: Path, names: Names) -> str:
 
     service_folder = re.compile(r'^  <Folder Name="/src/Services/([^/]+)/">')
     existing = [(i, m.group(1)) for i, line in enumerate(lines) if (m := service_folder.match(line))]
-    if not existing:
-        raise ScaffoldError("Platform.slnx has no /src/Services/<service>/ folder to insert beside")
+    # No service is left in a tree every one was removed from, so the first goes where the tests' folder opens.
+    first = [i for i, line in enumerate(lines) if line == TESTS_FOLDER]
+    if not existing and len(first) != 1:
+        raise ScaffoldError("Platform.slnx has no /src/Services/<service>/ folder and no /tests/ one to insert beside")
 
-    at = len(lines)
+    at = first[0] if first else len(lines)
     for index, service in existing:
         if service > names.pascal:
             at = index
             break
     else:
-        last, _ = existing[-1]
-        at = lines.index("  </Folder>\n", last) + 1
+        if existing:
+            last, _ = existing[-1]
+            at = lines.index("  </Folder>\n", last) + 1
     lines[at:at] = folder
 
     domain_tests = () if names.pure_consumer else ("Domain.Tests",)
@@ -1259,7 +1259,7 @@ def update_compose(repo_root: Path, names: Names, port: int | None) -> str:
     # script renders into is not the layout on disk, and inserting beside a
     # list whose shape is unknown is the guess this script does not make.
     units = [number for number, entry in entries if entry.startswith(f"{COMPOSE_UNITS}/")]
-    if COMPOSE_TEMPLATE_UNIT not in {entry for _, entry in entries}:
+    if not frozen(repo_root) and COMPOSE_TEMPLATE_UNIT not in {entry for _, entry in entries}:
         raise ScaffoldError(
             f"{COMPOSE_INDEX} does not include {COMPOSE_TEMPLATE_UNIT}, so there is "
             f"no template unit to render from (§14.1's pair rule lives in it)"
@@ -1267,7 +1267,8 @@ def update_compose(repo_root: Path, names: Names, port: int | None) -> str:
 
     # After the last unit, so services accumulate in the order they were
     # created — the property the spliced block had, kept where it now lives.
-    after = units[-1] + 1
+    # With no unit left, after the infrastructure the first one starts on.
+    after = (units[-1] if units else entries[-1][0]) + 1
     return restore("\n".join([*lines[:after], f"  - {unit}", *lines[after:]]), newline)
 
 
@@ -1277,7 +1278,7 @@ def render_service_compose(repo_root: Path, names: Names, port: int | None) -> s
     The pair's comments travel with the copy (§7.1); the header above
     `services:` is replaced and names no template token, as `plan` checks.
     """
-    text, newline = read(repo_root, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
+    text, newline = read_template(repo_root, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
 
     # §14.1's pair rule, asserted on the file that carries it — and asserted as
     # the WHOLE of it, which is what the split bought: a unit holds one
@@ -1383,16 +1384,20 @@ def update_infra_only(repo_root: Path, names: Names) -> str:
         f'  {TEMPLATE.lower()}-api:\n'
         f'    profiles: [ "excluded" ]\n'
     )
-    require_once(text, pair, "infra-only override")
+    if not frozen(repo_root):
+        require_once(text, pair, "infra-only override")
     return restore(text + names.rename(pair), newline)
 
 
-def update_env_example(repo_root: Path, names: Names) -> str:
-    """Catalog's commented pair, extracted so its argument comes with it.
+ENV_EXAMPLE = f"{COMPOSE_DIR}/.env.example"
+BROKER_DEFINITIONS = f"{COMPOSE_DIR}/rabbitmq/definitions.json"
 
-    Bounded by the next service's marker, not EOF, as in `update_compose`.
-    """
-    text, newline = read(repo_root, "deploy/compose/.env.example")
+
+def template_environment(repo_root: Path) -> str:
+    """Catalog's commented pair, bounded by the next service's marker and not EOF, as in `update_compose`."""
+    if (kept := shared_entry(repo_root, "environment")) is not None:
+        return kept
+    text, _ = read(repo_root, ENV_EXAMPLE)
     lines = text.split("\n")
 
     template = [i for i, line in enumerate(lines) if (m := ENV_MARKER.match(line)) and m.group(1) == TEMPLATE]
@@ -1404,8 +1409,13 @@ def update_env_example(repo_root: Path, names: Names) -> str:
 
     start = template[0]
     stop = next((i for i, line in enumerate(lines) if i > start and ANY_ENV_MARKER.match(line)), len(lines))
+    return "\n".join(lines[start:stop]).rstrip("\n")
 
-    block = names.rename("\n".join(lines[start:stop]).rstrip("\n"))
+
+def update_env_example(repo_root: Path, names: Names) -> str:
+    """Catalog's commented pair renamed, extracted so its argument comes with it."""
+    text, newline = read(repo_root, ENV_EXAMPLE)
+    block = names.rename(template_environment(repo_root))
     return restore(text.rstrip("\n") + "\n\n" + block + "\n", newline)
 
 
@@ -1422,6 +1432,18 @@ TEMPLATE_SUBSCRIPTION = {
 }
 
 
+def template_broker_permission(repo_root: Path) -> dict[str, str]:
+    """The grant a new service's is copied from."""
+    if (kept := shared_entry(repo_root, "broker")) is not None:
+        return kept
+    text, _ = read(repo_root, BROKER_DEFINITIONS)
+    template_user = f"{TEMPLATE.lower()}-svc"
+    for entry in json.loads(text)["permissions"]:
+        if entry["user"] == template_user:
+            return entry
+    raise ScaffoldError(f"{BROKER_DEFINITIONS}: no permissions for {template_user} to copy (§14.1, #44)")
+
+
 def update_broker_definitions(repo_root: Path, names: Names) -> str:
     """A broker account for the new service, without which it cannot authenticate (§14.1, ADR-036).
 
@@ -1430,9 +1452,8 @@ def update_broker_definitions(repo_root: Path, names: Names) -> str:
     so the template's password does not authenticate under the new name."""
     import base64
     import hashlib
-    import json
 
-    relative = "deploy/compose/rabbitmq/definitions.json"
+    relative = BROKER_DEFINITIONS
     text, newline = read(repo_root, relative)
     definitions = json.loads(text)
 
@@ -1441,12 +1462,7 @@ def update_broker_definitions(repo_root: Path, names: Names) -> str:
         raise ScaffoldError(f"{relative}: a broker user named {user} already exists")
 
     template_user = f"{TEMPLATE.lower()}-svc"
-    template_permission = next(
-        (entry for entry in definitions["permissions"] if entry["user"] == template_user),
-        None)
-    if template_permission is None:
-        raise ScaffoldError(
-            f"{relative}: no permissions for {template_user} to copy (§14.1, #44)")
+    template_permission = template_broker_permission(repo_root)
 
     # A deterministic salt per service, so re-rendering the same name twice
     # produces the same file and a reviewer can recompute the hash.
@@ -1492,6 +1508,19 @@ def update_broker_definitions(repo_root: Path, names: Names) -> str:
 REDIS_USERS = f"{COMPOSE_DIR}/redis/users.conf"
 
 
+def template_redis_user(repo_root: Path) -> str:
+    """The §8.1 user line a new service's is copied from."""
+    if (kept := shared_entry(repo_root, "redis")) is not None:
+        return kept
+    text, _ = read(repo_root, REDIS_USERS)
+    template = [line for line in text.split("\n") if line.startswith(f"user {TEMPLATE.lower()}-svc ")]
+    if len(template) != 1:
+        raise ScaffoldError(
+            f"{REDIS_USERS}: expected exactly one {TEMPLATE.lower()}-svc user to copy, "
+            f"found {len(template)} (§8.1)")
+    return template[0]
+
+
 def update_redis_users(repo_root: Path, names: Names) -> str:
     """The template's §8.1 Redis user renamed, which the rendered unit's connection strings name."""
     text, newline = read(repo_root, REDIS_USERS)
@@ -1502,10 +1531,5 @@ def update_redis_users(repo_root: Path, names: Names) -> str:
         raise ScaffoldError(f"{REDIS_USERS}: a Redis user named {names.lower}-svc already exists")
 
     # Renamed whole, so the key pattern follows the host's ApplicationName (§8.3).
-    template = [line for line in lines if line.startswith(f"user {TEMPLATE.lower()}-svc ")]
-    if len(template) != 1:
-        raise ScaffoldError(
-            f"{REDIS_USERS}: expected exactly one {TEMPLATE.lower()}-svc user to copy, "
-            f"found {len(template)} (§8.1)")
-
-    return restore(text.rstrip("\n") + "\n" + names.rename(template[0]) + "\n", newline)
+    copied = names.rename(template_redis_user(repo_root))
+    return restore(text.rstrip("\n") + "\n" + copied + "\n", newline)

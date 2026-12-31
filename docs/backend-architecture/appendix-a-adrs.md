@@ -452,6 +452,7 @@ decision looks wrong.
 | **ADR-443** | [Remove-service keeps a .proto that a remaining project compiles (#3032), amending ADR-439](adr/ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md) |
 | **ADR-444** | [The job tokens share 5,000 requests an hour, so several prunes may work in one (#3014), amending ADR-432](adr/ADR-444-the-job-tokens-share-5000-requests-an-hour-so-several-prunes-may-work-in-one-3014-amending-adr-432.md) |
 | **ADR-445** | [A clone is renamed by one command, and a list says what keeps the old name (#3033)](adr/ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md) |
+| **ADR-446** | [Removing Catalog leaves the scaffold its template (#3032), amending ADR-439 and ADR-443](adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md) |
 
 ---
 
