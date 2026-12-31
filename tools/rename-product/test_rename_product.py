@@ -251,7 +251,8 @@ class CloneTests(unittest.TestCase):
         self.assertIn("renamed already", self.refused("rename", "Other"))
 
     def test_a_name_that_cannot_serve_everywhere_is_refused(self) -> None:
-        for name in ("acme", "Acme.Shop", "Acme-Shop", "A", "A" * 21, "Ünion", "ECommerce", "MyBlueprint", "Catalog"):
+        for name in ("acme", "Acme.Shop", "Acme-Shop", "A", "A" * 21, "Ünion", "ECommerce", "MyBlueprint", "Catalog",
+                     "Native"):
             with self.subTest(name):
                 self.assertIn("refused: product", self.refused("rename", name))
                 self.assertIn("refused: prefix", self.refused("rename", "Acme", "--prefix", name))
