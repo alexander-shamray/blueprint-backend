@@ -29,6 +29,10 @@ public static class HeldStart
             if (!ExecutionContext.IsFlowSuppressed())
                 ExecutionContext.SuppressFlow();
 
+            // Built once a process by the first client that dials, and on Windows it keeps that caller's context, a
+            // test class's fixtures among them.
+            _ = HttpClient.DefaultProxy;
+
             services
                 .AddSingleton<IHostLifetime>(lifetime)
                 .AddSingleton<IStartupFilter>(limiters)
