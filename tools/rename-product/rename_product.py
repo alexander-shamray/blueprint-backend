@@ -221,7 +221,7 @@ def checked_name(root: Path, name: str, what: str) -> str:
 def rename(root: Path, product: str, prefix: str, *, dry_run: bool) -> int:
     names = Names(checked_name(root, product, "product"), checked_name(root, prefix, "prefix"))
     if not dry_run and git(root, "status", "--porcelain"):
-        raise RenameError("the working tree is not clean: commit first, so that the rename can be read and undone alone")
+        raise RenameError("the working tree is not clean: commit first, so that the rename is a diff of its own")
     planned = plan(root, names)
     if planned.left:
         print_left(planned.left)

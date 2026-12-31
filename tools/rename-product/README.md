@@ -72,9 +72,9 @@ A refusal writes nothing.
   and a realm or a volume that already exists under the old name, which nothing here migrates.
 - **The example addresses.** `id.example.com` and the like are placeholders with or without this name.
 - **This directory and CI's `rename-build` job.** Delete both in the rename's own pull request, once `check` has passed:
-  the job renames a tree, and is refused one that has been. With them go the step of the `scaffold` job that runs this suite, one from the count in `test_pipeline_gate.py`'s
-  `test_the_real_workflow_has_every_stage_in_view`, and the mentions of either in `docs/` and
-  `.github/pipeline-gate/README.md`.
+  the job renames a tree, and is refused one that has been. With them go the step of the `scaffold` job that runs
+  this suite, one from the count in `test_pipeline_gate.py`'s `test_the_real_workflow_has_every_stage_in_view`, and the
+  mentions of either in `docs/` and `.github/pipeline-gate/README.md`.
 
 ## The suite
 

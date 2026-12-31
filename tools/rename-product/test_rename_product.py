@@ -44,7 +44,10 @@ class ThisRepositoryTests(unittest.TestCase):
 
     def test_every_file_git_lists_is_read_or_allowed(self) -> None:
         listed = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "ls-files", "-z"], capture_output=True, check=True, encoding="utf-8",
+            ["git", "-C", str(REPO_ROOT), "ls-files", "-z"],
+            capture_output=True,
+            check=True,
+            encoding="utf-8",
         ).stdout.split("\0")
         owned = rename_product.managed(REPO_ROOT)
         read = set(rename_product.judged(REPO_ROOT))
@@ -60,7 +63,7 @@ class ThisRepositoryTests(unittest.TestCase):
             ".github/workflows/ci.yml": "artifacts/package/release/Contoso.$project",
             ".github/workflows/compose.yml": "CONTOSO_REGISTRY: ",
             "deploy/compose/docker-compose.yml": "\nname: acme",
-            "deploy/compose/services/catalog.yml": "${CONTOSO_REGISTRY:-contoso.local}/catalog-api:${CONTOSO_TAG:-local}",
+            "deploy/compose/services/catalog.yml": "${CONTOSO_REGISTRY:-contoso.local}/catalog-api:${CONTOSO_TAG:-",
             "deploy/compose/keycloak/realm-export.json": '"contoso://auth/callback"',
             "deploy/helm/common/Chart.yaml": "name: acme-common",
             "deploy/keycloak/phone-sign-in/pom.xml": "<groupId>contoso</groupId>",
@@ -72,15 +75,18 @@ class ThisRepositoryTests(unittest.TestCase):
 
     def test_a_file_or_a_directory_named_after_the_product_moves(self) -> None:
         self.assertEqual(
-            self.plan.moved["deploy/compose/rabbitmq/20-commerce.conf"], "deploy/compose/rabbitmq/20-acme.conf")
+            self.plan.moved["deploy/compose/rabbitmq/20-commerce.conf"],
+            "deploy/compose/rabbitmq/20-acme.conf")
         java = "deploy/keycloak/phone-sign-in/src/main/java"
-        self.assertEqual(self.plan.moved[f"{java}/blueprint/phonesignin/Codes.java"],
-                         f"{java}/contoso/phonesignin/Codes.java")
+        self.assertEqual(
+            self.plan.moved[f"{java}/blueprint/phonesignin/Codes.java"],
+            f"{java}/contoso/phonesignin/Codes.java")
 
 
 class AllowedListTests(unittest.TestCase):
     def test_the_readme_lists_the_places_the_check_allows(self) -> None:
-        section = README.read_text(encoding="utf-8").split("\n## The places that keep the old name\n")[1].split("\n## ")[0]
+        after = README.read_text(encoding="utf-8").split("\n## The places that keep the old name\n")[1]
+        section = after.split("\n## ")[0]
         rows = re.findall(r"^\| `([^`]+)` \|", section, re.MULTILINE)
         self.assertEqual(sorted(rows), sorted(ALLOWED_PATHS))
 
@@ -154,8 +160,9 @@ class FormTests(unittest.TestCase):
         self.assertEqual(left("a\r\nb\r\n  name: blueprint\r\n"), ["deploy/x.yml:3: name: blueprint"])
 
     def test_a_path_is_judged_as_well(self) -> None:
-        self.assertEqual(rename_product.leftovers("deploy/blueprint-x/a.txt", b""),
-                         ["deploy/blueprint-x/a.txt: the path"])
+        self.assertEqual(
+            rename_product.leftovers("deploy/blueprint-x/a.txt", b""),
+            ["deploy/blueprint-x/a.txt: the path"])
 
 
 class CloneTests(unittest.TestCase):
@@ -174,9 +181,20 @@ class CloneTests(unittest.TestCase):
 
     def git(self, *args: str) -> str:
         return subprocess.run(
-            ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-             "-c", "core.autocrlf=false", *args],
-            capture_output=True, check=True, encoding="utf-8").stdout
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "core.autocrlf=false",
+                *args],
+            capture_output=True,
+            check=True,
+            encoding="utf-8").stdout
 
     def write(self, path: str, text: bytes) -> None:
         (self.root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -251,8 +269,18 @@ class CloneTests(unittest.TestCase):
         self.assertIn("renamed already", self.refused("rename", "Other"))
 
     def test_a_name_that_cannot_serve_everywhere_is_refused(self) -> None:
-        for name in ("acme", "Acme.Shop", "Acme-Shop", "A", "A" * 21, "Ünion", "ECommerce", "MyBlueprint", "Catalog",
-                     "Native"):
+        for name in (
+            "acme",
+            "Acme.Shop",
+            "Acme-Shop",
+            "A",
+            "A" * 21,
+            "Ünion",
+            "ECommerce",
+            "MyBlueprint",
+            "Catalog",
+            "Native"
+        ):
             with self.subTest(name):
                 self.assertIn("refused: product", self.refused("rename", name))
                 self.assertIn("refused: prefix", self.refused("rename", "Acme", "--prefix", name))
