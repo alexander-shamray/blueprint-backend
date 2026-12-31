@@ -83,7 +83,9 @@ line is read as complete when files went unread.
 - **A fixture several services share keeps the part of each service
   in a file of its own**, behind a partial method (`CompositeWorld.Shipping.cs`), so the part
   goes and the call to it compiles to nothing.
-- **A shared project whose every file needs the service is refused**, since
+- **Another service's own test project is cut as a shared one is**, though none
+  uses a peer's types today, so only the `Removed with` line takes a file from one.
+- **A test project whose every file needs the service is refused**, since
   removing it would leave a suite that proves nothing.
 
 - **The service leaves the lists of holders an erasure request waits for**
@@ -95,7 +97,7 @@ line is read as complete when files went unread.
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services` but the template and those its `PENDING` names, and
 then, once none is pending, all of them together, one run of the tool after another.
-A pending one is removed, and what is left builds, but a test left behind still needs it.
+The tool does remove a pending one, and what is left builds, but a test left behind still needs it.
 
 ## What it does not do
 

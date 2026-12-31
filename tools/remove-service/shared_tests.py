@@ -1,4 +1,4 @@
-"""What a removed service leaves behind in the test projects several services share (ADR-439).
+"""What a removed service leaves behind in the test projects that are left (ADR-439, ADR-443).
 
 README.md says what goes and what stays.
 """
@@ -142,7 +142,7 @@ def without_service(
 ) -> tuple[dict[str, str], list[str]]:
     """The remaining test projects' files to rewrite and to delete, for a service whose own paths are `gone`.
 
-    Another service's project is read too: a test of its own may need this one at run time and say so.
+    Another service's own project is read as a shared one is.
     """
     updated: dict[str, str] = {}
     deleted: list[str] = []

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What CI removes, as a job matrix: each service but the template alone, then all of those together (ADR-443)."""
+"""What CI removes, a job matrix: each service but the template and PENDING, then all once none is pending (ADR-443)."""
 
 from __future__ import annotations
 
