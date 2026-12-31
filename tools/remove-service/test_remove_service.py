@@ -22,6 +22,7 @@ import shared_tests
 import new_service
 from new_service import Names, ScaffoldError, plan as render_plan, apply as render_apply
 from scaffold import composite
+from scaffold.render import ORDERING_WAIT
 from scaffold.template import FROZEN, SUFFIX
 from scaffold.verify import SCAN_ALLOW_LIST, SCAN_GATE, load_scan_gate
 
@@ -816,6 +817,18 @@ class SharedTestTests(unittest.TestCase):
 
         self.assertEqual(found, {f"{remove_service.SCAN_ALLOW_LIST}/tests.txt": "tests/P/B.cs | r | 1 | y\n"})
 
+    def test_an_entry_under_the_heading_for_a_file_that_stays_is_kept(self):
+        kept = "deploy/shared.yml | r | 1 | x"
+        self.write("deploy/shared.yml", "a: b\n")
+        self.write(
+            f"{remove_service.SCAN_ALLOW_LIST}/deploy.txt",
+            "# --- Yankee, rendered by tools/new-service ---\n#\n\n"
+            f"deploy/compose/services/yankee.yml | r | 1 | y\n{kept}\n")
+
+        found = remove_service.without_allowed_entries(self.root, Names("Yankee"))
+
+        self.assertEqual(found, {f"{remove_service.SCAN_ALLOW_LIST}/deploy.txt": f"{kept}\n"})
+
 
 class KeptProtoTests(unittest.TestCase):
     """A .proto of a removed service that a remaining project compiles moves beside the contracts (ADR-443)."""
@@ -1026,6 +1039,28 @@ class TemplateTests(unittest.TestCase):
                 remove_service.apply(root, remove_service.plan(root, PROBE))
 
                 self.assertEqual(manifest(root), untouched)
+
+    def test_the_template_renders_though_ordering_went_first_and_its_wait_with_it(self):
+        root = Path(self._directory.name) / "ordering-first"
+        shutil.copytree(self.before, root)
+        unit = root / "deploy/compose/services/catalog.yml"
+        text = unit.read_text(encoding="utf-8")
+        self.assertEqual(text.count(ORDERING_WAIT), 1)
+        unit.write_text(text.replace(ORDERING_WAIT, ""), encoding="utf-8")
+
+        remove_service.apply(root, remove_service.plan(root, remove_service.TEMPLATE))
+
+        created = render_into(root, PROBE, SHAPES["api"]).created
+        self.assertNotIn("ordering", created[f"deploy/compose/services/{PROBE.lower()}.yml"])
+
+    def test_a_template_that_no_longer_renders_refuses_the_removal(self):
+        root = Path(self._directory.name) / "unrendered"
+        shutil.copytree(self.before, root)
+        unit = root / "deploy/compose/services/catalog.yml"
+        unit.write_text(unit.read_text(encoding="utf-8").replace("web-bff:", "web-edge:"), encoding="utf-8")
+
+        with self.assertRaisesRegex(ScaffoldError, "catalog.yml: expected exactly one"):
+            remove_service.plan(root, remove_service.TEMPLATE)
 
     def test_a_tree_with_neither_catalog_nor_what_it_left_is_refused(self):
         root = Path(self._directory.name) / "neither"

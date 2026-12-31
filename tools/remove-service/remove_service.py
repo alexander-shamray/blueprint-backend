@@ -12,7 +12,7 @@ import os
 import re
 import shutil
 import sys
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -473,11 +473,10 @@ def without_allowed_entries(
     repo_root: Path,
     names: Names,
     shared: Sequence[str] = (),
-    edited_files: Collection[str] = (),
 ) -> dict[str, str]:
     """Each allow-list file with the service's block and entries out of it.
 
-    The scaffold's headed block goes, but for a person's entry there for a file the removal leaves as it is.
+    The scaffold's headed block goes, but for its entries for a file that stays: `without_stale_entries` settles those.
     Entries for the service's own trees and `shared` files go wherever they are, and a comment above one stays.
     """
     owned = (f"src/Services/{names.pascal}/", f"tests/{names.pascal}.", compose_unit(names))
@@ -485,8 +484,7 @@ def without_allowed_entries(
     def stands(line: str) -> bool:
         path = line.split("|")[0].strip()
         return (
-            bool(path) and not path.startswith(("#", *owned)) and path not in shared
-            and path not in edited_files and (repo_root / path).is_file()
+            bool(path) and not path.startswith(("#", *owned)) and path not in shared and (repo_root / path).is_file()
         )
 
     written: dict[str, str] = {}
@@ -595,7 +593,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
-    rendered.updated.update(without_allowed_entries(repo_root, names, shared, rendered.updated))
+    rendered.updated.update(without_allowed_entries(repo_root, names, shared))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
@@ -636,6 +634,9 @@ def mentions(
     """
     needle = re.compile("|".join(re.escape(token) for token in (names.pascal, names.lower, names.upper)))
     doomed = tuple(f"{path}/" for path in rendered.deleted)
+    if names.pascal == TEMPLATE:
+        # Every kept file names it, on purpose.
+        doomed = (*doomed, f"{FROZEN}/")
     found: dict[str, list[int]] = {}
     for current, directories, files in os.walk(repo_root):
         here = Path(current).relative_to(repo_root).as_posix()
@@ -644,7 +645,7 @@ def mentions(
             if d not in SKIP_DIRS and (d if here == "." else f"{here}/{d}") not in SKIP_PATHS)
         for filename in sorted(files):
             relative = filename if here == "." else f"{here}/{filename}"
-            if relative in rendered.deleted or relative.startswith((*doomed, f"{FROZEN}/")):
+            if relative in rendered.deleted or relative.startswith(doomed):
                 continue
             if relative in rendered.updated:
                 body = rendered.updated[relative]

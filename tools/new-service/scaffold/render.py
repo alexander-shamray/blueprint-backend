@@ -684,10 +684,11 @@ LOOPBACK = "127.0.0.1"
 HOST_IP = r"\d+\.\d+\.\d+\.\d+"
 
 # The template api's dependencies on the hosts that consume its seed (§14.3).
+ORDERING_WAIT = "      ordering-api: { condition: service_healthy }\n"
 TEMPLATE_START_ORDER = (
     "      # §14.3's seed is published once, and a fanout publish with no queue bound\n"
     "      # is dropped, so the hosts that consume it are ready first.\n"
-    "      ordering-api: { condition: service_healthy }\n"
+    f"{ORDERING_WAIT}"
     "      web-bff: { condition: service_healthy }\n"
 )
 
@@ -1312,8 +1313,12 @@ def render_service_compose(repo_root: Path, names: Names, port: int | None) -> s
 
     # §14.3's start order is the template's own: a rendered service seeds
     # nothing those hosts consume, so it waits on none of them.
-    require_once(block, TEMPLATE_START_ORDER, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
-    block = block.replace(TEMPLATE_START_ORDER, "")
+    start_order = TEMPLATE_START_ORDER
+    if start_order not in block and not (repo_root / "src/Services/Ordering").is_dir():
+        # A fork that removed Ordering first dropped the wait on it, which Compose would refuse.
+        start_order = start_order.replace(ORDERING_WAIT, "")
+    require_once(block, start_order, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
+    block = block.replace(start_order, "")
 
     # The loopback prefix is required of the template rather than copied
     # from it: a prefix read off Catalog would follow whatever Catalog does,

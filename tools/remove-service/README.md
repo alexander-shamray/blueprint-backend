@@ -35,7 +35,8 @@ The search skips what is not part of the tree or cannot be read as text:
 `.remember`, the sibling worktrees under `.claude/worktrees`, a file over 2 MB
 (`MAX_MENTION_BYTES`) and a file that is not UTF-8. The last two are counted
 and reported as "Not searched", so neither a list nor a "Nothing else names"
-line is read as complete when files went unread.
+line is read as complete when files went unread. Removing Catalog also leaves out
+`tools/new-service/template/`, where every file names it on purpose.
 
 ## What it refuses, and what it skips
 
@@ -91,6 +92,7 @@ line is read as complete when files went unread.
   ([ADR-446](../../docs/backend-architecture/adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)).
   What a render copies moves to `tools/new-service/template/`, which
   [the scaffold's README](../new-service/README.md) describes, and the files a render creates there are byte for byte the ones they were.
+  The tool renders each kind of service from the kept files before it writes any, and refuses where one does not.
 - **The last service leaves an empty `src/Services/.gitkeep`**, because the composite image and several suites read
   that directory and git keeps no empty one.
 - **The secret scan's allow-list loses each entry whose literal went**, and keeps each whose literal stands, one under
