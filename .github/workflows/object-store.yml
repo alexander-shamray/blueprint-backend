@@ -11,11 +11,15 @@ on:
   pull_request:
     paths:
       - 'deploy/objectstore/**'
+      - 'deploy/compose/object-store/**'
+      - 'deploy/compose/services/**'
       - '.github/workflows/object-store.yml'
   push:
     branches: [main]
     paths:
       - 'deploy/objectstore/**'
+      - 'deploy/compose/object-store/**'
+      - 'deploy/compose/services/**'
       - '.github/workflows/object-store.yml'
   # Daily, and off the hour, on realm.yml's reasoning. A policy changes when a
   # deployment is edited, which is rarer than a realm, so the realm's hourly
@@ -48,6 +52,9 @@ jobs:
       # Stdlib Python against a server the suite starts, so it needs no store.
       - name: The check's negatives
         run: python -m unittest discover -s deploy/objectstore
+
+      - name: Each account of Compose's store is a pair the check asks
+        run: python deploy/objectstore/store_check.py accounts
 
   deployed:
     # Opted in by `OBJECT_STORE_CHECK_SCHEDULED`, whose scope and

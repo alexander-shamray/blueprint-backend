@@ -13,6 +13,7 @@ put to a store this repository does not run.
 ```bash
 py -3.14 -m unittest discover -s deploy/objectstore
 py -3.14 deploy/objectstore/store_check.py check     # needs the variables below
+py -3.14 deploy/objectstore/store_check.py accounts  # Compose's store, read as files
 ```
 
 ## What it asserts
@@ -55,6 +56,14 @@ is a permission that exists; a `403` with another code (`InvalidAccessKeyId`,
 a refusal and pass a rotated secret; a `404` is not a refusal, and
 `NoSuchBucket` names no bucket the store holds; an unreachable store and an
 unset variable are not answers.
+
+`accounts` asks no store. It reads the files Compose's is made from and holds
+them to the same pairs: each account in `s3.json` is a pair `PAIRS` names, a
+unit holds its access key, and each of its policies has a file and a line of
+`init.txt`, with no policy left that no account names. An account that outlived
+its service fails it
+([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)).
+A platform without Catalog has one pair, and its sentinel is not read back.
 
 ## What it needs
 
