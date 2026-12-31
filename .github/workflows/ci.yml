@@ -578,14 +578,14 @@ jobs:
       # `tools/new-service/README.md` gives; here the checkout is discarded
       # with the runner.
 
-  # The services `removal-build` removes, read from the tree, so one added later
-  # is removed below with no list to edit (ADR-439).
+  # What `removal-build` removes, read from the tree, so a service added later is
+  # removed below, alone and with the rest, with no list to edit (ADR-443).
   removal-cases:
     needs: changes
     if: needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
     outputs:
-      services: ${{ steps.read.outputs.services }}
+      cases: ${{ steps.read.outputs.cases }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -600,25 +600,25 @@ jobs:
         id: read
         run: |
           set -euo pipefail
-          services=$(python tools/remove-service/cases.py)
-          if [ "$services" = "[]" ]; then
+          cases=$(python tools/remove-service/cases.py)
+          if [ "$cases" = "[]" ]; then
             echo "::error::no service to remove was read, so nothing would be checked"
             exit 1
           fi
-          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
 
   # What ADR-062 tells an adopter to do, done to each of those in turn: the
   # solution still builds, analysers included, and what is left still passes.
   # It gates nothing, for the reason `scaffold` gives.
   removal-build:
-    name: removal-build (${{ matrix.service }})
+    name: removal-build (${{ matrix.removal.name }})
     needs: removal-cases
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.removal-cases.outputs.services) }}
+        removal: ${{ fromJSON(needs.removal-cases.outputs.cases) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -640,10 +640,14 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Remove the service
+      - name: Remove the case's services
         env:
-          SERVICE: ${{ matrix.service }}
-        run: python tools/remove-service/remove_service.py "$SERVICE"
+          SERVICES: ${{ matrix.removal.services }}
+        run: |
+          set -euo pipefail
+          for service in $SERVICES; do
+            python tools/remove-service/remove_service.py "$service"
+          done
 
       - run: dotnet restore Platform.slnx
 
@@ -663,9 +667,11 @@ jobs:
 
       # A project with no such test exits 8, ignored above, so the floor is here.
       - name: The run above ran something in most projects
+        env:
+          FLOOR: ${{ matrix.removal.floor }}
         run: |
           ran=$(grep -lE 'executed="[1-9][0-9]*"' TestResults/unit/*.trx | wc -l)
-          if [ "$ran" -lt 20 ]; then
+          if [ "$ran" -lt "$FLOOR" ]; then
             echo "::error::only $ran projects ran a test"
             exit 1
           fi
@@ -700,7 +706,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
-          name: failed-removal-${{ matrix.service }}
+          name: failed-removal-${{ matrix.removal.name }}
           path: TestResults
           if-no-files-found: ignore
           compression-level: 1

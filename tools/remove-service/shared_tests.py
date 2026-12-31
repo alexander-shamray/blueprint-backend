@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 
+from kept_protos import repointed
 from scaffold import Names, ScaffoldError, read, restore
 
 SKIPPED = frozenset({"bin", "obj"})
@@ -49,12 +50,12 @@ def service_names(repo_root: Path) -> list[str]:
     return sorted(path.name for path in services.iterdir() if path.is_dir())
 
 
-def shared_projects(repo_root: Path) -> list[Path]:
-    """Every project under tests/ whose directory carries no service's name."""
+def projects_without(repo_root: Path, services: list[str]) -> list[Path]:
+    """Every project under tests/ whose directory carries none of these services' names."""
     tests = repo_root / "tests"
     if not tests.is_dir():
         return []
-    owned = tuple(f"{name}." for name in service_names(repo_root))
+    owned = tuple(f"{name}." for name in services)
     return [
         project
         for directory in sorted(tests.iterdir())
@@ -68,10 +69,11 @@ def without_empty_groups(project: str) -> str:
     return GROUP.sub(lambda m: m.group(0) if COMMENT.sub("", m.group("items")).strip() else "", project)
 
 
-def without_references(repo_root: Path, project: Path, gone: list[str]) -> str | None:
-    """The project file without each item that includes a removed path, or None where it has none."""
+def without_references(repo_root: Path, project: Path, gone: list[str], moved: dict[str, str]) -> str | None:
+    """The project file without each item that includes a removed path, or None where nothing in it changes."""
     relative = project.relative_to(repo_root).as_posix()
-    text, newline = read(repo_root, relative)
+    before, newline = read(repo_root, relative)
+    text = repointed(relative, before, moved)
     doomed = tuple(f"{path}/" for path in gone)
 
     def removed(include: str) -> bool:
@@ -82,9 +84,9 @@ def without_references(repo_root: Path, project: Path, gone: list[str]) -> str |
         return path in gone or path.startswith(doomed)
 
     edited = ELEMENT.sub(lambda m: "" if removed(m.group("include")) else m.group(0), text)
-    if edited == text:
+    if edited == before:
         return None
-    return restore(without_empty_groups(edited), newline)
+    return restore(without_empty_groups(edited) if edited != text else edited, newline)
 
 
 def named_by(repo_root: Path, gone: list[str]) -> re.Pattern[str] | None:
@@ -132,15 +134,23 @@ def doomed_files(repo_root: Path, project: Path, names: Names, uses: re.Pattern[
     return sorted(lost)
 
 
-def without_service(repo_root: Path, names: Names, gone: list[str]) -> tuple[dict[str, str], list[str]]:
-    """The shared projects' files to rewrite and to delete, for a service whose own paths are `gone`."""
+def without_service(
+    repo_root: Path,
+    names: Names,
+    gone: list[str],
+    moved: dict[str, str],
+) -> tuple[dict[str, str], list[str]]:
+    """The remaining test projects' files to rewrite and to delete, for a service whose own paths are `gone`.
+
+    Another service's project is read too: a test of its own may need this one at run time and say so.
+    """
     updated: dict[str, str] = {}
     deleted: list[str] = []
     uses = named_by(repo_root, gone)
     if uses is None:
         return updated, deleted
-    for project in shared_projects(repo_root):
-        if (edited := without_references(repo_root, project, gone)) is not None:
+    for project in projects_without(repo_root, [names.pascal]):
+        if (edited := without_references(repo_root, project, gone, moved)) is not None:
             updated[project.relative_to(repo_root).as_posix()] = edited
         deleted.extend(doomed_files(repo_root, project, names, uses))
     return updated, deleted

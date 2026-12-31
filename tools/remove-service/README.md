@@ -61,6 +61,14 @@ line is read as complete when files went unread.
   caller's hop in `composite.json`, stays and is in the list of mentions, and
   so are the allow-list entries a person wrote for the composite file.
 
+- **A `.proto` that a remaining project compiles is kept**
+  ([ADR-443](../../docs/backend-architecture/adr/ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)).
+  The BFF and Shipping compile a contract out of its owner's directory. The file
+  moves to `src/BuildingBlocks/Common.Contracts/Protos/<Service>/`, beside the
+  other contracts that stay, and each project file that links it and each
+  Dockerfile that copies it follows. The caller still builds, and calls a host
+  that is no longer there until you point it at another or delete the hop. A
+  kept file goes with the last project that links it.
 - **A shared test project loses what needs the service**
   ([ADR-439](../../docs/backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
   A shared project is one under `tests/` whose directory carries no service's
@@ -70,8 +78,9 @@ line is read as complete when files went unread.
   declared, until none is left to add. Every one is printed with the other
   deletions.
 - **A test that needs the service only at run time says so on its first line**:
-  `// Removed with: Payments, Shipping` names each service the file goes with.
-- **A fixture several services share keeps the part of each service CI removes
+  `// Removed with: Payments, Shipping` names each service the file goes with, in
+  a shared project or in another service's own.
+- **A fixture several services share keeps the part of each service
   in a file of its own**, behind a partial method (`CompositeWorld.Shipping.cs`), so the part
   goes and the call to it compiles to nothing.
 - **A shared project whose every file needs the service is refused**, since
@@ -83,10 +92,10 @@ line is read as complete when files went unread.
   so whoever runs one takes the name out there.
 - **The composite form's stress override loses the keys of its hosts.**
 
-`cases.py` prints the services CI's `removal-build` job removes, one a job: all
-under `src/Services` but the template and those its `PENDING` names, whose
-callers in `src/BFF`, in another service or in the composite fixture the tool
-does not cut.
+`cases.py` prints what CI's `removal-build` job removes, one case a job: each
+service under `src/Services` but the template and those its `PENDING` names, and
+then, once none is pending, all of them together, one run of the tool after another.
+A pending one is removed, and what is left builds, but a test left behind still needs it.
 
 ## What it does not do
 
