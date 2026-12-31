@@ -77,7 +77,7 @@
   </PropertyGroup>
 
   <!-- The domain never reads the clock (§5.4). By project name, so a new service's Domain project joins unasked. The
-       list lies in Common.Domain, as every image's build copies the building blocks whole and not the root. -->
+       list lies in Common.Domain, as every service image's build copies the building blocks whole and not the root. -->
   <ItemGroup Label="Domain analysis" Condition="$(MSBuildProjectName.EndsWith('.Domain'))">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/BuildingBlocks/Common.Domain/BannedSymbols.txt" />
