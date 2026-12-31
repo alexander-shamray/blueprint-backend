@@ -658,14 +658,10 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Remove the case's services
+      - name: Remove what the case names
         env:
-          SERVICES: ${{ matrix.removal.services }}
-        run: |
-          set -euo pipefail
-          for service in $SERVICES; do
-            python tools/remove-service/remove_service.py "$service"
-          done
+          REMOVES: ${{ matrix.removal.removes }}
+        run: python tools/remove-service/remove_service.py "$REMOVES"
 
       - run: dotnet restore Platform.slnx
 
@@ -715,6 +711,38 @@ jobs:
           --filter "Category=Integration"
           --report-trx
           --results-directory ./TestResults/integration
+
+      # What an adopter does next on the empty platform: a service of each kind,
+      # rendered from the template Catalog left (ADR-446).
+      - name: Render a service of each kind on the empty platform
+        if: matrix.removal.removes == '--all'
+        run: |
+          set -euo pipefail
+          python tools/new-service/new_service.py Yankee --port 5199
+          python tools/new-service/new_service.py Xray --worker
+          python tools/new-service/new_service.py Whiskey --pure-consumer
+          dotnet build Platform.slnx -c Release
+
+      - name: The gates that read a service's projects
+        if: matrix.removal.removes == '--all'
+        run: |
+          set -euo pipefail
+          python .github/declared-reference-gate/declared_reference_gate.py
+          python .github/output-gate/output_gate.py
+          python .github/secret-scan/secret_scan.py
+
+      # Whole suites, containers included, and the composite host with a row for each.
+      # The Common suites again, since some of them read every service's source.
+      - name: Every test of the three, and the composite host that starts them
+        if: matrix.removal.removes == '--all'
+        run: |
+          set -euo pipefail
+          for modules in 'Yankee.*' 'Xray.*' 'Whiskey.*' 'Platform.Composite.Tests'; do
+            dotnet test --test-modules "artifacts/test-hosts/release/$modules" \
+              --report-trx --results-directory ./TestResults/rendered
+          done
+          dotnet test --test-modules "artifacts/test-hosts/release/Common.*" \
+            --filter "Category!=Integration" --report-trx --results-directory ./TestResults/rendered
 
       - name: No suite pulled an image
         run: bash .github/pipeline-gate/shard_images.sh check

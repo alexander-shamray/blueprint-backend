@@ -7,11 +7,13 @@ tells an adopter to replace the reference services, and
 ```bash
 python tools/remove-service/remove_service.py Yankee --dry-run
 python tools/remove-service/remove_service.py Yankee
+python tools/remove-service/remove_service.py --all
 ```
 
 | | |
 |---|---|
 | `name` | The service as it is spelt under `src/Services`, PascalCase |
+| `--all` | In place of a name: every service there is, which leaves the empty platform |
 | `--dry-run` | Print what would be deleted and edited, and what still names the service, and change nothing |
 | `--repo-root` | Defaults to this script's repository |
 
@@ -40,7 +42,8 @@ line is read as complete when files went unread. Removing Catalog also leaves ou
 
 ## What it refuses, and what it skips
 
-- **A refusal writes nothing.** The name must be a directory under
+- **A refusal writes nothing**, under `--all` too: each removal reads what the one before it left, so all of them run
+  first in a temporary copy of the tree. The name must be a directory under
   `src/Services`, and the solution folder and the Compose include must each be
   found once. A splice found twice is refused too: the tool removes one and will
   not guess which.
@@ -104,9 +107,10 @@ line is read as complete when files went unread. Removing Catalog also leaves ou
 - **The composite form's stress override loses the keys of its hosts.**
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
-service under `src/Services`, and then all of them together, one run of the tool after
-another. A service that has to wait for its tests goes in its `PENDING`, which is empty
-and which holds the combined case back while it is not.
+service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
+renders an API service, a worker and a pure consumer, and builds and tests
+them. A service that has to wait for its tests goes in its `PENDING`, which is
+empty and which holds the combined case back while it is not.
 
 ## What it does not do
 

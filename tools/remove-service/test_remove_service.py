@@ -578,7 +578,7 @@ class MentionTests(unittest.TestCase):
         (self.root / "docs" / "image.bin").write_bytes(b"\xff\xfeZulu")
         rendered = remove_service.Plan(deleted=["src/Services/Zulu"], updated={"docs/ch.md": "no mention\n"})
 
-        found = remove_service.mentions(self.root, Names("Zulu"), rendered, [], {})
+        found = remove_service.mentions(self.root, [Names("Zulu")], rendered, [], {})
 
         self.assertEqual(
             found,
@@ -591,7 +591,7 @@ class MentionTests(unittest.TestCase):
         self.write("src/Services/Zulu2/Notes.md", "Zulu\n")
         rendered = remove_service.Plan(deleted=["src/Services/Zulu"])
 
-        found = remove_service.mentions(self.root, Names("Zulu"), rendered, [], {})
+        found = remove_service.mentions(self.root, [Names("Zulu")], rendered, [], {})
 
         self.assertEqual(list(found), ["src/Services/Zulu2/Notes.md"])
 
@@ -607,7 +607,7 @@ class MentionTests(unittest.TestCase):
 
         unread: list[str] = []
         with mock.patch.object(Path, "read_bytes", refuse_one):
-            found = remove_service.mentions(self.root, Names("Zulu"), remove_service.Plan(), unread, {})
+            found = remove_service.mentions(self.root, [Names("Zulu")], remove_service.Plan(), unread, {})
 
         self.assertEqual(unread, ["docs/locked.md"])
         self.assertEqual(list(found), ["docs/open.md"])
@@ -619,7 +619,7 @@ class MentionTests(unittest.TestCase):
 
         unsearched: dict[str, int] = {}
         with mock.patch.object(remove_service, "MAX_MENTION_BYTES", 10):
-            found = remove_service.mentions(self.root, Names("Zulu"), remove_service.Plan(), [], unsearched)
+            found = remove_service.mentions(self.root, [Names("Zulu")], remove_service.Plan(), [], unsearched)
 
         self.assertEqual(list(found), ["docs/open.md"])
         self.assertEqual(unsearched, {"too large": 1, "not UTF-8": 1})
@@ -919,7 +919,7 @@ class KeptProtoTests(unittest.TestCase):
         self.assertTrue(rendered.moved)
 
         with mock.patch.object(remove_service.os, "walk", return_value=iter(())):
-            found = remove_service.mentions(REPO_ROOT, Names("Ordering"), rendered, [], {})
+            found = remove_service.mentions(REPO_ROOT, [Names("Ordering")], rendered, [], {})
 
         self.assertEqual(sorted(found), sorted(rendered.moved.values()))
 
@@ -973,9 +973,9 @@ class CaseTests(unittest.TestCase):
         services = shared_tests.service_names(REPO_ROOT)
         self.assertGreater(len(services), 1)
 
-        removed = [case["services"] for case in cases.cases(REPO_ROOT)]
+        removed = [case["removes"] for case in cases.cases(REPO_ROOT)]
 
-        self.assertEqual(removed, [*services, " ".join(services)])
+        self.assertEqual(removed, [*services, "--all"])
 
     def test_a_pending_service_is_not_removed_and_holds_the_combined_case_back(self):
         pending = mock.patch.object(cases, "PENDING", frozenset({"Zulu"}))
@@ -983,15 +983,15 @@ class CaseTests(unittest.TestCase):
             for name in ("Catalog", "Yankee", "Zulu"):
                 (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
 
-            self.assertEqual([case["services"] for case in cases.cases(Path(directory))], ["Catalog", "Yankee"])
+            self.assertEqual([case["removes"] for case in cases.cases(Path(directory))], ["Catalog", "Yankee"])
 
     def test_a_service_added_later_is_in_both_kinds_of_case_with_no_edit(self):
         with tempfile.TemporaryDirectory() as directory:
             for name in ("Catalog", "Yankee", "Zulu"):
                 (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
 
-            removed = [case["services"] for case in cases.cases(Path(directory))]
-            self.assertEqual(removed, ["Catalog", "Yankee", "Zulu", "Catalog Yankee Zulu"])
+            removed = [case["removes"] for case in cases.cases(Path(directory))]
+            self.assertEqual(removed, ["Catalog", "Yankee", "Zulu", "--all"])
 
 
 class TemplateTests(unittest.TestCase):
@@ -1160,6 +1160,51 @@ class CommandLineTests(unittest.TestCase):
         self.assertFalse((root / "src" / "Services" / PROBE).exists())
         self.assertIn(f"Nothing else names {PROBE}", out)
         self.assertRegex(out, r"Not searched, so the list is not complete: \d+ not UTF-8")
+
+    def test_all_is_every_service_removed_one_after_another(self):
+        one_by_one, together = self.copy(), self.copy()
+        for name in shared_tests.service_names(one_by_one):
+            self.assertEqual(self.run_main(name, "--repo-root", str(one_by_one))[0], 0)
+        before = manifest(together)
+
+        code, planned, _ = self.run_main("--all", "--dry-run", "--repo-root", str(together))
+        self.assertEqual((code, manifest(together)), (0, before))
+        code, out, err = self.run_main("--all", "--repo-root", str(together))
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(manifest(together), manifest(one_by_one))
+        self.assertEqual(shared_tests.service_names(together), [])
+        for name in ("Catalog", PROBE):
+            self.assertIn(f"{name}: would delete", planned)
+            self.assertIn(f"{name}: deleted", out)
+
+    def test_all_changes_nothing_where_a_later_service_is_refused(self):
+        root = self.copy()
+        index = root / "deploy/compose/docker-compose.yml"
+        line = f"services/{PROBE.lower()}.yml"
+        text = index.read_text(encoding="utf-8")
+        self.assertEqual(text.count(line), 1)
+        index.write_text(text.replace(line, "services/other.yml"), encoding="utf-8")
+        before = manifest(root)
+
+        code, out, err = self.run_main("--all", "--repo-root", str(root))
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn(PROBE.lower(), err.lower())
+        self.assertEqual(manifest(root), before)
+
+    def test_all_in_a_tree_with_no_service_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            code, _, err = self.run_main("--all", "--repo-root", directory)
+
+        self.assertEqual(code, 1)
+        self.assertIn("holds no service to remove", err)
+
+    def test_a_name_and_all_are_one_or_the_other(self):
+        for argv in ([], [PROBE, "--all"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit) as refused:
+                self.run_main(*argv, "--repo-root", str(self.base))
+            self.assertEqual(refused.exception.code, 2)
 
     def test_a_refusal_is_one_line_on_stderr_and_exit_one(self):
         code, out, err = self.run_main("Xray", "--repo-root", str(self.base))
