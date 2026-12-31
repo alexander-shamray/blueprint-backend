@@ -408,6 +408,33 @@ jobs:
         env:
           WORKLOAD: ${{ inputs.workload }}
 
+      # ADR-440's rollout: the tag is held to what every installed release
+      # serves, another workload's canary in mid-ladder included, and to no
+      # exception. What has no release is found by listing, as above.
+      - name: No version a release serves is broken by this one
+        run: |
+          set -euo pipefail
+          REVISION=$(python deploy/canary/canary.py revision --value "$TAG")
+          python deploy/canary/canary.py workloads > "$RUNNER_TEMP/workloads.txt"
+          SERVED=()
+          while read -r NAME; do
+            RELEASES=$(helm list -a -q -n "$NAMESPACE" --filter "^${NAME}(-canary)?$")
+            if [ -z "$RELEASES" ]; then
+              echo "$NAME has no release, so it serves nothing to compare."
+              continue
+            fi
+            for RELEASE in $RELEASES; do
+              helm get values "$RELEASE" -n "$NAMESPACE" --all -o json > "$RUNNER_TEMP/served.json"
+              SERVED_TAG=$(python deploy/canary/canary.py installed-tag --values "$RUNNER_TEMP/served.json")
+              SERVED_REVISION=$(python deploy/canary/canary.py revision --value "$SERVED_TAG")
+              SERVED+=(--served "$NAME=$SERVED_REVISION")
+            done
+          done < "$RUNNER_TEMP/workloads.txt"
+          python .github/release-gate/release_gate.py rollout --workload "$WORKLOAD" --head "$REVISION" "${SERVED[@]}"
+        env:
+          TAG: ${{ inputs.tag }}
+          WORKLOAD: ${{ inputs.workload }}
+
       # ADR-125: what this release will be installed with equals what its peer
       # runs. The upgrade lays the release's own overrides over the checked-out
       # chart, so Helm coalesces the same two over a chart of its values alone,

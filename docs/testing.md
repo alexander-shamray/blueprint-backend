@@ -530,6 +530,8 @@ have answered to past pushes:
 py -3.14 -m unittest discover -s .github/release-gate
 py -3.14 .github/release-gate/release_gate.py check --base "$(git merge-base origin/main HEAD)"
 py -3.14 .github/release-gate/release_gate.py history --since <revision> --jobs 3
+py -3.14 .github/release-gate/release_gate.py rollout --workload ordering-api --head HEAD \
+    --served ordering-api=<revision>
 ```
 
 Its other half runs both versions on a Compose stack, so it needs a daemon, a branch rebased onto `origin/main`, whose
