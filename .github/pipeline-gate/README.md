@@ -96,7 +96,12 @@ shards, `scaffold-build`, `removal-build` and `rename-build` call both, for the 
 
 `compose_build.sh` lives beside it as well: it builds a Compose model's services
 from the layer cache `compose.yml`'s `layer-cache` job writes, reading it with
-no sign-in, for a job that is not given one. `caches` sends a workflow's
+no sign-in, for a job that is not given one. A build that ends on a layer the
+registry does not serve, or on a registry that does not answer, is tried again
+twice, each time after a longer wait
+([#3315](https://github.com/alexander-shamray/blueprint-backend/issues/3315)).
+One that fails for its own reason is not, and neither is a base image that is
+`not found`, since a mistyped tag reads the same. `caches` sends a workflow's
 `docker compose build` to it, and `test_compose_build.py` holds what it names.
 
 `merge_current_main.sh` lives beside them for the same workflow's `published`
