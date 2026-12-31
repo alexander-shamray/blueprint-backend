@@ -2,18 +2,19 @@ using StackExchange.Redis;
 
 namespace Common.Infrastructure.Tests;
 
-/// <summary>§8.1's grant as §14.1's users.conf ships it, provisioned under a test's own user and keys.</summary>
+/// <summary>§8.1's grant as §14.1's Redis files ship it, provisioned under a test's own user and keys.</summary>
 internal static class DocumentedRedisGrant
 {
-    /// <summary>From the file both Compose instances load, so a test proves the grant that ships.</summary>
-    public static IReadOnlyList<string> Rules() =>
-        RulesOf(UserLines().Single(l => l.StartsWith("user catalog-svc ", StringComparison.Ordinal)));
+    /// <summary>From ADR-288's example, the one line no removed service takes; users.conf is held to it.</summary>
+    public static IReadOnlyList<string> Rules() => RulesOf(OutsideServiceLine());
 
-    /// <summary>Every service user: the default user's line is the health checks' and grants PING alone.</summary>
+    /// <summary>The user of ADR-288's example of a service outside the platform.</summary>
+    public static string OutsideServiceLine() =>
+        File.ReadLines(PathOf("outside-service.conf")).Single(l => l.StartsWith("user ", StringComparison.Ordinal));
+
+    /// <summary>Every user of the file both Compose instances load, the default one among them.</summary>
     public static IEnumerable<string> UserLines() =>
-        File.ReadLines(PathOf("users.conf"))
-            .Where(l => l.StartsWith("user ", StringComparison.Ordinal) &&
-                        !l.StartsWith("user default ", StringComparison.Ordinal));
+        File.ReadLines(PathOf("users.conf")).Where(l => l.StartsWith("user ", StringComparison.Ordinal));
 
     /// <summary>A file beside users.conf, such as ADR-288's example for a service outside the platform.</summary>
     public static string PathOf(string name) => Path.Combine(RepositoryRoot(), "deploy", "compose", "redis", name);

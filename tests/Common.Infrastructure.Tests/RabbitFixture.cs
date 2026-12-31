@@ -8,8 +8,8 @@ namespace Common.Infrastructure.Tests;
 /// <summary>A real RabbitMQ holding §14.1's definitions, so the account has only its own grant (ADR-036).</summary>
 public sealed class RabbitFixture : IAsyncLifetime
 {
-    /// <summary>A probe queue under the <c>payments-</c> prefix the definitions grant <c>payments-svc</c>.</summary>
-    public const string Queue = "payments-operator-switch-probe";
+    /// <summary>A probe queue under the <c>bff-</c> prefix the definitions grant <c>bff-svc</c>.</summary>
+    public const string Queue = "bff-operator-switch-probe";
 
     private readonly RabbitMqContainer _broker = Build();
 
@@ -17,8 +17,9 @@ public sealed class RabbitFixture : IAsyncLifetime
     {
         TestcontainersWarmUp.Ensure();
         return new RabbitMqBuilder(ComposeImage.BaseOf("rabbitmq"))
-            .WithUsername("payments-svc")
-            .WithPassword("local-dev-payments")
+            // The BFF's account, since a removed service takes its own (ADR-447).
+            .WithUsername("bff-svc")
+            .WithPassword("local-dev-bff")
             // A second copy of the Dockerfile's COPY targets, which check_permissions.py holds to it (ADR-036).
             .WithResourceMapping(
                 FilePath.Of(Path.Combine(BrokerContextPath(), "definitions.json")),

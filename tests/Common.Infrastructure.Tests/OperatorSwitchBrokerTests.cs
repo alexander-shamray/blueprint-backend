@@ -123,7 +123,7 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
                     queue,
                     e =>
                     {
-                        // Binding this test's message-type exchange is outside payments-svc's grant (ADR-036).
+                        // Binding this test's message-type exchange is outside bff-svc's grant (ADR-036).
                         e.ConfigureConsumeTopology = false;
                         if (routedThrough is not null)
                             ((IRabbitMqReceiveEndpointConfigurator)e).Bind(routedThrough);
@@ -239,8 +239,8 @@ public sealed class OperatorSwitchBrokerTests(RabbitFixture fixture)
     {
         // A queue and a binding the broker has never seen, as a release adding a consumer brings: unconfigured, the
         // endpoint declared neither, so the message routed nowhere and was lost without an alert (ADR-145).
-        string queue = $"payments-operator-switch-deferred-{Guid.NewGuid():N}";
-        string exchange = $"payments-operator-switch-routed-{Guid.NewGuid():N}";
+        string queue = $"bff-operator-switch-deferred-{Guid.NewGuid():N}";
+        string exchange = $"bff-operator-switch-routed-{Guid.NewGuid():N}";
         OperatorSwitchTests.MutableSource source = new();
         source.Set(queue);
         await using ServiceProvider provider = Build(source, queue, exchange);
