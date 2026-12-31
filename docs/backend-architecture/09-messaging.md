@@ -3633,11 +3633,11 @@ cfg.UseDelayedMessageScheduler();
 > **Neither line fails at startup.** Nothing resolves a scheduler while the
 > host is building, so a registration missing both looks exactly like a
 > working service: the bus connects, the endpoints declare, readiness reports
-> ready. The first `OrderPlaced` then faults onto the error queue, and §12.5's
-> harness reports it as *the saga did not send* after waiting out its
-> inactivity bound — the assertion's own message, describing a registration
-> rather than a transition. Measured by deleting both lines: most of the saga
-> suite fails, every failure a timeout, and not one of them names the cause.
+> ready. The first `OrderPlaced` then faults onto the error queue, and a test on
+> §12.5's harness that waits for a command reports it as *the saga did not send*
+> after waiting out its inactivity bound — the assertion's own message,
+> describing a registration rather than a transition. §12.5 says which tests
+> name the cause.
 
 [ADR-021](adr/ADR-021-saga-timeouts-are-scheduled-by-the-broker.md)
 records the choice and what it costs. The short of it: on RabbitMQ this

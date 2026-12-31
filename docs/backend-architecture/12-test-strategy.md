@@ -25,7 +25,7 @@
 | Host projection | The BFF's own schema and the consumers that write it (ADR-051): the migrator's run, each handler against every row shape another leaves, the broker binding under its account | Real SQL Server and RabbitMQ (containers), `WebApplicationFactory` | < 1 s | One suite | `Web.Bff.Tests` |
 | Pipeline behaviour | One §6.3 behaviour against recording fakes — the branches its handler-level tests cannot reach | None | < 10 ms | One suite per behaviour | `Common.Application.Tests` |
 | Assistant core and adapter | The AI assistant's loop against a scripted provider, its tool registry's refusals and its protocol's golden files; the Anthropic adapter's requests, and its events read from recorded stream bodies ([ADR-149](adr/ADR-149-the-ai-assistants-core-and-its-adapter-are-two-building-blocks-this-repository-publishes-as-nuget-packages-1346.md)) | None — no network and no containers | < 100 ms | One suite per package | `Common.Assistant.Tests`, `Common.Assistant.Anthropic.Tests` |
-| Saga | One whole saga, coordination only | MassTransit in-memory harness — no infrastructure | < 100 ms per positive assertion (§12.5) | A few | `*.Application.Tests` |
+| Saga | What one saga decides, and its being carried out | None for the decisions; MassTransit in-memory harness for the rest — no infrastructure | < 100 ms per positive assertion (§12.5) | A few | `*.Application.Tests` |
 | Contract shape | Every published contract against the rules it must obey and the shape it was recorded with | Both assemblies by reflection, and the recorded shape | < 1 s | One suite | `Platform.IntegrationTests` |
 | Journey | One order across every service on its path ([E.7.1](appendix-e-reference-domain.md#e71-the-journey-and-the-outbound-hops)), and each transition of the order saga that a service can cause (ADR-093) | Every host as itself under its own broker account, over one SQL Server, one broker and one Redis pair (containers), with §14.1's simulators at the edges | Seconds to a minute per scenario, and a minute to start | A few | `Platform.IntegrationTests` |
 
@@ -50,14 +50,14 @@ with the suites that stage them, and a green journey is cited for none of them.
 
 What those two levels would otherwise carry splits cleanly in two, and both
 halves are cheaper elsewhere. **Saga coordination** — did the right command go
-out, in the right order, after the right event — is exercised by the in-memory
-harness in §12.5, in milliseconds. The exception is an assertion that something
-did *not* happen, which cannot resolve until the harness gives up waiting and so
-costs the whole inactivity timeout — once per test, however many negatives it
-asserts. §12.5's traps price that and name the correctness hazard that comes
-with it, and between them they are the reason these tests are "a few" rather
-than hundreds. **Contract compatibility** — does the message one service
-publishes still have the shape its consumers were built against — is a
+out, in the right order, after the right event — is asked of the saga's plain
+decisions, and the in-memory harness exercises their being carried out, both in
+§12.5 and in milliseconds. The exception is an assertion left to wait for
+something that does *not* happen, which costs the harness's whole inactivity
+timeout. §12.5's traps price that, name the correctness hazard that comes
+with it and say how not to wait, and they are the reason the harness's tests are
+"a few" rather than hundreds. **Contract compatibility** — does the message one
+service publishes still have the shape its consumers were built against — is a
 reflection test over the contract assembly and a record of its shape, and it is
 why `Platform.IntegrationTests` exists; what else that suite holds is §12.6's,
 and the journey's. Contract compatibility is **not the only thing genuinely
@@ -1367,11 +1367,15 @@ Saga logic is where cross-service bugs live. What the saga decides is a plain
 class (§9.6), so `OrderFulfilmentDecisionsTests` asks it about every event in
 every state with no bus at all, and compares whole answers. What carries the
 answers out is tested on MassTransit's in-memory test harness, which needs no
-infrastructure either. In the reference
+infrastructure either: that an event finds its own order's row, that what was
+decided about it is sent, armed and stored, and what a missing row or a late
+timer means. A rule about one event is a test of the plain class; the harness
+walks one path of several events, the declined payment below, and judges no other
+rule. The outbox and the row lock are the database's, so
+`OrderFulfilmentSagaEndpointTests` holds those over a real one. In the reference
 domain the suite is the `OrderFulfilmentSaga*Tests` classes in
-`tests/Ordering.Application.Tests/`
-([E.7.6](appendix-e-reference-domain.md#e76-the-saga-suite)),
-mostly one per state,
+`tests/Ordering.Application.Tests/`, two of which start no harness to judge the
+saga ([E.7.6](appendix-e-reference-domain.md#e76-the-saga-suite)). The others are
 over the registration they share in `OrderFulfilmentSagaHarness.cs`:
 
 ```csharp
@@ -1591,7 +1595,7 @@ running bus into whatever runs next.
 > message **no consumer takes at all**, which is the case worth the ten seconds.
 
 > **A barrier is only ever observed working, so give it a test whose subject is
-> the barrier.** Every test a saga suite already had stays green with the wait
+> the barrier.** A test whose assertions wait stays green with the wait
 > removed — on an unloaded machine, which is every machine a developer has.
 > The one that does not is a test that publishes and then reads the record **as
 > of now**, on a cancelled token, asserting the transition's command is already
@@ -1629,7 +1633,7 @@ running bus into whatever runs next.
 > from the call), and the caller's `CancellationToken`. With the defaults the
 > inactivity bound always wins, which is why raising `testTimeout` alone looks
 > like a fix and changes nothing — and why the two must be read as a pair
-> rather than one being dismissed. All four were measured at the 8.5.3 pin, the
+> rather than one being dismissed. All four were measured at 8.5.3, the
 > decisive case being `testTimeout: 2 s` against `testInactivityTimeout: 10 s`,
 > which gave up after 2 s.
 
@@ -1701,14 +1705,15 @@ running bus into whatever runs next.
 > The two scheduler lines are easy to read as ceremony. They are not: with both
 > deleted, every test that places an order fails, because placing one arms the
 > stock timeout and the schedule throws, and the saga's exception faults onto
-> the error queue where no assertion sees it. **The ones that wait on a command
-> or a saga state fail as timeouts**, each reporting what the saga never
-> reached; the barrier test's as-of-now count fails at once, as its trap above
-> says. The tests that never schedule pass throughout: the structural ones that
-> construct the state machine without a bus, and those whose subject schedules
-> nothing, such as an event for an order with no instance. Passing tests beside
-> a deleted registration leave it looking half-covered, which is worse than a
-> suite that fails whole.
+> the error queue. **The ones that wait on a command or a saga state fail as
+> timeouts**, each reporting what the saga never reached; the barrier test's
+> as-of-now count fails at once, as its trap above says. Only a test that reads
+> the consume's own exception, as `OrderFulfilmentSagaCarryingOutTests` does,
+> names the cause. The tests that never schedule pass throughout: the structural
+> ones that construct the state machine without a bus, and those whose subject
+> schedules nothing, such as an event for an order with no instance. Passing
+> tests beside a deleted registration leave it looking half-covered, which is
+> worse than a suite that fails whole.
 
 > **Where the numbers live is the other half.** Both samples get them from
 > `StartHarnessAsync`, which builds `OrderFulfilmentSagaHarness`'s one
