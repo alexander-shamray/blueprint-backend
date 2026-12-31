@@ -532,11 +532,20 @@ py -3.14 .github/release-gate/release_gate.py check --base "$(git merge-base ori
 py -3.14 .github/release-gate/release_gate.py history --since <revision> --jobs 3
 ```
 
-What it reads and claims is [its README](../.github/release-gate/README.md)'s.
-It reads the OpenAPI document of each host that serves one from the record beside
-that host's suite, `tests/<Host>.Tests/openapi.json`. A change to the document fails
-`The_served_document_is_the_recorded_one`, whose message names the file to
-replace and the live one to replace it from.
+Its other half runs both versions on a Compose stack, so it needs a daemon, a branch rebased onto `origin/main`, whose
+images it pulls, the change's images built first, and a teardown after:
+
+```bash
+docker compose -f deploy/compose/docker-compose.yml build
+py -3.14 .github/release-gate/two_versions.py --base origin/main \
+    --old "ghcr.io/alexander-shamray/blueprint-backend/{}:main"
+docker compose -f deploy/compose/docker-compose.yml down -v
+```
+
+What each reads and claims is [its README](../.github/release-gate/README.md)'s.
+The first half reads the OpenAPI document of each host that serves one from the record beside that host's suite,
+`tests/<Host>.Tests/openapi.json`. A change to the document fails `The_served_document_is_the_recorded_one`, whose
+message names the file to replace and the live one to replace it from.
 
 **The duplication gate needs Node and the jscpd it pins**, installed outside
 the checkout before it measures. Its suite needs neither:

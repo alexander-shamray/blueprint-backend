@@ -26,6 +26,9 @@ from pipeline_gate import managed_workflows  # noqa: E402
 # The workflows of the gates that import this module or call it from smoke.sh.
 GATES = ("broker-permissions.yml", "observability.yml", "realm.yml", "deploy.yml", "helm.yml")
 
+# Judges a change against the images `main` publishes, which after its push are its own.
+PULL_REQUEST_ONLY = "release-gate.yml"
+
 
 def workflow(**triggers: list[str] | None) -> str:
     """A workflow with the named triggers; a None value is a trigger with no `paths:` at all."""
@@ -270,7 +273,7 @@ class TheWorkflowFilesThemselves(unittest.TestCase):
                 self.assertEqual(read, counted)
 
     def test_every_filtered_local_workflow_filters_both_triggers(self):
-        self.assertEqual(missing_filters(self.filtered(), managed_workflows(ROOT)), [])
+        self.assertEqual(missing_filters(self.filtered(), managed_workflows(ROOT)), [(PULL_REQUEST_ONLY, "push")])
 
     def test_every_workflow_whose_gate_imports_this_module_watches_it(self):
         for name in GATES:

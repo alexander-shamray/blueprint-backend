@@ -1,0 +1,87 @@
+name: Release gate
+
+# The two versions on real servers (ADR-440). pipeline-gate, in ci.yml, compares their definitions on every pull request;
+# this starts a whole stack, so it runs on a change to what outlives a release: a schema, a stored or published
+# vocabulary, a contract. No push: `main`'s images are by then the change's own. .github/release-gate/README.md owns
+# what it claims.
+on:
+  pull_request:
+    paths:
+      - 'src/**/Migrations/**'
+      - 'src/**/Persistence/**'
+      - 'src/Services/*/*.Domain/**'
+      # Where an enum a column stores is declared outside the domain.
+      - 'src/BuildingBlocks/Common.Application/OutboxLane.cs'
+      - 'src/Services/*/*.Application/Records/**'
+      - 'src/Services/*/*.Infrastructure/Pricing/**'
+      - 'src/BuildingBlocks/Common.Contracts/**'
+      - 'src/**/*.proto'
+      - 'deploy/compose/walk-an-order.sh'
+      - '.github/release-gate/two_versions.py'
+      - '.github/pipeline-gate/compose_build.sh'
+      - '.github/pipeline-gate/merge_current_main.sh'
+      - '.github/workflows/release-gate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+# compose.yml's layer cache, which its `layer-cache` job writes from main.
+env:
+  LAYER_CACHE: ghcr.io/${{ github.repository }}/compose-cache
+  MODEL: deploy/compose/docker-compose.yml
+
+jobs:
+  two-versions:
+    runs-on: ubuntu-latest
+    # The smoke's budget for the same cold build (compose.yml), and the run's own walks.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge below needs the merge base.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      # The images `main` names move on, so the change is judged on `main` as it is now (ADR-331).
+      - name: Take main as it is now
+        id: main
+        run: bash .github/pipeline-gate/merge_current_main.sh
+
+      - name: Build the change's images from the layer cache
+        run: bash .github/pipeline-gate/compose_build.sh "$MODEL"
+
+      - name: Each version finishes what the other began
+        env:
+          BASE: ${{ steps.main.outputs.sha }}
+        run: >-
+          python .github/release-gate/two_versions.py --base "$BASE"
+          --old "ghcr.io/$GITHUB_REPOSITORY/{}:main"
+
+      - name: Show state on failure
+        if: failure()
+        run: docker compose -f "$MODEL" ps -a && docker compose -f "$MODEL" logs --tail 50
+
+      - name: Keep SQL Server's report on failure
+        if: failure()
+        run: bash deploy/compose/keep-sql-report.sh "$MODEL" "$RUNNER_TEMP/sql-report"
+
+      - name: Upload SQL Server's report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: 14
+          name: sql-report-two-versions
+          path: ${{ runner.temp }}/sql-report
+          if-no-files-found: ignore
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f "$MODEL" down -v

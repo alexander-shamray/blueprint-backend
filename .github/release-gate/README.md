@@ -5,8 +5,9 @@ how many back must work and who approves an exception are
 [ADR-440](../../docs/backend-architecture/adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md)'s.
 A refusal names what breaks, whose it is, and the versions to roll instead, in order.
 
-It reads definitions as text, from two revisions of git, so it needs no build, no database and no broker. It does not
-run the running version, and *What it does not claim* says what only that can find.
+`release_gate.py` reads definitions as text, from two revisions of git, so it needs no build, no database and no
+broker. `two_versions.py` runs the two versions themselves, for what a definition does not say: *The two versions on
+real servers*, below.
 
 ## What it reads and refuses
 
@@ -60,7 +61,37 @@ its document are refused, since their callers and consumers still run.
 - **An entry that matches no break the change makes is refused**, so the record holds only what it let through.
 - **An excepted break is still named** beside the verdict. No rollout may cross it.
 
-## What it does not claim
+## The two versions on real servers
+
+`two_versions.py` starts one Compose stack and walks orders through it, from the gateway to the despatch
+([§14.1](../../docs/backend-architecture/14-local-development.md)). The running version is the images `main`
+published, and the change is the images built from its own tree:
+
+1. The running version starts on its own schema and carries an order, so the tables hold its rows.
+2. The change's migrators run. The running version restarts on the schema they leave and carries another order.
+3. The running version places an order and stops. The change starts, finishes it, and carries one of its own.
+4. The change places an order and stops. The running version starts again, as a rollback has it, and does the same.
+
+It is refused where an order does not reach its despatch, where a host does not become healthy, or where an `_error`
+queue holds a message after a walk. A service the running version has no image of is always the change's.
+
+A change that adds an entry to `exceptions.json` breaks the running version by decision, so it is not run: it says
+which decision and passes. Any other break in that change is then `release_gate.py`'s alone to find.
+
+What it does not claim:
+
+- **The two versions never serve at once.** Each step stops one before it starts the other, so an old caller of a new
+  host, and two versions on one queue, are met by no step.
+- **Only what an order's walk reaches is exercised.** A table, a message or an answer outside it has only its hosts'
+  start to speak for it.
+- **An order is carried over where the buyer has not yet read its despatch when the hosts have stopped.** One
+  despatched while they were stopping counts too.
+- **A changed cache entry starts no run.** The workflow's path filter reads schemas, stored vocabularies, contracts
+  and `.proto` files, and the suite holds it to those.
+- **`main`'s images lag its newest push** until that push has published them. Until then an image that push named first
+  cannot be pulled, which fails the run rather than passing it.
+
+## What the comparison does not claim
 
 - **SQL written by hand in a migration is not read, nor is a check constraint over a new column judged.** `check` names
   each beside its verdict.
@@ -84,8 +115,14 @@ its document are refused, since their callers and consumers still run.
 against `main` under it, and on a push against `main` before it. No rollout runs it yet, which
 [#3043](https://github.com/alexander-shamray/blueprint-backend/issues/3043) still asks for.
 
+`release-gate.yml` runs `two_versions.py` on a pull request whose paths its filter names, and it is no required check.
+It does not run on a push, since `main`'s images are by then the change's own.
+
 - `check --base <revision>` compares `--head`, `HEAD` unless named, with the running version. It exits 1 on a refusal
   and 2 on anything it could not read, which is never a pass.
 - `history --since <revision>` says what `check` would have answered to each past push, a pull request's commits taken
   as one by their `PR:` trailers. It exits 0 however many it finds refused, and 2 on what it could not read. `--jobs`
   shares the range between processes.
+- `two_versions.py --base <revision> --old <images>` runs the two versions. `--base` is the commit whose Compose units
+  name the running version's images, and `--old` is where they are pulled from, `{}` standing for the name. It exits 1
+  on a break, or on a stack that does not start, and 2 on a record it could not read. It leaves the stack up.
