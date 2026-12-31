@@ -236,7 +236,10 @@ class Fixture(unittest.TestCase):
     contact_grant = CONTACT_GRANT
 
     def problems(self, document: dict, kind: str = realm_check.DEPLOYED) -> list[str]:
-        return realm_check.check_realm(document, kind, self.lifetime, self.audience, self.contact_grant)
+        # The shipped export may have lost a service's client with the service, where a made-up realm holds each.
+        held = {c.get("clientId") for c in realm_check.clients_of(document) if isinstance(c, dict)}
+        absent = realm_check.absent_workers() - held
+        return realm_check.check_realm(document, kind, self.lifetime, self.audience, self.contact_grant, absent)
 
     def one(self, document: dict, kind: str = realm_check.DEPLOYED) -> str:
         found = self.problems(document, kind)
@@ -603,13 +606,6 @@ class TheMobileClient(Fixture):
 
 
 class TheWorkerClient(Fixture):
-    def test_a_missing_worker_is_caught_rather_than_passed(self):
-        """The vacuous half: every check below is a property of one client."""
-        document = realm(browser(), mobile())
-        document["clients"] = [c for c in document["clients"]
-                               if c.get("clientId") != realm_check.WORKER_CLIENT]
-        self.assertIn("shipping-worker", self.one(document))
-
     def test_a_public_worker_is_caught(self):
         self.assertIn("publicClient", self.one(realm(browser(), worker(publicClient=True))))
 
@@ -651,13 +647,6 @@ class TheWorkerClient(Fixture):
 
 
 class TheContactClient(Fixture):
-    def test_a_missing_contact_client_is_caught_rather_than_passed(self):
-        """The vacuous half: every check below is a property of one client."""
-        document = realm(browser(), mobile())
-        document["clients"] = [c for c in document["clients"]
-                               if c.get("clientId") != realm_check.CONTACT_CLIENT]
-        self.assertIn("notifications-worker", self.one(document))
-
     def test_a_public_contact_client_is_caught(self):
         self.assertIn("publicClient", self.one(realm(browser(), contact(publicClient=True))))
 
@@ -1314,7 +1303,7 @@ class TheMapperTypes(Fixture):
 
     def test_a_role_mapper_added_to_the_shipped_export_survives_the_load_and_is_refused(self):
         document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
-        client = next(c for c in document["clients"] if c["clientId"] == realm_check.CONTACT_CLIENT)
+        client = next(c for c in document["clients"] if c["clientId"] == realm_check.BFF_CLIENT)
         client.setdefault("protocolMappers", []).append(
             {**mapper("extra", "oidc-hardcoded-role-mapper"), "config": {"role": "commerce-api.orders:list"}})
         held = realm_check.judged(realm_check.redact(document))
@@ -1415,7 +1404,7 @@ class TheExpandedCap(Fixture):
         """The subject is §14.1's own file, read the way `check --kind local` reads it."""
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
         expanded = realm_check.expanded_caps(realm_check.read_contact_grant())
-        for name in realm_check.SCOPE_CAPS:
+        for name in realm_check.SCOPE_CAPS.keys() - realm_check.absent_workers():
             with self.subTest(client=name):
                 client = next(c for c in document["clients"] if c.get("clientId") == name)
                 self.assertEqual(
@@ -1959,7 +1948,7 @@ class WhatTheGateIsLookingAt(Fixture):
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
         capped = {c["clientId"] for c in document["clients"] if c.get("serviceAccountsEnabled") is True
                   and any(realm_check.mapped_roles(document, "client", c["clientId"]))}
-        self.assertEqual(capped, set(realm_check.SCOPE_CAPS))
+        self.assertEqual(capped, realm_check.SCOPE_CAPS.keys() - realm_check.absent_workers())
 
         for name in capped:
             with self.subTest(client=name):
@@ -2178,7 +2167,8 @@ class TheAudienceIsRead(unittest.TestCase):
             realm_check.LOCAL,
             realm_check.read_access_token_lifetime(),
             audience,
-            realm_check.read_contact_grant())
+            realm_check.read_contact_grant(),
+            realm_check.absent_workers())
         self.assertEqual(len(found), 2, found)
         for name in ("commerce-api-audience", "permission"):
             self.assertTrue(
@@ -2196,7 +2186,9 @@ class TheContactGrantIsRead(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        (self.root / realm_check.GRANT_SOURCE).parent.mkdir(parents=True, exist_ok=True)
+        for source in (realm_check.GRANT_SOURCE, realm_check.NOTIFICATIONS_HOST):
+            (self.root / source).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / realm_check.NOTIFICATIONS_HOST).touch()
 
     def write(self, text: str) -> None:
         (self.root / realm_check.GRANT_SOURCE).write_text(text, encoding="utf-8")
@@ -2239,6 +2231,11 @@ class TheContactGrantIsRead(unittest.TestCase):
     def test_an_unreadable_source_stops(self):
         self.assertIn("not readable", self.refused())
 
+    def test_a_tree_without_the_worker_has_no_grant_to_read(self):
+        (self.root / realm_check.NOTIFICATIONS_HOST).unlink()
+        self.assertEqual(realm_check.read_contact_grant(self.root), ())
+
+    @unittest.skipIf(realm_check.CONTACT_CLIENT in realm_check.absent_workers(), "the worker is not in this tree")
     def test_the_shipped_grant_is_the_cap_the_export_expands_to(self):
         """The subject test: the shipped worker still declares it, and §14.1's export agrees."""
         document = realm_check.load_realm(realm_check.ROOT / realm_check.COMPOSE_REALM)
@@ -2253,6 +2250,7 @@ class TheContactGrantIsRead(unittest.TestCase):
                 expanded[realm_check.CONTACT_CLIENT]),
             [])
 
+    @unittest.skipIf(realm_check.CONTACT_CLIENT in realm_check.absent_workers(), "the worker is not in this tree")
     def test_a_fourth_role_in_the_worker_s_grant_fails_the_shipped_export(self):
         """The mutation: one role added to the worker's Grant, and the unchanged export is refused naming it."""
         shipped = (realm_check.ROOT / realm_check.GRANT_SOURCE).read_text(encoding="utf-8")
@@ -2266,9 +2264,56 @@ class TheContactGrantIsRead(unittest.TestCase):
             realm_check.LOCAL,
             realm_check.read_access_token_lifetime(),
             realm_check.read_audience(),
-            grant)
+            grant,
+            realm_check.absent_workers())
         self.assertEqual(len(found), 1, found)
         self.assertIn(f"client {realm_check.CONTACT_CLIENT!r} lacks realm-management ['manage-users']", found[0])
+
+
+class AServiceThatIsGone(Fixture):
+    """A removed service's client: owed by no realm, and refused in one that kept it (ADR-447)."""
+
+    def judged(self, document: dict, *absent: str) -> list[str]:
+        return realm_check.check_realm(
+            document,
+            realm_check.DEPLOYED,
+            self.lifetime,
+            self.audience,
+            self.contact_grant,
+            frozenset(absent))
+
+    def without(self, client: str) -> dict:
+        document = realm(browser())
+        document["clients"] = [c for c in document["clients"] if c.get("clientId") != client]
+        return document
+
+    def test_its_client_is_owed_only_while_its_host_stands(self):
+        """The vacuous half first: every check of a worker is a property of its one client."""
+        for client in (realm_check.WORKER_CLIENT, realm_check.CONTACT_CLIENT):
+            with self.subTest(client=client):
+                owed = self.judged(self.without(client))
+                self.assertEqual(len(owed), 1, owed)
+                self.assertIn(f"{client!r} 0 time(s), expected exactly one", owed[0])
+                self.assertEqual(self.judged(self.without(client), client), [])
+
+    def test_a_client_the_realm_kept_is_the_one_finding(self):
+        for client in (realm_check.WORKER_CLIENT, realm_check.CONTACT_CLIENT):
+            with self.subTest(client=client):
+                found = self.judged(realm(browser()), client)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"still declares the client {client!r}", found[0])
+
+    def test_a_worker_is_absent_when_its_host_s_project_is(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / realm_check.SHIPPING_HOST).parent.mkdir(parents=True)
+            (root / realm_check.SHIPPING_HOST).touch()
+            self.assertEqual(
+                realm_check.absent_workers(root),
+                {realm_check.CONTACT_CLIENT, realm_check.IMPORT_CLIENT})
+
+    def test_every_capped_worker_has_a_host(self):
+        self.assertEqual(realm_check.WORKER_HOSTS.keys(), realm_check.SCOPE_CAPS.keys())
 
 
 class TheDeclaredInputs(unittest.TestCase):

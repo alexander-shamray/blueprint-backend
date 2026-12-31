@@ -136,6 +136,12 @@ py -3.14 deploy/keycloak/realm_check.py check --kind local
   `GrantCheckedTokenCache.Grant`, **read out of the declaration** as the
   lifetime is. A deployed realm that widens what `view-users` composes fails
   (ADR-088).
+- **A worker's client is owed while its host is in the tree**, and refused
+  once it is not (`absent_workers`,
+  [ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)):
+  a platform that removed the service has no use for the client's secret and
+  grant, in the local realm or a deployed one. The host's project file says
+  which it is, so a moved `GrantCheckedTokenCache.cs` still stops the gate.
 - **Every other client that reads an address is held to `shipping-worker`'s
   terms**, in both realm kinds: the two bullets above and the token writers
   below. It belongs to a service outside the platform, so no list here names
