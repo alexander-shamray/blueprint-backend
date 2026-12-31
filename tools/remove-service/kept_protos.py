@@ -82,6 +82,6 @@ def without_owner(repo_root: Path, names: Names, gone: list[str]) -> tuple[dict[
     unlinked = [
         path
         for proto in (sorted(kept.rglob("*.proto")) if kept.is_dir() else [])
-        if (path := proto.relative_to(repo_root).as_posix()) not in linked
+        if (path := proto.relative_to(repo_root).as_posix()) not in linked and path not in moved.values()
     ]
     return moved, updated, unlinked

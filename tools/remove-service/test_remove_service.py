@@ -880,6 +880,13 @@ class KeptProtoTests(unittest.TestCase):
         self.assertEqual(self.without("Xray")[2], [])
         self.assertEqual(self.without("Zulu"), ({}, {}, [self.MOVED]))
 
+    def test_a_stale_file_where_one_moves_to_is_replaced_and_not_deleted(self):
+        self.write(self.MOVED, "stale\n")
+
+        moved, _, unlinked = self.without("Yankee")
+
+        self.assertEqual((moved, unlinked), ({self.OWNED: self.MOVED}, []))
+
     def test_every_proto_a_project_of_the_real_tree_links_is_there_after_any_removal(self):
         for name in shared_tests.service_names(REPO_ROOT):
             if name == remove_service.TEMPLATE:
