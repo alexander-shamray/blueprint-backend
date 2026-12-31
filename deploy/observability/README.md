@@ -393,7 +393,8 @@ k6 is a machine tool like Docker: install it with `winget install k6 --source
 winget`, or `choco install k6`, and add it to no manifest.
 
 The blocks run in order in one Git Bash shell from the repository root, with
-nothing to fill in, and running them all again is safe: each one finds what an
+`slo/journey.md`'s beside them, which set `journey_roles` before step 2 and
+`journey` at step 4, and running them all again is safe: each one finds what an
 earlier run left and reuses it. `MSYS_NO_PATHCONV=1` stops Git Bash rewriting
 the `/opt/...` paths the containers are handed.
 
