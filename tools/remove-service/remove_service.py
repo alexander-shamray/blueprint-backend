@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,7 +49,7 @@ from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
-from shared_tests import without_service  # noqa: E402
+from shared_tests import service_names, without_service  # noqa: E402
 
 SLNX = "Platform.slnx"
 COMPOSITE_STRESS = "deploy/compose/docker-compose.composite.stress.yml"
@@ -615,6 +616,34 @@ def apply(repo_root: Path, rendered: Plan) -> None:
             target.unlink()
 
 
+def plan_every(
+    repo_root: Path,
+    unread: list[str],
+    unsearched: dict[str, int],
+) -> tuple[dict[str, Plan], dict[str, list[int]]]:
+    """Each service's plan, in the order to apply them, and what still names one of them after the last.
+
+    A plan reads the tree the one before it left, so they are made in a copy, and a refusal of any leaves the
+    tree itself as it was.
+    """
+    services = service_names(repo_root) if (repo_root / "src" / "Services").is_dir() else []
+    if not services:
+        raise ScaffoldError("src/Services holds no service to remove")
+
+    def skipped(directory: str, entries: list[str]) -> list[str]:
+        here = Path(directory).relative_to(repo_root).as_posix()
+        return [e for e in entries if e in SKIP_DIRS or (e if here == "." else f"{here}/{e}") in SKIP_PATHS]
+
+    with tempfile.TemporaryDirectory(prefix="remove-service-") as directory:
+        copy = Path(directory) / "tree"
+        shutil.copytree(repo_root, copy, ignore=skipped)
+        plans = {}
+        for name in services:
+            plans[name] = plan(copy, name)
+            apply(copy, plans[name])
+        return plans, mentions(copy, [Names(name) for name in services], Plan(), unread, unsearched)
+
+
 def naming(needle: re.Pattern[str], body: str) -> list[int]:
     """The numbers of the lines the needle is in."""
     return [n for n, line in enumerate(body.splitlines(), start=1) if needle.search(line)]
@@ -622,19 +651,20 @@ def naming(needle: re.Pattern[str], body: str) -> list[int]:
 
 def mentions(
     repo_root: Path,
-    names: Names,
+    services: list[Names],
     rendered: Plan,
     unread: list[str],
     unsearched: dict[str, int],
 ) -> dict[str, list[int]]:
-    """Files still naming the service once the plan is applied, with their line numbers.
+    """Files still naming one of the services once the plan is applied, with their line numbers.
 
     An unreadable file goes in `unread`; one too large or not UTF-8 is counted in
     `unsearched`, so an empty result is not read as complete.
     """
-    needle = re.compile("|".join(re.escape(token) for token in (names.pascal, names.lower, names.upper)))
+    tokens = [token for names in services for token in (names.pascal, names.lower, names.upper)]
+    needle = re.compile("|".join(map(re.escape, tokens)))
     doomed = tuple(f"{path}/" for path in rendered.deleted)
-    if names.pascal == TEMPLATE:
+    if TEMPLATE in [names.pascal for names in services]:
         # Every kept file names it, on purpose.
         doomed = (*doomed, f"{FROZEN}/")
     found: dict[str, list[int]] = {}
@@ -676,7 +706,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="remove_service.py",
         description="Remove a service: the mirror of tools/new-service (ADR-062).",
     )
-    parser.add_argument("name", help="the service, PascalCase, as it is under src/Services")
+    parser.add_argument("name", nargs="?", help="the service, PascalCase, as it is under src/Services")
+    parser.add_argument("--all", action="store_true", dest="every", help="remove every service there is, in one run")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -687,32 +718,40 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[2],
         help="the repository root (default: inferred from this script's location)")
     args = parser.parse_args(argv)
+    if args.every == bool(args.name):
+        parser.error("give one service's name, or --all")
 
+    unread: list[str] = []
+    unsearched: dict[str, int] = {}
     try:
-        rendered = plan(args.repo_root, args.name)
+        if args.every:
+            plans, left = plan_every(args.repo_root, unread, unsearched)
+        else:
+            plans = {args.name: plan(args.repo_root, args.name)}
+            # Read over the plan's own texts, so a dry run names what the real run leaves.
+            left = mentions(args.repo_root, [Names(args.name)], plans[args.name], unread, unsearched)
         if not args.dry_run:
-            apply(args.repo_root, rendered)
+            for rendered in plans.values():
+                apply(args.repo_root, rendered)
     except ScaffoldError as error:
         print(f"remove_service.py: {error}", file=sys.stderr)
         return 1
 
     verb = "would delete" if args.dry_run else "deleted"
-    print(f"{args.name}: {verb} {len(rendered.deleted)} paths and edit {len(rendered.updated)} shared files.")
-    for relative in rendered.deleted:
-        print(f"  {relative}")
-    for source, to in rendered.moved.items():
-        print(f"  {'would keep' if args.dry_run else 'kept'} {source}, which a remaining project compiles, as {to}")
-    for note in rendered.absent:
-        print(f"  skipped: {note}")
+    for name, rendered in plans.items():
+        print(f"{name}: {verb} {len(rendered.deleted)} paths and edit {len(rendered.updated)} shared files.")
+        for relative in rendered.deleted:
+            print(f"  {relative}")
+        for source, to in rendered.moved.items():
+            print(f"  {'would keep' if args.dry_run else 'kept'} {source}, which a remaining project compiles, as {to}")
+        for note in rendered.absent:
+            print(f"  skipped: {note}")
 
-    # Read over the plan's own texts, so a dry run names what the real run leaves.
-    unread: list[str] = []
-    unsearched: dict[str, int] = {}
-    left = mentions(args.repo_root, Names(args.name), rendered, unread, unsearched)
+    removed = " or ".join(plans) if len(plans) < 3 else "one of them"
     for relative in unread:
-        print(f"  could not read {relative}; it may still name {args.name}")
+        print(f"  could not read {relative}; it may still name {removed}")
     if left:
-        print(f"Still naming {args.name} in {len(left)} files, yours to decide:")
+        print(f"Still naming {removed} in {len(left)} files, yours to decide:")
         for relative, lines in sorted(left.items()):
             shown = ", ".join(str(n) for n in lines[:5]) + (", ..." if len(lines) > 5 else "")
             print(f"  {relative}: {len(lines)} line(s), at {shown}")
@@ -721,7 +760,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Not searched, so the list is not complete: {counts} "
               f"(a file is skipped over {MAX_MENTION_BYTES} bytes or when it is not UTF-8).")
     if not left and not unread:
-        print(f"Nothing else names {args.name}" + (" in the files it searched." if unsearched else "."))
+        print(f"Nothing else names {removed}" + (" in the files it searched." if unsearched else "."))
     return 0
 
 
