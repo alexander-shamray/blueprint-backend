@@ -16,7 +16,8 @@ using PreferencesClient = WebBff::Notifications.Preferences.V1.Preferences.Prefe
 
 namespace Platform.Composite.Tests;
 
-/// <summary>The cases on Notifications' devices and preferences, and whose they are (ADR-117, ADR-120, ADR-231).</summary>
+/// <summary>The cases on Notifications' devices and preferences, and whose they are (ADR-117, ADR-120,
+/// ADR-231).</summary>
 public sealed partial class InProcessParityTests
 {
     public const string RegisterDevice = "/notifications.devices.v1.Devices/Register";
