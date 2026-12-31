@@ -1843,7 +1843,8 @@ file's `thresholds`. The p99 leaves out what was exported in the first minutes
 of each dwell, `WARM_UP_MINUTES` in `deploy/canary/analysis.py`, on both
 tracks: a new pod's first messages are its slowest and the stable track is
 warm. The error rate covers the whole dwell. So a release slow only while it
-starts may be promoted, and its failures while it starts still count.
+starts may be promoted, and its failures while it starts still count
+([ADR-449](adr/ADR-449-the-canarys-p99-leaves-out-a-warm-up-longer-than-an-export-interval-3297-amending-adr-047.md)).
 
 **The mechanism is replica-weighted and it is
 [ADR-022](adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md).**

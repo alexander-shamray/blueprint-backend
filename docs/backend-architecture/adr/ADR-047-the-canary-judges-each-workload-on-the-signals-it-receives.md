@@ -87,6 +87,10 @@ the `http` signal counts a gRPC failure beside a 5xx and leaves event streams
 out of its p99, and every signal counts a series born inside its window at its
 value.
 
+**Amended by
+[ADR-449](ADR-449-the-canarys-p99-leaves-out-a-warm-up-longer-than-an-export-interval-3297-amending-adr-047.md)**:
+every signal's p99 leaves out a warm-up at the start of its window.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
