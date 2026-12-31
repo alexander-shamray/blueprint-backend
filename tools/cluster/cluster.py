@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -52,7 +52,7 @@ UNMIGRATED_TAG = "cluster-unmigrated"
 PROMETHEUS = f"{REGISTRY}/prometheus:{TAG}"
 # What values/payments-api.yaml states, and deploy.yml pins again on every upgrade.
 AUTHORITY = "https://keycloak.stores:8443/realms/commerce"
-SAN ="DNS:sql.stores,DNS:rabbitmq.stores,DNS:keycloak.stores,DNS:localhost"
+SAN = "DNS:sql.stores,DNS:rabbitmq.stores,DNS:keycloak.stores,DNS:localhost"
 
 MSSQL_CONF = """[network]
 tlscert = /tls/tls.crt
@@ -93,10 +93,10 @@ def store_images(model: dict) -> dict[str, str]:
             for name in ("sql", "rabbitmq", "keycloak")}
 
 
-def certificates(broker_image: str) -> dict[str, str]:
+def certificates(broker_image: str, san: str = SAN) -> dict[str, str]:
     """The authority, the stores' certificate and its key, made in a container that is gone afterwards."""
     script = (HERE / "certificates.sh").read_text(encoding="utf-8")
-    printed = call("docker", "run", "--rm", "-i", "--entrypoint", "sh", broker_image, "-s", SAN, stdin=script)
+    printed = call("docker", "run", "--rm", "-i", "--entrypoint", "sh", broker_image, "-s", san, stdin=script)
     return split_pem(printed)
 
 
@@ -152,8 +152,8 @@ def layered() -> dict[str, str]:
     return files
 
 
-def build_layered(ca: str) -> list[str]:
-    files = layered()
+def build_layered(ca: str, files: dict[str, str] | None = None) -> list[str]:
+    files = layered() if files is None else files
     with tempfile.TemporaryDirectory() as context, ThreadPoolExecutor() as pool:
         Path(context, "ca.crt").write_text(ca, encoding="utf-8", newline="\n")
         work = []
@@ -360,10 +360,14 @@ def ask(
     url: str,
     token: str | None = None,
     form: dict[str, str] | None = None,
-    ca: str | None = None
+    ca: str | None = None,
+    document: dict | None = None
 ) -> tuple[int, str]:
-    """One request, any status an answer."""
+    """One request, a POST where it carries a form or a JSON document, and any status an answer."""
     request = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None)
+    if document is not None:
+        request.data = json.dumps(document).encode()
+        request.add_header("Content-Type", "application/json")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     context = ssl.create_default_context(cadata=ca) if ca else None
@@ -390,7 +394,7 @@ def check(get: Callable[[str, str | None], tuple[int, str]], token: str) -> None
         say(f"  {status} {what}")
 
 
-def request(ca: str) -> None:
+def demo_token(ca: str) -> str:
     with forwarded("stores", "service/keycloak", 8443) as port:
         status, body = ask(
             f"https://localhost:{port}/realms/commerce/protocol/openid-connect/token",
@@ -398,7 +402,11 @@ def request(ca: str) -> None:
             ca=ca)
     if status != 200:
         raise ClusterError(f"Keycloak gave demo no token: {status} {body[:500]}")
-    token = json.loads(body)["access_token"]
+    return json.loads(body)["access_token"]
+
+
+def request(ca: str) -> None:
+    token = demo_token(ca)
     with forwarded("commerce", f"service/{WORKLOAD}", 8080) as port:
         check(lambda path, bearer: ask(f"http://127.0.0.1:{port}{path}", bearer), token)
 
@@ -438,15 +446,29 @@ def down() -> None:
         (STATE / name).unlink(missing_ok=True)
 
 
-def run(keep: bool) -> None:
-    """Every step in order, on a cluster this run made and removes, unless it passed and was asked to keep it."""
-    rollout.check_helm()
+@contextlib.contextmanager
+def node(keep: bool) -> Iterator[None]:
+    """A node this run made and removes, unless the run passed and was asked to keep it."""
     # Outside the `try`: Docker refuses a name that is taken, and that node is another run's to remove.
     create_node()
     passed = False
     try:
-        # First, so the node starts while the images build.
         start_node()
+        yield
+        passed = True
+    except ClusterError:
+        diagnose()
+        raise
+    finally:
+        if not (passed and keep):
+            down()
+
+
+def run(keep: bool) -> None:
+    """Every step in order, on a cluster of its own."""
+    rollout.check_helm()
+    # First, so the node starts while the images build.
+    with node(keep):
         model = json.loads(compose("config", "--format", "json"))
         images = store_images(model)
         collector = model["services"]["otel-collector"]["image"]
@@ -463,13 +485,6 @@ def run(keep: bool) -> None:
         step("asked it", lambda: request(certs["ca.crt"]))
         roll(model, images, certs["ca.crt"])
         step("asked the release that replaced it", lambda: request(certs["ca.crt"]))
-        passed = True
-    except ClusterError:
-        diagnose()
-        raise
-    finally:
-        if not (passed and keep):
-            down()
 
 
 def main(argv: list[str]) -> int:
