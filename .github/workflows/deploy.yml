@@ -184,16 +184,15 @@ jobs:
         env:
           WORKLOAD: ${{ inputs.workload }}
 
-      # No step authenticates to a cluster, and naming that is better than a
-      # comment implying it is handled. `ubuntu-latest` is a fresh hosted
-      # runner with no kubeconfig, and a GitHub Environment scopes secrets
-      # without materialising one, so the first `kubectl` below has no context
-      # and this job cannot be dispatched as it stands. It is owed a checkout
-      # of the cluster credential, and `helm` on the runner, which
-      # `ubuntu-latest` ships but no line here pins. A login step for a
-      # provider nobody has chosen would be a fiction with credentials in it.
-      # `PROMETHEUS_URL` is bound in the job's `env` above, because that one
-      # needs no provider to be correct.
+      # No step authenticates to a cluster, so the first `kubectl` below has no
+      # context and this job cannot be dispatched as it stands: a login step for
+      # a provider nobody has chosen would be a fiction with credentials in it.
+
+      # helm.yml's pin, not the runner's own: Helm 4 applies on the server, and
+      # refuses the promotion over the autoscaler's floor patched below.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
 
       # The tag is validated before any Helm command sees it.
       # `--set-string image.tag="$TAG"` is not one assignment: Helm parses the
