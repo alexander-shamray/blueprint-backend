@@ -26,6 +26,10 @@ writes one for the services they keep. The tool reads C# with patterns and not a
 in CI. That is one job a service, each a whole build. The job leaves the other container suites, those of the other
 services that stay, the BFF and the building blocks, to `integration`, which runs them on the tree as it is.
 
+**Amended by [ADR-443](ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)**:
+a `.proto` that a remaining project compiles is kept, so the BFF and Shipping are not cut. This record is otherwise
+unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
