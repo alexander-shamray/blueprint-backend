@@ -1,4 +1,4 @@
-// Removed with: Inventory, Notifications, Ordering, Payments, Privacy, Receipts, Shipping
+// Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Privacy, Receipts, Shipping
 using System.Reflection;
 using Ordering.Application.Tests;
 using Shouldly;
