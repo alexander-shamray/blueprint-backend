@@ -278,8 +278,8 @@ Platform.slnx                the solution, and the only list of its projects
                              reads, and by `workflow_dispatch` ONLY the game
                              day itself, one runbook to a job and a stack.
                              tools/game-day/README.md owns why
-.github/workflows/cluster.yml  the cluster run on a change to the tool, the
-                             chart it installs or the rollout it runs, and
+.github/workflows/cluster.yml  the cluster runs on a change to the tool, a
+                             chart or the rollout it runs, and
                              daily, when a red run files an issue. tools/cluster/README.md owns why
 .github/workflows/phone-sign-in.yml  the phone sign-in extension's image,
                              whose build stage runs its unit suite, on a
@@ -448,10 +448,12 @@ tools/game-day/              the runbooks' proof: causes each alert on the
                              One script per runbook, a coverage test that
                              holds every runbook to a script or a reason;
                              stdlib Python with a suite
-tools/cluster/               a throwaway Kubernetes cluster that installs a
-                             service from its own chart, asks it for something
-                             and rolls it by deploy.yml's steps, in CI and on
-                             a developer's machine; stdlib Python with a suite
+tools/cluster/               a throwaway Kubernetes cluster, in CI and on a
+                             developer's machine: one run installs a service
+                             from its own chart and rolls it by deploy.yml's
+                             steps, the other installs every release, walks an
+                             order, tries the network policies and restores
+                             the databases; stdlib Python with a suite
 tools/quality-sets/          what earlier sweeps and reviewers found, and
                              the recall of a run against it; stdlib Python
                              with a suite, for docs/token-plan.md

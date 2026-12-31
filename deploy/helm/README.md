@@ -510,7 +510,7 @@ one credential here a restart does not finish.
   records it as owed.
 - **A cluster.** `smoke.sh` renders and greps; it never applies. Schema
   validation against a live API server is a deploy-time gate, but for the
-  chart `tools/cluster` installs (§15.1). These
+  throwaway cluster `tools/cluster` installs the charts on (§15.1). These
   gaps live on that side of the line and none of them can be rendered — listed
   rather than counted, because the count was two when this was written:
   - **Mixing the two install modes.** One release owns a *resource* — Helm

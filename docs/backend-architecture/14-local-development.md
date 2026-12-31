@@ -1129,10 +1129,12 @@ mistake produces.
 **Turning seeding on has to be a diff, and a values file alone cannot make
 it.** The shared migration-Job template renders exactly one `env` entry — the
 migrator connection string of §7.1 — so `Seed__Enabled` has no route into that
-container. Enabling it in a cluster would mean editing the library chart's
+container. Enabling it in a deployment would mean editing the library chart's
 template *and* a values file — two lines in a reviewed pull request, rather
 than a variable somebody exports onto a namespace. §15.3 carries the chart
-half of that rule.
+half of that rule. [The throwaway cluster run](../../tools/cluster/README.md)
+seeds without either, from migrator images it builds with both halves of the
+gate set and publishes nowhere.
 
 **A seeder creates rows and not principals.** §14.1's realm is imported by
 Keycloak itself, from `deploy/compose/keycloak/realm-export.json` under
