@@ -692,6 +692,7 @@ class RolloutTests(unittest.TestCase):
 
     SHARED = f"{SERVICE}/Sample.Worker"
     PEER = "src/Services/Other"
+    PROTO = f"{SERVICE}/Sample.Api/Protos/stock.proto"
     PEER_SNAPSHOT = f"{PEER}/Other.Infrastructure/Persistence/Migrations/OtherDbContextModelSnapshot.cs"
 
     def setUp(self) -> None:
@@ -699,12 +700,28 @@ class RolloutTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.git("init", "--quiet")
-        for workload, source in {"sample-api": SERVICE, "sample-worker": self.SHARED, "other-api": self.PEER}.items():
+        for workload, source in {
+            "sample-api": SERVICE,
+            "sample-worker": self.SHARED,
+            "other-api": self.PEER,
+            "third-api": "src/Services/Third"
+        }.items():
             self.write(f"{gate.DESCRIPTORS}/{workload}.json", json.dumps({"source": source}))
         self.first = self.commit({
             SNAPSHOT: snapshot(SchemaTests.COUNT),
             self.PEER_SNAPSHOT: snapshot(SchemaTests.COUNT).replace("Sample", "Other"),
-            SHAPES: self.shapes(count="optional Int32")})
+            SHAPES: self.shapes(count="optional Int32"),
+            f"{SERVICE}/Sample.Api/Maker.cs": "using Common.Contracts.Sample.V1;",
+            f"{SERVICE}/Sample.Api/Sample.Api.csproj": '<Protobuf Include="Protos\\stock.proto" />',
+            self.PROTO: self.proto("int32"),
+            f"{self.PEER}/Other.Api/Reader.cs": "using Common.Contracts.Sample.V1;",
+            f"{self.PEER}/Other.Api/Other.Api.csproj":
+                '<Protobuf\n  Include="..\\..\\Sample\\Sample.Api\\Protos\\stock.proto" />',
+            "src/Services/Third/Third.Api/Program.cs": "class Program { }"})
+
+    @staticmethod
+    def proto(type_: str) -> str:
+        return f'syntax = "proto3";\nmessage Stock {{\n  {type_} count = 1;\n}}\n'
 
     @staticmethod
     def shapes(**members: str) -> str:
@@ -756,11 +773,39 @@ class RolloutTests(unittest.TestCase):
         self.assertEqual({}, self.roll("sample-api", last, sample_api=self.first, other_api=self.first))
         self.assertEqual(["other-api"], [*self.roll("other-api", last, sample_api=self.first, other_api=self.first)])
 
-    def test_a_contract_binds_every_release(self) -> None:
-        last = self.commit({SHAPES: self.shapes()})
+    def test_a_contract_and_a_proto_bind_the_releases_that_use_them_whichever_rolls_first(self) -> None:
+        last = self.commit({SHAPES: self.shapes(), self.PROTO: self.proto("string")})
+        broken = [
+            "contract Sample Common.Contracts.Sample.V1.Made.count removed",
+            "grpc Sample Stock.1 int32 -> string"]
         self.assertEqual(
-            {"other-api": ["contract Sample Common.Contracts.Sample.V1.Made.count removed"]},
-            self.roll("sample-api", last, sample_api=last, other_api=self.first))
+            {"other-api": broken},
+            self.roll("sample-api", last, other_api=self.first, third_api=self.first))
+        self.assertEqual(
+            {"sample-api": broken},
+            self.roll("other-api", last, sample_api=self.first, third_api=self.first))
+
+    def test_a_contract_or_a_proto_its_owner_takes_away_whole_still_binds_who_uses_it(self) -> None:
+        last = self.commit({
+            SHAPES: "{}",
+            f"{SERVICE}/Sample.Api/Maker.cs": "class Maker { }",
+            f"{SERVICE}/Sample.Api/Sample.Api.csproj": "<Project />",
+            self.PROTO: ""})
+        kinds = {each.split()[0] for each in self.roll("sample-api", last, other_api=self.first)["other-api"]}
+        self.assertEqual({"contract", "grpc"}, kinds)
+        self.assertEqual({}, self.roll("sample-api", last, third_api=self.first))
+
+    def test_a_later_roll_is_not_refused_beside_a_release_that_no_longer_uses_what_was_removed(self) -> None:
+        moved = self.commit({
+            f"{self.PEER}/Other.Api/Reader.cs": "class Reader { }",
+            f"{self.PEER}/Other.Api/Other.Api.csproj": "<Project />"})
+        last = self.commit({SHAPES: "{}", self.PROTO: self.proto("string")})
+        self.assertEqual({}, self.roll("sample-api", last, other_api=moved))
+
+    def test_a_project_that_compiles_a_proto_no_revision_holds_is_no_pass(self) -> None:
+        last = self.commit({f"{self.PEER}/Other.Api/Other.Api.csproj": '<Protobuf Include="$(Protos)a.proto" />'})
+        with self.assertRaisesRegex(gate.Refused, "a.proto"):
+            self.roll("other-api", last, sample_api=self.first)
 
     def test_a_rollback_is_asked_whether_it_can_live_on_what_was_rolled(self) -> None:
         grown = self.commit({SNAPSHOT: snapshot(SchemaTests.COUNT, SchemaTests.NAME.replace("IsRequired()", ""))})
@@ -886,6 +931,18 @@ class CoverageTests(unittest.TestCase):
         names = {unit.rpartition("/")[2] for unit in units}
         self.assertLessEqual({path.split("/")[-2] for path in self.head.paths(gate.SHAPES)}, names)
         self.assertLessEqual({path.split("/")[1].partition(".")[0] for path in self.head.paths(gate.OPENAPI)}, names)
+
+    def test_every_proto_a_project_compiles_and_every_contract_is_found_in_an_image(self) -> None:
+        units = {gate.unit_of(gate.ROOT, path.stem) for path in (gate.ROOT / gate.DESCRIPTORS).glob("*.json")}
+        images = [gate.Image(self.head, unit) for unit in sorted(units)]
+        projects = self.head.read([path for path in self.head.blobs if re.match(r"src/.*\.csproj$", path)])
+        for path, source in projects.items():
+            with self.subTest(path):
+                self.assertEqual(source.count("<Protobuf"), len(gate.LINKED.findall(source)))
+        self.assertEqual(set(self.head.paths(gate.PROTO)), {path for image in images for path in image.protos})
+        self.assertLessEqual(
+            {name.rpartition(".")[0] for name in gate.shapes(self.head.read(self.head.paths(gate.SHAPES)))},
+            {name for image in images for name in image.namespaces})
 
     def test_the_rollout_asks_before_its_first_change_to_the_cluster(self) -> None:
         workflow = (gate.ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")

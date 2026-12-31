@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -30,8 +31,8 @@ OPENAPI = re.compile(r"^tests/[^/]+/openapi\.json$")
 SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
 RECORD = ".github/release-gate/exceptions.json"
 DESCRIPTORS = "deploy/canary/deployables"
-# What one service says to another. The rest binds the workloads that share a schema.
-CROSSING = {"contract", "grpc", "http"}
+NAMESPACE = re.compile(r"\bCommon\.Contracts\.\w+\.V\d+\b")
+LINKED = re.compile(r'<Protobuf\s[^>]*?\bInclude="([^"]+)"')
 DECISION = re.compile(r"^docs/backend-architecture/adr/(ADR-\d+)-[^/]*\.md$")
 APPROVAL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?")
 
@@ -1071,6 +1072,48 @@ def laid(old: Revision, new: Revision, unit: str) -> Revision:
     return both
 
 
+class Image:
+    """What a release was built from: its own folder and the building blocks, the `.proto` files its projects compile
+    from any service, and the contracts its code names."""
+
+    def __init__(self, revision: Revision, unit: str) -> None:
+        self.tree, self.unit = copy.copy(revision), unit
+        self.tree.blobs = {path: blob for path, blob in revision.blobs.items()
+                           if path.startswith((f"{unit}/", "src/BuildingBlocks/"))}
+        own = self.tree.read([path for path in self.tree.blobs
+                              if path.startswith(f"{unit}/") and path.endswith((".cs", ".csproj"))])
+        self.protos = {posixpath.normpath(posixpath.join(posixpath.dirname(path), linked.replace("\\", "/")))
+                       for path, source in own.items() if path.endswith(".csproj") for linked in LINKED.findall(source)}
+        if missing := self.protos - revision.blobs.keys():
+            raise Refused(f"{unit} compiles {', '.join(sorted(missing))}, which its revision does not hold")
+        self.served = {path: parsed(path, proto, text) for path, text in revision.read(sorted(self.protos)).items()}
+        self.namespaces = {name for source in own.values() for name in NAMESPACE.findall(source)}
+        self.shapes = shapes(revision.read(revision.paths(SHAPES)))
+
+    def owns(self, path: str) -> bool:
+        return path.startswith(f"{self.unit}/")
+
+    def publishes(self, namespace: str) -> bool:
+        return namespace.split(".")[2] == self.unit.rpartition("/")[2]
+
+
+def met(old: Image, new: Image) -> list[Break]:
+    """What two services say to each other and the newer one changed. What either no longer uses binds neither, unless
+    the newer one is whose it was."""
+    found = []
+    served = {name: said for each in new.served.values() for name, said in each.items()}
+    for path, said in old.served.items():
+        if path in new.protos or new.owns(path):
+            found += proto_breaks(owner_of(path), said, served)
+    both = {name for name in old.namespaces if name in new.namespaces or new.publishes(name)}
+    if both:
+        found += contract_breaks(
+            {name: members for name, members in old.shapes.items() if name.rpartition(".")[0] in both},
+            new.shapes)
+        found += [each for each in value_breaks(old.tree, new.tree) if each.owner == "contracts"]
+    return sorted(set(found))
+
+
 def rolled(root: Path, workload: str, head: str, served: list[tuple[str, str]]) -> list[tuple[str, list[Break]]]:
     """Each release that cannot live beside the roll, and why. The older of the two is always the one asked, since a
     rollback takes no migration back and a peer may be ahead of the tag."""
@@ -1086,9 +1129,10 @@ def rolled(root: Path, workload: str, head: str, served: list[tuple[str, str]]) 
         ahead = base == other
         first, last = (other, tag) if ahead else (tag, other)
         older, newer = Revision(root, first), Revision(root, last)
-        found = compare(older, laid(older, newer, unit if ahead else home))[0]
-        if home != unit:
-            found = [each for each in found if each.kind in CROSSING or each.owner == "contracts"]
+        if home == unit:
+            found = compare(older, laid(older, newer, unit))[0]
+        else:
+            found = met(Image(older, home if ahead else unit), Image(newer, unit if ahead else home))
         if found:
             old, new = (release, workload) if ahead else (workload, release)
             refused.append((f"{old} at {first[:9]} cannot live beside {new} at {last[:9]}", found))

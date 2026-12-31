@@ -64,15 +64,19 @@ its document are refused, since their callers and consumers still run.
 ## At a rollout
 
 `rollout` holds the workload being rolled to what every installed release serves, its own stable track and any canary
-among them. For each one it takes the older of the two revisions and lays the newer side's own folder over it, with
-the building blocks, contract shapes and OpenAPI documents that go with that folder, and then compares as `check`
-does.
+among them. The older of the two revisions is the running version. For a release of the same service, the newer side's
+own folder is laid over the older tree, with the building blocks, contract shapes and OpenAPI documents that go with
+it, and the two are compared as `check` does. For any other, what the two images share is compared.
 
 - **What the roll does not carry is not judged.** Another service's change between the two revisions is that service's
   own roll to answer for.
 - **A schema and a stored value bind the workloads that share them**, which are those whose descriptors name one
-  service or host. A contract, a stored vocabulary among the contracts, a `.proto` and an HTTP document bind every
-  release, whether it reads them or not.
+  service or host.
+- **A contract and a `.proto` bind the releases that use them**, whichever of the two rolls first. A release uses each
+  `.proto` its projects compile and each contract namespace its code names, both read from the revision it was built
+  from. A stored vocabulary among the contracts binds any two releases that share a namespace.
+- **An HTTP document binds its own host's releases alone.** Its callers are outside the platform, and no project says
+  which release calls it.
 - **A rollback is asked the other way round.** No migration is taken back, so the older tag has to live on what the
   newer release made. A peer ahead of the tag is asked the same way.
 - **SQL written by hand is not named here.** `check` named it on the pull request that brought it.
