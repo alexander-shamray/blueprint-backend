@@ -223,12 +223,13 @@ writes on Linux.
 **The limit counts a container image's pull, so CI makes the pulls first.** A
 suite that waits on a slow registry ends no test, and is ended as a hang that
 names none. Each integration shard, the scaffold's job for the composite
-host and `removal-build` therefore pulls what its suites start in a step before them, each pull
-ended and tried again if it stalls, so a registry that stays slow fails that
+host, `removal-build` and `rename-build` therefore pulls what its suites start in a step before
+them, each pull ended and tried again if it stalls, so a registry that stays slow fails that
 step and names the image. `pulls` in `ci.yml`'s `integration` matrix holds a
 shard's names, and a step after the suites fails the job if one of them pulled
-an image left out, so a fixture that starts a new image adds it there, and one
-in a `Platform.*` suite to `removal-build`'s pull too.
+an image left out, so a fixture that starts a new image adds it there, and to the
+pull of every other job that runs its suite: `removal-build`'s for a `Platform.*`
+one, `rename-build`'s for `Web.Bff.Tests`.
 Testcontainers' own reaper image is the exception.
 Locally, the first run after an image moves still pulls inside the limit, and
 `docker pull` beforehand avoids it.
@@ -794,4 +795,14 @@ the service, so a test another service needs belongs in a file of its own.
 
 ```bash
 cd tools/remove-service && py -3.14 -m unittest
+```
+
+`tools/rename-product/` gives a clone another name, and its suite works the rename out over this repository, so
+**any change can break it, a document's included**: a use of an old name that no rule covers fails there. It reads text
+only and runs without a daemon or an SDK, so it does not say that a renamed tree compiles: CI's `rename-build` does, and
+runs the tests that start no container and the BFF's
+([ADR-445](backend-architecture/adr/ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md)).
+
+```bash
+cd tools/rename-product && py -3.14 -m unittest
 ```
