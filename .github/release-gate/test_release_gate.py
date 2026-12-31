@@ -785,6 +785,28 @@ class RolloutTests(unittest.TestCase):
             {"sample-api": broken},
             self.roll("other-api", last, sample_api=self.first, third_api=self.first))
 
+    def test_an_http_answer_binds_the_release_whose_code_names_its_route(self) -> None:
+        def document(imported: str, read: str) -> str:
+            def answer(type_: str) -> dict:
+                schema = {"type": "object", "required": ["count"], "properties": {"count": {"type": type_}}}
+                return {"get": {"responses": {"200": {"content": {"application/json": {"schema": schema}}}}}}
+
+            return json.dumps({"paths": {
+                "/v1/sample/imports/stock": answer(imported),
+                "/v1/sample/items": answer(read)}})
+
+        before = self.commit({
+            OPENAPI: document("integer", "integer"),
+            f"{self.PEER}/Other.Infrastructure/Imports.cs": 'const string Route = "v1/sample/imports";'})
+        uncalled = self.commit({OPENAPI: document("integer", "string")})
+        self.assertEqual({}, self.roll("sample-api", uncalled, other_api=before, third_api=before))
+        last = self.commit({OPENAPI: document("string", "string")})
+        for workload, peer in (("sample-api", "other_api"), ("other-api", "sample_api")):
+            with self.subTest(rolled=workload):
+                found = self.roll(workload, last, **{peer: before, "third_api": before})
+                self.assertEqual([peer.replace("_", "-")], [*found])
+                self.assertIn("/v1/sample/imports/stock", " ".join(found[peer.replace("_", "-")]))
+
     def test_a_contract_or_a_proto_its_owner_takes_away_whole_still_binds_who_uses_it(self) -> None:
         last = self.commit({
             SHAPES: "{}",
