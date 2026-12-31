@@ -562,7 +562,9 @@ deploy/keycloak/             §11's token obligations against a Keycloak realm
 
 src/BuildingBlocks/
   Common.Domain/               Entity<TId>, AggregateRoot<TId>, IDomainEvent
-                               and friends — no packages
+                               and friends — no packages but the analyser
+                               every Domain project has, whose
+                               BannedSymbols.txt lies here
   Common.Application/          Result and Error; §6.2's dispatcher; all
                                of §6.3's behaviours; §6.5's CursorPage<T>;
                                §7.5's ports; and §8.5's marker port and its
