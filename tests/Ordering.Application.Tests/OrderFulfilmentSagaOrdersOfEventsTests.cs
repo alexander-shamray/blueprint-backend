@@ -32,10 +32,6 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
 
     private const string Refusal = "the saga refuses a message it was never given before";
 
-    /// <summary>A known gap: Compensating has no branch for a despatch, so the parcel of an order cancelled before
-    /// its confirmation arrived ends in the error queue.</summary>
-    private const string RefusedDespatch = "the saga refuses a despatch (#3258)";
-
     private static readonly SagaLossRule<OrderFulfilmentWorld>[] Rules =
     [
         new(Unshipped, end => end.World is { Parcel: Parcel.Gone, Order: OrderStatus.Packed }),
@@ -52,8 +48,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
     private static readonly SagaDeliveryRule[] DeliveryRules =
     [
         new(UnheardPayment, taking => taking is { Message: PaymentAuthorised, Fault: null, Sent.Count: 0 }),
-        new(RefusedDespatch, taking => taking.Message is ShipmentDispatched && IsRefusal(taking)),
-        new(Refusal, taking => taking.Message is not ShipmentDispatched && IsRefusal(taking)),
+        new(Refusal, IsRefusal),
         new(
             "an order is cancelled for no reason",
             taking => taking.Sent.OfType<CancelOrder>().Any(cancel => string.IsNullOrEmpty(cancel.Reason)))
@@ -85,9 +80,6 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
         Cancelled(StockHold.Released, Parcel.Voided, ReviewRows.NotConfirmed),
         Cancelled(StockHold.Released, Parcel.Voided, ReviewRows.NotDespatched),
         Cancelled(StockHold.Released, Parcel.Voided, ReviewRows.StockNotReleased),
-        // Told by the error queue alone, which is RefusedDespatch.
-        Cancelled(StockHold.Released, Parcel.Gone, ReviewRows.None),
-        Cancelled(StockHold.Released, Parcel.Gone, ReviewRows.StockNotReleased),
         Cancelled(StockHold.Released, Parcel.Gone, ReviewRows.CancelledAfterConfirmation),
         Cancelled(
             StockHold.Released,
@@ -112,7 +104,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             TestContext.Current.CancellationToken);
         TestContext.Current.TestOutputHelper?.WriteLine(found.ToString());
 
-        found.ShouldFindOnly(RefusedDespatch);
+        found.ShouldFindOnly();
         found.Endings.ShouldBe(Endings.Select(ending => $"{ending}"), ignoreOrder: true);
     }
 
@@ -125,26 +117,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             TestContext.Current.CancellationToken);
         TestContext.Current.TestOutputHelper?.WriteLine(found.ToString());
 
-        found.ShouldFindOnly(RefusedDespatch);
-    }
-
-    [Fact(Timeout = SearchLimit)]
-    public async Task The_despatch_a_compensating_saga_refuses_is_refused_by_MassTransit_too()
-    {
-        SagaExploration found = await ExploreAsync(
-            new OrderFulfilmentSurroundings(),
-            new SagaSearch(),
-            TestContext.Current.CancellationToken);
-        SagaLoss loss = found.Losses.ShouldHaveSingleItem();
-        loss.Steps[^1].Received.ShouldBeOfType<ShipmentDispatched>();
-
-        await ShouldReplayAsync(
-            loss.Steps,
-            TestContext.Current.CancellationToken,
-            harness => OrderFulfilmentSagaHarness
-                .ConsumeFaults<ShipmentDispatched>(harness)
-                .ShouldHaveSingleItem()
-                .ShouldNotBeNull());
+        found.ShouldFindOnly();
     }
 
     [Fact(Timeout = SearchLimit)]
@@ -162,7 +135,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             },
             TestContext.Current.CancellationToken);
 
-        found.ShouldFindOnly(UnheardPayment, RefusedDespatch);
+        found.ShouldFindOnly(UnheardPayment);
         SagaLoss loss = found.Losses.Single(l => l.Rule == UnheardPayment);
         loss.Steps[^1].Received.ShouldBeOfType<PaymentAuthorised>();
         await ShouldReplayAsync([.. loss.Steps.SkipLast(1)], TestContext.Current.CancellationToken);
@@ -186,7 +159,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             },
             TestContext.Current.CancellationToken);
 
-        found.ShouldFindOnly(Refusal, RefusedDespatch);
+        found.ShouldFindOnly(Refusal);
         SagaLoss loss = found.Losses.Single(l => l.Rule == Refusal);
         loss.Steps[^1].Received.ShouldBeOfType<StockReleased>();
         await ShouldReplayAsync([.. loss.Steps.SkipLast(1)], TestContext.Current.CancellationToken);
@@ -217,6 +190,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
     [InlineData(nameof(OrderFulfilmentSaga.Compensating), typeof(StockReleaseExpired))]
     [InlineData(nameof(OrderFulfilmentSaga.Compensating), typeof(PaymentAuthorised))]
     [InlineData(nameof(OrderFulfilmentSaga.Compensating), typeof(OrderConfirmed))]
+    [InlineData(nameof(OrderFulfilmentSaga.Compensating), typeof(ShipmentDispatched))]
     public async Task A_branch_turned_into_an_ignore_is_noticed(string state, Type message) =>
         (await IsNoticedAsync(
             new SagaFaults { Ignored = [new(state, message)] },
@@ -248,7 +222,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             new SagaSearch { Planted = new() { DiscardedWithNoInstance = [typeof(ShipmentDispatched)] } },
             TestContext.Current.CancellationToken);
 
-        found.ShouldFindOnly(Unshipped, UntoldDespatch, RefusedDespatch);
+        found.ShouldFindOnly(Unshipped, UntoldDespatch);
         SagaLoss loss = found.Losses.Single(l => l.Rule == Unshipped);
         // The last of them is the discard this test asked for, which the real saga answers with MarkOrderShipped.
         SagaStep[] taken = [.. loss.Steps.Where(step => step.ToSaga)];
@@ -264,7 +238,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             new SagaSearch(),
             TestContext.Current.CancellationToken);
 
-        found.ShouldFindOnly(UntoldDespatch, RefusedDespatch);
+        found.ShouldFindOnly(UntoldDespatch);
         await ShouldReplayAsync(
             found.Losses.Single(loss => loss.Rule == UntoldDespatch).Steps,
             TestContext.Current.CancellationToken);
@@ -306,7 +280,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
         TestContext.Current.TestOutputHelper?.WriteLine(found.ToString());
         found.IsComplete.ShouldBeTrue();
 
-        return found.Losses is not [{ Rule: RefusedDespatch }] ||
+        return found.Losses.Count > 0 ||
             !found.Endings.SetEquals(Endings.Select(ending => $"{ending}"));
     }
 
@@ -324,10 +298,7 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
             DeliveryRules,
             ct);
 
-    private static async Task ShouldReplayAsync(
-        IReadOnlyList<SagaStep> steps,
-        CancellationToken ct,
-        Action<ITestHarness>? alsoShould = null)
+    private static async Task ShouldReplayAsync(IReadOnlyList<SagaStep> steps, CancellationToken ct)
     {
         (ServiceProvider provider, ITestHarness harness) = await OrderFulfilmentSagaHarness.StartHarnessAsync();
         await using ServiceProvider _ = provider;
@@ -337,6 +308,5 @@ public sealed class OrderFulfilmentSagaOrdersOfEventsTests
         string[] expected = [.. steps.SelectMany(step => step.Sent).Select(message => message.GetType().Name)];
         expected.ShouldNotBeEmpty();
         sent.Select(message => message.GetType().Name).ShouldBe(expected);
-        alsoShould?.Invoke(harness);
     }
 }

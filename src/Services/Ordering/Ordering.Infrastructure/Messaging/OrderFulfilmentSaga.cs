@@ -675,6 +675,13 @@ public sealed class OrderFulfilmentSaga : MassTransitStateMachine<OrderFulfilmen
             // Proves AwaitingConfirmation cancelled on a false premise: Confirmed's code, the instance kept (§9.6).
             ConfirmedTooLate(When(OrderConfirmed)),
 
+            // The parcel of that order left. The order is cancelled and raises the review itself (ADR-437), and the
+            // stock is still owed, so the instance stays.
+            When(ShipmentDispatched)
+                .Send(
+                    OrderingQueue,
+                    ctx => new MarkOrderShipped(ctx.Saga.OrderId, ctx.Message.TrackingNumber)),
+
             // A cancellation is already the outcome, and Order.Cancel is idempotent.
             Ignore(OrderCancelled),
 

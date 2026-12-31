@@ -44,6 +44,9 @@ public sealed class SagaCoverageTests
         // Shipping beating Ordering's own acknowledgement (§3.2), which needs the broker to reorder two services.
         ("AwaitingConfirmation", "ShipmentDispatched"),
 
+        // The carrier taking the parcel before the cancellation reaches Shipping, which the broker orders.
+        ("Compensating", "ShipmentDispatched"),
+
         // Redeliveries the inbox filter would swallow in a running system (§9.5), delivered to the machine alone.
         ("Confirmed", "OrderConfirmed"),
         ("Compensating", "OrderConfirmed"),

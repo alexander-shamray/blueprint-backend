@@ -2239,6 +2239,7 @@ stateDiagram-v2
     Compensating --> Compensating : PaymentDeclined, PaymentAttemptEnded → verdict in
     Compensating --> Compensating : PaymentTimeout → verdict given up on
     Compensating --> Compensating : OrderConfirmed → FlagOrderForReview cancelled_after_confirmation
+    Compensating --> Compensating : ShipmentDispatched → MarkOrderShipped
     Compensating --> Compensating : OrderCancelled, StockReserved, StockReservationFailed, OrderPriceHoldExtended, OrderPricesMoved, OrderPriceProposed, OrderRepriced → absorbed
     Compensating --> [*] : both halves settled
 
@@ -2950,7 +2951,7 @@ that never comes, take the timeout's
 > | `AwaitingPrice` | Stock held and **no payment under way**. The order's own cancellation, on a price declined, never answered or not put to anyone, arrives here too | Release and wait for the stock alone, recording `OrderCancelled.Reason` |
 > | `AwaitingConfirmation` | The card is authorised, and **nothing downstream has been told** — `ConfirmOrder` is in flight, so no `OrderConfirmed` has been published and the shipping service has nothing to prepare | `AwaitingPayment`'s compensation unchanged, one state later: release, wait, cancel. It escalates nothing, because the payment service voids off `OrderCancelled` itself and there is no despatch to stop. **What it cannot see is whether the aggregate confirmed a moment before the customer cancelled** — that is caught in `Compensating` below, on the confirmation's arrival, or, where the release ended the instance first, on the despatch of the cancelled order ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)) |
 > | `Confirmed` | The card is authorised **and the shipping service has been told** | Escalate — `cancelled_after_confirmation`, because a despatch may still be moving — and finalise. A second `OrderConfirmed` is absorbed here rather than faulted: it is either §9.5's unrecorded redelivery or a rollout handing this replica an instance the previous release advanced |
-> | `Compensating` | A cancellation is already the outcome — but the money, the reservation and the **confirmation** may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `When(PaymentAuthorised)` escalates `payment_authorised_during_compensation`; `When(OrderConfirmed)` escalates `cancelled_after_confirmation`; `When(PaymentDeclined)`, `When(PaymentAttemptEnded)` for the attempt that is owed and `When(PaymentTimeout.Received)` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
+> | `Compensating` | A cancellation is already the outcome — but the money, the reservation, the **confirmation** and the news of a parcel that left may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `When(PaymentAuthorised)` escalates `payment_authorised_during_compensation`; `When(OrderConfirmed)` escalates `cancelled_after_confirmation`; `When(ShipmentDispatched)` sends `MarkOrderShipped` and raises nothing itself, since the cancelled order raises that same row ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)); `When(PaymentDeclined)`, `When(PaymentAttemptEnded)` for the attempt that is owed and `When(PaymentTimeout.Received)` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
 >
 > **Every row above is what happens when the cancellation ARRIVES, and the
 > harder case is the interval before it does.** Each of those transitions
@@ -3121,8 +3122,9 @@ of the pair is raised with nothing held, and there is no money to return
 
 **`cancelled_after_confirmation` is also raised by no saga at all**: where
 `MarkOrderShipped` finds the order cancelled, its handler writes the row, since a
-saga that ended on the release cannot, and one that never saw the cancellation
-does not know to. The row a live saga asked for is the same row, and one is kept
+saga that ended on the release cannot, one that never saw the cancellation
+does not know to, and one still in `Compensating` leaves it to the order. The row
+a live saga asked for is the same row, and one is kept
 ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)).
 
 `payment_after_cancellation` belongs with the money codes and is one of
@@ -3142,9 +3144,9 @@ so it can arrive long after the instance is gone.
 
 `capture_failed` is the second reason no saga raises, and the money code
 that runs the other way: the goods have left and the money has not come.
-The payment service takes the money when the despatch is reported, which
-is the event the instance finalises on, so a capture the provider refuses
-for good has no instance to tell. It publishes `PaymentCaptureFailed`, and
+The payment service takes the money when the despatch is reported, and no
+instance waits for the capture: the despatch ends it, or finds it in
+`Compensating`, which waits on the stock and the verdict. It publishes `PaymentCaptureFailed`, and
 this service consumes it on its commands queue and writes the row
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 An order paid on delivery raises it when the customer refused to pay or paid
@@ -3591,7 +3593,7 @@ saga's state by the time the saga takes to consume the same event:
 | `AwaitingStock`, `AwaitingPayment`, `EndingPayment`, `AwaitingPrice` | `placed` | `cancelled`, on a customer's `OrderCancelled`, or on the order's own from `AwaitingPrice` where a new price was declined or not answered; `declined` from `AwaitingPayment` or `AwaitingPrice`, on the order's own where a held price reached its limit |
 | `AwaitingConfirmation` | `placed` | `confirmed` on `OrderConfirmed`; `dispatched` on `ShipmentDispatched`; `cancelled` on a customer's `OrderCancelled`, `out_of_stock` on a picking service's |
 | `Confirmed` | `confirmed` | `dispatched` on `ShipmentDispatched`; `cancelled` on a customer's `OrderCancelled`, `out_of_stock` on a picking service's |
-| `Compensating` | `placed` or `confirmed` | `cancelled`, `out_of_stock` or `declined` by `cancelReason` as [E.6.10](appendix-e-reference-domain.md#e610-the-buyers-order-read) maps it, once the `OrderCancelled` is projected |
+| `Compensating` | `placed` or `confirmed` | `cancelled`, `out_of_stock` or `declined` by `cancelReason` as [E.6.10](appendix-e-reference-domain.md#e610-the-buyers-order-read) maps it, once the `OrderCancelled` is projected; `dispatched` until then, where the parcel left all the same |
 | *no row* | `dispatched`, `delivered` or a cancellation; `placed` for an order the saga has yet to consume | `confirmed` beside an escalation: a despatch timeout or a cancellation after confirmation finalises the saga and leaves a review row for a person; a confirmation timeout does the same with `placed` or `confirmed`, by whether the BFF absorbed `OrderConfirmed` |
 
 A pair outside its row (`Compensating` beside `confirmed` for longer than a

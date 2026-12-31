@@ -1425,8 +1425,8 @@ BFF's projection keeps and Ordering marks the order by
 ([ADR-398](adr/ADR-398-ordering-lowers-the-amount-held-to-the-total-once-a-payment-is-captured-3073-amending-adr-322-and-adr-379.md)).
 A capture the provider refuses for good is
 `PaymentCaptureFailed`, which Ordering consumes on `ordering-commands` and
-raises as a `capture_failed` review, since the instance finalised on that
-same despatch. A cancellation that finds the money taken refunds it
+raises as a `capture_failed` review, since the saga waits on no capture. A
+cancellation that finds the money taken refunds it
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 
 A channel that charges in one step has taken the money before that. Payments

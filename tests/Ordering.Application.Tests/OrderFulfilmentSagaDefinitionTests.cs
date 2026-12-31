@@ -50,6 +50,9 @@ public class OrderFulfilmentSagaDefinitionTests
             // AwaitingConfirmation is the door entered with an OrderConfirmed still outstanding.
             nameof(saga.OrderConfirmed),
 
+            // The parcel of that confirmed order, which its carrier took before the cancellation stopped it.
+            nameof(saga.ShipmentDispatched),
+
             // The answers to a price check that was out when the wait ended.
             nameof(saga.OrderPriceHoldExtended),
             nameof(saga.OrderPricesMoved),
@@ -70,7 +73,6 @@ public class OrderFulfilmentSagaDefinitionTests
         string[] notReachableHere =
         [
             nameof(saga.OrderPlaced),
-            nameof(saga.ShipmentDispatched),
             $"{nameof(saga.StockTimeout)}.Received",
             $"{nameof(saga.ConfirmationTimeout)}.Received",
             $"{nameof(saga.DespatchTimeout)}.Received"
