@@ -233,8 +233,9 @@ new pod's first messages are its slowest, and the track it is compared with is
 warm. The cut is by when a sample was exported, not by when a message was
 handled, so the warm-up is longer than the SDK's export interval and a scrape's
 delay together: a pod that is up when the dwell begins exports first before it.
-One the autoscaler starts later has its first messages counted. Failures in the
-warm-up still count, and a release that is slow only while it starts may not be caught.
+One the autoscaler starts so late that its first export misses the cut has its
+first messages counted. Failures in the warm-up still count, and a
+release that is slow only while it starts may not be caught.
 [ADR-449](../../docs/backend-architecture/adr/ADR-449-the-canarys-p99-leaves-out-a-warm-up-longer-than-an-export-interval-3297-amending-adr-047.md)
 is the decision and holds what was measured.
 
