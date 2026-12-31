@@ -42,4 +42,24 @@ public sealed partial class ProxiedRouteTests(StubDestination stub) : IClassFixt
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         stub.ReceivedPaths.Count.ShouldBe(before);
     }
+
+    /// <summary>§11.4's fallback policy challenges a caller without a token before routing's 405 (ADR-030).</summary>
+    [Fact]
+    public async Task A_wrong_method_is_challenged_before_it_is_refused()
+    {
+        using StubbedGatewayFactory factory = new(stub.Address);
+        using HttpClient client = factory.CreateClient();
+        int before = stub.ReceivedPaths.Count;
+
+        HttpResponseMessage anonymous =
+            await client.DeleteAsync(ProbeRoute.Public, TestContext.Current.CancellationToken);
+
+        using HttpRequestMessage request = new(HttpMethod.Delete, ProbeRoute.Public);
+        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
+        HttpResponseMessage signedIn = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        signedIn.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
+        stub.ReceivedPaths.Count.ShouldBe(before);
+    }
 }
