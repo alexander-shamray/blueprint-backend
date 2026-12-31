@@ -23,7 +23,9 @@ paragraph before it, blank lines inside the fence included.
 
 **The names are read, never typed.** A service is a directory under
 `src/Services/`, so one added by `tools/new-service` is covered the day it
-lands and a removed one leaves the set.
+lands and a removed one leaves the set. A `src/Services/` that holds `.gitkeep` alone
+is what `tools/remove-service --all` leaves, so there is no name to look for and
+the gate passes ([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)).
 
 **The scanned set is every `*.md` under `docs/backend-architecture/` that a
 closed list does not name**: `adr/` and Appendices A to E, spelled out in the

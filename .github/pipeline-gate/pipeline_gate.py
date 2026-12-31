@@ -156,6 +156,9 @@ def check_filters(root: Path = ROOT) -> list[str]:
             continue
 
         children = sorted(child.name for child in directory.iterdir() if child.is_dir())
+        # What tools/remove-service --all leaves: a directory that says it is empty, not a read that found nothing (ADR-447).
+        if parent == "src/Services" and [child.name for child in directory.iterdir()] == [".gitkeep"]:
+            continue
         if not children:
             problems.append(
                 f"{parent} has no subdirectories, so its half of this check "

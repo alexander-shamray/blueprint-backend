@@ -183,6 +183,14 @@ class WhenTheReaderIsBroken(Fixture):
         (self.root / "src/Services/Ordering").rmdir()
         self.assertIn("found no service directory", self.check()[0])
 
+    def test_a_directory_emptied_on_purpose_is_not_a_broken_reader(self) -> None:
+        (self.root / "src/Services/Catalog").rmdir()
+        (self.root / "src/Services/Ordering").rmdir()
+        (self.root / "src/Services/.gitkeep").touch()
+        self.assertEqual(self.check(), [])
+        (self.root / "src/Services/Notes.md").touch()
+        self.assertIn("found no service directory", self.check()[0])
+
     def test_no_file_to_scan_is_a_finding_and_not_a_pass(self) -> None:
         (self.root / TREE / "01-purpose.md").unlink()
         self.assertIn("found no file to scan", self.check()[0])
