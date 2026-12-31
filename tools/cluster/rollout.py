@@ -57,6 +57,7 @@ NOT_RUN = {
     "The stable track's facts come from the image it is running": NO_COMMIT,
     "A host another release migrates rolls at that release's revision": NO_COMMIT,
     "A release that migrates another host's schema rolls only beside it": NO_COMMIT,
+    "No version a release serves is broken by this one": NO_COMMIT,
     "A value another release reads is the one this release is given": "no release that shares a value is installed",
     "A value older workers misread stays empty while either track runs one": NO_COMMIT,
     "The plan agrees with the image about what it runs": NO_COMMIT,
