@@ -1,5 +1,5 @@
 # The files that still name a sample service because this tool does not take the service out of them yet, one
-# `<path> | <the part that will>` a line, in the form of on-purpose.txt. ADR-447 names the parts and their gates. The
+# `<path> | <the part that will>` a line, in the form of on-purpose.txt. ADR-447 and ADR-448 name the parts. The
 # part that lands deletes its lines; the suite refuses a line that no file needs any longer.
 
 .github/messaging-gate/outside.txt | contracts
@@ -21,10 +21,12 @@ deploy/compose/services/web-bff.yml | BFF
 deploy/helm/ | charts
 deploy/keycloak/ | realm
 deploy/objectstore/ | object store
-deploy/observability/ | alerts
+deploy/observability/README.md | load runs
+deploy/observability/slo/ | load runs
+deploy/observability/stress/ | load runs
 docs/personal-data.md | contracts
 docs/protocols/ | simulators
-docs/runbooks/ | alerts
+docs/runbooks/unattributed-order.md | BFF
 src/BFF/ | BFF
 src/BuildingBlocks/Common.Contracts/ | contracts
 src/Composite/Platform.Composite/composite.json | routes
@@ -47,7 +49,7 @@ tools/bff-replay/ | BFF
 tools/cluster/ | charts
 tools/dead-letters/ | contracts
 tools/erp-simulator/ | simulators
-tools/game-day/ | alerts
+tools/game-day/ | game days
 tools/new-service/test_new_service.py | suites
 tools/psp-simulator/ | simulators
 tools/remove-service/test_remove_service.py | suites

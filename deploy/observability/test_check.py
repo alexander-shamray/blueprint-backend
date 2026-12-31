@@ -91,8 +91,7 @@ class RemovedServiceTests(unittest.TestCase):
     def failures_for(self, listed: str, on_disk: set[str]) -> list[str]:
         """Check 9 over a chapter that names kept.md and gone.md in both spellings."""
         chapter, removed = self.root / "chapter.md", self.root / "removed-runbooks.txt"
-        chapter.write_text(
-            "`docs/runbooks/kept.md` `kept.md` `docs/runbooks/gone.md` `gone.md`\n", encoding="utf-8")
+        chapter.write_text("`docs/runbooks/kept.md` `kept.md` `docs/runbooks/gone.md` `gone.md`\n", encoding="utf-8")
         removed.write_text(listed, encoding="utf-8")
         with (
             mock.patch.object(check, "CHAPTER", chapter),

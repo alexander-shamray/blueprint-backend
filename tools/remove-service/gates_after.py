@@ -20,6 +20,15 @@ PLANTED = "src/Services/Planted"
 PIPELINE = ".github/pipeline-gate/pipeline_gate.py"
 DOMAIN_NAMES = ".github/domain-name-gate/domain_name_gate.py"
 CHAPTER = "docs/backend-architecture/01-planted.md"
+OBSERVABILITY = "deploy/observability/check.py"
+RULES = "deploy/observability/alerts/platform-alerts.yaml"
+SCENARIO = "tools/game-day/scenarios/planted.py"
+PLANTED_RULE = b"""
+      - alert: Planted
+        expr: planted_refused_total > 0
+        annotations:
+          runbook_url: docs/runbooks/outbox-broker.md
+"""
 
 
 @contextlib.contextmanager
@@ -59,6 +68,29 @@ def an_exclusion_nobody_selects(root: Path) -> Iterator[None]:
         workflow.write_bytes(before)
 
 
+@contextlib.contextmanager
+def an_alert_nothing_feeds(root: Path) -> Iterator[None]:
+    """A loaded rule over a metric no source publishes, as a cut that forgot a removed service's alert would leave."""
+    rules = root / RULES
+    before = rules.read_bytes()
+    try:
+        rules.write_bytes(before + PLANTED_RULE)
+        yield
+    finally:
+        rules.write_bytes(before)
+
+
+@contextlib.contextmanager
+def a_game_day_without_its_runbook(root: Path) -> Iterator[None]:
+    """A script whose runbook is not there, as a cut that deleted the runbook alone would leave."""
+    scenario = root / SCENARIO
+    try:
+        scenario.write_text('ALERT = "Planted"\n', encoding="utf-8")
+        yield
+    finally:
+        scenario.unlink(missing_ok=True)
+
+
 @dataclass(frozen=True)
 class Gate:
     """A gate's command, the mistake planted for it, and what it has to say about that one."""
@@ -73,6 +105,11 @@ GATES = (
     Gate((PIPELINE, "images"), a_service_nobody_wired, f"{PLANTED}/Planted.Api/Dockerfile is built by no entry"),
     Gate((PIPELINE, "shards"), an_exclusion_nobody_selects, "excludes Planted., which no shard"),
     Gate((DOMAIN_NAMES, "check"), a_chapter_that_names_a_service, f"{CHAPTER}:3 names Planted"),
+    Gate((OBSERVABILITY,), an_alert_nothing_feeds, "Planted: reads `planted_refused_total`, which no C# instrument"),
+    Gate(
+        ("-m", "unittest", "discover", "-s", "tools/game-day", "-p", "test_coverage.py"),
+        a_game_day_without_its_runbook,
+        "scenarios/planted.py: no runbook of that name"),
 )
 
 

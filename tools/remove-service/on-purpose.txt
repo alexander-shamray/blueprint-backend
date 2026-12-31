@@ -8,8 +8,13 @@
 .github/ | a gate's comments, and the trees its suite makes up under a sample name
 CLAUDE.md | the example of a migration command
 Directory.Packages.props | StackExchange.Redis, and a comment
+deploy/observability/alerts/ | comments, cases made up under a sample name, and a matcher of releases that may be absent
+deploy/observability/check.py | comments
+deploy/observability/dashboards/ | the description of a panel that stays
+deploy/observability/removed-runbooks.txt | the deleted runbooks the chapter still names (ADR-448)
 deploy/workflow_paths/ | the suite's made-up paths
 docs/ | the tool edits no document (ADR-102, ADR-447)
+docs/runbooks/ | a runbook whose alert stays, with a sample service as its example (ADR-448)
 src/BuildingBlocks/ | the broker's exchange, StackExchange.Redis, the assistant's catalogue, and comments
 src/Composite/ | StackExchange.Redis and Interlocked.CompareExchange
 tests/Common. | fixtures under a sample name, and the broker's exchange
