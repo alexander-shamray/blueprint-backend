@@ -345,8 +345,9 @@ had neither settlement, which means the cancellation has not been sent and
 will not be until someone intervenes.
 
 **Neither of #143's raisings runs through `Compensating`, and one of them
-inverts that conclusion.** A `cancelled_after_confirmation` raised on a
-despatch has already finalised, so there is no instance to find. A
+inverts that conclusion.** A `cancelled_after_confirmation` a saga raised on a
+despatch has already finalised, so there is no instance to find; one the order
+raised itself may stand beside an instance in `Compensating`. A
 `payment_authorised_during_compensation` raised in `AwaitingPayment` is live —
 and there the cancellation **has** been published: the aggregate cancelled, and
 Inventory releasing off that event is what the instance observed. What has not
