@@ -77,9 +77,9 @@ def parsed[T](path: str, parse: Callable[[str], T], text: str) -> T:
 class Revision:
     def __init__(self, root: Path, name: str) -> None:
         self.root = root
-        self.commit = git(root, "rev-parse", "--verify", "--end-of-options", f"{name}^{{commit}}").strip()
+        tree = git(root, "rev-parse", "--verify", "--end-of-options", f"{name}^{{tree}}").strip()
         self.blobs: dict[str, str] = {}
-        for entry in git(root, "ls-tree", "-r", "-z", self.commit).split("\0"):
+        for entry in git(root, "ls-tree", "-r", "-z", tree).split("\0"):
             if entry:
                 meta, path = entry.split("\t", 1)
                 self.blobs[path] = meta.split()[2]
@@ -1017,11 +1017,15 @@ def recorded(revision: Revision) -> list[Excepted]:
             for each in parsed(RECORD, entries, text)]
 
 
-def settled(found: list[Break], old: Revision, new: Revision) -> tuple[list[Break], list[Excepted]]:
-    """What is still refused, and the entries that let the rest through. Only an entry this change adds counts, so one
-    left from an earlier change never lets a later break of the same name past."""
+def added(old: Revision, new: Revision) -> list[Excepted]:
+    """The entries that count: one left from an earlier change never lets a later break of the same name past."""
     before = recorded(old)
-    added = [each for each in recorded(new) if each not in before]
+    return [each for each in recorded(new) if each not in before]
+
+
+def settled(found: list[Break], old: Revision, new: Revision) -> tuple[list[Break], list[Excepted]]:
+    """What is still refused, and the entries that let the rest through."""
+    entries = added(old, new)
     names = {each.name for each in found}
     idle = [Break(
         "record",
@@ -1029,8 +1033,8 @@ def settled(found: list[Break], old: Revision, new: Revision) -> tuple[list[Brea
         f"entry for `{each.breaks}`",
         "the change makes no break of that name",
         "copy the name from the refusal it is for, or take the entry out")
-        for each in added if each.breaks not in names]
-    let = [each for each in added if each.breaks in names]
+        for each in entries if each.breaks not in names]
+    let = [each for each in entries if each.breaks in names]
     return [each for each in found if each.name not in {held.breaks for held in let}] + idle, let
 
 

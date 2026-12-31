@@ -190,6 +190,11 @@ Platform.slnx                the solution, and the only list of its projects
                              dashboards, down -v — and a `published` job that
                              starts the same model on the images `main`
                              publishes
+.github/workflows/release-gate.yml  the version `main` publishes and the
+                             change's run one after the other on one Compose
+                             stack, on a pull request that changes what
+                             outlives a release. .github/release-gate/README.md
+                             owns what it claims, and why no push runs it
 .github/workflows/compose-images.yml  text-only: the Dependabot mirror of
                              the third-party images, held equal to the
                              Compose files, the broker's fixed hostname and
