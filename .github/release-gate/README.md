@@ -29,10 +29,10 @@ member is assigned, returned, a branch's result, a call's argument or SQL's new 
 or a pattern. A tuple and a `nameof` are judged by where they stand. A call that only asks is taken for a write.
 
 **A document is judged from its caller's side.** A caller of the running version sends what it always did and reads
-what the change answers, so a request may only widen and an answer only narrow. A named schema is judged once for
-each of the two, under its own name and the side, and its break names the first operation that meets it. The document is a
-record because a host has to run to give one: `OpenApiRecord` holds it to the document served, in the suite of every host
-that serves one, and leaves out the server's address and the examples.
+what the change answers, so a request may only widen and an answer only narrow. A named schema is judged once for each
+of the two, under its own name and the side, and its break names the first operation that meets it. The document is a
+record because a host has to run to give one: `OpenApiRecord` holds it to the document served, in the suite of every
+host that serves one, and leaves out the server's address and the examples.
 
 **Nothing here lists a service.** Snapshots, records, documents and `.proto` files are found by their names, and an
 owner is the directory a path sits in, so a new service is read from its first migration. The suite holds that every
