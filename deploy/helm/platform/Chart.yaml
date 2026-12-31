@@ -6,12 +6,11 @@ description: >-
   this one exists so an environment can be stood up whole.
 type: application
 version: 0.1.0
+# No `condition` keys: a chart switched off by a value would render nothing while reading as present, §15.3's argument
+# against `service.enabled` one level up. A service chart joins this list with the change that adds it (Appendix C).
+# A host that reads a schema another chart's hook migrates comes after that chart (ADR-118). That is no Helm install
+# order: the rollout holds the order between per-service releases, and here one release runs the one hook.
 dependencies:
-  # No `condition` keys. A service is either built and deployable or it is not
-  # in this list, and a chart switched off by a value would render nothing while
-  # reading as present — the same failure §15.3 argues against for
-  # `service.enabled`, one level up. A service chart joins this list with the
-  # change that adds it (Appendix C).
   - name: catalog
     version: 0.1.0
     repository: file://../catalog
@@ -24,8 +23,7 @@ dependencies:
   - name: payments
     version: 0.1.0
     repository: file://../payments
-  # After the API's chart, whose hook migrates the schema this host reads
-  # (ADR-250), on notifications-api's terms below.
+  # After the API's chart, whose hook migrates its schema (ADR-250).
   - name: payments-worker
     version: 0.1.0
     repository: file://../payments-worker
@@ -35,9 +33,7 @@ dependencies:
   - name: notifications
     version: 0.1.0
     repository: file://../notifications
-  # After the worker's chart, whose hook migrates the schema this host reads
-  # (ADR-118). A list order is not a Helm install order, so the rollout holds
-  # the order between per-service releases; here one release runs the one hook.
+  # After the worker's chart, whose hook migrates its schema (ADR-118).
   - name: notifications-api
     version: 0.1.0
     repository: file://../notifications-api
@@ -56,8 +52,7 @@ dependencies:
   - name: web-bff
     version: 0.1.0
     repository: file://../web-bff
-  # After web-bff, whose hook migrates the schema this release reads (ADR-153),
-  # on notifications-api's terms above.
+  # After web-bff, whose hook migrates the schema this release reads (ADR-153).
   - name: web-bff-assistant
     version: 0.1.0
     repository: file://../web-bff-assistant

@@ -7,6 +7,9 @@ set -euo pipefail
 HELM="${HELM:-helm}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHARTS_DIR="$ROOT/deploy/helm"
+# What is asked of one service's charts alone, a file a service, run last. Its first line says which service it goes
+# with (tools/remove-service), so a case here is aimed at a chart no removal takes.
+SERVICE_PARTS="$(find "$CHARTS_DIR/smoke" -name '*.sh' 2>/dev/null | sort)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
@@ -103,6 +106,7 @@ done
 SOURCE_INPUTS="
 src/Gateway/Gateway.Api
 src/BFF/Web.Bff
+src/Services
 src/BuildingBlocks/Common.Web/HealthCheckExtensions.cs
 src/BuildingBlocks/Common.Web/HealthProbe.cs
 .gitattributes
@@ -267,11 +271,6 @@ if [ "$laddered" = "$listed" ]; then
 else
     fail "LADDER_CHARTS + OFF_LADDER_CHARTS + UNJUDGED_CHARTS ($laddered) do not partition SERVICE_CHARTS ($listed)"
 fi
-if [ -n "$UNJUDGED_CHARTS" ]; then
-    pass "the unjudged class is read from the descriptors ($UNJUDGED_CHARTS)"
-else
-    fail 'no chart is classified unjudged, so the sections that ask it of one ask nothing'
-fi
 
 # The charts whose host calls out under a grant of its own (ADR-052), named by
 # their descriptors rather than counted: a count is satisfied by the wrong
@@ -328,7 +327,7 @@ disowns() { ! owns "$1" "$2"; }
 # client does the PUT, so only the service that reads the store has an egress rule for it (ADR-106).
 # An ERP is no capability but a value that names one, so a render reaches it exactly when its overlay does (ADR-368).
 dials() {
-    [ "$2" = objectStore ] && [ "$1" != catalog ] && return 1
+    [ "$2" = objectStore ] && [ "$1" = web-bff ] && return 1
     if [ "$2" = erp ]; then field "$1" overlay | grep -q '^erp\.baseUrl='; return; fi
     declares "$1" "$2"
 }
@@ -499,12 +498,12 @@ printf '%s\n' 'x="$RO''OT"/planted/quoted' 'y=$RO''OT/planted/bare' >"$OUT/plant
 root_reads <"$OUT/planted-reads.sh" >"$OUT/planted-found.txt"
 check 'the read scan lists a ROOT quoted before its slash' grep -qx planted/quoted "$OUT/planted-found.txt"
 check 'the read scan lists a ROOT followed directly by a slash' grep -qx planted/bare "$OUT/planted-found.txt"
-root_reads <"$0" >"$OUT/reads.txt"
+cat "$0" $SERVICE_PARTS | root_reads >"$OUT/reads.txt"
 
 if [ ! -s "$OUT/reads.txt" ]; then
     # A scan that found nothing would pass the loop below against any list at
     # all.
-    fail 'found no $ROOT-relative reads in smoke.sh — the scan is broken, not the list'
+    fail 'found no $ROOT-relative reads in smoke.sh or its parts — the scan is broken, not the list'
 else
     grep -vE '/$|^deploy/helm($|/)|^\.github/workflows/helm\.yml$' "$OUT/reads.txt" >"$OUT/judged-reads.txt" || true
     # Exit 1 is "some are undeclared" and names them; any other non-zero is the
@@ -594,11 +593,11 @@ check 'the platform render names images at all' test "$images" -gt 0
 check 'with no digest given, every image is named by its tag alone' \
     test "$(grep -cE '^ +image: "[^"@]+:'"$TAG"'"$' "$OUT/platform.yaml")" -eq "$images"
 DIGEST="sha256:$(printf 'a%.0s' $(seq 1 64))"
-"$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$TAG" $(overlay_for catalog) \
+"$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
     --set-string "image.digest=$DIGEST" --set-string "image.migratorDigest=$DIGEST" >"$OUT/digest.yaml"
-check 'a digest pins the workload image' grep -q "/catalog-api:$TAG@$DIGEST\"$" "$OUT/digest.yaml"
-check 'a migrator digest pins the hook image' grep -q "/catalog-migrator:$TAG@$DIGEST\"$" "$OUT/digest.yaml"
-refuses_chart catalog 'a digest that is not a sha256 digest fails the render' 'is not a sha256 digest' \
+check 'a digest pins the workload image' grep -q "/web-bff:$TAG@$DIGEST\"$" "$OUT/digest.yaml"
+check 'a migrator digest pins the hook image' grep -q "/bff-migrator:$TAG@$DIGEST\"$" "$OUT/digest.yaml"
+refuses_chart web-bff 'a digest that is not a sha256 digest fails the render' 'is not a sha256 digest' \
     --set-string image.digest=latest
 
 # --------------------------------------------------------------------------
@@ -807,21 +806,19 @@ done
 
 # A capability that is on with no peer stated is refused: a rule with no peer
 # admits every destination on its port, which is the opposite of a fence.
-refuses_chart notifications 'notifications: mail with no relay peer stated fails the render' \
-    'networkPolicy.mail.to is required' --set networkPolicy.mail.to=null
-refuses_chart ordering 'ordering: a database with no peer stated fails the render' \
+refuses_chart web-bff 'web-bff: a database with no peer stated fails the render' \
     'networkPolicy.database.to is required' --set networkPolicy.database.to=null
-refuses_chart ordering 'ordering: a broker peer of every address fails the render' \
+refuses_chart web-bff 'web-bff: a broker peer of every address fails the render' \
     'wider than a /8' --set 'networkPolicy.broker.to[0].ipBlock.cidr=0.0.0.0/0'
 
 # ADR-079's opt-out reaches the pod by name, and only a connection name passes.
-"$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for ordering) --set 'transport.plaintext[0]=RabbitMq' >"$OUT/plaintext.yaml" 2>&1
-check 'ordering: transport.plaintext renders Transport__Plaintext__0 into the ConfigMap' \
+"$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    --set 'transport.plaintext[0]=RabbitMq' >"$OUT/plaintext.yaml" 2>&1
+check 'web-bff: transport.plaintext renders Transport__Plaintext__0 into the ConfigMap' \
     in_configmap "$OUT/plaintext.yaml" '^  Transport__Plaintext__0: "RabbitMq"$'
-check 'ordering: and nothing else carries it, the migration Job included' \
+check 'web-bff: and nothing else carries it, the migration Job included' \
     test "$(count 'Transport__Plaintext' "$OUT/plaintext.yaml")" -eq 1
-refuses_chart ordering 'ordering: a plaintext entry that names no connection fails the render' \
+refuses_chart web-bff 'web-bff: a plaintext entry that names no connection fails the render' \
     'names no connection string' --set 'transport.plaintext[0]=Rabbit Mq'
 
 # The list is the map's only key: a block placed mid-networkPolicy adopts the
@@ -836,9 +833,9 @@ done
 
 # Every address has more spellings than its two literals, so a prefix floor and
 # the selectors are what is held (ADR-080), and a /8 is the widest peer kept.
-refuses_chart ordering 'ordering: a broker peer of ::/0 fails the render' \
+refuses_chart web-bff 'web-bff: a broker peer of ::/0 fails the render' \
     'wider than a /8' --set 'networkPolicy.broker.to[0].ipBlock.cidr=::/0'
-refuses_chart ordering 'ordering: two /1 broker peers fail the render' \
+refuses_chart web-bff 'web-bff: two /1 broker peers fail the render' \
     'wider than a /8' --set 'networkPolicy.broker.to[0].ipBlock.cidr=0.0.0.0/1' \
     --set 'networkPolicy.broker.to[1].ipBlock.cidr=128.0.0.0/1'
 # Helm applies every --set after every --set-json, so the overlay's CIDR would be merged into the peer stated here:
@@ -846,23 +843,22 @@ refuses_chart ordering 'ordering: two /1 broker peers fail the render' \
 WITHOUT_BROKER="${NETPOL_OVERLAY/ --set networkPolicy.broker.to\[0\].ipBlock.cidr=$(cidr_of broker)/}"
 check 'the overlay these cases render under states no broker peer' \
     sh -c 'case "$1" in *broker*) exit 1 ;; *database*redis*identity*) ;; *) exit 1 ;; esac' _ "$WITHOUT_BROKER"
-NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart ordering 'ordering: an empty namespaceSelector fails the render' \
+NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart web-bff 'web-bff: an empty namespaceSelector fails the render' \
     'empty namespaceSelector' --set-json 'networkPolicy.broker.to=[{"namespaceSelector":{}}]'
-NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart ordering 'ordering: a bare empty podSelector fails the render' \
+NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart web-bff 'web-bff: a bare empty podSelector fails the render' \
     'empty podSelector' --set-json 'networkPolicy.broker.to=[{"podSelector":{}}]'
-NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart ordering \
-    'ordering: an empty namespaceSelector beside an empty podSelector fails the render' \
+NETPOL_OVERLAY="$WITHOUT_BROKER" refuses_chart web-bff \
+    'web-bff: an empty namespaceSelector beside an empty podSelector fails the render' \
     'empty namespaceSelector' --set-json 'networkPolicy.broker.to=[{"namespaceSelector":{},"podSelector":{}}]'
 # An empty namespaceSelector narrowed by named pods selects those pods alone.
-check 'ordering: an empty namespaceSelector beside named pods still renders' \
-    "$HELM" template ordering "$CHARTS_DIR/ordering" $WITHOUT_BROKER --set-string "image.tag=$TAG" \
-    $(overlay_for ordering) \
+check 'web-bff: an empty namespaceSelector beside named pods still renders' \
+    "$HELM" template web-bff "$CHARTS_DIR/web-bff" $WITHOUT_BROKER --set-string "image.tag=$TAG" \
     --set-json 'networkPolicy.broker.to=[{"namespaceSelector":{},"podSelector":{"matchLabels":{"app":"rabbitmq"}}}]'
-refuses_chart ordering 'ordering: a broker peer with no prefix length fails the render' \
+refuses_chart web-bff 'web-bff: a broker peer with no prefix length fails the render' \
     'is not a CIDR' --set 'networkPolicy.broker.to[0].ipBlock.cidr=10.0.0.1'
-check 'ordering: a /8 broker peer still renders' \
-    "$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for ordering) --set 'networkPolicy.broker.to[0].ipBlock.cidr=10.0.0.0/8'
+check 'web-bff: a /8 broker peer still renders' \
+    "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    --set 'networkPolicy.broker.to[0].ipBlock.cidr=10.0.0.0/8'
 refuses_chart gateway 'gateway: an Ingress with no controller peer stated fails the render' \
     'networkPolicy.ingressController.from is required' --set networkPolicy.ingressController.from=null
 
@@ -889,45 +885,19 @@ render_policy() {
         $(overlay_for "$chart") "$@" >"$OUT/port.yaml"
     policy_of "$OUT/port.yaml" >"$file"
 }
-while read -r chart peer derived; do
+reaches_by_port() {
+    # reaches_by_port <chart> <peer> <the port its address dials>
+    local chart="$1" peer="$2" derived="$3"
     render_policy "$chart" "$OUT/port-derived.yaml"
     check "$chart reaches $peer on the port its address dials when no port is stated" \
         test "$(egress_ports "$OUT/port-derived.yaml" "$(peer_pattern "$peer")")" = "$derived"
     render_policy "$chart" "$OUT/port-stated.yaml" --set "networkPolicy.$peer.port=18443"
     check "$chart reaches $peer on the pod port networkPolicy.$peer.port states" \
         test "$(egress_ports "$OUT/port-stated.yaml" "$(peer_pattern "$peer")")" = 18443
-done <<'EOF'
-ordering telemetry 4317
-ordering identity 443
-notifications identity 443
-notifications mail 587
-payments paymentProvider 443
-payments-worker paymentProvider 443
-shipping carrier 443
-receipts fiscal 443
-exchange erp 443
-web-bff-assistant assistant 443
-EOF
-# The admin API is the identity provider's too, so its stated port covers both.
-render_policy notifications "$OUT/port-admin.yaml" --set-string 'contactSource.baseUrl=https://id.example.invalid:8443/'
-check 'notifications reaches the admin API on its own address port when no port is stated' \
-    test "$(egress_ports "$OUT/port-admin.yaml" "$(peer_pattern identity)")" = '443 8443'
-render_policy notifications "$OUT/port-admin.yaml" --set-string 'contactSource.baseUrl=https://id.example.invalid:8443/' \
-    --set networkPolicy.identity.port=18443
-check 'notifications reaches the identity provider and its admin API on the one stated pod port' \
-    test "$(egress_ports "$OUT/port-admin.yaml" "$(peer_pattern identity)")" = 18443
-
-# commerce.require trims an address into the ConfigMap, so the policy must read the trimmed text too: a padded
-# value passes the shape check and the pod dials it correctly, and an untrimmed port is a hop the policy blocks.
-render_policy notifications "$OUT/port-padded.yaml" --set-string 'contactSource.baseUrl= https://id.example.invalid:8443/ '
-check 'a padded admin API address opens the port the pod dials' \
-    test "$(egress_ports "$OUT/port-padded.yaml" "$(peer_pattern identity)")" = '443 8443'
-render_policy catalog "$OUT/port-padded.yaml" --set-string 'objectStore.endpoint=https://objects.example.com:9000 '
-check 'a store address padded after its port opens that port' \
-    test "$(egress_ports "$OUT/port-padded.yaml" "$(peer_pattern objectStore)")" = 9000
-render_policy catalog "$OUT/port-padded.yaml" --set-string 'objectStore.endpoint= https://objects.example.com'
-check 'a store address padded before its scheme opens its scheme port' \
-    test "$(egress_ports "$OUT/port-padded.yaml" "$(peer_pattern objectStore)")" = 443
+}
+reaches_by_port web-bff telemetry 4317
+reaches_by_port web-bff identity 443
+reaches_by_port web-bff-assistant assistant 443
 
 # Whether a render takes the variable $2 from a Secret, by placement.
 secret_ref() {
@@ -936,378 +906,6 @@ secret_ref() {
          vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
          END { exit found ? 0 : 1 }' "$1"
 }
-
-# --------------------------------------------------------------------------
-section 'The fiscal channel, the seller and the receipts window are required (ADR-053, ADR-357)'
-# --------------------------------------------------------------------------
-RECEIPTS="$OUT/receipts.yaml"
-check 'receipts: the address is in the ConfigMap' \
-    in_configmap "$RECEIPTS" '^ *Fiscal__BaseUrl: "https://fiscal.example.invalid/"$'
-check 'receipts: the seller is in the ConfigMap' in_configmap "$RECEIPTS" '^ *Fiscal__SellerName: "Example"$'
-check 'receipts: a tax id keeps its leading zeros' in_configmap "$RECEIPTS" '^ *Fiscal__SellerTaxId: "000000000"$'
-check 'receipts: the window is in the ConfigMap' \
-    in_configmap "$RECEIPTS" '^ *Jurisdiction__ReceiptRetention: "1021.00:00:00"$'
-check 'receipts: an age nobody stated renders no key' outside_configmap "$RECEIPTS" 'Fiscal__GiveUpAge'
-check 'receipts: Fiscal__ApiKey comes from a secretKeyRef, not a literal' \
-    sh -c 'grep -A2 "^ *- name: Fiscal__ApiKey$" "$1" | grep -q "secretKeyRef:"' _ "$RECEIPTS"
-check 'receipts: no ConfigMap carries Fiscal__ApiKey' outside_configmap "$RECEIPTS" 'Fiscal__ApiKey'
-"$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for receipts) --set-string fiscal.giveUpAge=02:00:00 >"$OUT/receipts-age.yaml"
-check 'receipts: a stated give-up age is in the ConfigMap' \
-    in_configmap "$OUT/receipts-age.yaml" '^ *Fiscal__GiveUpAge: "02:00:00"$'
-
-# ADR-363: a further channel beside the default, on a port of its own, and the two maps.
-FISCAL_FURTHER='^ *Fiscal__(Channels|ByPaymentChannel|PaymentMeans)__'
-check 'receipts: no further channel and no map renders no key' outside_configmap "$RECEIPTS" "$FISCAL_FURTHER"
-FISCAL_CHANNELS='{"cash-office":{"baseUrl":"https://cash.example.invalid:8443/","apiKeySecretRef":{"name":"cash-fiscal","key":"api-key"}}}'
-"$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for receipts) --set-json "fiscal.channels=$FISCAL_CHANNELS" \
-    --set-string fiscal.byPaymentChannel.cash=cash-office --set-string fiscal.byPaymentChannel.card=default \
-    --set-string fiscal.paymentMeans.cash=cash >"$OUT/receipts-channels.yaml"
-for key in Channels ByPaymentChannel PaymentMeans; do
-    printf '%s\n' 'kind: ConfigMap' "  Fiscal__${key}__a: \"b\"" >"$OUT/fiscal-further.yaml"
-    check "the pattern for no further channel finds a Fiscal__$key row" \
-        in_configmap "$OUT/fiscal-further.yaml" "$FISCAL_FURTHER"
-done
-check 'receipts: a further channel has its address in the ConfigMap' \
-    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__Channels__cash-office__BaseUrl: "https://cash.example.invalid:8443/"$'
-check 'receipts: and its own key from a secretKeyRef' \
-    secret_ref "$OUT/receipts-channels.yaml" Fiscal__Channels__cash-office__ApiKey
-check 'receipts: the default keeps its key' secret_ref "$OUT/receipts-channels.yaml" Fiscal__ApiKey
-check 'receipts: a payment channel is mapped to the further one' \
-    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__ByPaymentChannel__cash: "cash-office"$'
-check 'receipts: and one to the default by name' \
-    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__ByPaymentChannel__card: "default"$'
-check 'receipts: a means code is in the ConfigMap' \
-    in_configmap "$OUT/receipts-channels.yaml" '^ *Fiscal__PaymentMeans__cash: "cash"$'
-render_policy receipts "$OUT/receipts-channels-policy.yaml" --set-json "fiscal.channels=$FISCAL_CHANNELS"
-check 'receipts: the fence opens the port of every fiscal channel' \
-    test "$(egress_ports "$OUT/receipts-channels-policy.yaml" "$(peer_pattern fiscal)")" = '443 8443'
-refuses_chart receipts 'a further fiscal channel with no address fails the render' \
-    'fiscal.channels.cash.baseUrl is required' \
-    --set-json 'fiscal.channels={"cash":{"apiKeySecretRef":{"name":"s","key":"k"}}}'
-refuses_chart receipts 'a further fiscal channel with no key reference fails the render' \
-    'fiscal.channels.cash.apiKeySecretRef.name is required' \
-    --set-json 'fiscal.channels={"cash":{"baseUrl":"https://cash.example.invalid/"}}'
-refuses_chart receipts 'a further fiscal channel called default fails the render' 'the channel fiscal.baseUrl addresses' \
-    --set-json 'fiscal.channels={"Default":{"baseUrl":"https://cash.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}'
-refuses_chart receipts 'a fiscal channel name holding the configuration separator fails the render' \
-    'fiscal.channels holds the name' \
-    --set-json 'fiscal.channels={"a__b":{"baseUrl":"https://cash.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}'
-refuses_chart receipts 'a payment channel mapped to no fiscal channel fails the render' \
-    'which fiscal.channels does not hold' --set-string fiscal.byPaymentChannel.cash=cash-office
-refuses_chart receipts 'a means that is no code fails the render' 'which is not a code of lower-case' \
-    --set-string 'fiscal.paymentMeans.cash=Cash money'
-refuses_chart receipts 'a map keyed by no payment channel name fails the render' 'which no payment channel this chart' \
-    --set-string fiscal.paymentMeans.a__b=cash
-
-refuses_chart receipts 'a cleared fiscal address fails the render' 'fiscal.baseUrl is required' \
-    --set-string fiscal.baseUrl=
-refuses_chart receipts 'a plain-HTTP fiscal address fails the render' 'not an HTTPS address this chart will accept' \
-    --set-string fiscal.baseUrl=http://fiscal.example.invalid/
-refuses_chart receipts 'a cleared seller name fails the render' 'fiscal.sellerName is required' \
-    --set-string fiscal.sellerName=
-refuses_chart receipts 'a cleared seller tax id fails the render' 'fiscal.sellerTaxId is required' \
-    --set-string fiscal.sellerTaxId=
-refuses_chart receipts 'a cleared fiscal key reference fails the render' 'fiscal.apiKeySecretRef.name is required' \
-    --set-string fiscal.apiKeySecretRef.name=
-refuses_chart receipts 'a give-up age that is not a TimeSpan fails the render' 'not a TimeSpan this chart will accept' \
-    --set-string 'fiscal.giveUpAge=1 day'
-refuses_chart receipts 'a fiscal setting with the capability off fails the render' 'but a fiscal setting is set' \
-    --set fiscal.enabled=false
-refuses_chart receipts 'the fiscal capability off and cleared fails the render' \
-    'fiscal.enabled is false on the receipts chart' --set fiscal.enabled=false --set-string fiscal.baseUrl= \
-    --set-string fiscal.sellerName= --set-string fiscal.sellerTaxId= --set fiscal.apiKeySecretRef=null
-refuses_chart receipts 'a cleared receipts window fails the render' 'jurisdiction.receiptRetention is required' \
-    --set-string jurisdiction.receiptRetention=
-refuses_chart receipts 'a receipts window that is not a TimeSpan fails the render' \
-    'not a TimeSpan this chart will accept' --set-string 'jurisdiction.receiptRetention=5 years'
-refuses_chart receipts 'the receipts jurisdiction off and cleared fails the render' \
-    'jurisdiction.enabled is false on the receipts chart' --set jurisdiction.enabled=false \
-    --set-string jurisdiction.receiptRetention=
-refuses_removed receipts jurisdiction.receiptRetention \
-    'jurisdiction.receiptRetention is required on the receipts chart'
-# Not through the overlay, whose --set-string would win over the number a values file holds.
-printf 'fiscal: { baseUrl: "https://fiscal.example.invalid/", sellerName: Example, sellerTaxId: 012345 }\n' \
-    >"$OUT/receipts-number.values.yaml"
-if "$HELM" template receipts "$CHARTS_DIR/receipts" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    --set-string jurisdiction.receiptRetention=1021.00:00:00 --values "$OUT/receipts-number.values.yaml" \
-    >"$OUT/receipts-number.txt" 2>&1; then
-    fail 'an unquoted tax id fails the render — it rendered instead'
-else
-    check 'an unquoted tax id fails the render' grep -q 'fiscal.sellerTaxId is not a string' "$OUT/receipts-number.txt"
-fi
-
-# --------------------------------------------------------------------------
-section 'An ERP is exchanged with where the deployment names one, and otherwise nothing is (ADR-368, ADR-370)'
-# --------------------------------------------------------------------------
-EXCHANGE="$OUT/exchange.yaml"
-check 'exchange: an ERP renders the mode that calls it' in_configmap "$EXCHANGE" '^ *Exchange__Mode: "Http"$'
-check 'exchange: its address is in the ConfigMap' \
-    in_configmap "$EXCHANGE" '^ *Exchange__BaseUrl: "https://erp.example.invalid/"$'
-check 'exchange: so is the seller' \
-    in_configmap "$EXCHANGE" '^ *Exchange__Seller: "0199e0a0-0000-7000-8000-000000000001"$'
-check "exchange: the ERP's key is a Secret reference" secret_ref "$EXCHANGE" Exchange__ApiKey
-check "exchange: no ConfigMap carries the ERP's key" outside_configmap "$EXCHANGE" 'Exchange__ApiKey'
-
-"$HELM" template exchange "$CHARTS_DIR/exchange" $NETPOL_OVERLAY --set-string "image.tag=$TAG" >"$OUT/exchange-off.yaml"
-check 'exchange: the chart as shipped renders no exchange key, no grant and neither Secret' \
-    test "$(count 'Exchange__\|Identity__Client__\|exchange-erp\|exchange-identity' "$OUT/exchange-off.yaml")" -eq 0
-check 'exchange: the chart as shipped still renders its workload' \
-    test "$(count '^kind: Deployment$' "$OUT/exchange-off.yaml")" -eq 1
-policy_of "$OUT/exchange-off.yaml" >"$OUT/exchange-off.policy.yaml"
-check 'exchange: the chart as shipped opens no egress to an ERP' \
-    test "$(count "cidr: $(cidr_of erp)$" "$OUT/exchange-off.policy.yaml")" -eq 0
-
-refuses_chart exchange 'a plain-HTTP ERP fails the render' 'not an HTTPS address this chart will accept' \
-    --set-string erp.baseUrl=http://erp.example.invalid/
-refuses_chart exchange 'an ERP with no seller fails the render' 'erp.seller is required' --set-string erp.seller=
-refuses_chart exchange 'a seller that is no id fails the render' "not a seller's id" --set-string erp.seller=shop
-refuses_chart exchange 'the empty id as the seller fails the render' "not a seller's id" \
-    --set-string erp.seller=00000000-0000-0000-0000-000000000000
-refuses_chart exchange 'a seller with no ERP fails the render' 'erp.seller is set and erp.baseUrl is empty' \
-    --set-string erp.baseUrl=
-refuses_chart exchange 'an ERP with no key reference fails the render' 'erp.apiKeySecretRef.name is required' \
-    --set erp.apiKeySecretRef=null
-refuses_chart exchange 'an ERP with no address for Catalog fails the render' 'erp.catalogBaseUrl is required' \
-    --set-string erp.catalogBaseUrl=
-refuses_chart exchange 'an ERP with an address for Inventory that is none fails the render' \
-    'erp.inventoryBaseUrl is not an address this chart will accept' --set-string erp.inventoryBaseUrl=inventory-api:8080
-refuses_chart exchange 'an ERP with no egress peer stated fails the render' 'networkPolicy.erp.to is required' \
-    --set networkPolicy.erp.to=null
-refuses_chart exchange 'an ERP with the grant off and cleared fails the render' \
-    'identity.clientCredentials is false on the exchange chart' \
-    --set identity.clientCredentials=false --set-string identity.clientId=
-refuses_foreign shipping 'an ERP is refused on a chart that is not Exchange' 'erp is set on the shipping chart' \
-    --set-string erp.apiKeySecretRef.name=exchange-erp
-
-# --------------------------------------------------------------------------
-section 'paymentProvider is a capability, and its address is required'
-# --------------------------------------------------------------------------
-# Both keys are read eagerly by AddPaymentChannels, so every state below that
-# renders cleanly is a pod that will not start. Asserted in both directions:
-# supplied, the two keys land in the right Kind; absent or contradicted, the
-# render is refused rather than deferred to the cluster.
-PAYMENTS_RENDER=$("$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY \
-    --set-string image.tag="$TAG" \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/)
-printf '%s\n' "$PAYMENTS_RENDER" >"$OUT/payments-capability.yaml"
-# Both keys are asserted by PLACEMENT and not by presence, because §15.4 puts
-# them in different Kinds and a global grep proves neither: the address would
-# satisfy one that moved it into the pod environment, and the credential would
-# satisfy one that rendered it as a literal. A gate watching only the name
-# stops covering the thing it was added for the moment the value moves.
-check 'payments: Payments__Channels__default__BaseUrl is in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Payments__Channels__default__BaseUrl: "https:\/\/psp\.example\.invalid\/"$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/payments-capability.yaml"
-check 'payments: Payments__DefaultChannel names the channel the two keys configure'     awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Payments__DefaultChannel: "default"$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/payments-capability.yaml"
-check 'payments: Payments__Channels__default__ApiKey comes from a secretKeyRef, not a literal' \
-    awk '/^ *- name: Payments__Channels__default__ApiKey$/ { at = NR }
-         at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
-         vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/payments-capability.yaml"
-check 'payments: no ConfigMap carries Payments__Channels__default__ApiKey' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /Payments__Channels__default__ApiKey/ { found = 1 }
-         END { exit found ? 1 : 0 }' "$OUT/payments-capability.yaml"
-# ADR-241's notification secrets are optional references: a channel that sends
-# no notification states none, and the host then refuses every delivery. Each
-# is asserted by placement as the key above is, and by absence when unstated.
-check 'payments: with no notification secret stated, none is rendered' \
-    test "$(count 'NotificationSecret' "$OUT/payments-capability.yaml")" = 0
-"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
-    --set-string paymentProvider.notificationSecretRef.name=payments-provider \
-    --set-string paymentProvider.notificationSecretRef.key=notification-secret \
-    >"$OUT/payments-notification.yaml"
-check 'payments: the notification secret comes from a secretKeyRef' \
-    secret_ref "$OUT/payments-notification.yaml" Payments__Channels__default__NotificationSecret
-check 'payments: the previous secret is not rendered until it is stated' \
-    test "$(count 'NotificationSecretPrevious' "$OUT/payments-notification.yaml")" = 0
-"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
-    --set-string paymentProvider.notificationSecretRef.name=payments-provider \
-    --set-string paymentProvider.notificationSecretRef.key=notification-secret \
-    --set-string paymentProvider.notificationSecretPreviousRef.name=payments-provider \
-    --set-string paymentProvider.notificationSecretPreviousRef.key=notification-secret-previous \
-    >"$OUT/payments-rotation.yaml"
-check 'payments: mid-rotation, the previous secret comes from a secretKeyRef too' \
-    secret_ref "$OUT/payments-rotation.yaml" Payments__Channels__default__NotificationSecretPrevious
-check 'payments: mid-rotation, the current secret is still rendered' \
-    secret_ref "$OUT/payments-rotation.yaml" Payments__Channels__default__NotificationSecret
-check 'payments: no ConfigMap carries a notification secret' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /NotificationSecret/ { found = 1 }
-         END { exit found ? 1 : 0 }' "$OUT/payments-rotation.yaml"
-# The map: every channel is rendered under its own name, and the flat keys are
-# refused beside it rather than guessed at. The set is two channels on two
-# ports, the first with every optional key and the second with none.
-CHANNELS='{"card":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"card-psp","key":"api-key"},"notificationSecretRef":{"name":"card-psp","key":"notification-secret"},"returnUrl":"https://shop.example.invalid/back","description":"Card","locale":"en"},"wallet":{"baseUrl":"https://wallet.example.invalid:8443/","apiKeySecretRef":{"name":"wallet-psp","key":"api-key"}}}'
-render_policy payments "$OUT/payments-channels-policy.yaml" \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card
-"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card \
-    >"$OUT/payments-channels.yaml"
-check 'payments: Payments__DefaultChannel names the channel the map chose' \
-    in_configmap "$OUT/payments-channels.yaml" '^ *Payments__DefaultChannel: "card"$'
-check 'payments: each channel in the map has its address in the ConfigMap' \
-    test "$(grep -c 'Payments__Channels__\(card\|wallet\)__BaseUrl: "https://' "$OUT/payments-channels.yaml")" = 2
-check 'payments: ReturnUrl, Description and Locale are in the ConfigMap under their channel' \
-    test "$(grep -c 'Payments__Channels__card__\(ReturnUrl\|Description\|Locale\): "' "$OUT/payments-channels.yaml")" = 3
-check 'payments: a channel that states no optional key renders none' \
-    test "$(count 'Payments__Channels__wallet__\(ReturnUrl\|Description\|Locale\)' "$OUT/payments-channels.yaml")" = 0
-check 'payments: each channel has its own key from a secretKeyRef' \
-    bash -c "$(declare -f secret_ref); secret_ref \"$OUT/payments-channels.yaml\" Payments__Channels__card__ApiKey && secret_ref \"$OUT/payments-channels.yaml\" Payments__Channels__wallet__ApiKey"
-check 'payments: the notification secret is rendered for the channel that states it' \
-    secret_ref "$OUT/payments-channels.yaml" Payments__Channels__card__NotificationSecret
-check 'payments: and for no other' \
-    test "$(count 'Payments__Channels__wallet__NotificationSecret' "$OUT/payments-channels.yaml")" = 0
-check 'payments: the map renders no channel named default' \
-    test "$(count 'Payments__Channels__default__' "$OUT/payments-channels.yaml")" = 0
-check 'payments: the fence opens the port of every channel' \
-    test "$(egress_ports "$OUT/payments-channels-policy.yaml" "$(peer_pattern paymentProvider)")" = '443 8443'
-# ADR-125: the rollout holds the two releases to one map, so the worker's chart
-# must render it as the API's does, every key and every reference.
-"$HELM" template payments-worker "$CHARTS_DIR/payments-worker" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.defaultChannel=card \
-    >"$OUT/payments-worker-channels.yaml"
-payment_settings() { grep -A4 '^ *\(- name: \)\{0,1\}Payments__' "$1" | grep 'Payments__\|psp"\|key: '; }
-check 'payments-worker: the map renders the settings and references the payments chart renders' \
-    test "$(payment_settings "$OUT/payments-worker-channels.yaml")" = "$(payment_settings "$OUT/payments-channels.yaml")"
-check 'payments-worker: and that comparison reads both channels, keys included' \
-    test "$(payment_settings "$OUT/payments-worker-channels.yaml" | grep -c 'BaseUrl\|ApiKey')" = 4
-refuses_chart payments 'payments: the map beside the flat address is refused' \
-    'paymentProvider.channels is stated beside' \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/
-refuses_chart payments 'payments: the map with no default channel is refused' \
-    'paymentProvider.defaultChannel is required' \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl=
-refuses_chart payments 'payments: a default channel the map does not hold is refused' \
-    'which paymentProvider.channels does not hold' \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=cheque
-refuses_chart payments 'payments: a default channel with no map is refused' \
-    'paymentProvider.defaultChannel is stated with no paymentProvider.channels' \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ --set-string paymentProvider.defaultChannel=card
-refuses_chart payments 'payments: a channel name holding the configuration separator is refused' \
-    'which the host or its configuration keys would refuse' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"a__b":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}' \
-    --set-string paymentProvider.defaultChannel=a__b
-refuses_chart payments 'payments: two channel names that differ only in case are refused' \
-    'differs from it only in case' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"baseUrl":"https://a.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}},"Card":{"baseUrl":"https://b.example.invalid/","apiKeySecretRef":{"name":"s","key":"k"}}}' \
-    --set-string paymentProvider.defaultChannel=card
-refuses_chart payments 'payments: a channel with no address is refused' \
-    'paymentProvider.channels.card.baseUrl is required' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"apiKeySecretRef":{"name":"s","key":"k"}}}' \
-    --set-string paymentProvider.defaultChannel=card
-refuses_chart payments 'payments: a channel with no key reference is refused' \
-    'paymentProvider.channels.card.apiKeySecretRef.name is required' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"card":{"baseUrl":"https://psp.example.invalid/"}}' \
-    --set-string paymentProvider.defaultChannel=card
-# ADR-271: a channel collected on delivery is its kind and its notification
-# secret. It dials nobody, so beside the two above it opens no port, and alone
-# it leaves the fence with no provider rule at all.
-ON_DELIVERY='{"kind":"on-delivery","notificationSecretRef":{"name":"cash","key":"notification-secret"}}'
-"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    --set-json "paymentProvider.channels=${CHANNELS%\}},\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
-    --set-string paymentProvider.defaultChannel=cash >"$OUT/payments-on-delivery.yaml"
-check 'payments: a channel collected on delivery has its kind in the ConfigMap' \
-    in_configmap "$OUT/payments-on-delivery.yaml" '^ *Payments__Channels__cash__Kind: "on-delivery"$'
-check 'payments: and its notification secret from a secretKeyRef' \
-    secret_ref "$OUT/payments-on-delivery.yaml" Payments__Channels__cash__NotificationSecret
-check 'payments: and neither an address nor a key' \
-    test "$(count 'Payments__Channels__cash__\(BaseUrl\|ApiKey\)' "$OUT/payments-on-delivery.yaml")" = 0
-check 'payments: a channel with a provider renders no kind' \
-    test "$(count 'Payments__Channels__\(card\|wallet\)__Kind' "$OUT/payments-on-delivery.yaml")" = 0
-# ADR-435: a channel kept for its open payments alone is still rendered whole,
-# beside a setting only a channel that states it carries.
-RETIRING="${CHANNELS%\}\}},\"offered\":false}}"
-renders_retiring() {
-    local chart="$1"
-    "$HELM" template "$chart" "$CHARTS_DIR/$chart" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-        --set-json "paymentProvider.channels=$RETIRING" --set-string paymentProvider.baseUrl= \
-        --set-string paymentProvider.defaultChannel=card >"$OUT/$chart-retiring.yaml"
-    check "$chart: a channel that is not offered says so in the ConfigMap" \
-        in_configmap "$OUT/$chart-retiring.yaml" '^ *Payments__Channels__wallet__Offered: "false"$'
-    check "$chart: and keeps its address" \
-        in_configmap "$OUT/$chart-retiring.yaml" '^ *Payments__Channels__wallet__BaseUrl: "https://'
-    check "$chart: a channel that states nothing of it renders nothing of it" \
-        test "$(count 'Payments__Channels__card__Offered' "$OUT/$chart-retiring.yaml")" = 0
-}
-renders_retiring payments
-renders_retiring payments-worker
-refuses_chart payments 'payments: a default channel that is not offered is refused' \
-    'paymentProvider.channels.wallet.offered is false' \
-    --set-json "paymentProvider.channels=$RETIRING" --set-string paymentProvider.baseUrl= \
-    --set-string paymentProvider.defaultChannel=wallet
-refuses_chart payments 'payments: an offered setting that is no boolean is refused' \
-    'paymentProvider.channels.wallet.offered is no,' \
-    --set-json "paymentProvider.channels=${RETIRING/false/\"no\"}" --set-string paymentProvider.baseUrl= \
-    --set-string paymentProvider.defaultChannel=card
-render_policy payments "$OUT/payments-on-delivery-beside.yaml" \
-    --set-json "paymentProvider.channels=${CHANNELS%\}},\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
-    --set-string paymentProvider.defaultChannel=cash
-check 'payments: the fence opens the ports of the channels that dial and no other' \
-    test "$(egress_ports "$OUT/payments-on-delivery-beside.yaml" "$(peer_pattern paymentProvider)")" = '443 8443'
-render_policy payments "$OUT/payments-on-delivery-alone.yaml" \
-    --set-json "paymentProvider.channels={\"cash\":$ON_DELIVERY}" --set-string paymentProvider.baseUrl= \
-    --set-string paymentProvider.defaultChannel=cash
-check 'payments: a host whose one channel is collected on delivery opens no provider port' \
-    test -z "$(egress_ports "$OUT/payments-on-delivery-alone.yaml" "$(peer_pattern paymentProvider)")"
-refuses_chart payments 'payments: a kind that is not on-delivery is refused' \
-    'paymentProvider.channels.cash.kind is not' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"cash":{"kind":"courier","notificationSecretRef":{"name":"s","key":"k"}}}' \
-    --set-string paymentProvider.defaultChannel=cash
-refuses_chart payments 'payments: an address on a channel collected on delivery is refused' \
-    'paymentProvider.channels.cash.baseUrl is stated' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"cash":{"kind":"on-delivery","baseUrl":"https://psp.example.invalid/","notificationSecretRef":{"name":"s","key":"k"}}}' \
-    --set-string paymentProvider.defaultChannel=cash
-refuses_chart payments 'payments: a channel collected on delivery with no notification secret is refused' \
-    'paymentProvider.channels.cash.notificationSecretRef is required' \
-    --set-string paymentProvider.baseUrl= --set-json 'paymentProvider.channels={"cash":{"kind":"on-delivery"}}' \
-    --set-string paymentProvider.defaultChannel=cash
-refuses_chart catalog 'a channel map with the capability off is refused by the library' \
-    'paymentProvider.enabled is false but a paymentProvider setting is set' \
-    --set-json "paymentProvider.channels=$CHANNELS" --set-string paymentProvider.baseUrl=
-# ADR-241: what delivers a channel's notifications is not the gateway, so the
-# deployment names it beside the gateway and the fence admits both by name.
-render_policy payments "$OUT/payments-ingress.yaml" \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
-    --set-json 'networkPolicy.ingressFrom=[{"workload":"gateway","port":"http"},{"workload":"psp-connector","port":"http"}]'
-check 'payments: a second ingress workload is admitted beside the gateway' \
-    test "$(grep -c 'app.kubernetes.io/name: \(gateway\|psp-connector\)$' "$OUT/payments-ingress.yaml")" = 2
-refuses_chart catalog 'a notification secret reference with the capability off is refused by the library' \
-    'paymentProvider.enabled is false but a paymentProvider setting is set' \
-    --set paymentProvider.notificationSecretRef.name=psp --set paymentProvider.notificationSecretRef.key=key
-if "$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string image.tag="$TAG" >/dev/null 2>&1; then
-    fail 'payments: rendered with no paymentProvider.baseUrl; a deploy that forgot it must fail here, not at start'
-fi
-# Two guards, and each is held by its own message so that neither can stand in for the other. The library's
-# coherence guard refuses a setting while the capability is off, and is the only refusal on every chart but
-# payments, which renders it first; capabilities.yaml refuses the switch itself, whatever else is set, once
-# nothing is left set for the library to refuse.
-refuses_chart payments 'payments: an address with the capability off is refused by the library guard' \
-    'paymentProvider.enabled is false but a paymentProvider setting is set' \
-    --set paymentProvider.enabled=false --set paymentProvider.apiKeySecretRef=null \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/
-refuses_chart payments 'payments: the capability off and cleared is refused by the chart' \
-    'paymentProvider.enabled is false on the payments chart' \
-    --set paymentProvider.enabled=false --set paymentProvider.apiKeySecretRef=null \
-    --set-string paymentProvider.baseUrl=
-refuses_chart catalog 'a paymentProvider address with the capability off is refused by the library' \
-    'paymentProvider.enabled is false but a paymentProvider setting is set' \
-    --set-string paymentProvider.baseUrl=https://psp.example.invalid/
-refuses_chart catalog 'a paymentProvider key reference with the capability off is refused by the library' \
-    'paymentProvider.enabled is false but a paymentProvider setting is set' \
-    --set paymentProvider.apiKeySecretRef.name=psp-key --set paymentProvider.apiKeySecretRef.key=key
 
 # --------------------------------------------------------------------------
 section "ADR-153's model provider is a capability of one release, and each key is placed"
@@ -1358,7 +956,7 @@ for chart in $SERVICE_CHARTS; do
         check "$chart reports its host's own service name" test "$(count 'OTEL_SERVICE_NAME' "$OUT/$chart.yaml")" -eq 0
     fi
 done
-refuses_chart catalog 'a service name that is not one fails the render' \
+refuses_chart web-bff 'a service name that is not one fails the render' \
     'observability.telemetryName is "web bff", which is not a service name' --set-string 'observability.telemetryName=web bff'
 
 # ADR-224: every pod states the name and track its telemetry is filed under, for the deployed collector to write
@@ -1378,18 +976,18 @@ for chart in $SERVICE_CHARTS; do
     check "$chart's pods state the stable track for the collector" test "$tracked" -eq "$deployments"
 done
 check 'the pods'"'"' service names were read from Deployments' \
-    test "$(count '^kind: Deployment$' "$OUT/catalog.yaml")" -gt 0
+    test "$(count '^kind: Deployment$' "$OUT/web-bff.yaml")" -gt 0
 for chart in $LADDER_CHARTS; do
     check "$chart's canary pods state the canary track for the collector" \
         grep -q '^        resource.opentelemetry.io/deployment.track: "canary"$' "$OUT/$chart.canary.yaml"
     check "$chart's canary pods state no stable track" test \
         "$(count 'resource.opentelemetry.io/deployment.track: "stable"' "$OUT/$chart.canary.yaml")" -eq 0
 done
-refuses_chart catalog 'a chart that states no host service name fails the render' \
+refuses_chart web-bff 'a chart that states no host service name fails the render' \
     'observability.serviceName is required' --set observability.serviceName=null
-refuses_chart catalog 'a host service name that is not one fails the render' \
-    'observability.serviceName is "Catalog Api", which is not a service name' \
-    --set-string 'observability.serviceName=Catalog Api'
+refuses_chart web-bff 'a host service name that is not one fails the render' \
+    'observability.serviceName is "Web Bff", which is not a service name' \
+    --set-string 'observability.serviceName=Web Bff'
 
 # --------------------------------------------------------------------------
 section "ADR-106's object store is a capability of the charts that sign or attach an upload, and each key is placed"
@@ -1438,23 +1036,13 @@ for chart in $SERVICE_CHARTS; do
         grep -q '^ *ProductImages__Store__PathStyle: "true"$' "$OUT/$chart-path-style.yaml"
 done
 
-# The public base is the product service's alone (§10.8): stored there, and read by nothing in the BFF.
-check 'catalog: ProductImages__Store__PublicBaseUrl is in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *ProductImages__Store__PublicBaseUrl: "https:\/\/images\.example\.com"$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/catalog-object-store.yaml"
 check 'web-bff: no ConfigMap carries ProductImages__Store__PublicBaseUrl' \
     awk '/^kind: ConfigMap$/ { in_cm = 1 }
          /^---$/ { in_cm = 0 }
          in_cm && /ProductImages__Store__PublicBaseUrl/ { found = 1 }
          END { exit found ? 1 : 0 }' "$OUT/web-bff-object-store.yaml"
-refuses_chart catalog 'a cleared public base fails the render' \
-    'objectStore.publicBaseUrl is required' --set-string 'objectStore.publicBaseUrl='
-refuses_chart catalog 'a plain-HTTP public base fails the render' \
-    'HTTPS address this chart will accept' --set-string 'objectStore.publicBaseUrl=http://images.example.invalid'
 refuses_chart web-bff 'a public base on the BFF fails the render' \
-    'objectStore.publicBaseUrl is set on a chart that is not catalog' \
+    'objectStore.publicBaseUrl is set on a chart that' \
     --set-string 'objectStore.publicBaseUrl=https://images.example.invalid'
 
 # ADR-117's app list (§10.10), which the BFF binds as PushOptions: each app is a pair of keys, the chart ships
@@ -1475,650 +1063,6 @@ refuses_chart web-bff 'a push platform outside fcm and apns fails the render' \
     --set-string 'push.apps[0].appId=com.example.shop' --set-string 'push.apps[0].platform=gcm'
 refuses_chart web-bff 'a push app with no app id fails the render' \
     'appId is required' --set-string 'push.apps[0].platform=fcm'
-
-# --------------------------------------------------------------------------
-section "Shipping's chart declares its capabilities, and each is required"
-# --------------------------------------------------------------------------
-# Shipping's host reads every key below before it will start (§15.4), so each
-# state that renders cleanly here is a pod that never starts. Asserted by
-# placement and not by presence: §15.4 puts the credential in a Secret and the
-# addresses, the windows and the give-up age in Config, and a global grep
-# proves neither.
-SHIPPING_RENDER=$("$HELM" template shipping "$CHARTS_DIR/shipping" $NETPOL_OVERLAY \
-    --set-string image.tag="$TAG" $(overlay_for shipping))
-printf '%s\n' "$SHIPPING_RENDER" >"$OUT/shipping-capability.yaml"
-
-check 'shipping: Carrier__BaseUrl is in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Carrier__BaseUrl: "https:\/\/carrier\.example\.invalid\/"$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/shipping-capability.yaml"
-check 'shipping: AddressSource__BaseUrl is in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *AddressSource__BaseUrl: / { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/shipping-capability.yaml"
-check 'shipping: both jurisdiction windows are in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Jurisdiction__[A-Za-z]+Retention: / { n++ }
-         END { exit n == 2 ? 0 : 1 }' "$OUT/shipping-capability.yaml"
-check 'shipping: the give-up age is in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Fulfilment__GiveUpAge: "3\.00:00:00"$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/shipping-capability.yaml"
-check 'shipping: Carrier__ApiKey comes from a secretKeyRef, not a literal' \
-    awk '/^ *- name: Carrier__ApiKey$/ { at = NR }
-         at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
-         vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/shipping-capability.yaml"
-check 'shipping: no ConfigMap carries Carrier__ApiKey' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /Carrier__ApiKey/ { found = 1 }
-         END { exit found ? 1 : 0 }' "$OUT/shipping-capability.yaml"
-
-refuses_chart shipping 'a cleared carrier address fails the render' \
-    'carrier.baseUrl is required' --set-string 'carrier.baseUrl='
-refuses_chart shipping 'a plain-HTTP carrier address fails the render' \
-    'HTTPS address this chart will accept' \
-    --set-string 'carrier.baseUrl=http://carrier.example.invalid/'
-refuses_chart shipping 'a carrier setting with the capability off fails the render' \
-    'but a carrier setting is set' --set carrier.enabled=false
-refuses_chart shipping 'the carrier capability off and cleared fails the render' \
-    'carrier.enabled is false on the shipping chart' \
-    --set carrier.enabled=false --set carrier.apiKeySecretRef=null \
-    --set-string 'carrier.baseUrl='
-refuses_chart shipping 'a cleared address source fails the render' \
-    'addressSource.baseUrl is required' --set-string 'addressSource.baseUrl='
-refuses_chart shipping 'an address source that is not an address fails the render' \
-    'not an address this chart will accept' --set-string 'addressSource.baseUrl=ordering-api:8081'
-refuses_chart shipping 'an address source carrying credentials fails the render' \
-    'not an address this chart will accept' \
-    --set-string 'addressSource.baseUrl=http://u:p@ordering-api:8081'
-refuses_chart shipping 'an address source with a wildcard host fails the render' \
-    'not an address this chart will accept' --set-string 'addressSource.baseUrl=http://*.ordering:8081'
-refuses_chart shipping 'an address source on a port past 65535 fails the render' \
-    'outside 1-65535' --set-string 'addressSource.baseUrl=http://ordering-api:80810'
-refuses_chart shipping 'an address source with the capability off fails the render' \
-    'but addressSource.baseUrl is set' --set addressSource.enabled=false
-refuses_chart shipping 'the address source off and cleared fails the render' \
-    'addressSource.enabled is false on the shipping chart' \
-    --set addressSource.enabled=false --set-string 'addressSource.baseUrl='
-refuses_chart shipping 'a cleared retention window fails the render' \
-    'jurisdiction.addressRetention is required' \
-    --set-string 'jurisdiction.addressRetention='
-refuses_chart shipping 'a retention window that is not a TimeSpan fails the render' \
-    'not a TimeSpan this chart will accept' \
-    --set-string 'jurisdiction.trackingRetention=90 days'
-refuses_chart shipping 'a retention window counted in hours past 23 fails the render' \
-    'not a TimeSpan this chart will accept' \
-    --set-string 'jurisdiction.addressRetention=72:00:00'
-refuses_chart shipping 'a jurisdiction the capability is off for fails the render' \
-    'but a jurisdiction setting is set' --set jurisdiction.enabled=false
-refuses_chart shipping 'the jurisdiction off and cleared fails the render' \
-    'jurisdiction.enabled is false on the shipping chart' \
-    --set jurisdiction.enabled=false --set-string 'jurisdiction.addressRetention=' \
-    --set-string 'jurisdiction.trackingRetention='
-refuses_removed shipping jurisdiction.trackingRetention \
-    'jurisdiction.trackingRetention is required on the shipping chart'
-refuses_chart shipping 'client credentials off with a client id fails the render' \
-    'identity.clientCredentials is false but identity.clientId is set' \
-    --set identity.clientCredentials=false
-refuses_chart shipping 'client credentials off and cleared fails the render' \
-    'identity.clientCredentials is false on the shipping chart' \
-    --set identity.clientCredentials=false --set-string 'identity.clientId='
-refuses_chart shipping 'a cleared give-up age fails the render' \
-    'fulfilment.giveUpAge is required' --set-string 'fulfilment.giveUpAge='
-refuses_chart shipping 'a give-up age that is not a TimeSpan fails the render' \
-    'not a TimeSpan this chart will accept' --set-string 'fulfilment.giveUpAge=3 days'
-refuses_chart shipping 'a give-up age with the capability off fails the render' \
-    'but fulfilment.giveUpAge is set' --set fulfilment.enabled=false
-refuses_chart shipping 'the give-up age off and cleared fails the render' \
-    'fulfilment.enabled is false on the shipping chart' \
-    --set fulfilment.enabled=false --set-string 'fulfilment.giveUpAge='
-check 'a retention window in days-and-time form still renders' \
-    "$HELM" template shipping "$CHARTS_DIR/shipping" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for shipping) --set-string 'jurisdiction.addressRetention=1.12:30'
-
-# --------------------------------------------------------------------------
-section "Ordering's chart renders a tax table whole, and only where one is stated"
-# --------------------------------------------------------------------------
-# The host refuses at start each table refused here (ADR-337), and reads no
-# table at all as no tax, so the chart as shipped must render no key of it.
-ordering_tax() {
-    "$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-        $(overlay_for ordering) "$@"
-}
-TAX="$OUT/ordering-tax.yaml"
-TAX_KEY='^ *Ordering__Jurisdiction__Tax__'
-ordering_tax >"$TAX"
-check 'ordering: the chart as shipped renders no tax key' outside_configmap "$TAX" "$TAX_KEY"
-ordering_tax --set jurisdiction.tax.defaultCategory=standard --set jurisdiction.tax.pricesIncludeTax=false \
-    --set jurisdiction.tax.rates.standard=0.2 --set jurisdiction.tax.rates.zero-rated=0 \
-    --set-json 'jurisdiction.tax.rates.reduced=0.055' >"$TAX"
-check 'ordering: the price basis is in the ConfigMap' in_configmap "$TAX" "${TAX_KEY}PricesIncludeTax: \"false\"\$"
-check 'ordering: the default category is in the ConfigMap' \
-    in_configmap "$TAX" "${TAX_KEY}DefaultCategory: \"standard\"\$"
-check 'ordering: a rate handed over as text is in the ConfigMap' \
-    in_configmap "$TAX" "${TAX_KEY}Rates__standard: \"0[.]2\"\$"
-check 'ordering: a rate of zero is stated, not dropped' \
-    in_configmap "$TAX" "${TAX_KEY}Rates__zero-rated: \"0\"\$"
-check 'ordering: a rate handed over as a number is in the ConfigMap' \
-    in_configmap "$TAX" "${TAX_KEY}Rates__reduced: \"0[.]055\"\$"
-
-TAXED='--set jurisdiction.tax.defaultCategory=standard'
-refuses_chart ordering 'rates with no default category fail the render' \
-    'jurisdiction.tax.defaultCategory is required' --set jurisdiction.tax.rates.standard=0.2
-refuses_chart ordering 'a default category with no rate fails the render' \
-    'jurisdiction.tax.rates gives no rate' $TAXED --set jurisdiction.tax.rates.reduced=0.1
-refuses_chart ordering 'a default category with no rates at all fails the render' \
-    'jurisdiction.tax.rates gives no rate' $TAXED
-refuses_chart ordering 'a rate written as a percentage fails the render' \
-    'jurisdiction.tax.rates.standard is 20, which is not a rate' $TAXED --set jurisdiction.tax.rates.standard=20
-refuses_chart ordering 'a negative rate fails the render' \
-    'which is not a rate this chart will accept' $TAXED --set jurisdiction.tax.rates.standard=-0.1
-refuses_chart ordering 'a rate finer than the host stores fails the render' \
-    'which is not a rate this chart will accept' $TAXED --set jurisdiction.tax.rates.standard=0.1234567
-refuses_chart ordering 'a blank rate fails the render' \
-    'which is not a rate this chart will accept' $TAXED --set-string jurisdiction.tax.rates.standard=
-refuses_chart ordering 'a category with a capital fails the render' \
-    'which is not a tax category the host will accept' $TAXED \
-    --set jurisdiction.tax.rates.standard=0.2 --set jurisdiction.tax.rates.Reduced=0.1
-refuses_chart ordering 'rates that are not a map fail the render' \
-    'jurisdiction.tax.rates is not a map' $TAXED --set-string jurisdiction.tax.rates=standard
-refuses_chart ordering 'a price basis that is not a boolean fails the render' \
-    'jurisdiction.tax.pricesIncludeTax is yes' $TAXED --set jurisdiction.tax.rates.standard=0.2 \
-    --set jurisdiction.tax.pricesIncludeTax=yes
-refuses_chart ordering 'a tax table with the capability off fails the render' \
-    'but a jurisdiction setting is set' $TAXED --set jurisdiction.enabled=false
-refuses_foreign shipping 'a tax table is refused on a chart that is not Ordering' \
-    'jurisdiction.tax is set on the shipping chart' $TAXED --set jurisdiction.tax.rates.standard=0.2
-
-# --------------------------------------------------------------------------
-section "Ordering's chart renders what stands beside the goods, and only where it is stated"
-# --------------------------------------------------------------------------
-# The render refuses what the host refuses at start (ADR-345), and a spelling of
-# an amount it might misread. No block is nothing charged, so none renders a key.
-PRICING="$OUT/ordering-pricing.yaml"
-PRICING_KEY='^ *Ordering__Pricing__'
-RATED="$TAXED --set jurisdiction.tax.rates.standard=0.2"
-EUR=pricing.delivery.charges.EUR
-ordering_tax >"$PRICING"
-check 'ordering: the chart as shipped renders no pricing key' outside_configmap "$PRICING" "$PRICING_KEY"
-ordering_tax $RATED --set pricing.tipTaxCategory=standard --set pricing.delivery.taxCategory=standard \
-    --set $EUR.amount=4.90 --set-json "$EUR.waivedAbove=50.5" --set pricing.delivery.charges.KZT.amount=0 >"$PRICING"
-check "ordering: a charge handed over as text is in the ConfigMap" \
-    in_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__EUR__Amount: \"4[.]90\"\$"
-check 'ordering: a threshold handed over as a number is in the ConfigMap' \
-    in_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__EUR__WaivedAbove: \"50[.]5\"\$"
-check 'ordering: a currency delivered to for nothing is stated, not dropped' \
-    in_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__KZT__Amount: \"0\"\$"
-check 'ordering: a charge with no threshold renders none' \
-    outside_configmap "$PRICING" "${PRICING_KEY}Delivery__Charges__KZT__WaivedAbove"
-check "ordering: delivery's tax category is in the ConfigMap" \
-    in_configmap "$PRICING" "${PRICING_KEY}Delivery__TaxCategory: \"standard\"\$"
-check "ordering: a tip's tax category is in the ConfigMap" \
-    in_configmap "$PRICING" "${PRICING_KEY}TipTaxCategory: \"standard\"\$"
-
-refuses_chart ordering 'a charge with no amount fails the render' \
-    "$EUR.amount is required" --set $EUR.waivedAbove=50
-refuses_chart ordering 'a negative charge fails the render' \
-    "$EUR.amount is -1, which is not an amount" --set $EUR.amount=-1
-refuses_chart ordering 'a charge finer than the host stores fails the render' \
-    "$EUR.amount is 4.90001, which is not an amount" --set $EUR.amount=4.90001
-refuses_chart ordering 'a charge YAML prints with an exponent fails the render' \
-    "$EUR.amount is 1e+06, which is not an amount" --set-json $EUR.amount=1000000
-refuses_chart ordering 'a blank threshold fails the render' \
-    "$EUR.waivedAbove is , which is not an amount" --set $EUR.amount=5 --set-string $EUR.waivedAbove=
-refuses_chart ordering 'a charge that is not a map fails the render' \
-    "$EUR is not a map" --set $EUR=5
-refuses_chart ordering 'charges that are not a map fail the render' \
-    'pricing.delivery.charges is not a map' --set-string pricing.delivery.charges=EUR
-refuses_chart ordering 'a currency in lower case fails the render' \
-    'which is not a currency' --set pricing.delivery.charges.eur.amount=5
-refuses_chart ordering 'a delivery category the tax table lacks fails the render' \
-    'pricing.delivery.taxCategory is "reduced"' $RATED --set pricing.delivery.taxCategory=reduced
-refuses_chart ordering 'a tip category with no tax table fails the render' \
-    'pricing.tipTaxCategory is "standard"' --set pricing.tipTaxCategory=standard
-refuses_foreign shipping 'a delivery charge is refused on a chart that is not Ordering' \
-    'pricing is set on the shipping chart' --set $EUR.amount=5
-
-# ADR-347's pricing service: the chart ships no address, so it renders no key, no Secret reference and no egress, and
-# one stated renders all three. The rollout holds the address empty (ADR-348), which canary.py's own suite reads.
-SERVICE='--set-string pricing.service.baseUrl=https://pricing.example.invalid/'
-PRICED="$OUT/ordering-pricing-service.yaml"
-ordering_tax >"$PRICING"
-check 'ordering: the chart as shipped mounts no pricing key' sh -c '! grep -q "Ordering__Pricing__ApiKey" "$0"' "$PRICING"
-check 'ordering: the chart as shipped opens no egress to a pricing service' \
-    sh -c '! grep -q "10.86.0.0/16" "$0"' "$PRICING"
-ordering_tax $SERVICE $RATED --set pricing.tipTaxCategory=standard >"$PRICED"
-check 'ordering: a pricing service renders the mode that asks it' \
-    in_configmap "$PRICED" "${PRICING_KEY}Mode: \"External\"\$"
-check 'ordering: a pricing service renders its address' \
-    in_configmap "$PRICED" "${PRICING_KEY}BaseUrl: \"https://pricing.example.invalid/\"\$"
-check "ordering: a tip's tax category stands beside a pricing service" \
-    in_configmap "$PRICED" "${PRICING_KEY}TipTaxCategory: \"standard\"\$"
-check "ordering: the pricing service's key is a Secret reference" \
-    sh -c 'grep -q "name: Ordering__Pricing__ApiKey" "$0" && grep -q "name: \"ordering-pricing\"" "$0"' "$PRICED"
-check "ordering: no ConfigMap carries the pricing service's key" outside_configmap "$PRICED" "${PRICING_KEY}ApiKey"
-policy_of "$PRICED" >"$OUT/ordering-pricing-service.policy.yaml"
-check 'ordering: the pricing service is an egress rule to the stated peer on 443' \
-    test "$(egress_ports "$OUT/ordering-pricing-service.policy.yaml" 'cidr: 10.86.0.0/16$')" = 443
-ordering_tax --set-string pricing.service.baseUrl=https://pricing.example.invalid:8443/ >"$PRICED"
-policy_of "$PRICED" >"$OUT/ordering-pricing-service.policy.yaml"
-check 'ordering: a pricing service on another port opens that port' \
-    test "$(egress_ports "$OUT/ordering-pricing-service.policy.yaml" 'cidr: 10.86.0.0/16$')" = 8443
-refuses_chart ordering 'a plain-HTTP pricing service fails the render' \
-    'HTTPS address this chart will accept' --set-string pricing.service.baseUrl=http://pricing.example.invalid/
-refuses_chart ordering 'a pricing service beside a delivery charge fails the render' \
-    'pricing.service.baseUrl names a pricing service beside pricing.delivery' $SERVICE --set $EUR.amount=5
-refuses_chart ordering "a pricing service beside delivery's tax category fails the render" \
-    'pricing.service.baseUrl names a pricing service beside pricing.delivery' $SERVICE $RATED \
-    --set pricing.delivery.taxCategory=standard
-refuses_chart ordering 'a pricing service with no egress peer stated fails the render' \
-    'networkPolicy.pricing.to is required' $SERVICE --set networkPolicy.pricing.to=null
-refuses_chart ordering 'a pricing service with no Secret named fails the render' \
-    'pricing.service.apiKeySecretRef.name is required' $SERVICE --set pricing.service.apiKeySecretRef=null
-refuses_foreign shipping 'a pricing service is refused on a chart that is not Ordering' \
-    'pricing is set on the shipping chart' $SERVICE
-
-# --------------------------------------------------------------------------
-section "Privacy's chart declares its holders and service level, and both are required"
-# --------------------------------------------------------------------------
-# PrivacyOptions is validated at start (ADR-092), so each state that renders
-# cleanly here is a pod that never starts. Config and not Secret: neither value
-# is a credential (§15.4).
-
-# The cases set the two keys, so the overlay is passed without them: Helm
-# applies every --set-string after every --set, so a whole overlay would win.
-privacy_overlay() {
-    field privacy overlay | awk 'index($0, "privacy.responders=") != 1 && index($0, "privacy.completionSlo=") != 1' |
-        sed 's/^/--set-string /' | tr '
-' ' '
-}
-privacy_render() {
-    "$HELM" template privacy "$CHARTS_DIR/privacy" $NETPOL_OVERLAY --set-string image.tag="$TAG"         $(privacy_overlay) "$@"
-}
-privacy_refuses() {
-    # privacy_refuses <label> <needle> <helm args...>
-    local label="$1" needle="$2"
-    shift 2
-    if privacy_render "$@" >"$OUT/privacy-bad.txt" 2>&1; then
-        fail "$label — it rendered instead"
-    else
-        check "$label" grep -q "$needle" "$OUT/privacy-bad.txt"
-    fi
-}
-# The set a deployment passes is the services that erase, and nothing else.
-# ResponderCoverageTests holds this line to the source, so a holder added
-# there fails that test until it is added here.
-PRIVACY_HOLDERS='ordering,payments,shipping,notifications,bff,receipts'
-PRIVACY_HOLDER_COUNT=$(awk -F, '{ print NF }' <<<"$PRIVACY_HOLDERS")
-PRIVACY_SLO='--set-string privacy.completionSlo=30.00:00:00'
-privacy_render --set "privacy.responders={$PRIVACY_HOLDERS}" $PRIVACY_SLO     >"$OUT/privacy-capability.yaml"
-
-check 'privacy: every holder is in the ConfigMap, one indexed key each'     awk -v want="$PRIVACY_HOLDER_COUNT" '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Privacy__Responders__[0-9]+: "[a-z]+"$/ { n++ }
-         END { exit n == want ? 0 : 1 }' "$OUT/privacy-capability.yaml"
-check 'privacy: the service level is in the ConfigMap'     awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Privacy__CompletionSlo: "30\.00:00:00"$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$OUT/privacy-capability.yaml"
-
-privacy_refuses 'no holder fails the render'     'privacy.responders must name at least one holder' --set-string 'privacy.responders=' $PRIVACY_SLO
-privacy_refuses 'a holder named with a capital fails the render'     'not a holder name the host will accept' --set 'privacy.responders={Ordering}' $PRIVACY_SLO
-privacy_refuses 'a holder named with a leading hyphen fails the render'     'not a holder name the host will accept' --set 'privacy.responders={-ordering}' $PRIVACY_SLO
-privacy_refuses 'a holder named twice fails the render'     'names "ordering" twice' --set 'privacy.responders={ordering,ordering}' $PRIVACY_SLO
-privacy_refuses 'holders that are not a list fail the render'     'is not a list' --set-string 'privacy.responders=ordering' $PRIVACY_SLO
-privacy_refuses 'a cleared service level fails the render'     'privacy.completionSlo is required' --set 'privacy.responders={ordering}'     --set-string 'privacy.completionSlo='
-privacy_refuses 'a service level that is not a TimeSpan fails the render'     'not a TimeSpan this chart will accept' --set 'privacy.responders={ordering}'     --set-string 'privacy.completionSlo=30 days'
-privacy_refuses 'a service level removed outright fails the render'     'privacy.completionSlo is required' --set 'privacy.responders={ordering}'     --set privacy.completionSlo=null
-privacy_refuses 'a privacy setting with the capability off fails the render'     'but a privacy setting is set' --set privacy.enabled=false     --set 'privacy.responders={ordering}' $PRIVACY_SLO
-privacy_refuses 'the privacy capability off and cleared fails the render'     'privacy.enabled is false on the privacy chart'     --set privacy.enabled=false --set-string 'privacy.responders=' --set-string 'privacy.completionSlo='
-refuses_foreign ordering 'the holder set is refused on a chart that is not Privacy'     'privacy.enabled is true on the ordering chart'     --set privacy.enabled=true --set 'privacy.responders={ordering}'     --set-string privacy.completionSlo=30.00:00:00
-
-# A worker's holders and their retention limit (ADR-287): shipped empty, which
-# renders neither key, and the limit required once a holder is named.
-check 'privacy: the chart as shipped names no worker holder and no limit' \
-    outside_configmap "$OUT/privacy-capability.yaml" '^ *Privacy__Worker'
-PRIVACY_WORKERS="$OUT/privacy-workers.yaml"
-privacy_render --set 'privacy.responders={ordering}' $PRIVACY_SLO \
-    --set 'privacy.workerResponders={payroll,rota}' \
-    --set-string privacy.workerRetentionLimit=2190.00:00:00 >"$PRIVACY_WORKERS"
-check 'privacy: each worker holder is in the ConfigMap, one indexed key each' \
-    in_configmap "$PRIVACY_WORKERS" '^ *Privacy__WorkerResponders__1: "rota"$'
-check 'privacy: the worker retention limit is in the ConfigMap' \
-    in_configmap "$PRIVACY_WORKERS" '^ *Privacy__WorkerRetentionLimit: "2190\.00:00:00"$'
-privacy_render --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll}' \
-    --set-string privacy.workerRetentionLimit=00:00:00 >"$OUT/privacy-workers-zero.yaml"
-check 'privacy: a zero limit is stated, not defaulted' \
-    in_configmap "$OUT/privacy-workers-zero.yaml" '^ *Privacy__WorkerRetentionLimit: "00:00:00"$'
-privacy_refuses 'a worker holder with no limit fails the render' 'privacy.workerRetentionLimit is required' \
-    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll}'
-privacy_refuses 'a worker limit with no worker holder fails the render' 'names nobody it is for' \
-    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set-string privacy.workerRetentionLimit=30.00:00:00
-privacy_refuses 'a worker holder named with a capital fails the render' 'privacy.workerResponders\[0\] is "Payroll"' \
-    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={Payroll}' \
-    --set-string privacy.workerRetentionLimit=30.00:00:00
-privacy_refuses 'a worker holder named twice fails the render' 'privacy.workerResponders names "payroll" twice' \
-    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll,payroll}' \
-    --set-string privacy.workerRetentionLimit=30.00:00:00
-privacy_refuses 'worker holders that are not a list fail the render' 'privacy.workerResponders is not a list' \
-    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set-string privacy.workerResponders=payroll \
-    --set-string privacy.workerRetentionLimit=30.00:00:00
-privacy_refuses 'a worker limit that is not a TimeSpan fails the render' 'not a TimeSpan this chart will accept' \
-    --set 'privacy.responders={ordering}' $PRIVACY_SLO --set 'privacy.workerResponders={payroll}' \
-    --set-string 'privacy.workerRetentionLimit=6 years'
-privacy_refuses 'a worker holder with the capability off fails the render' 'but a privacy setting is set' \
-    --set privacy.enabled=false --set-string 'privacy.responders=' --set-string 'privacy.completionSlo=' \
-    --set 'privacy.workerResponders={payroll}'
-
-# --------------------------------------------------------------------------
-section "Notifications' chart declares its capabilities, and each is required"
-# --------------------------------------------------------------------------
-# The worker reads every key below before it will start (§15.4), so each state
-# that renders cleanly here is a pod that never starts. Asserted by placement:
-# §15.4 puts the relay's password in a Secret and every other key in Config.
-N="$OUT/notifications-capability.yaml"
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY \
-    --set-string image.tag="$TAG" $(overlay_for notifications) >"$N"
-
-check 'notifications: the relay host is in the ConfigMap' in_configmap "$N" '^ *Mail__Host: "relay[.]example[.]invalid"$'
-check 'notifications: the submission port is in the ConfigMap' in_configmap "$N" '^ *Mail__Port: "587"$'
-check 'notifications: the sender is in the ConfigMap' \
-    in_configmap "$N" '^ *Mail__From: "no-reply@commerce[.]example[.]invalid"$'
-check 'notifications: StartTls is in the ConfigMap' in_configmap "$N" '^ *Mail__Security: "StartTls"$'
-check 'notifications: the relay user is in the ConfigMap' in_configmap "$N" '^ *Mail__UserName: "notifications"$'
-check 'notifications: Mail__Password comes from a secretKeyRef, not a literal' \
-    awk '/^ *- name: Mail__Password$/ { at = NR }
-         at && NR == at + 1 && /^ *valueFrom:$/ { vf = 1 }
-         vf && NR == at + 2 && /^ *secretKeyRef:$/ { found = 1 }
-         END { exit found ? 0 : 1 }' "$N"
-check 'notifications: no ConfigMap carries Mail__Password' outside_configmap "$N" 'Mail__Password'
-check 'notifications: the contact source is in the ConfigMap' \
-    in_configmap "$N" '^ *ContactSource__BaseUrl: "https://id[.]example[.]invalid/"$'
-check 'notifications: its realm is in the ConfigMap' in_configmap "$N" '^ *ContactSource__Realm: "commerce"$'
-check 'notifications: the language set is in the ConfigMap' in_configmap "$N" '^ *Jurisdiction__Languages__0: "en"$'
-check 'notifications: the zone is in the ConfigMap' in_configmap "$N" '^ *Jurisdiction__TimeZone: "Europe/London"$'
-check 'notifications: its four windows are in the ConfigMap' \
-    awk '/^kind: ConfigMap$/ { in_cm = 1 }
-         /^---$/ { in_cm = 0 }
-         in_cm && /^ *Jurisdiction__[A-Za-z]+Retention: / { n++ }
-         END { exit n == 4 ? 0 : 1 }' "$N"
-check 'notifications: the required pair is in the ConfigMap' \
-    in_configmap "$N" '^ *Jurisdiction__Required__0: "order-placed/email"$'
-check 'notifications: two required pairs render two indexed keys, in order' \
-    sh -c '"$0" template notifications "$1" --set-string "image.tag=$2" $3 \
-        --set-string "jurisdiction.required={order-placed/email,shipment-delivered/push}" |
-        grep -q "Jurisdiction__Required__1: \"shipment-delivered/push\""' \
-    "$HELM" "$CHARTS_DIR/notifications" "$TAG" "$(overlay_for notifications) $NETPOL_OVERLAY"
-# From a values file, since --set's {} is a list of one empty string; and without the overlay's pair, which would
-# override it.
-printf 'jurisdiction:\n  required: []\n' >"$OUT/none-required-values.yaml"
-if "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(field notifications overlay | awk 'index($0, "jurisdiction.required=") != 1' |
-        sed 's/^/--set-string /' | tr '\n' ' ') -f "$OUT/none-required-values.yaml" >"$OUT/none-required.txt" 2>&1; then
-    check 'notifications: a stated none renders no required pair' \
-        sh -c '! grep -q "Jurisdiction__Required__" "$0"' "$OUT/none-required.txt"
-else
-    fail 'notifications: a stated none fails the render — it must render, with no required pair'
-fi
-check 'notifications: the give-up age is in the ConfigMap' in_configmap "$N" '^ *Delivery__GiveUpAge: "1[.]00:00:00"$'
-check "notifications: the token is asked for under ADR-052's roles scope" \
-    in_configmap "$N" '^ *Identity__Client__Scope: "roles"$'
-check 'notifications: three languages render three indexed keys, in order' \
-    sh -c '"$0" template notifications "$1" --set-string "image.tag=$2" $3 \
-        --set-string "jurisdiction.languages={en,kk,ru}" | grep -q "Jurisdiction__Languages__2: \"ru\""' \
-    "$HELM" "$CHARTS_DIR/notifications" "$TAG" "$(overlay_for notifications) $NETPOL_OVERLAY"
-check 'notifications: a sender with a display name renders' \
-    "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for notifications) --set-string 'mail.from=Commerce <no-reply@commerce.example.invalid>'
-check 'notifications: a quoted display name holding a comma renders' \
-    "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for notifications) --set-string 'mail.from="Commerce\, Inc." <no-reply@commerce.example.invalid>'
-check 'notifications: a display name with an escaped quote renders' \
-    "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for notifications) --set-string 'mail.from="Commerce \\"Shop\\"" <no-reply@commerce.example.invalid>'
-check 'notifications: a display name quoted after a word renders' \
-    "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for notifications) --set-string 'mail.from=Commerce "Shop\, Ltd" <no-reply@commerce.example.invalid>'
-
-refuses_chart notifications 'a cleared relay host fails the render' \
-    'mail.host is required' --set-string 'mail.host='
-refuses_chart notifications 'a relay host written as an address fails the render' \
-    'not a host name this chart will accept' --set-string 'mail.host=smtp://relay.example.invalid'
-refuses_chart notifications 'a relay port past 65535 fails the render' \
-    'which is not a port' --set mail.port=65536
-refuses_chart notifications 'a relay port that is a word fails the render' \
-    'which is not a port' --set-string mail.port=smtp
-refuses_chart notifications 'a cleared sender fails the render' \
-    'mail.from is required' --set-string 'mail.from='
-refuses_chart notifications 'two senders fail the render' \
-    'not one mailbox this chart will accept' --set-string 'mail.from=a@x.invalid;b@y.invalid'
-refuses_chart notifications 'a sender with an unbalanced quote fails the render' \
-    'not one mailbox this chart will accept' --set-string 'mail.from="Commerce <no-reply@commerce.example.invalid>'
-refuses_chart notifications 'plain submission fails the render' \
-    'this chart accepts StartTls alone' --set-string mail.security=None
-refuses_chart notifications 'anonymous submission fails the render' \
-    'mail.userName is required' --set-string 'mail.userName='
-refuses_chart notifications 'a relay password with no Secret named fails the render' \
-    'mail.passwordSecretRef.name is required' --set mail.passwordSecretRef=null
-refuses_chart notifications 'a relay setting with the capability off fails the render' \
-    'but a mail setting is set' --set mail.enabled=false
-refuses_chart notifications 'the relay off and cleared fails the render' \
-    'mail.enabled is false on the notifications chart' \
-    --set mail.enabled=false --set mail.port=null --set mail.security=null \
-    --set mail.passwordSecretRef=null --set-string 'mail.host=' \
-    --set-string 'mail.from=' --set-string 'mail.userName='
-# ADR-118's push providers, registered for each platform the worker's apps name: the chart ships no app, so it
-# renders no provider key, no signing key and no egress, and an app of a platform makes that provider's block
-# required. Only this chart carries a provider block, since a signing key is a credential.
-PUSH_APPS="--set-string push.apps[0].appId=com.example.shop --set-string push.apps[0].platform=fcm
-    --set-string push.apps[1].appId=com.example.shop.ios --set-string push.apps[1].platform=apns
-    --set-string fcm.projectId=commerce --set-string fcm.clientEmail=notifications@commerce.example.invalid
-    --set-string apns.teamId=TEAM123456 --set-string apns.keyId=KEY1234567"
-PUSH_N="$OUT/notifications-push.yaml"
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) $PUSH_APPS >"$PUSH_N"
-check 'notifications: an fcm app renders its app and FCM'"'"'s keys' \
-    sh -c 'grep -q "Push__Apps__0__Platform: \"fcm\"" "$0" && grep -q "Fcm__ProjectId: \"commerce\"" "$0" &&
-        grep -q "Fcm__TokenUri: \"https://oauth2.googleapis.com/token\"" "$0"' "$PUSH_N"
-check 'notifications: an apns app renders APNs'"'"' keys' \
-    in_configmap "$PUSH_N" '^ *Apns__KeyId: "KEY1234567"$'
-check 'notifications: each provider'"'"'s signing key is a Secret reference' \
-    sh -c 'grep -q "name: Fcm__PrivateKey" "$0" && grep -q "name: Apns__PrivateKey" "$0"' "$PUSH_N"
-# Unquoted into the policy, a port of 0443 is octal to YAML.
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) $PUSH_APPS --set-string apns.baseUrl=https://api.push.apple.com:02197/ \
-    >"$OUT/notifications-push-zero.yaml"
-check 'notifications: a port with a leading zero opens the port it names' \
-    test "$(egress_ports "$OUT/notifications-push-zero.yaml" "$(peer_pattern push)")" = '443 2197'
-check 'notifications: the providers are an egress rule to the stated peer' grep -q '10.90.0.0/16' "$PUSH_N"
-# A third party's port is read from its address (ADR-065), so a provider on another port moves its rule.
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) $PUSH_APPS --set-string apns.baseUrl=https://api.push.apple.com:2197/ \
-    >"$OUT/notifications-push-port.yaml"
-check 'notifications: an APNs address on another port opens that port' \
-    grep -q 'port: 2197' "$OUT/notifications-push-port.yaml"
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) $PUSH_APPS --set networkPolicy.push.port=8443 >"$OUT/notifications-push-stated.yaml"
-check 'notifications: a push port stated wins over the addresses'"'"' own' \
-    test "$(egress_ports "$OUT/notifications-push-stated.yaml" "$(peer_pattern push)")" = 8443
-# A peer and a port stated with no app: no provider is called, so no rule, and a refusal is no pass either.
-if "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) --set networkPolicy.push.port=8443 >"$OUT/notifications-push-noapp.yaml" 2>&1; then
-    check 'notifications: a push port stated with no app renders no rule' \
-        sh -c '! grep -q "port: 8443" "$0"' "$OUT/notifications-push-noapp.yaml"
-else
-    fail 'notifications: a push port stated with no app fails the render — it must render no rule'
-fi
-check 'notifications: the chart as shipped renders no push key' outside_configmap "$N" '^ *(Push|Fcm|Apns)__'
-check 'notifications: the chart as shipped mounts no signing key' sh -c '! grep -q "PrivateKey" "$0"' "$N"
-check 'notifications: the chart as shipped opens no push egress' sh -c '! grep -q "10.90.0.0/16" "$0"' "$N"
-refuses_chart notifications 'an fcm app with no project fails the render' \
-    'fcm.projectId is required' $PUSH_APPS --set-string 'fcm.projectId='
-refuses_chart notifications 'an apns team id that is not one word fails the render' \
-    'not one printable ASCII word' $PUSH_APPS --set-string 'apns.teamId=TEAM 12345'
-refuses_chart notifications 'a plain-HTTP provider fails the render' \
-    'HTTPS address this chart will accept' $PUSH_APPS --set-string 'fcm.baseUrl=http://fcm.example.invalid/'
-refuses_chart notifications 'a provider with no egress peer stated fails the render' \
-    'networkPolicy.push.to is required' $PUSH_APPS --set networkPolicy.push.to=null
-refuses_chart notifications 'a signing key with no Secret named fails the render' \
-    'apns.privateKeySecretRef.name is required' $PUSH_APPS --set apns.privateKeySecretRef=null
-refuses_foreign web-bff 'a provider block on the BFF fails the render' \
-    'fcm or apns is set on the web-bff chart' --set-string 'fcm.projectId=commerce'
-# ADR-270's provider: the chart ships no address, so it renders no SMS key, no Secret reference and no egress,
-# and an address makes the key's Secret and the egress peer required (ADR-285). ADR-126 holds the address empty
-# while either track predates SMS, which canary.py's own suite reads.
-SMS_N="$OUT/notifications-sms.yaml"
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid/ >"$SMS_N"
-check 'notifications: an SMS provider renders its address' \
-    in_configmap "$SMS_N" '^ *Sms__BaseUrl: "https://sms.example.invalid/"$'
-check 'notifications: the SMS provider'"'"'s key is a Secret reference' \
-    sh -c 'grep -q "name: Sms__ApiKey" "$0" && grep -q "name: \"notifications-sms\"" "$0"' "$SMS_N"
-policy_of "$SMS_N" >"$OUT/notifications-sms.policy.yaml"
-check 'notifications: the SMS provider is an egress rule to the stated peer on 443' \
-    test "$(egress_ports "$OUT/notifications-sms.policy.yaml" 'cidr: 10.88.0.0/16$')" = 443
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid:8443/ \
-    >"$OUT/notifications-sms-port.yaml"
-policy_of "$OUT/notifications-sms-port.yaml" >"$OUT/notifications-sms-port.policy.yaml"
-check 'notifications: an SMS address on another port opens that port' \
-    test "$(egress_ports "$OUT/notifications-sms-port.policy.yaml" 'cidr: 10.88.0.0/16$')" = 8443
-check 'notifications: the chart as shipped renders no SMS key' outside_configmap "$N" '^ *Sms__'
-check 'notifications: the chart as shipped mounts no SMS key' sh -c '! grep -q "Sms__ApiKey" "$0"' "$N"
-check 'notifications: the chart as shipped opens no SMS egress' sh -c '! grep -q "10.88.0.0/16" "$0"' "$N"
-refuses_chart notifications 'a plain-HTTP SMS provider fails the render' \
-    'HTTPS address this chart will accept' --set-string 'sms.baseUrl=http://sms.example.invalid/'
-refuses_chart notifications 'an SMS provider with no egress peer stated fails the render' \
-    'networkPolicy.sms.to is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
-    --set networkPolicy.sms.to=null
-refuses_chart notifications 'an SMS provider with no Secret named fails the render' \
-    'sms.apiKeySecretRef.name is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
-    --set sms.apiKeySecretRef=null
-refuses_foreign web-bff 'an SMS provider on the BFF fails the render' \
-    'sms is set on the web-bff chart' --set-string 'sms.baseUrl=https://sms.example.invalid/'
-# ADR-296's second provider, on the first's terms and only beside it (ADR-297): what an address renders, that the
-# chart as shipped mounts and opens none of it, and what the render refuses.
-SMS_F="$OUT/notifications-sms-fallback.yaml"
-"$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string image.tag="$TAG" \
-    $(overlay_for notifications) --set-string sms.baseUrl=https://sms.example.invalid/ \
-    --set-string sms.fallback.baseUrl=https://sms-two.example.invalid:8443/ >"$SMS_F"
-check 'notifications: a second SMS provider renders its address' \
-    in_configmap "$SMS_F" '^ *Sms__Fallback__BaseUrl: "https://sms-two.example.invalid:8443/"$'
-check 'notifications: the second SMS provider'"'"'s key is a Secret reference of its own' \
-    sh -c 'grep -q "name: Sms__Fallback__ApiKey" "$0" && grep -q "name: \"notifications-sms-fallback\"" "$0"' \
-    "$SMS_F"
-policy_of "$SMS_F" >"$OUT/notifications-sms-fallback.policy.yaml"
-check 'notifications: the second SMS provider is an egress rule to its own peer on its port' \
-    test "$(egress_ports "$OUT/notifications-sms-fallback.policy.yaml" 'cidr: 10.87.0.0/16$')" = 8443
-check 'notifications: the chart as shipped mounts no second SMS provider'"'"'s key' \
-    sh -c '! grep -q "Sms__Fallback__ApiKey" "$0"' "$N"
-check 'notifications: the chart as shipped opens no egress to a second SMS provider' \
-    sh -c '! grep -q "10.87.0.0/16" "$0"' "$N"
-check 'notifications: the first SMS provider alone opens no egress to a second' \
-    sh -c '! grep -q "10.87.0.0/16" "$0"' "$SMS_N"
-refuses_chart notifications 'a second SMS provider with no first fails the render' \
-    'sms.baseUrl names none' --set-string sms.fallback.baseUrl=https://sms-two.example.invalid/
-refuses_chart notifications 'a plain-HTTP second SMS provider fails the render' \
-    'HTTPS address this chart will accept' --set-string sms.baseUrl=https://sms.example.invalid/ \
-    --set-string 'sms.fallback.baseUrl=http://sms-two.example.invalid/'
-refuses_chart notifications 'a second SMS provider with no egress peer stated fails the render' \
-    'networkPolicy.smsFallback.to is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
-    --set-string sms.fallback.baseUrl=https://sms-two.example.invalid/ --set networkPolicy.smsFallback.to=null
-refuses_chart notifications 'a second SMS provider with no Secret named fails the render' \
-    'sms.fallback.apiKeySecretRef.name is required' --set-string sms.baseUrl=https://sms.example.invalid/ \
-    --set-string sms.fallback.baseUrl=https://sms-two.example.invalid/ --set sms.fallback.apiKeySecretRef=null
-refuses_chart notifications 'a cleared contact source fails the render' \
-    'contactSource.baseUrl is required' --set-string 'contactSource.baseUrl='
-refuses_chart notifications 'a plain-HTTP contact source fails the render' \
-    'HTTPS address this chart will accept' --set-string 'contactSource.baseUrl=http://id.example.invalid/'
-refuses_chart notifications 'a realm that is not one path segment fails the render' \
-    'not a realm name this chart will accept' --set-string 'contactSource.realm=commerce/x'
-refuses_chart notifications 'a realm the authority does not name fails the render' \
-    'so the two must agree' --set-string 'contactSource.realm=master'
-refuses_chart notifications 'a contact source with the capability off fails the render' \
-    'but a contactSource setting is set' --set contactSource.enabled=false
-refuses_chart notifications 'the contact source off and cleared fails the render' \
-    'contactSource.enabled is false on the notifications chart' \
-    --set contactSource.enabled=false --set contactSource.realm=null \
-    --set-string 'contactSource.baseUrl='
-refuses_chart notifications 'an empty language set fails the render' \
-    'must hold at least one language' --set-string 'jurisdiction.languages='
-refuses_chart notifications 'a language that is not a tag fails the render' \
-    'not a language tag this chart will accept' --set-string 'jurisdiction.languages={EN_gb}'
-refuses_chart notifications 'a cleared zone fails the render' \
-    'jurisdiction.timeZone is required' --set-string 'jurisdiction.timeZone='
-refuses_chart notifications 'a zone that is not an IANA id fails the render' \
-    'not an IANA zone id this chart will accept' --set-string 'jurisdiction.timeZone=Europe/../London'
-refuses_chart notifications 'a cleared window fails the render' \
-    'jurisdiction.orderRetention is required' --set-string 'jurisdiction.orderRetention='
-refuses_chart notifications 'a window counted in hours past 23 fails the render' \
-    'not a TimeSpan this chart will accept' --set-string 'jurisdiction.logRetention=72:00:00'
-refuses_chart notifications 'a jurisdiction the capability is off for fails the render' \
-    'but a jurisdiction setting is set' --set jurisdiction.enabled=false
-refuses_chart notifications 'the jurisdiction off and cleared fails the render' \
-    'jurisdiction.enabled is false on the notifications chart' \
-    --set jurisdiction.enabled=false --set-string 'jurisdiction.languages=' \
-    --set-string 'jurisdiction.timeZone=' --set-string 'jurisdiction.logRetention=' \
-    --set-string 'jurisdiction.contactRetention=' --set-string 'jurisdiction.orderRetention=' \
-    --set-string 'jurisdiction.consentRetention=' --set-string 'jurisdiction.required='
-refuses_removed notifications jurisdiction.languages \
-    'jurisdiction.languages is required on the notifications chart'
-refuses_removed notifications jurisdiction.orderRetention \
-    'jurisdiction.orderRetention is required on the notifications chart'
-refuses_chart notifications 'a cleared give-up age fails the render' \
-    'delivery.giveUpAge is required' --set-string 'delivery.giveUpAge='
-refuses_chart notifications 'a give-up age that is not a TimeSpan fails the render' \
-    'not a TimeSpan this chart will accept' --set-string 'delivery.giveUpAge=1 day'
-refuses_chart notifications 'a give-up age with the capability off fails the render' \
-    'but delivery.giveUpAge is set' --set delivery.enabled=false
-refuses_chart notifications 'the give-up age off and cleared fails the render' \
-    'delivery.enabled is false on the notifications chart' \
-    --set delivery.enabled=false --set-string 'delivery.giveUpAge='
-refuses_chart notifications 'client credentials off with a client id fails the render' \
-    'identity.clientCredentials is false but identity.clientId is set' \
-    --set identity.clientCredentials=false
-refuses_chart notifications 'client credentials off and cleared fails the render' \
-    'identity.clientCredentials is false on the notifications chart' \
-    --set identity.clientCredentials=false --set-string 'identity.clientId='
-
-# ADR-120's required pairs, stated by both Notifications charts: [] is a stated
-# none, and the chart's own null is an unstated list. Helm 3 and 4 deliver a
-# chart's null and a --set one differently, as nil or as no key, so each case
-# accepts either refusal: the library helper's for nil, the capability's for
-# no key.
-NA="$OUT/notifications-api-capability.yaml"
-"$HELM" template notifications-api "$CHARTS_DIR/notifications-api" $NETPOL_OVERLAY \
-    --set-string image.tag="$TAG" $(overlay_for notifications-api) >"$NA"
-check 'notifications-api: the required pairs are in the ConfigMap, in order' \
-    in_configmap "$NA" '^ *Jurisdiction__Required__0: "order-placed/email"$'
-check "notifications-api: none of the worker's jurisdiction members is in the ConfigMap" \
-    sh -c '! grep -Eq "Jurisdiction__(Languages|TimeZone|[A-Za-z]+Retention)" "$0"' "$NA"
-# A function rather than a loop, as canary.py refuses a chart list written by hand here.
-refuses_unstated_required() {
-    local chart="$1"
-    if "$HELM" template "$chart" "$CHARTS_DIR/$chart" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-        $(field "$chart" overlay | awk 'index($0, "jurisdiction.required=") != 1' |
-            sed 's/^/--set-string /' | tr '\n' ' ') >"$OUT/unstated.txt" 2>&1; then
-        fail "$chart: the required pairs left at the chart's null render — they must not"
-    else
-        check "$chart: the required pairs left at the chart's null fail the render" \
-            grep -Eq "jurisdiction.required is (unstated|required on the $chart chart)" "$OUT/unstated.txt"
-    fi
-    refuses_chart "$chart" 'a required pair that is not one fails the render' \
-        'not a topic/channel pair this chart will accept' --set-string 'jurisdiction.required={order-placed}'
-    refuses_removed "$chart" jurisdiction.required \
-        "jurisdiction.required is \(unstated\|required on the $chart chart\)"
-}
-refuses_unstated_required notifications
-refuses_unstated_required notifications-api
-refuses_chart notifications-api 'a jurisdiction the capability is off for fails the render' \
-    'but a jurisdiction setting is set' --set jurisdiction.enabled=false
 
 # --------------------------------------------------------------------------
 section 'Probes — three per workload (§13.5)'
@@ -2274,9 +1218,9 @@ for chart in $OFF_LADDER_CHARTS; do
 done
 check 'every other chart rolls by the default RollingUpdate' \
     test "$(cat $(for chart in $ROLLING_CHARTS; do printf '%s ' "$OUT/$chart.yaml"; done) | count '^  strategy:$' /dev/stdin)" -eq 0
-refuses_chart catalog 'a strategy other than Recreate fails the render' \
+refuses_chart web-bff 'a strategy other than Recreate fails the render' \
     'strategy is "RollingUpdate", and a chart states Recreate or nothing' --set-string strategy=RollingUpdate
-refuses_chart catalog 'Recreate over three replicas fails the render' \
+refuses_chart web-bff 'Recreate over three replicas fails the render' \
     'strategy is Recreate and replicaCount is 3' --set-string strategy=Recreate
 
 # --------------------------------------------------------------------------
@@ -2305,10 +1249,10 @@ check 'every Deployment in the umbrella carries a spread' \
     test "$(count '^ *topologySpreadConstraints:$' "$OUT/platform.yaml")" \
     -eq "$(count '^kind: Deployment$' "$OUT/platform.yaml")"
 
-refuses_chart catalog 'a spread policy the API server does not know fails the render' \
+refuses_chart web-bff 'a spread policy the API server does not know fails the render' \
     'topologySpread.whenUnsatisfiable.node is "Never"' \
     --set-string 'topologySpread.whenUnsatisfiable.node=Never'
-refuses_chart catalog 'a spread with no skew fails the render' 'topologySpread.maxSkew is required' \
+refuses_chart web-bff 'a spread with no skew fails the render' 'topologySpread.maxSkew is required' \
     --set 'topologySpread.maxSkew=0'
 
 # --------------------------------------------------------------------------
@@ -2351,9 +1295,9 @@ mounts_migrator_alone() {
 }
 mounts_no_migrator() { grep -q '^kind: Deployment$' "$1" && ! grep -qE "$MIGRATOR_ROW" "$1"; }
 refuses_mount() { ! "$@"; }
-printf '%s\n' 'kind: Job' '  - name: ConnectionStrings__CatalogMigrator' >"$OUT/mount-job.yaml"
-printf '%s\n' 'kind: Deployment' '  - name: ConnectionStrings__CatalogMigrator' >"$OUT/mount-deployment.yaml"
-printf '%s\n' 'kind: Job' '  - name: ConnectionStrings__CatalogMigrator' '  - name: ConnectionStrings__Catalog' \
+printf '%s\n' 'kind: Job' '  - name: ConnectionStrings__SampleMigrator' >"$OUT/mount-job.yaml"
+printf '%s\n' 'kind: Deployment' '  - name: ConnectionStrings__SampleMigrator' >"$OUT/mount-deployment.yaml"
+printf '%s\n' 'kind: Job' '  - name: ConnectionStrings__SampleMigrator' '  - name: ConnectionStrings__Sample' \
     >"$OUT/mount-both.yaml"
 check 'a Job with the migrator login alone passes' mounts_migrator_alone "$OUT/mount-job.yaml"
 check 'a Job with the runtime login beside it is refused' refuses_mount mounts_migrator_alone "$OUT/mount-both.yaml"
@@ -2564,7 +1508,7 @@ literal_connection() { ! connection_strings_from_secrets "$@"; }
 check 'a literal connection row is refused though a later env reads a Secret' \
     literal_connection "$OUT/literal-row.yaml"
 check 'a connection row read from a ConfigMap is refused' literal_connection "$OUT/configmap-row.yaml"
-printf '%s\n' '        - name: ConnectionStrings__Catalog' '          valueFrom:' '            secretKeyRef:' \
+printf '%s\n' '        - name: ConnectionStrings__Sample' '          valueFrom:' '            secretKeyRef:' \
     '        - name: Broker' '          value: ConnectionStrings__RabbitMq=amqp://broker' >"$OUT/named-elsewhere.yaml"
 check 'a connection string inside another value is refused' literal_connection "$OUT/named-elsewhere.yaml"
 check 'every ConnectionStrings__ value comes from a secretKeyRef' \
@@ -2584,7 +1528,7 @@ for chart in $CREDENTIALED_CHARTS; do
         test "$(count 'Identity__Client__ClientSecret' "$OUT/$chart.yaml")" -eq 1
 done
 # And each host reads a Secret of its own, which the counts above cannot see: a
-# values file copied from the BFF's leaves Shipping's pod mounting the BFF's
+# values file copied from the BFF's leaves another pod mounting the BFF's
 # grant, renders cleanly, passes every count above, and gives one host another's
 # identity (§11.5). Per host rather than per chart, because ADR-153's second
 # release of the BFF is the same host and reads the same Secret.
@@ -2616,22 +1560,22 @@ enable_args() {
             --set-string assistant.apiKeySecretRef.key=api-key" ;;
         paymentProvider) printf '%s' "--set paymentProvider.enabled=true
             --set-string paymentProvider.baseUrl=https://psp.example.invalid/
-            --set-string paymentProvider.apiKeySecretRef.name=payments-provider
+            --set-string paymentProvider.apiKeySecretRef.name=psp
             --set-string paymentProvider.apiKeySecretRef.key=api-key" ;;
         carrier) printf '%s' "--set carrier.enabled=true
             --set-string carrier.baseUrl=https://carrier.example.invalid/
-            --set-string carrier.apiKeySecretRef.name=shipping-carrier
+            --set-string carrier.apiKeySecretRef.name=the-carrier
             --set-string carrier.apiKeySecretRef.key=api-key" ;;
         fiscal) printf '%s' "--set fiscal.enabled=true
             --set-string fiscal.baseUrl=https://fiscal.example.invalid/
             --set-string fiscal.sellerName=Example --set-string fiscal.sellerTaxId=000000000
-            --set-string fiscal.apiKeySecretRef.name=receipts-fiscal
+            --set-string fiscal.apiKeySecretRef.name=the-fiscal-channel
             --set-string fiscal.apiKeySecretRef.key=api-key" ;;
         mail) printf '%s' "--set mail.enabled=true
             --set-string mail.host=relay.example.invalid --set mail.port=587
             --set-string mail.from=no-reply@commerce.example.invalid
-            --set-string mail.security=StartTls --set-string mail.userName=notifications
-            --set-string mail.passwordSecretRef.name=notifications-mail
+            --set-string mail.security=StartTls --set-string mail.userName=relay-user
+            --set-string mail.passwordSecretRef.name=the-relay
             --set-string mail.passwordSecretRef.key=password" ;;
         objectStore) printf '%s' "--set objectStore.enabled=true
             --set-string objectStore.endpoint=https://objects.example.invalid
@@ -2725,19 +1669,14 @@ section 'Service names are routing configuration (§10.2, §9.7)'
 # The gateway's route file and the BFF's hops dial these hosts as literals, on the premise that
 # the host is the Kubernetes Service name. One direction only: every rendered Service must be a
 # name src/ dials, plus the gateway, which the Ingress dials; §10.2's route file deliberately
-# names inventory ahead of its service. Host and port both, as both are literals and dialled.
+# may name a host ahead of its service. Host and port both, as both are literals and dialled.
 grep -ohE 'http://[a-z0-9-]+:[0-9]+' \
     "$ROOT/src/Gateway/Gateway.Api/appsettings.json" \
-    "$ROOT/src/BFF/Web.Bff/PricingHop.cs" \
-    "$ROOT/src/BFF/Web.Bff/NotificationsHop.cs" \
-    "$ROOT/src/BFF/Web.Bff/StockHop.cs" \
-    "$ROOT/src/BFF/Web.Bff/RegularPurchasesHop.cs" |
-    sed -E 's|http://([a-z0-9-]+):([0-9]+)|\1 \2|' | sort -u >"$OUT/pairs.txt"
-# Exchange dials its two peers by its chart's own values (ADR-368).
-sed -nE 's#^ *Exchange__(Catalog|Inventory)__BaseUrl: "http://([a-z0-9-]+):([0-9]+)/"$#\2 \3#p' "$OUT/exchange.yaml" \
-    >"$OUT/exchange-pairs.txt"
-check "Exchange's two peers were read from its render" test "$(count . "$OUT/exchange-pairs.txt")" -eq 2
-sort -u -o "$OUT/pairs.txt" "$OUT/pairs.txt" "$OUT/exchange-pairs.txt"
+    "$ROOT"/src/BFF/Web.Bff/*Hop.cs |
+    sed -E 's|http://([a-z0-9-]+):([0-9]+)|\1 \2|' >"$OUT/pairs.txt"
+# A host may dial a peer by its chart's own value instead (ADR-368).
+sed -nE 's#^ *[A-Za-z_]+__BaseUrl: "http://([a-z0-9-]+):([0-9]+)/"$#\1 \2#p' "$OUT/platform.yaml" >>"$OUT/pairs.txt"
+sort -u -o "$OUT/pairs.txt" "$OUT/pairs.txt"
 
 cut -d' ' -f1 "$OUT/pairs.txt" | sort -u >"$OUT/dialled.txt"
 echo gateway >>"$OUT/dialled.txt"
@@ -2774,7 +1713,7 @@ done
 
 # The ports are literals in the same files, so they are asserted the same
 # way — and it is the Service port, not the container port: `PricingHop.cs`
-# dials `http://catalog-api:8081`, and what answers is `spec.ports[].port`.
+# dials its host at 8081, and what answers is `spec.ports[].port`.
 # Every pair the name gate parses is a row, because `_service.tpl` takes `port`
 # from per-chart values.
 service_port() {
@@ -2816,11 +1755,8 @@ for key in Identity__Authority OTEL_EXPORTER_OTLP_ENDPOINT; do
     check "$key has one value across every chart (found $distinct)" test "$distinct" -eq 1
 done
 
-# --------------------------------------------------------------------------
-section 'The worker shape, on the charts that have it'
-# --------------------------------------------------------------------------
 # §15.3 specifies `service.enabled: false` and `ingress.enabled: false` for
-# Shipping and Notifications, and each chart is read from its own render.
+# a worker. The part of a service that has one asks this of its chart's render.
 worker_shape() {
     # worker_shape <chart>
     local chart="$1"
@@ -2835,8 +1771,6 @@ worker_shape() {
     refuses_chart "$chart" "an Ingress on $chart fails the render" \
         'ingress.enabled requires service.enabled' --set ingress.enabled=true
 }
-worker_shape shipping
-worker_shape notifications
 
 # --------------------------------------------------------------------------
 section 'A value the gateway requires only when another is set'
@@ -2913,12 +1847,9 @@ refuses 'an Ingress with no TLS fails the render' 'ingress.tls is required' \
 # --------------------------------------------------------------------------
 section 'Defaults that must stay absent'
 # --------------------------------------------------------------------------
-# Every guard above is a property of the render, and this one cannot be: a
-# chart shipping a plausible `trustedNetworks` renders perfectly well. Wrong
-# low, the real ingress is untrusted and §10.3's per-client rate limit
-# collapses into one global bucket; wrong high, any pod in the range picks its
-# own partition. Neither shows up in a rollout, so the only safe default is
-# none.
+# Every guard above is a property of the render, and this one cannot be: a chart that ships a plausible
+# `trustedNetworks` renders perfectly well. Wrong low, §10.3's per-client rate limit collapses into one global bucket;
+# wrong high, any pod in the range picks its own partition. No rollout shows either, so the only safe default is none.
 check 'the gateway ships no default trusted network' \
     grep -qE '^  trustedNetworks: \[\]' "$CHARTS_DIR/gateway/values.yaml"
 
@@ -2942,9 +1873,6 @@ refuses 'an OTLP endpoint with a query fails the render' 'is not an http or http
     $GATEWAY_OVERLAY --set-string 'observability.otlpEndpoint=http://otel-collector.observability:4317/?x=1'
 refuses 'a whitespace-only workload name fails the render' 'workload.name is required' \
     $GATEWAY_OVERLAY --set-string 'workload.name= '
-# Aimed at a chart with no Service, where a message naming one would be false.
-refuses_chart shipping 'the workload-name message holds on a chart with no Service' \
-    'the Service included where there is one' --set-string 'workload.name= '
 
 # --------------------------------------------------------------------------
 section 'Non-blank is not an address either'
@@ -2969,46 +1897,6 @@ done
 for bad in 'https://id.example.com:65536/realms' 'https://id.example.com:0/realms'; do
     refuses "an authority on port '${bad##*:}' fails the render" 'outside 1-65535' \
         $GATEWAY_OVERLAY --set-string "identity.authority=$bad"
-done
-
-# The same guard on the other key it protects, which needs the payments chart
-# rather than the gateway: `refuses` renders the gateway, which has no
-# capability to carry an address at all.
-refuses_payments() {
-    local label="$1" needle="$2"
-    shift 2
-    if "$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-        "$@" >"$OUT/payments-bad-url.txt" 2>&1; then
-        fail "$label — it rendered instead"
-    else
-        check "$label" grep -q "$needle" "$OUT/payments-bad-url.txt"
-    fi
-}
-
-for bad in 'psp.example.invalid' 'ftp://psp.example.invalid/' \
-    'http://psp.example.invalid/' 'https://user:key@psp.example.invalid/' \
-    'https://psp.example.invalid/?x' 'https://psp.example.invalid/#f' \
-    'https://:443/' 'https://psp.example.invalid:bad/' \
-    'https://[::1/' 'https://*.psp.example.invalid/'; do
-    refuses_payments "a provider address of '$bad' fails the render" \
-        'HTTPS address this chart will accept' \
-        --set-string "paymentProvider.baseUrl=$bad"
-done
-
-for bad in 'https://psp.example.invalid:65536/' 'https://psp.example.invalid:0/'; do
-    refuses_payments "a provider address on port '${bad%/}' fails the render" \
-        'outside 1-65535' \
-        --set-string "paymentProvider.baseUrl=$bad"
-done
-
-# And the other direction, because a guard that only ever refuses is
-# indistinguishable from one that refuses everything: the shapes an operator
-# legitimately writes must still render.
-for good in 'https://psp.example.invalid/' 'https://psp.example.invalid:8443/v1/' \
-    'https://psp.example.invalid'; do
-    check "a provider address of '$good' renders" \
-        "$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-        --set-string "paymentProvider.baseUrl=$good"
 done
 
 # The origin guard has to reject what Program.cs rejects, or it is theatre:
@@ -3053,22 +1941,12 @@ for bad in ' ' '*' 'X Mine' 'X-Mine:' 'X-Mine\,X-Other'; do
         --set "cors.exposedHeaders={X-Fine,$bad}"
 done
 
-refuses_chart catalog 'disabling a database the chart is configured for fails the render' \
+refuses_chart web-bff 'disabling a database the chart is configured for fails the render' \
     'database.enabled is false' --set database.enabled=false
-refuses_chart catalog 'disabling a broker the chart is configured for fails the render' \
+refuses_chart web-bff 'disabling a broker the chart is configured for fails the render' \
     'broker.enabled is false' --set broker.enabled=false
-refuses_chart catalog 'disabling redis the chart is configured for fails the render' \
-    'redis.enabled is false' --set redis.enabled=false
-refuses_chart catalog 'clearing the coordination Secret key fails the render' \
-    'redis.secretRef.coordinationKey is required' --set-string 'redis.secretRef.coordinationKey='
-# The two keys being present is not the same claim as their being different:
-# a production overlay pointing both connections at the allkeys-lru instance
-# renders green, and an evicted idempotency claim leaves no trace of having
-# existed.
-refuses_chart catalog 'pointing both Redis connections at one Secret key fails the render' \
-    'are the same key' --set-string 'redis.secretRef.coordinationKey=cache-connection-string'
 
-refuses_chart catalog 'clearing the migrator image fails the render' \
+refuses_chart web-bff 'clearing the migrator image fails the render' \
     'image.migrator is required' --set-string 'image.migrator='
 
 # A tag is three things with three alphabets: an image reference, a Job name
@@ -3077,7 +1955,7 @@ refuses_chart catalog 'clearing the migrator image fails the render' \
 # subdomain is dot-separated labels, so the check is per segment and so are
 # these cases.
 for bad in Release_1 release_1 release..1 release.-1 -release release-; do
-    if "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$bad" \
+    if "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$bad" \
         >"$OUT/badtag.txt" 2>&1; then
         fail "image.tag=$bad renders — Kubernetes would refuse the Job it names"
     else
@@ -3091,12 +1969,12 @@ refuses 'the tag-shape message holds on a chart with no migrator' \
 
 for good in 1.2.3 0000000000000000000000000000000000000000 v1-2-3; do
     check "image.tag=$good still renders" \
-        "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$good"
+        "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$good"
 done
 
 # YAML reads an unquoted 1.10 as the number 1.1, which names another image.
 printf '%s\n' 'image:' '  tag: 1.10' >"$OUT/unquoted-tag.yaml"
-if "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY -f "$OUT/unquoted-tag.yaml" >"$OUT/numtag.txt" 2>&1; then
+if "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY -f "$OUT/unquoted-tag.yaml" >"$OUT/numtag.txt" 2>&1; then
     fail 'an unquoted numeric image.tag renders — 1.10 would deploy 1.1'
 else
     check 'an unquoted numeric image.tag fails the render' grep -q 'image.tag is 1.1, which YAML reads' "$OUT/numtag.txt"
@@ -3105,67 +1983,32 @@ fi
 # A template reads any text but the empty one as true, so a quoted switch must fail rather than take effect.
 for switch in suspended suspendable canary.enabled autoscaling.enabled podDisruptionBudget.enabled service.enabled \
     database.enabled identity.clientCredentials; do
-    refuses_chart shipping "a quoted $switch fails the render" "$switch is false, which is not a boolean but a string" \
+    refuses_chart web-bff "a quoted $switch fails the render" "$switch is false, which is not a boolean but a string" \
         --set-string "$switch=false"
 done
-refuses_chart shipping 'a number for a switch fails the render' 'suspended is 1, which is not a boolean' --set suspended=1
+refuses_chart web-bff 'a number for a switch fails the render' 'suspended is 1, which is not a boolean' --set suspended=1
 
 # A budget that keeps every replica admits no eviction, and a node drain then waits on it for ever.
-refuses_chart privacy 'a budget over the one replica left fails the render' 'no pod could ever be evicted' \
-    --set replicaCount=1
-refuses_chart catalog "a budget that reaches the autoscaler's floor fails the render" 'no pod could ever be evicted' \
+refuses_chart web-bff 'a budget over the one replica left fails the render' 'no pod could ever be evicted' \
+    --set autoscaling.enabled=false --set replicaCount=1
+refuses_chart web-bff "a budget that reaches the autoscaler's floor fails the render" 'no pod could ever be evicted' \
     --set podDisruptionBudget.minAvailable=3
-refuses_chart catalog 'a percentage that rounds up to every replica fails the render' 'no pod could ever be evicted' \
+refuses_chart web-bff 'a percentage that rounds up to every replica fails the render' 'no pod could ever be evicted' \
     --set-string podDisruptionBudget.minAvailable=67%
-refuses_chart catalog 'a budget that is no count fails the render' 'neither a number of pods nor a percentage' \
+refuses_chart web-bff 'a budget that is no count fails the render' 'neither a number of pods nor a percentage' \
     --set-string podDisruptionBudget.minAvailable=most
 check 'a percentage that leaves one replica to evict renders' \
-    "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
     --set-string podDisruptionBudget.minAvailable=66%
 check 'one replica with the budget off renders' \
-    "$HELM" template privacy "$CHARTS_DIR/privacy" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(overlay_for privacy) --set replicaCount=1 --set podDisruptionBudget.enabled=false
-
-# A digits-only identifier left unquoted prints as an exponent, and an unquoted `no` as false.
-# The user name goes without the overlay's own, whose --set-string would win over it.
-if "$HELM" template notifications "$CHARTS_DIR/notifications" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $(field notifications overlay | awk 'index($0, "mail.userName=") != 1' | sed 's/^/--set-string /' | tr '\n' ' ') \
-    --set-json mail.userName=1234567890 >"$OUT/unquoted-user.txt" 2>&1; then
-    fail 'an unquoted mail.userName of digits fails the render — it rendered instead'
-else
-    check 'an unquoted mail.userName of digits fails the render' \
-        grep -q 'mail.userName is .* reads as a' "$OUT/unquoted-user.txt"
-fi
-printf '%s\n' 'push:' '  apps:' '    - { appId: com.example.shop.ios, platform: apns }' 'apns:' \
-    '  teamId: 1234567890' '  keyId: "KEY1234567"' >"$OUT/unquoted-team.yaml"
-refuses_chart notifications 'an unquoted apns.teamId of digits fails the render' 'apns.teamId is .* reads as a' \
-    -f "$OUT/unquoted-team.yaml"
-refuses_chart payments 'an unquoted locale on the flat channel fails the render' \
-    'paymentProvider.locale is false, which YAML reads as a bool' --set paymentProvider.locale=false
-refuses_chart payments 'an unquoted locale in the map fails the render' \
-    'paymentProvider.channels.card.locale is false, which YAML reads as a bool' \
-    --set-string paymentProvider.baseUrl= --set-string paymentProvider.defaultChannel=card --set-json \
-    'paymentProvider.channels={"card":{"baseUrl":"https://psp.example.invalid/","apiKeySecretRef":{"name":"a","key":"b"},"locale":false}}'
-refuses_chart payments 'a flat locale beside the map fails the render' 'a flat returnUrl, description or locale' \
-    --set-string paymentProvider.baseUrl= --set-string paymentProvider.locale=en --set-json 'paymentProvider.channels={"card":{}}'
-"$HELM" template payments "$CHARTS_DIR/payments" $NETPOL_OVERLAY --set-string "image.tag=$TAG" $(overlay_for payments) \
-    --set-string paymentProvider.returnUrl=https://shop.example.invalid/return --set-string paymentProvider.locale=en \
-    --set-string paymentProvider.description=Order >"$OUT/payments-flat-texts.yaml"
-for row in 'ReturnUrl: "https://shop.example.invalid/return"' 'Description: "Order"' 'Locale: "en"'; do
-    check "the flat channel renders ${row%%:*}" \
-        in_configmap "$OUT/payments-flat-texts.yaml" "^ *Payments__Channels__default__$row\$"
-done
-for map in byPaymentChannel paymentMeans; do
-    refuses_chart receipts "fiscal.$map with two names apart only in case fails the render" \
-        "fiscal.$map holds .* differs from it only in case" \
-        --set-string "fiscal.$map.cash=default" --set-string "fiscal.$map.Cash=default"
-done
+    "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
+    --set autoscaling.enabled=false --set replicaCount=1 --set podDisruptionBudget.enabled=false
 
 # The name budget, which the per-segment check cannot see: a plain `trunc 63`
 # can cut immediately after a dot, and trimming a trailing hyphen never
 # touches a trailing dot.
-long_tag="$(printf 'a%.0s' $(seq 1 42)).b"
-if "$HELM" template catalog "$CHARTS_DIR/catalog" $NETPOL_OVERLAY --set-string "image.tag=$long_tag" \
+long_tag="$(printf 'a%.0s' $(seq 1 46)).b"
+if "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$long_tag" \
     >"$OUT/longtag.txt" 2>&1; then
     fail 'a tag that overruns the Job-name budget renders — it must not'
 else
@@ -3174,9 +2017,9 @@ else
 fi
 
 # And the image reference's other two components, guarded like the tag.
-refuses_chart catalog 'clearing image.registry fails the render' \
+refuses_chart web-bff 'clearing image.registry fails the render' \
     'image.registry is required' --set-string 'image.registry='
-refuses_chart catalog 'clearing image.api fails the render' \
+refuses_chart web-bff 'clearing image.api fails the render' \
     'image.api is required' --set-string 'image.api='
 refuses 'an origin with a non-numeric port fails the render' 'is not a browser origin' \
     $GATEWAY_OVERLAY --set cors.enabled=true --set 'cors.origins={https://shop.example.com:notaport}'
@@ -3442,6 +2285,7 @@ check 'a portless Url beside a ported one is counted but parses no port' \
 check 'and the count check refuses it' test "$(kestrel_whole "$OUT/kestrel-portless.json" || echo refused)" = refused
 
 pinned=0
+naming=0
 for chart in $SERVICE_CHARTS; do
     # The host's own project, not its source: a service with two hosts holds two settings files under one source,
     # and each binds the process its own directory builds (ADR-118).
@@ -3451,6 +2295,7 @@ for chart in $SERVICE_CHARTS; do
         fail "$chart's host $(field "$chart" host) has no project under its source — the search is wrong"
         continue
     fi
+    if grep -rqi --include=appsettings.json '"kestrel"' "$(dirname "$project")"; then naming=$((naming + 1)); fi
     settings="$(find "$(dirname "$project")" -name appsettings.json -not -path '*/bin/*' -not -path '*/obj/*' |
         while read -r candidate; do if kestrel_pins "$candidate"; then echo "$candidate"; fi; done)"
 
@@ -3491,7 +2336,8 @@ for chart in $SERVICE_CHARTS; do
     fi
 done
 
-if [ "$pinned" -eq 0 ]; then
+# Where every host listens on the default none pins, and then none names Kestrel either.
+if [ "$pinned" -eq 0 ] && [ "$naming" -gt 0 ]; then
     fail 'no chart pins its own Kestrel endpoints — the search, not the charts, is wrong'
 else
     pass "the listener comparison covered $pinned chart(s) that pin their own endpoints"
@@ -3662,10 +2508,6 @@ adr104_says() { printf '%s\n' "$ADR104_ROWS" | awk -v c="$1" '$1 == c { v = $2 }
 
 check 'ADR-104 names records that amend it, and each is on disk' \
     sh -c 'test -n "$1" && for r in $1; do test -f "$0/$r" || exit 1; done' "$ADR_DIR" "$ADR104_AMENDERS"
-check 'a row an amending record adds is read: the payments-worker chart is classed' \
-    test "$(adr104_says payments-worker)" = Yes
-check 'and the row ADR-104 gives a service still holds where no later record restates it' \
-    test "$(adr104_says payments)" = No
 
 check 'ADR-104 has rows that allow a suspension, so the loop below is not vacuous' \
     sh -c 'printf "%s\n" "$0" | grep -q " Yes$"' "$ADR104_ROWS"
@@ -3675,7 +2517,14 @@ check 'ADR-104 has rows that refuse one' \
 for service in $(printf '%s\n' "$ADR104_ROWS" | awk '{ print $1 }'); do
     case " $SERVICE_CHARTS " in
         *" $service "*) pass "ADR-104's $service has a chart" ;;
-        *) fail "ADR-104 classes $service, which has no chart (or a chart under another name)" ;;
+        *)
+            # A record keeps its rows, so one for a service that was removed names no chart and no code either.
+            if [ -n "$(find "$ROOT/src/Services" -mindepth 1 -maxdepth 1 -type d -iname "${service%%-*}")" ]; then
+                fail "ADR-104 classes $service, which has no chart (or a chart under another name)"
+            else
+                pass "ADR-104 classes $service, which is not in this tree"
+            fi
+            ;;
     esac
 done
 
@@ -3713,9 +2562,6 @@ for chart in $SERVICE_CHARTS; do
         check "$chart: and the refusal cites ADR-104" grep -q 'ADR-104' "$OUT/suspended-$chart.txt"
     fi
 done
-
-refuses_chart notifications 'a suspended canary is refused (ADR-022)' 'suspended is true on the canary track' \
-    --set suspended=true --set canary.enabled=true --set autoscaling.enabled=false
 
 # --------------------------------------------------------------------------
 section 'The runtime switch rolls no pod, and only a suspendable chart carries one (ADR-113)'
@@ -3774,13 +2620,13 @@ route_switch() {
         $GATEWAY_OVERLAY "$@"
 }
 route_switch >"$OUT/route-switch-base.txt" 2>&1
-route_switch --set 'routeSwitch.off={privacy-erase}' >"$OUT/route-switch-on.txt" 2>&1
+route_switch --set 'routeSwitch.off={partner-read}' >"$OUT/route-switch-on.txt" 2>&1
 check 'the gateway renders its route-switch ConfigMap' \
     test "$(count '^  name: .*-route-switch$' "$OUT/route-switch-base.txt")" -eq 1
 check 'no route is off by default' \
     grep -q 'routes.json: "{\\"ReverseProxy\\":{\\"Routes\\":{}}}"' "$OUT/route-switch-base.txt"
 check 'a route lands in the file the gateway reads, as the metadata ADR-116 reads' \
-    grep -q 'routes.json: "{\\"ReverseProxy\\":{\\"Routes\\":{\\"privacy-erase\\":{\\"Metadata\\":{\\"Suspended\\":\\"true\\"}}}}}"' \
+    grep -q 'routes.json: "{\\"ReverseProxy\\":{\\"Routes\\":{\\"partner-read\\":{\\"Metadata\\":{\\"Suspended\\":\\"true\\"}}}}}"' \
     "$OUT/route-switch-on.txt"
 check 'the file is mounted where RouteSwitchFile reads it' \
     grep -q 'mountPath: /etc/commerce/routes' "$OUT/route-switch-base.txt"
@@ -3792,71 +2638,13 @@ check 'throwing a route switch leaves the pod template'"'"'s checksum alone' \
 refuses_chart gateway 'a blank route name is refused, citing ADR-119' 'ADR-119' \
     $GATEWAY_OVERLAY --set 'routeSwitch.off={" "}'
 refuses_chart gateway 'a route named twice is refused, citing ADR-119' 'ADR-119' \
-    $GATEWAY_OVERLAY --set 'routeSwitch.off={privacy-erase,privacy-erase}'
+    $GATEWAY_OVERLAY --set 'routeSwitch.off={partner-read,partner-read}'
 for chart in $SERVICE_CHARTS; do
     [ "$chart" = gateway ] && continue
     refuses_chart "$chart" "$chart: a route switch is refused, citing ADR-119" 'ADR-119' \
-        $GATEWAY_OVERLAY --set 'routeSwitch.off={privacy-erase}'
+        $GATEWAY_OVERLAY --set 'routeSwitch.off={partner-read}'
     check "$chart: mounts no route switch" \
         test "$(count 'mountPath: /etc/commerce/routes' "$OUT/switch-base-$chart.txt")" -eq 0
-done
-
-# --------------------------------------------------------------------------
-section 'Ordering'"'"'s price rules roll no pod, and no other chart carries any (ADR-418)'
-# --------------------------------------------------------------------------
-cat >"$OUT/price-hold.values.yaml" <<'VALUES'
-priceHold:
-  enabled: true
-  defaultWindow: "00:20:00"
-  rules:
-    - { currency: KZT, measure: UnitPrice, from: 50000, window: "00:10:00" }
-    - { currency: EUR, measure: OrderTotal, from: 0, below: 99.5, window: "00:30:00" }
-VALUES
-"$HELM" template ordering "$CHARTS_DIR/ordering" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-    $GATEWAY_OVERLAY $(overlay_for ordering) -f "$OUT/price-hold.values.yaml" >"$OUT/price-hold-on.txt" 2>&1 || true
-check 'ordering renders its price-hold ConfigMap' \
-    test "$(count '^  name: .*-price-hold$' "$OUT/switch-base-ordering.txt")" -eq 1
-check 'no price is held by default' \
-    grep -qF 'price-hold.json: "{\"Ordering\":{\"PriceHold\":{\"ConsentTimeout\":\"00:10:00\",\"DefaultWindow\":\"00:15:00\",\"Enabled\":false,\"OverallLimit\":\"01:00:00\"}}}"' \
-    "$OUT/switch-base-ordering.txt"
-check 'the rules land in the file Ordering reads, an amount of zero included' \
-    grep -qF '\"Enabled\":true,\"OverallLimit\":\"01:00:00\",\"Rules\":[{\"Currency\":\"KZT\",\"From\":\"50000\",\"Measure\":\"UnitPrice\",\"Window\":\"00:10:00\"},{\"Below\":\"99.5\",\"Currency\":\"EUR\",\"From\":\"0\",\"Measure\":\"OrderTotal\",\"Window\":\"00:30:00\"}]' \
-    "$OUT/price-hold-on.txt"
-check 'the host is told the file inside the directory the pod mounts' \
-    in_configmap "$OUT/switch-base-ordering.txt" \
-    '^  Ordering__PriceHold__File: /etc/commerce/price-hold/price-hold.json$'
-check 'the directory is mounted, and no subPath, which the kubelet never refreshes' \
-    test "$(grep -A2 'mountPath: /etc/commerce/price-hold$' "$OUT/switch-base-ordering.txt" | grep -c subPath)" -eq 0 \
-    -a "$(count 'mountPath: /etc/commerce/price-hold$' "$OUT/switch-base-ordering.txt")" -eq 1
-check 'ordering polls the mount, which the kubelet swaps by symlink' \
-    in_configmap "$OUT/switch-base-ordering.txt" '^  DOTNET_USE_POLLING_FILE_WATCHER: "true"$'
-check 'changing the rules leaves the pod template'"'"'s checksum alone' \
-    test "$(grep 'checksum/values:' "$OUT/switch-base-ordering.txt")" = \
-    "$(grep 'checksum/values:' "$OUT/price-hold-on.txt")"
-A_RULE='--set priceHold.rules[0].currency=KZT --set priceHold.rules[0].measure=UnitPrice --set priceHold.rules[0].from=1 --set-string priceHold.rules[0].window=00:10:00'
-while IFS='|' read -r label needle set; do
-    refuses_chart ordering "$label is refused, citing ADR-418" "$needle.*ADR-418" $A_RULE --set-string "$set"
-done <<'CASES'
-a switch that is no boolean|priceHold.enabled|priceHold.enabled=yes
-a misspelt setting|priceHold.defaultWindows|priceHold.defaultWindows=00:20:00
-a window that is no time|priceHold.defaultWindow|priceHold.defaultWindow=15 minutes
-a blank limit|priceHold.overallLimit|priceHold.overallLimit=
-a list of rules that is none|priceHold.rules|priceHold.rules=KZT
-a misspelt part of a rule|priceHold.rules\[0\].windows|priceHold.rules[0].windows=00:20:00
-a currency in lower case|priceHold.rules\[0\].currency|priceHold.rules[0].currency=kzt
-a measure the host does not know|priceHold.rules\[0\].measure|priceHold.rules[0].measure=Weight
-a rule with no window|priceHold.rules\[0\].window|priceHold.rules[0].window=
-CASES
-refuses_chart ordering 'a rule for no price is refused, citing ADR-418' 'neither from nor below.*ADR-418' \
-    $A_RULE --set 'priceHold.rules[0].from=null'
-refuses_chart ordering 'a negative amount is refused' 'priceHold.rules\[0\].from is -1' \
-    $A_RULE --set 'priceHold.rules[0].from=-1'
-for chart in $SERVICE_CHARTS; do
-    [ "$chart" = ordering ] && continue
-    refuses_chart "$chart" "$chart: price rules are refused, citing ADR-418" 'ADR-418' \
-        $GATEWAY_OVERLAY --set priceHold.enabled=true
-    check "$chart: mounts no price rules" \
-        test "$(count 'mountPath: /etc/commerce/price-hold' "$OUT/switch-base-$chart.txt")" -eq 0
 done
 
 # --------------------------------------------------------------------------
@@ -3881,15 +2669,21 @@ constants_of() {
     sed -nE 's/^ *public const string [A-Za-z]+ = "([^"]+)";.*$/\1/p' "$ROOT/src/Gateway/Gateway.Api/$1" | sort
 }
 holds_shipped() {
-    # holds_shipped <list> <owner's entries>
-    check "the gateway chart's shipped $1 were read from their owner" test -n "$2"
+    # holds_shipped <list> <owner's entries> [<owner> <its declaration of none>]
+    if [ -z "$2" ] && [ $# -eq 4 ] && tr -s '\r\n ' ' ' <"$ROOT/src/Gateway/Gateway.Api/$3" | grep -qF "$4"; then
+        pass "the gateway chart's shipped $1 were read from their owner, which declares none"
+    else
+        check "the gateway chart's shipped $1 were read from their owner" test -n "$2"
+    fi
     check "the gateway chart's shipped $1 are their owner's" test "$(shipped "$1")" = "$2"
 }
 holds_shipped routes "$(route_file_ids Routes)"
 holds_shipped clusters "$(route_file_ids Clusters)"
 holds_shipped suspendable "$(sed -nE '/SuspendableClusters =/,/;/s/^.*\{ (.*) \};.*$/\1/p' \
-    "$ROOT/src/Gateway/Gateway.Api/SuspendedRoute.cs" | tr -d '" ' | tr ',' '\n' | sort)"
-holds_shipped permissions "$(constants_of GatewayPermissions.cs)"
+    "$ROOT/src/Gateway/Gateway.Api/SuspendedRoute.cs" | tr -d '" ' | tr ',' '\n' | sort)" \
+    SuspendedRoute.cs 'SuspendableClusters = new HashSet<string>(StringComparer.Ordinal) { };'
+holds_shipped permissions "$(constants_of GatewayPermissions.cs)" \
+    GatewayPermissions.cs 'public static class GatewayPermissions { }'
 holds_shipped limiters "$(constants_of GatewayRateLimiterPolicies.cs)"
 
 check 'the gateway ships no route, cluster or permission beside the image'"'"'s' \
@@ -3970,12 +2764,10 @@ refuses_own 'a cluster peer of every address fails the render' 'wider than a /8'
     --set 'networkPolicy.clusters.partner.to[0].ipBlock.cidr=0.0.0.0/0'
 refuses_own 'a peer for a cluster that does not exist fails the render' 'names a cluster that clusters does not hold' \
     --set 'networkPolicy.clusters.partnr.to[0].ipBlock.cidr=10.88.0.0/16'
-refuses_own 'a route under a platform id fails the render' 'routes.catalog-public is an id the platform' \
-    --set routes.catalog-public.authorizationPolicy=anonymous
-refuses_own 'a cluster under a platform id fails the render' 'clusters.payments is an id the platform' \
-    --set clusters.payments.address=http://elsewhere:8080/
-refuses_own 'a cluster under an id ADR-104 lets an operator stop fails the render' 'clusters.shipping is an id the platform' \
-    --set clusters.shipping.address=http://elsewhere:8080/
+refuses_own 'a route under a platform id fails the render' 'routes.web-bff is an id the platform' \
+    --set routes.web-bff.authorizationPolicy=anonymous
+refuses_own 'a cluster under a platform id fails the render' 'clusters.web-bff is an id the platform' \
+    --set clusters.web-bff.address=http://elsewhere:8080/
 refuses_own 'an id that a configuration key would split fails the render' 'which is not an id' \
     --set routes.partner__x.cluster=partner
 refuses_own 'a misspelt key fails the render' 'routes.partner.method is not a key' --set routes.partner.method=GET
@@ -3984,7 +2776,7 @@ refuses_own 'routes as a list fail the render' 'routes is not a map' --set-json 
 refuses_own 'a route to a cluster that does not exist fails the render' 'which clusters does not hold' \
     --set routes.partner.cluster=partnr
 refuses_own 'a route to a platform cluster fails the render' 'which clusters does not hold' \
-    --set routes.partner.cluster=ordering
+    --set routes.partner.cluster=web-bff
 for required in cluster path authorizationPolicy rateLimiterPolicy; do
     refuses_own "a route with a blank $required fails the render" "routes.partner.$required is required" \
         --set-string "routes.partner.$required= "
@@ -4018,10 +2810,12 @@ refuses_own 'a blank permission fails the render' 'routePermissions\[1\] is blan
     --set-json 'routePermissions=["partner:read"," "]'
 refuses_own 'a permission holding whitespace fails the render' 'holds no whitespace' \
     --set-json 'routePermissions=["partner:read","partner read"]'
-for taken in Default anonymous authenticated Payments:Admin PARTNER:READ; do
+for taken in Default anonymous authenticated PARTNER:READ; do
     refuses_own "a permission entry of '$taken' fails the render" 'another policy already holds' \
         --set-json "routePermissions=[\"partner:read\",\"$taken\"]"
 done
+
+for part in $SERVICE_PARTS; do . "$part"; done
 
 # --------------------------------------------------------------------------
 section 'Result'

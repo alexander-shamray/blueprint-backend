@@ -36,6 +36,10 @@ platform/          the umbrella — one dependency per service chart and no
                    values of its own
 smoke.sh           renders every chart and the umbrella and asserts what
                    comes out
+smoke/             what it asks of one service's charts alone, a file a
+                   service; `tools/remove-service` takes the file with the
+                   service, so a general case is aimed at the gateway's or
+                   the BFF's chart
 ```
 
 ## Setup is one command per chart

@@ -523,7 +523,9 @@ deploy/helm/                 §15.3's charts. `common/` is a LIBRARY chart
                              umbrella.
                              `smoke.sh` renders every chart but the library,
                              which renders nothing, and asserts what comes
-                             out — it reaches no cluster, and says so
+                             out — it reaches no cluster, and says so. What
+                             it asks of one service's charts is a file of
+                             `smoke/`, which goes with the service
 deploy/observability/        §13.8's dashboards, §13.6's alert rules and
                              §13.7's k6 SLO run. TWO rule files, and the split
                              is the point: `platform-alerts.yaml` is loaded,

@@ -65,7 +65,7 @@ class DescriptorReadTests(unittest.TestCase):
     def test_a_workflow_only_name_is_refused(self) -> None:
         text = workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
             "        type: string\n",
-            "        type: choice\n        options: [catalog-api, no-such-release]\n",
+            "        type: choice\n        options: [gateway, no-such-release]\n",
             1)
 
         read, failures = self._read(workflow=text)
@@ -77,13 +77,13 @@ class DescriptorReadTests(unittest.TestCase):
     def test_a_menu_written_one_option_per_line_is_refused(self) -> None:
         text = workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
             "        type: string\n",
-            "        type: choice\n        options:\n          - catalog-api\n          - no-such-release\n",
+            "        type: choice\n        options:\n          - gateway\n          - no-such-release\n",
             1)
 
         read, failures = self._read(workflow=text)
 
         self.assertIn("no-such-release", read["workflow"])
-        self.assertTrue(any("by hand (catalog-api, no-such-release)" in f for f in failures), failures)
+        self.assertTrue(any("by hand (gateway, no-such-release)" in f for f in failures), failures)
         self.assertTrue(any("no-such-release" in f and "no descriptor describes" in f for f in failures), failures)
 
     def test_a_choice_input_with_no_options_is_refused(self) -> None:
@@ -97,13 +97,13 @@ class DescriptorReadTests(unittest.TestCase):
         self.assertEqual(workflow_reads._dispatch_options(workflow_reads._live(text)), set())
         self.assertTrue(any("by hand:" in f and "`type: choice`" in f for f in failures), failures)
 
-    MENU = "        type: choice\n        options: [catalog-api, no-such-release]\n"
+    MENU = "        type: choice\n        options: [gateway, no-such-release]\n"
 
     def _assert_menu(self, workflow: str) -> None:
         read, failures = self._read(workflow=workflow)
 
         self.assertIn("no-such-release", read["workflow"])
-        self.assertTrue(any("by hand (catalog-api, no-such-release)" in f for f in failures), failures)
+        self.assertTrue(any("by hand (gateway, no-such-release)" in f for f in failures), failures)
 
     def test_a_menu_past_a_blank_line_in_its_input_is_refused(self) -> None:
         self._assert_menu(workflow_reads.WORKFLOW.read_text(encoding="utf-8").replace(
@@ -118,7 +118,7 @@ class DescriptorReadTests(unittest.TestCase):
     def test_a_menu_in_a_flow_mapping_on_the_key_line_is_refused(self) -> None:
         self._assert_menu(re.sub(
             r"(?m)^      workload:\n(?:        .*\n)*",
-            "      workload: {type: choice, options: [catalog-api, 'no-such-release']}\n",
+            "      workload: {type: choice, options: [gateway, 'no-such-release']}\n",
             workflow_reads.WORKFLOW.read_text(encoding="utf-8"),
             count=1))
 
@@ -149,9 +149,9 @@ on:
       workload: {type: string}
   workflow_dispatch:
     inputs:
-      workload: {type: choice, options: [catalog-api]}
+      workload: {type: choice, options: [gateway]}
 """
-        self.assertEqual(workflow_reads._dispatch_options(text), {"catalog-api"})
+        self.assertEqual(workflow_reads._dispatch_options(text), {"gateway"})
 
     def test_a_quoted_description_in_a_flow_mapping_is_not_a_menu(self) -> None:
         for description in ("'one of the options: see README'", '"type: choice, options: [x]"'):
@@ -253,25 +253,37 @@ on:
         read, failures = self._read(smoke=workflow_reads.SMOKE.read_text(encoding="utf-8") + line + "\n")
 
         self.assertEqual(read["smoke"], set())
-        self.assertTrue(any("lists charts by hand" in f and "catalog" in f for f in failures), failures)
+        self.assertTrue(any("lists charts by hand" in f and "web-bff" in f for f in failures), failures)
+
+    def test_a_chart_list_in_a_part_smoke_sh_sources_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            smoke = Path(tmp) / "smoke.sh"
+            smoke.write_text(workflow_reads.SMOKE.read_text(encoding="utf-8"), encoding="utf-8")
+            self.assertEqual([], workflow_reads._descriptors_agree(self.workloads, smoke=smoke))
+            (Path(tmp) / "smoke").mkdir()
+            (Path(tmp) / "smoke" / "x.sh").write_text("for chart in web-bff gateway; do :; done\n", encoding="utf-8")
+
+            failures = workflow_reads._descriptors_agree(self.workloads, smoke=smoke)
+
+        self.assertTrue(any("lists charts by hand" in f for f in failures), failures)
 
     def test_a_chart_list_assigned_by_hand_is_refused(self) -> None:
-        self._assert_hand_list('SERVICE_CHARTS="catalog gateway"')
+        self._assert_hand_list('SERVICE_CHARTS="web-bff gateway"')
 
     def test_a_readonly_chart_list_is_refused(self) -> None:
-        self._assert_hand_list('readonly SERVICE_CHARTS="catalog gateway"')
+        self._assert_hand_list('readonly SERVICE_CHARTS="web-bff gateway"')
 
     def test_a_chart_array_is_refused(self) -> None:
-        self._assert_hand_list("SERVICE_CHARTS=(catalog gateway)")
+        self._assert_hand_list("SERVICE_CHARTS=(web-bff gateway)")
 
     def test_a_chart_appended_by_hand_is_refused(self) -> None:
-        self._assert_hand_list('SERVICE_CHARTS="$SERVICE_CHARTS catalog"')
+        self._assert_hand_list('SERVICE_CHARTS="$SERVICE_CHARTS web-bff"')
 
     def test_a_loop_over_charts_named_by_hand_is_refused(self) -> None:
-        self._assert_hand_list("for chart in catalog gateway; do :; done")
+        self._assert_hand_list("for chart in web-bff gateway; do :; done")
 
     def test_a_loop_over_charts_named_in_a_brace_list_is_refused(self) -> None:
-        self._assert_hand_list("for chart in {catalog,gateway}; do :; done")
+        self._assert_hand_list("for chart in {web-bff,gateway}; do :; done")
 
     def test_a_sibling_inputs_options_are_not_the_workload_inputs(self) -> None:
         text = """\
@@ -283,7 +295,7 @@ on:
         type: string
       region:
         type: choice
-        options: [catalog-api]
+        options: [gateway]
 """
         self.assertIsNone(workflow_reads._dispatch_options(text))
 
@@ -298,9 +310,9 @@ on:
       workload:
         description: 'options: [wrong, values]'
         type: choice
-        options: [catalog-api]
+        options: [gateway]
 """
-        self.assertEqual(workflow_reads._dispatch_options(text), {"catalog-api"})
+        self.assertEqual(workflow_reads._dispatch_options(text), {"gateway"})
 
     def test_a_list_at_the_options_keys_own_indentation_is_read(self) -> None:
         text = """on:
@@ -309,12 +321,12 @@ on:
       workload:
         type: string
         options:
-        - catalog-api
+        - web-bff
         - 'gateway'
       region:
         type: string
 """
-        self.assertEqual(workflow_reads._dispatch_options(text), {"catalog-api", "gateway"})
+        self.assertEqual(workflow_reads._dispatch_options(text), {"web-bff", "gateway"})
 
     def test_each_chart_is_classified_on_the_ladder_or_off_it(self) -> None:
         """smoke.sh renders no canary and no disruption budget for a chart off the ladder (ADR-153)."""
@@ -323,7 +335,9 @@ on:
 
         self.assertEqual({entry["chart"] for entry in descriptor_model.entries(self.workloads).values()}, set(ladder))
         self.assertEqual({"web-bff-assistant"}, {chart for chart, value in ladder.items() if value == "no"})
-        self.assertEqual({"payments-worker"}, {chart for chart, value in ladder.items() if value == "unjudged"})
+
+        entry = {**self.workloads["gateway"], "signals": [], "offLadder": "nothing to judge it on"}
+        self.assertIn("gateway ladder unjudged", workflow_reads._smoke_case("gateway", entry))
 
 
 if __name__ == "__main__":

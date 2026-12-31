@@ -14,7 +14,7 @@ namespace Platform.IntegrationTests.Journey;
 public sealed partial class ResponderCoverageTests
 {
     private const string ComposeFile = "deploy/compose/services/privacy.yml";
-    private const string HelmSmokeFile = "deploy/helm/smoke.sh";
+    private const string HelmSmokeFile = "deploy/helm/smoke/privacy.sh";
 
     [Fact]
     public void Every_service_that_erases_has_a_table_and_a_reporter()

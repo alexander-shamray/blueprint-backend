@@ -67,7 +67,7 @@ HOLDER_LISTS = (
     "tests/Privacy.TestSupport/PrivacyApiFactory.cs",
 )
 HOLDER = re.compile(r'(?P<key>Privacy(?:__|:)Responders(?:__|:))(?P<index>\d+)(?P<rest>[^"\n]*(?:"\] = )?"(?P<holder>[a-z-]+)")')
-HELM_SMOKE = "deploy/helm/smoke.sh"
+HELM_SMOKE = "deploy/helm/smoke/privacy.sh"
 HELM_HOLDERS = re.compile(r"^(PRIVACY_HOLDERS=')([^'\n]+)(')$", re.MULTILINE)
 INFRA_ONLY = "deploy/compose/docker-compose.infra-only.yml"
 BROKER_DEFINITIONS = "deploy/compose/rabbitmq/definitions.json"
