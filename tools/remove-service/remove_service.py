@@ -45,6 +45,7 @@ from scaffold.render import (  # noqa: E402
 )
 from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST  # noqa: E402
+from kept_protos import without_owner  # noqa: E402
 from shared_tests import without_service  # noqa: E402
 
 SLNX = "Platform.slnx"
@@ -79,6 +80,7 @@ class Plan:
     deleted: list[str] = field(default_factory=list)
     updated: dict[str, str] = field(default_factory=dict)
     absent: list[str] = field(default_factory=list)
+    moved: dict[str, str] = field(default_factory=dict)
 
 
 def once(found: list, what: str, where: str, *, required: bool, plan: Plan) -> bool:
@@ -529,18 +531,23 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_composite_host(repo_root, names, rendered))
 
     rendered.deleted = [*roots, *([unit] if (repo_root / unit).exists() else [])]
-    updated, shared = without_service(repo_root, names, rendered.deleted)
+    rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted)
+    rendered.updated.update(links)
+    for source, to in rendered.moved.items():
+        rendered.updated[to] = restore(*read(repo_root, source))
+    updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
     rendered.updated.update(without_allowed_entries(repo_root, names, shared))
-    rendered.deleted.extend(shared)
+    rendered.deleted.extend([*shared, *unlinked])
     return rendered
 
 
 def apply(repo_root: Path, rendered: Plan) -> None:
     """Make the change. Validation was the plan's; an I/O failure here is not rolled back."""
     for relative, text in rendered.updated.items():
+        (repo_root / relative).parent.mkdir(parents=True, exist_ok=True)
         with (repo_root / relative).open("w", encoding="utf-8", newline="") as handle:
             handle.write(text)
     for relative in rendered.deleted:
@@ -549,6 +556,11 @@ def apply(repo_root: Path, rendered: Plan) -> None:
             shutil.rmtree(target)
         else:
             target.unlink()
+
+
+def naming(needle: re.Pattern[str], body: str) -> list[int]:
+    """The numbers of the lines the needle is in."""
+    return [n for n, line in enumerate(body.splitlines(), start=1) if needle.search(line)]
 
 
 def mentions(
@@ -590,9 +602,12 @@ def mentions(
                 except OSError:
                     unread.append(relative)
                     continue
-            hits = [n for n, line in enumerate(body.splitlines(), start=1) if needle.search(line)]
-            if hits:
+            if hits := naming(needle, body):
                 found[relative] = hits
+    # A dry run's tree does not hold a moved file yet, and the real run's does.
+    for relative in rendered.moved.values():
+        if hits := naming(needle, rendered.updated[relative]):
+            found[relative] = hits
     return found
 
 
@@ -625,6 +640,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.name}: {verb} {len(rendered.deleted)} paths and edit {len(rendered.updated)} shared files.")
     for relative in rendered.deleted:
         print(f"  {relative}")
+    for source, to in rendered.moved.items():
+        print(f"  {'would keep' if args.dry_run else 'kept'} {source}, which a remaining project compiles, as {to}")
     for note in rendered.absent:
         print(f"  skipped: {note}")
 
