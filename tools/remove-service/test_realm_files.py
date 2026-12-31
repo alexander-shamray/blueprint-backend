@@ -140,6 +140,9 @@ class StoreFilesTests(Tree):
         self.write(store_files.SCRIPT, put.format("shared") + put.format("own"))
         self.write(store_files.CHECK, pair.format("yankee", "YANKEE") + pair.format("zulu", "ZULU"))
         self.write(store_files.WORKFLOW, handed.format("YANKEE") + handed.format("ZULU"))
+        needs = "| Secrets | {0}`OBJECT_STORE_HEARTBEAT_URL` |\n"
+        listed = "`OBJECT_STORE_ZULU_ACCESS_KEY`, `OBJECT_STORE_ZULU_SECRET_KEY`, "
+        self.write(store_files.NEEDS, needs.format(listed))
         for policy in ("shared", "own"):
             self.write(f"{store_files.STORE}/policies/{policy}.json", "{}")
 
@@ -154,7 +157,8 @@ class StoreFilesTests(Tree):
                         store_files.IDENTITIES: self.identities(yankee),
                         store_files.SCRIPT: put.format("shared"),
                         store_files.CHECK: pair.format("yankee", "YANKEE"),
-                        store_files.WORKFLOW: handed.format("YANKEE")})
+                        store_files.WORKFLOW: handed.format("YANKEE"),
+                        store_files.NEEDS: needs.format("")})
                 self.assertEqual(gone, [f"{store_files.STORE}/policies/own.json"])
 
     def test_an_account_written_another_way_is_refused_and_no_account_is_nothing_to_do(self):
