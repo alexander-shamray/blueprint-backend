@@ -98,7 +98,8 @@ class RealmFilesTests(Tree):
     def test_the_lists_that_repeat_the_realm_lose_the_same_lines(self):
         suite = (
             '            [\n                "yankee:read",\n                "zulu:read"\n            ]);\n'
-            '        new("web-bff", "s"),\n        new("zulu-worker", "s", Audience, "yankee:read")\n    ];\n')
+            '        new("web-bff", "s"),\n        new("zulu-worker", "s", Audience, "yankee:read")\n    ];\n'
+            '    [InlineData(Bff, "")]\n    [InlineData("zulu-worker", "s")]\n')
         self.write(realm_files.SUITES[0], suite)
         self.write(
             realm_files.LOGINS,
@@ -108,7 +109,8 @@ class RealmFilesTests(Tree):
 
         self.assertEqual(
             self.edits[realm_files.SUITES[0]],
-            '            [\n                "yankee:read"\n            ]);\n        new("web-bff", "s")\n    ];\n')
+            '            [\n                "yankee:read"\n            ]);\n        new("web-bff", "s")\n    ];\n'
+            '    [InlineData(Bff, "")]\n')
         self.assertEqual(
             self.edits[realm_files.LOGINS],
             "| User | Password | Holds |\n|---|---|---|\n| `demo` | `demo` | `yankee:read` |\n"

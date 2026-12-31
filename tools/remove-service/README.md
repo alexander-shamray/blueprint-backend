@@ -158,7 +158,8 @@ covers it.
   accounts and scope mappings, and so does a login spelt as the service, `privacy`. `demo` stays, with whatever roles
   are left. The export is written out again as JSON, which puts its few one-line lists on a line each.
 - **The lists that repeat the realm follow it**: the table of logins in Compose's README, and the clients, roles and
-  grants that `RealmImportTests` and `RealmClientTests` name a line each. The README's prose about a role stays.
+  grants that `RealmImportTests`, `RealmClientTests` and
+  `KeycloakIdentityTests` name a line each. The README's prose about a role stays.
 - **The object store loses the account named as the service is**, with each policy no other account names, its line of
   `init.txt`, its pair in `store_check.py` and the secrets the workflow and the check's
   README name. The store then has the BFF's pair alone.

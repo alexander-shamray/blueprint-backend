@@ -11,9 +11,9 @@ namespace Web.Bff.Tests;
 public sealed partial class KeycloakIdentityTests
 {
     [Fact]
-    public async Task The_address_reader_is_issued_exactly_its_grant_and_the_BFF_is_refused_with_its_own()
+    public async Task A_service_requiring_the_permission_accepts_the_worker_and_refuses_the_BFF()
     {
-        string worker = await IssuedExactlyAsync("shipping-worker", "local-dev-shipping-secret", DeliveryAddress);
+        (_, string worker) = await keycloak.ClientCredentialsAsync("shipping-worker", "local-dev-shipping-secret");
         (_, string bff) = await keycloak.ClientCredentialsAsync(BffClient, BffSecret);
 
         await using WebApplication service = await ServiceValidatingTheRealm();

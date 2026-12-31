@@ -15,7 +15,11 @@ from shared_tests import files_under
 
 REALM = "deploy/compose/keycloak/realm-export.json"
 LOGINS = "deploy/compose/README.md"
-SUITES = ("tests/Common.Web.Tests/RealmImportTests.cs", "tests/Web.Bff.Tests/RealmClientTests.cs")
+SUITES = (
+    "tests/Common.Web.Tests/RealmImportTests.cs",
+    "tests/Web.Bff.Tests/RealmClientTests.cs",
+    "tests/Web.Bff.Tests/KeycloakIdentityTests.cs",
+)
 
 # The client whose roles are the permissions (§11.5).
 RESOURCE = "commerce-api"
@@ -33,14 +37,16 @@ def named_roles(texts: list[str], roles: set[str]) -> set[str]:
 
 
 def without_listed(lines: list[str], gone: set[str]) -> list[str]:
-    """A C# list less each element of a line of its own that is one of these, or a `new(` that opens on one."""
+    """A C# list less each element of a line of its own that is one of these, or a `new(` that opens on one, and a
+    theory's row that does."""
     one_of = "|".join(map(re.escape, sorted(gone)))
-    element = re.compile(rf'^ +(?:"(?:{one_of})"|new\("(?:{one_of})",.*\))(?P<comma>,?)$')
+    element = re.compile(
+        rf'^ +(?:"(?:{one_of})"|new\("(?:{one_of})",.*\)|(?P<row>\[InlineData\()"(?:{one_of})",.*\)\])(?P<comma>,?)$')
     kept: list[str] = []
     for line in lines:
         if (found := element.match(line)) is None:
             kept.append(line)
-        elif not found["comma"]:
+        elif not found["comma"] and found["row"] is None:
             kept[-1] = kept[-1].removesuffix(",")
     return kept
 
