@@ -715,13 +715,10 @@ jobs:
           helm get values "$WORKLOAD" -n "$NAMESPACE" -o yaml > stable-values.yaml
 
           for STEP in $(seq 0 $((STEPS - 1))); do
-            # `plan` prints CANARY_* assignments rather than JSON so this
-            # stays a shell script instead of five inline `python -c`
-            # invocations, each of them a quoting bug in the one file nothing
-            # here can test. It exits non-zero when the requested weight is
-            # not expressible at the current replica count, and `set -e` is
-            # what makes that a stopped rollout rather than a stale plan
-            # reused.
+            # `plan` prints CANARY_* assignments rather than JSON, so this stays a
+            # shell script with no inline Python to quote. It exits non-zero when
+            # the requested weight is not expressible at the current replica count,
+            # and `set -e` makes that a stopped rollout, not a stale plan reused.
 
             # Assign, then eval. `eval "$(cmd)"` swallows a failed cmd: the
             # substitution yields an empty string, `eval ""` returns success

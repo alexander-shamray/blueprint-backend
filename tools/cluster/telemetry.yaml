@@ -1,0 +1,80 @@
+# What the canary is judged by: the collector on Compose's configuration, which copies deployment.track onto each
+# datapoint (ADR-022), and the Prometheus read_prometheus.py asks. rollout.py puts the image names in.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: overlay, namespace: observability }
+data:
+  # Laid over Compose's file: metrics alone, to the store below.
+  overlay.yaml: |
+    exporters:
+      otlp_http: { endpoint: "http://prometheus:9090/api/v1/otlp" }
+      nop: {}
+    service:
+      pipelines:
+        traces: { exporters: [ nop ] }
+        logs: { exporters: [ nop ] }
+        metrics: { receivers: [ otlp ] }
+  prometheus.yaml: |
+    otlp:
+      promote_resource_attributes: [ service.name, service.instance.id ]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: otel-collector, namespace: observability }
+spec:
+  selector: { app: otel-collector }
+  ports: [ { port: 4317 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: otel-collector, namespace: observability }
+spec:
+  selector: { matchLabels: { app: otel-collector } }
+  template:
+    metadata: { labels: { app: otel-collector } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: otel-collector
+          image: ${collector_image}
+          imagePullPolicy: Never
+          args: [ --config=/etc/otel/config.yaml, --config=/etc/overlay/overlay.yaml ]
+          ports: [ { containerPort: 4317 } ]
+          readinessProbe: { tcpSocket: { port: 4317 }, periodSeconds: 2 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/otel }
+            - { name: overlay, mountPath: /etc/overlay }
+      volumes:
+        - name: config
+          configMap: { name: collector }
+        - name: overlay
+          configMap: { name: overlay }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: prometheus, namespace: observability }
+spec:
+  selector: { app: prometheus }
+  ports: [ { port: 9090 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: prometheus, namespace: observability }
+spec:
+  selector: { matchLabels: { app: prometheus } }
+  template:
+    metadata: { labels: { app: prometheus } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: prometheus
+          image: ${prometheus_image}
+          imagePullPolicy: Never
+          args: [ --config.file=/etc/overlay/prometheus.yaml, --web.enable-otlp-receiver ]
+          ports: [ { containerPort: 9090 } ]
+          readinessProbe: { httpGet: { path: /-/ready, port: 9090 }, periodSeconds: 2 }
+          volumeMounts:
+            - { name: overlay, mountPath: /etc/overlay }
+      volumes:
+        - name: overlay
+          configMap: { name: overlay }

@@ -37,3 +37,4 @@ tools/new-service/scaffold/render.py | credential-assignment | e5d152deced8 | Ca
 
 tools/psp-simulator/SimulatorCommand.cs | credential-assignment | 46152084b53c | The environment variable's name the secret is read from; no value is in it.
 tools/psp-simulator/SimulatorCommand.cs | credential-assignment | d2e5507bb6f9 | Section 14.1's local notification secret, the one Compose gives Payments (ADR-249).
+tools/cluster/requests.sh | connection-string-password | 2a97516c354b | Keycloak's demo user in the cluster run's token fetch, realm-export seeded.

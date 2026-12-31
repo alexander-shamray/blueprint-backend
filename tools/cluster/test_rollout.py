@@ -1,0 +1,235 @@
+"""The rollout's suite: which of deploy.yml's steps run, in what shell, and what counts as refused. No Docker."""
+
+import contextlib
+import io
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import rollout
+import traffic
+from kube import ClusterError
+
+JOB = """jobs:
+  check:
+    steps:
+      - name: Not this job's
+        run: exit 1
+  rollout:
+    steps:
+      # A comment.
+      - uses: actions/checkout@1
+
+      - name: One line
+        run: echo one
+
+      - name: A block
+        if: always()
+        run: |
+          if true; then
+            echo "two"
+          fi
+
+          python -c 'import sys
+          print(1)'
+        env:
+          TAG: x
+
+      - name: Folded
+        run: >
+          echo
+          three
+      - name: An action
+        uses: some/action@1
+"""
+
+
+class Steps(unittest.TestCase):
+    def test_a_block_is_read_whole_and_at_the_runners_indent(self):
+        steps = rollout.workflow_steps(JOB)
+        self.assertEqual("if true; then\n  echo \"two\"\nfi\n\npython -c 'import sys\nprint(1)'\n", steps["A block"])
+        self.assertEqual("echo one\n", steps["One line"])
+
+    def test_only_the_rollout_job_is_read(self):
+        self.assertEqual(["One line", "A block", "Folded", "An action"], list(rollout.workflow_steps(JOB)))
+
+    def test_every_step_of_the_job_is_run_or_argued(self):
+        named = rollout.workflow_steps(rollout.WORKFLOW.read_text(encoding="utf-8"))
+        run = [*rollout.STEPS, rollout.UNDO]
+        self.assertEqual(sorted(named), sorted([*run, *rollout.NOT_RUN]))
+        self.assertEqual(run, [name for name in named if name in run])
+        for name in run:
+            self.assertTrue(named[name].strip(), name)
+
+    def test_the_steps_are_given_every_variable_they_read(self):
+        text = rollout.WORKFLOW.read_text(encoding="utf-8")
+        scripts = "".join(rollout.workflow_steps(text)[name] for name in (*rollout.STEPS, rollout.UNDO))
+        read = set(re.findall(r"\$\{?([A-Z][A-Z_]+)", scripts))
+        assigned = set(re.findall(r"\b([A-Z][A-Z_]+)=|\bfor ([A-Z]+) in ", scripts))
+        assigned = {name for pair in assigned for name in pair}
+        with tempfile.TemporaryDirectory() as directory:
+            given = set(rollout.Rollout(Path(directory), "r", "a", 1).environment)
+        given |= {"TAG", "GITHUB_ENV", "GITHUB_OUTPUT"}
+        self.assertEqual(set(), {name for name in read - assigned - given if not name.startswith("CANARY_")})
+
+
+class Plan(unittest.TestCase):
+    def test_the_dwell_is_the_only_thing_shortened(self):
+        plan = json.loads((rollout.ROOT / "deploy" / "canary" / "canary.json").read_text(encoding="utf-8"))
+        short = rollout.shortened(plan)
+        self.assertEqual({**plan, "steps": None}, {**short, "steps": None})
+        self.assertEqual([rung["weight"] for rung in plan["steps"]], [rung["weight"] for rung in short["steps"]])
+        self.assertEqual([2, 2, 2, 0], [rung["dwellMinutes"] for rung in short["steps"]])
+
+
+class Dispatching(unittest.TestCase):
+    """`dispatch` over scripts of the suite's own, in the shell the real ones run in."""
+
+    def dispatch(self, **scripts):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        subject = rollout.Rollout(directory, "registry", "authority", 1)
+        quiet = {name: "true\n" for name in (*rollout.STEPS, rollout.UNDO)}
+        ladder = {rollout.LADDER: 'echo "ladder=on" >> "$GITHUB_OUTPUT"\n'}
+        subject.scripts = {**quiet, **ladder, **{getattr(rollout, name): text for name, text in scripts.items()}}
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            try:
+                return subject.dispatch("a-tag"), said.getvalue()
+            except ClusterError as error:
+                return error, said.getvalue()
+
+    def test_the_real_steps_that_need_no_cluster_pass_in_the_copied_tree(self):
+        named = rollout.workflow_steps(rollout.WORKFLOW.read_text(encoding="utf-8"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        subject = rollout.Rollout(directory, "registry", "authority", 1)
+        subject.scripts = {name: named[name] if name in rollout.STEPS[:3] else "true\n" for name in named}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(subject.dispatch("cluster-unmigrated")[0])
+
+    def test_what_one_step_exports_the_next_reads(self):
+        (failed, printed), _ = self.dispatch(
+            CLIMB='echo "PROMOTED=$ladder-$TAG" >> "$GITHUB_ENV"\n',
+            UNDO='echo "undone $PROMOTED"\n')
+        self.assertIsNone(failed)
+        self.assertEqual("", printed)
+
+    def test_a_failed_step_is_named_and_the_undo_still_runs(self):
+        (failed, printed), said = self.dispatch(CLIMB="echo because; exit 1\n", UNDO='echo "undone"\n')
+        self.assertEqual(rollout.CLIMB, failed)
+        self.assertEqual("because\n", printed)
+        self.assertIn("undone", said)
+
+    def test_an_undo_that_fails_is_an_error(self):
+        error, _ = self.dispatch(UNDO="exit 1\n")
+        self.assertIsInstance(error, ClusterError)
+
+    def test_a_workload_off_the_ladder_is_an_error_and_is_undone(self):
+        error, said = self.dispatch(LADDER='echo "ladder=off" >> "$GITHUB_OUTPUT"\n', UNDO='echo "undone"\n')
+        self.assertIsInstance(error, ClusterError)
+        self.assertIn("undone", said)
+
+    def test_python_is_this_one_with_the_runners_line_ends_and_its_exit_code(self):
+        (_, printed), _ = self.dispatch(CLIMB="VALUE=$(python -c 'print(\"True\")'); [ \"$VALUE\" = True ] && echo same\n")
+        self.assertEqual("same\n", printed)
+        (failed, _), _ = self.dispatch(CLIMB="python -c 'raise SystemExit(3)'\n")
+        self.assertEqual(rollout.CLIMB, failed)
+
+
+class Refusing(unittest.TestCase):
+    def refuse(self, failed, printed, serving="earlier", canary="", floors=("3", "3")):
+        subject = mock.Mock()
+        subject.dispatch.return_value = failed, printed
+        with (
+            mock.patch.object(rollout, "served", side_effect=lambda name: canary if "canary" in name else serving),
+            mock.patch.object(rollout, "floor", side_effect=floors),
+            mock.patch.object(rollout, "kubectl")
+        ):
+            rollout.refuse(subject, "later", "earlier", "consume p99")
+
+    def test_a_climb_refused_for_its_reason_passes(self):
+        self.refuse(rollout.CLIMB, "Rolling back: consume p99 2.000s is more than")
+
+    def test_every_other_ending_fails(self):
+        why = "consume p99"
+        for ending in (
+            {"failed": None, "printed": why},
+            {"failed": rollout.STEPS[0], "printed": why},
+            {"failed": rollout.CLIMB, "printed": "the canary's consume signal counted 12"},
+            {"failed": rollout.CLIMB, "printed": why, "serving": "later"},
+            {"failed": rollout.CLIMB, "printed": why, "canary": "later"},
+            {"failed": rollout.CLIMB, "printed": why, "floors": ("3", "19")}
+        ):
+            with self.subTest(ending), self.assertRaises(ClusterError):
+                self.refuse(**ending)
+
+
+class Helm(unittest.TestCase):
+    def test_the_major_deploy_yml_pins_is_the_only_one_taken(self):
+        with mock.patch.object(rollout, "call", return_value="v3.1.0\n"):
+            rollout.check_helm()
+        with mock.patch.object(rollout, "call", return_value="v4.2.4\n"):
+            with self.assertRaisesRegex(ClusterError, "v4.2.4, and deploy.yml rolls with v3"):
+                rollout.check_helm()
+
+
+class Faults(unittest.TestCase):
+    def test_a_fault_is_removed_even_when_the_rollout_raised(self):
+        with mock.patch.object(rollout, "sql") as sql, self.assertRaises(ClusterError):
+            with rollout.canary_fault(rollout.SLOW):
+                raise ClusterError("no")
+        placed, removed = (call.args[0] for call in sql.call_args_list)
+        self.assertIn("LIKE 'payments-api-canary-%' WAITFOR", placed)
+        self.assertEqual("DROP TRIGGER payments.CanaryFault", removed)
+
+
+class Traffic(unittest.TestCase):
+    def count(self, answered, failed):
+        orders = mock.Mock(customer="c")
+        orders.stop.return_value = 5
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            mock.patch.object(rollout, "recorded", return_value=5),
+            mock.patch.object(traffic, "answers", return_value=(answered, ["refused"] * failed))
+        ):
+            rollout.check_traffic(orders)
+
+    def test_one_request_in_a_hundred_may_fail_and_no_more(self):
+        self.count(answered=99, failed=1)
+        for answered, failed in ((98, 2), (0, 0)):
+            with self.subTest(answered=answered, failed=failed), self.assertRaises(ClusterError):
+                self.count(answered, failed)
+
+    def test_an_order_is_one_message_the_service_can_tell_from_any_other(self):
+        sent = traffic.order_placed("an-order", "a-customer")
+        envelope = json.loads(sent["payload"])
+        self.assertEqual(["urn:message:Common.Contracts.Ordering.V2:OrderPlaced"], envelope["messageType"])
+        self.assertEqual("an-order", sent["properties"]["message_id"])
+        self.assertEqual("an-order", envelope["messageId"])
+        self.assertEqual(
+            ("an-order", "a-customer"),
+            (envelope["message"]["orderId"], envelope["message"]["customerId"]))
+
+    def test_the_order_carries_every_member_its_contract_requires(self):
+        contract = (rollout.ROOT / "src/BuildingBlocks/Common.Contracts/Ordering/V2/OrderPlaced.cs").read_text(
+            encoding="utf-8")
+        required = re.findall(r"public required \S+ (\w+) ", contract)
+        self.assertGreaterEqual(len(required), 8)
+        message = json.loads(traffic.order_placed("o", "c")["payload"])["message"]
+        self.assertEqual(set(), {name[0].lower() + name[1:] for name in required} - set(message))
+
+    def test_a_request_that_was_not_answered_is_what_it_said(self):
+        with mock.patch.object(traffic, "kubectl", return_value="ok\n12:00:00 wget: refused\nok\nno token: x\n"):
+            self.assertEqual((2, ["12:00:00 wget: refused", "no token: x"]), traffic.answers())
+
+
+class Telemetry(unittest.TestCase):
+    def test_no_image_is_pulled_by_the_node(self):
+        text = (rollout.HERE / "telemetry.yaml").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"(?m)^ +image: ", text)), text.count("imagePullPolicy: Never"))
+
+
+if __name__ == "__main__":
+    unittest.main()

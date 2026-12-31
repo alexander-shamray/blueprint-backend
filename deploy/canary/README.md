@@ -4,15 +4,17 @@
 [ADR-022](../../docs/backend-architecture/adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md)
 records the mechanism.
 
-**Nothing here has ever reached a cluster.** There is no dev, staging or
+**Nothing here has reached a cluster that lasts.** The rollout's own steps run
+daily on a throwaway one, for one workload and with a shorter dwell, which
+[`tools/cluster/README.md`](../../tools/cluster/README.md) owns. There is no dev, staging or
 production environment for this repository and no kubeconfig. There is a
 registry, GHCR, and the rollout verifies what CI pushed there before Helm runs
 ([ADR-109](../../docs/backend-architecture/adr/ADR-109-images-are-pushed-to-ghcr-signed-and-attested-by-digest-on-main-and-the-rollout-verifies-them-before-helm-438.md)).
 `.github/workflows/deploy.yml` is `workflow_dispatch` only for that reason — a
 canary on `push` would fail on every merge for want of a cluster, and a
 pipeline that is red by design trains everybody to ignore it. This is the third
-artefact of that kind: PR-23 shipped charts nothing installs and PR-24 alert
-rules no Prometheus loads.
+artefact of that kind: PR-23 shipped charts nothing installed then and PR-24
+alert rules no Prometheus loaded.
 
 What is asserted, and by what, is the whole of the next two sections.
 
@@ -48,7 +50,7 @@ from those above it, and `test_canary.py` holds the table's order to that.
 | `canary.py` | The command line: arguments and exit codes |
 | `read_prometheus.py` | The one file that talks to anything. Runs `analysis.py`'s queries for the signals a workload declares and writes what came back |
 | `fixtures/` | Output a tool really printed, which the suite reads: `cosign verify -o json` for `catalog-api`, what `verified-digest` is tested against, and `gh attestation verify --format json` for it, without the signature bundle, for `attested-image` |
-| `test_*.py` | One suite per module, named for it; `test_canary.py` holds the command line and the layering. Together they are the whole of the assurance the rollout has. `canary_testing.py` holds what more than one of them builds |
+| `test_*.py` | One suite per module, named for it; `test_canary.py` holds the command line and the layering. Together they are the assurance this tree gives; `tools/cluster/` runs the rollout. `canary_testing.py` holds what more than one of them builds |
 
 ## A deployable is one descriptor
 
