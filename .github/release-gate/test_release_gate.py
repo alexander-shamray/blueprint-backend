@@ -497,6 +497,8 @@ class HttpTests(Compared):
         for used, before, after, expected in (
             ("Ask", {"type": "object"}, {"type": "object", "additionalProperties": False}, 1),
             ("Item", {"type": "object"}, {"type": "object", "additionalProperties": False}, 0),
+            ("Ask", {"type": "object"}, {"type": "object", "additionalProperties": {}}, 0),
+            ("Item", {"type": "object", "additionalProperties": {}}, {"type": "object"}, 0),
             ("Ask", counts, {"type": "object"}, 0),
             ("Item", counts, {"type": "object"}, 1),
         ):
