@@ -1,5 +1,5 @@
 {
-  "harness_commit": "f521d429f379301854090fd947ecce5263dc2955",
+  "harness_commit": "5226f57d4f8750dd10214583595dcae5313ca588",
   "files": {
     ".claude/agents/branch-reviewer.md": "34e95769be8ef8585f15763518ef057fb76904eb7bb812ff603f6fd9d99d7ed5",
     ".claude/agents/bug-auditor.md": "6219201313c10252798ff249570298f4de6ad6a66690f3dc40510fd76859b4d7",
@@ -10,7 +10,7 @@
     ".claude/commands/bug-sweep.md": "371c77375de6521d51094a76248a61081152d34310bd315b8bc56dafed43360b",
     ".claude/commands/commit.md": "ba020740e2b066a521498cbbd90ff822902ad736002ab036f51f1d85ec6906d0",
     ".claude/commands/deps.md": "3b7ba87b758bc7402251b3eb5d3ae2d1166dea7a39ab74740bbc91d8458a246e",
-    ".claude/commands/dispatch.md": "9a63c8815bf35d86f0a22a55e1d56eb80dc9e490ed51954c5a86a09fe510757e",
+    ".claude/commands/dispatch.md": "e631608e56e2ac680733a079db30bdc3293c8612afcb528b5456c607951cd8dc",
     ".claude/commands/pr.md": "f928348736151da67d4ef25f4f0eb46eebff3144469899239a75f0708ac8c0d3",
     ".claude/commands/security-sweep.md": "a9b1dbfae8e86a243d34cf4575d3c127170558630e7620f7829d6f8ab8212a41",
     ".claude/commands/ship.md": "307560be1280b6665e64ee44f72639ced434bbd1d5618744a916b06e70ba7522",
@@ -137,7 +137,7 @@
     ".claude/scripts/test_dispatch_board.py": "3540ca3cfa7bad1b8211aa6b637500bfda056e9ecf497742d705f8982ed78298",
     ".claude/scripts/test_dispatch_board_paths.py": "ff04849c27f4ec364f97f8822b1f0db0e22f072d7e23c27adc4344d74d95f534",
     ".claude/scripts/test_dispatch_run.py": "75d9446a1b3cb4afae22e8ebe757288a1fe7b3f29d8c9d540aedc18bece8044d",
-    ".claude/scripts/test_dispatch_sync.py": "e1eba5d945f2fb88f1b1c54a60600163c31b389fd737d677a2273d22d2a835c7",
+    ".claude/scripts/test_dispatch_sync.py": "7f4f273ef4b8e921ca980c2264c1cfe4b0d0cf20a6e42eac7edc5a660dd7a8c4",
     ".claude/scripts/test_edit_target_guard.py": "bd73a7969196799a790c3e80e126a5990d519e5c0afb13995d0f9f7c4e89c5cc",
     ".claude/scripts/test_gh_issue_batch.py": "493f86e619d19229f170041f64bbaacba591251c80991bc5df8de1ca2ba737ac",
     ".claude/scripts/test_gh_issue_closed.py": "aca1139c63b973b2d2c0dbaca5a5ca210cbeaf43a02e27ace72ec20c3f41522b",
@@ -298,7 +298,7 @@
     "docs/commands/branch.md": "b51f121f82d90dcaaec9fff23582b680cdd092b6f14e55cda125505d94b6a941",
     "docs/commands/bug-sweep.md": "6ff4728689efa79251956d6ea1d784fdd2ccf1ac8a10a61460a9dd3ddb24de7d",
     "docs/commands/deps.md": "35f5d299d0281e768a09dce10977988a6ed17352db8f75935fc1e199c4d6b2cb",
-    "docs/commands/dispatch.md": "3eb09cf03bbdd3950ad5bf0bd80d4ea970d2e6ec7d493142084ace1d686975e3",
+    "docs/commands/dispatch.md": "ea5cdd3a82d55ec22301c99f9622a5d8a5272ae10ec9e792767db8046deadf00",
     "docs/commands/security-sweep.md": "b7efd72ad054bb036cc0ac8cfa141fe3cf287d3606daedbddd6011bd822594ed",
     "docs/commands/ship.md": "8df946ccd058062f173938c43ae5075aecf9b7e03fc2b4f5b2ebf2a39e6ddcbb",
     "docs/commands/team.md": "e310c5d54660856957995bf36e5600647680c1311df2fc6b70838278a6aed03f",
