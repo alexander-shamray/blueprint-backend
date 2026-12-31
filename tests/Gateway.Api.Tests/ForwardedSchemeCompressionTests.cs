@@ -18,7 +18,7 @@ public sealed class ForwardedSchemeCompressionTests(StubDestination stub) : ICla
     private const string ForwardedClient = "203.0.113.9";
 
     private static readonly string CompressibleRoute =
-        $"/api/v1/catalog/products?{StubDestination.BodySizeQuery}={BodyBytes}";
+        $"{ProbeRoute.Public}?{StubDestination.BodySizeQuery}={BodyBytes}";
 
     [Fact]
     public async Task A_request_forwarded_as_https_is_still_compressed()

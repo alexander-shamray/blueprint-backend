@@ -12,7 +12,7 @@ namespace Gateway.Api.Tests;
 public sealed class RequestSizeLimitTests(StubDestination stub) : IClassFixture<StubDestination>
 {
     /// <summary>A route that accepts a body from an ordinary authenticated principal (§10.2).</summary>
-    private const string Route = "/api/v1/orders";
+    private const string Route = ProbeRoute.Authenticated;
 
     /// <summary>Exactly the ceiling passes, which separates a configured limit from a limit of zero.</summary>
     [Fact]

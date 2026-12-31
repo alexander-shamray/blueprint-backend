@@ -14,7 +14,7 @@ public sealed class CompressedResponseTests(StubDestination stub) : IClassFixtur
     private const int BodyBytes = 8192;
 
     private static readonly string CompressibleRoute =
-        $"/api/v1/catalog/products?{StubDestination.BodySizeQuery}={BodyBytes}";
+        $"{ProbeRoute.Public}?{StubDestination.BodySizeQuery}={BodyBytes}";
 
     [Fact]
     public async Task A_proxied_json_response_is_compressed_and_round_trips()
@@ -71,7 +71,7 @@ public sealed class CompressedResponseTests(StubDestination stub) : IClassFixtur
     }
 
     /// <summary>§10.5's error shape is left out of the default MIME list, pinned from the wire (ADR-020).</summary>
-    /// <remarks>A 401, because the ordering route's authenticated policy (§11.4) refuses an anonymous GET.</remarks>
+    /// <remarks>A 401, because an authenticated route's policy (§11.4) refuses an anonymous GET.</remarks>
     [Fact]
     public async Task A_problem_json_error_is_not_compressed()
     {
@@ -80,7 +80,7 @@ public sealed class CompressedResponseTests(StubDestination stub) : IClassFixtur
         using StubbedGatewayFactory factory = new(stub.Address);
         using HttpClient client = factory.CreateClient();
 
-        using HttpRequestMessage request = new(HttpMethod.Get, "/api/v1/orders/018f4c2e");
+        using HttpRequestMessage request = new(HttpMethod.Get, ProbeRoute.Authenticated);
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("br"));
 

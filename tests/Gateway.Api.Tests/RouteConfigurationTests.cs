@@ -17,6 +17,9 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
     /// <summary>Names YARP resolves itself rather than through <c>IAuthorizationPolicyProvider</c> (§10.2).</summary>
     private static readonly string[] YarpReserved = ["anonymous", "default"];
 
+    private static readonly string[] PlatformLimiters =
+        [GatewayRateLimiterPolicies.Anonymous, GatewayRateLimiterPolicies.Authenticated];
+
     /// <summary>The groups each cluster's service maps, by hand so this project references no service.</summary>
     private static readonly IReadOnlyDictionary<string, string[]> ServiceGroups =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -150,6 +153,8 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
     /// <summary>
     /// Against <see cref="GatewayRateLimiterPolicies.All"/>, since the limiter's policy map has no provider to ask.
     /// </summary>
+    /// <remarks>The two of <see cref="PlatformLimiters"/> need no reader here: a deployment's own routes name them
+    /// (ADR-280).</remarks>
     [Fact]
     public void The_rate_limiter_policies_named_and_the_ones_registered_are_the_same_set()
     {
@@ -159,6 +164,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
                 .Select(r => r.RateLimiterPolicy)
                 .Where(p => !string.IsNullOrEmpty(p))
                 .Select(p => p!)
+                .Concat(PlatformLimiters)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
         ];
@@ -181,7 +187,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
         }
     }
 
-    /// <summary>A prefix, not an equality, since the catalog routes carry a family of paths to one group.</summary>
+    /// <summary>A prefix, not an equality, since a service's routes carry a family of paths to one group.</summary>
     [Fact]
     public void Every_route_forwards_a_path_its_service_serves()
     {
@@ -192,7 +198,7 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
             string[] groups = ServiceGroups[route.ClusterId];
             string forwarded = route.ForwardedPathPrefix;
 
-            // A catch-all forwards a prefix of the group; a route like catalog-own, paths under it.
+            // A catch-all forwards a prefix of the group; a route with a longer literal, paths under it.
             bool serves = groups.Any(group =>
                 group.Equals(forwarded, StringComparison.Ordinal) ||
                 group.StartsWith(forwarded.TrimEnd('/') + "/", StringComparison.Ordinal) ||
@@ -218,6 +224,23 @@ public sealed class RouteConfigurationTests(GatewayFactory factory) : IClassFixt
         ];
 
         routed.ShouldBe([.. ServiceGroups.Keys.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>A cluster no route names is probed for nobody, which is what a route removed alone leaves.</summary>
+    [Fact]
+    public void Every_cluster_in_the_file_is_one_a_route_uses()
+    {
+        string[] declared =
+        [
+            .. factory.Services
+                .GetRequiredService<IConfiguration>()
+                .GetSection("ReverseProxy:Clusters")
+                .GetChildren()
+                .Select(c => c.Key)
+                .Order(StringComparer.Ordinal)
+        ];
+
+        declared.ShouldBe([.. ReadRoutes().Select(r => r.ClusterId).Distinct().Order(StringComparer.Ordinal)]);
     }
 
     /// <summary>The endpoint metadata the limiter runs off, rather than what the configuration said.</summary>

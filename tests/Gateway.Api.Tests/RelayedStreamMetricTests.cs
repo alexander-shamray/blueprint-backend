@@ -8,7 +8,7 @@ namespace Gateway.Api.Tests;
 /// share, so no route selector could leave it out of §13.6's latency.</summary>
 public sealed class RelayedStreamMetricTests(StubDestination stub) : IClassFixture<StubDestination>
 {
-    private const string Route = "/api/v1/catalog/products";
+    private const string Route = ProbeRoute.Public;
 
     [Fact]
     public async Task A_relayed_event_stream_is_tagged_and_an_ordinary_answer_on_its_route_is_not()

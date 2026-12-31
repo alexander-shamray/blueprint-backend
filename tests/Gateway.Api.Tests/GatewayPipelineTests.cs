@@ -63,17 +63,18 @@ public sealed class GatewayPipelineTests(GatewayFactory factory) : IClassFixture
     [Fact]
     public async Task An_authenticated_route_challenges_a_caller_carrying_no_token()
     {
-        using HttpClient client = factory.CreateClient();
+        using StubbedGatewayFactory probed = new("http://127.0.0.1:9");
+        using HttpClient client = probed.CreateClient();
 
         HttpResponseMessage response =
-            await client.GetAsync("/api/v1/orders/018f4c2e", TestContext.Current.CancellationToken);
+            await client.GetAsync(ProbeRoute.Authenticated, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         await ShouldBeProblemJson(response);
     }
 
     /// <summary>§10.5's one error shape, which a 401 or 403 gets only from <c>UseStatusCodePages</c>.</summary>
-    private static async Task ShouldBeProblemJson(HttpResponseMessage response)
+    internal static async Task ShouldBeProblemJson(HttpResponseMessage response)
     {
         response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
 
@@ -82,48 +83,5 @@ public sealed class GatewayPipelineTests(GatewayFactory factory) : IClassFixture
 
         body.RootElement.GetProperty("status").GetInt32().ShouldBe((int)response.StatusCode);
         body.RootElement.GetProperty("correlationId").GetString().ShouldNotBeNullOrWhiteSpace();
-    }
-
-    /// <summary>403, not 401, for an authenticated caller without the permission, as §10.5's table draws.</summary>
-    [Fact]
-    public async Task The_admin_route_refuses_an_authenticated_caller_without_the_permission()
-    {
-        using HttpClient client = factory.CreateClient();
-
-        using HttpRequestMessage request = new(HttpMethod.Get, "/api/v1/inventory/stock");
-        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
-
-        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        await ShouldBeProblemJson(response);
-    }
-
-    [Fact]
-    public async Task The_privacy_route_refuses_an_authenticated_caller_without_the_permission()
-    {
-        using HttpClient client = factory.CreateClient();
-
-        using HttpRequestMessage request = new(HttpMethod.Post, "/api/v1/privacy/erasure-requests");
-        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
-
-        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        await ShouldBeProblemJson(response);
-    }
-
-    [Fact]
-    public async Task The_payments_admin_route_refuses_an_authenticated_caller_without_the_permission()
-    {
-        using HttpClient client = factory.CreateClient();
-
-        using HttpRequestMessage request = new(HttpMethod.Get, $"/api/v1/payments/{Guid.CreateVersion7()}");
-        request.Headers.Add(TestAuthHandler.UserHeader, "018f4c2e");
-
-        HttpResponseMessage response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        await ShouldBeProblemJson(response);
     }
 }

@@ -41,7 +41,8 @@ public sealed class StoppedDestinationTests
 
     private static DestinationHealth ActiveHealth(StubbedGatewayFactory factory)
     {
-        factory.Services.GetRequiredService<IProxyStateLookup>().TryGetCluster("catalog", out ClusterState? cluster)
+        factory.Services.GetRequiredService<IProxyStateLookup>()
+            .TryGetCluster(ProbeRoute.Cluster, out ClusterState? cluster)
             .ShouldBeTrue();
 
         return cluster!.Destinations["d1"].Health.Active;
@@ -50,7 +51,7 @@ public sealed class StoppedDestinationTests
     private static async Task<HttpStatusCode> StatusAsync(HttpClient client)
     {
         using HttpResponseMessage response =
-            await client.GetAsync("/api/v1/catalog/products", TestContext.Current.CancellationToken);
+            await client.GetAsync(ProbeRoute.Public, TestContext.Current.CancellationToken);
 
         return response.StatusCode;
     }
@@ -67,13 +68,18 @@ public sealed class StoppedDestinationTests
 
     private static string Address(Socket socket) => $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndPoint!).Port}";
 
-    /// <summary>Catalog's cluster checked as it ships, but for a shorter interval.</summary>
+    /// <summary>The probe's cluster checked as the shipped ones are, but for a shorter interval.</summary>
     private sealed class HealthCheckedGatewayFactory(string destination) : StubbedGatewayFactory(destination)
     {
+        private const string Active = $"ReverseProxy:Clusters:{ProbeRoute.Cluster}:HealthCheck:Active";
+
         protected override IEnumerable<KeyValuePair<string, string>> AdditionalSettings =>
         [
-            .. base.AdditionalSettings.Where(s => s.Key != "ReverseProxy:Clusters:catalog:HealthCheck:Active:Enabled"),
-            new("ReverseProxy:Clusters:catalog:HealthCheck:Active:Interval", "00:00:00.5")
+            .. base.AdditionalSettings,
+            new($"{Active}:Enabled", "true"),
+            new($"{Active}:Interval", "00:00:00.5"),
+            new($"{Active}:Timeout", "00:00:05"),
+            new($"{Active}:Path", "/health/ready")
         ];
     }
 }
