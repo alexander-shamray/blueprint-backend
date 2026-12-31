@@ -15,7 +15,8 @@ public sealed class StoppedDestinationTests
     [Fact]
     public async Task A_stopped_service_answers_502_before_its_health_checks_have_marked_it()
     {
-        using StubbedGatewayFactory factory = new(StoppedAddress());
+        using Socket stopped = Refusing();
+        using StubbedGatewayFactory factory = new(Address(stopped));
         using HttpClient client = factory.CreateClient();
 
         (await StatusAsync(client)).ShouldBe(HttpStatusCode.BadGateway);
@@ -25,7 +26,8 @@ public sealed class StoppedDestinationTests
     [Fact]
     public async Task A_stopped_service_answers_502_once_its_health_checks_have_marked_it()
     {
-        using HealthCheckedGatewayFactory factory = new(StoppedAddress());
+        using Socket stopped = Refusing();
+        using HealthCheckedGatewayFactory factory = new(Address(stopped));
         using HttpClient client = factory.CreateClient();
 
         // The probes run on YARP's own timer, so the mark is waited for rather than timed.
@@ -53,14 +55,17 @@ public sealed class StoppedDestinationTests
         return response.StatusCode;
     }
 
-    /// <summary>A loopback port that was free a moment ago, so a connection to it is refused.</summary>
-    private static string StoppedAddress()
+    /// <summary>A loopback port held and never listened on: it refuses a connection, and no other suite's host can
+    /// take it meanwhile, as one took a port this closed.</summary>
+    private static Socket Refusing()
     {
-        using TcpListener listener = new(IPAddress.Loopback, 0);
-        listener.Start();
+        Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
 
-        return $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+        return socket;
     }
+
+    private static string Address(Socket socket) => $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndPoint!).Port}";
 
     /// <summary>Catalog's cluster checked as it ships, but for a shorter interval.</summary>
     private sealed class HealthCheckedGatewayFactory(string destination) : StubbedGatewayFactory(destination)
