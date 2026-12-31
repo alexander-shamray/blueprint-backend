@@ -131,7 +131,7 @@ export function visit({ call, think, token: signIn }) {
     if (Math.random() >= ORDER_SHARE)
         return;
 
-    // PlaceOrderCommand's wire shape, as slo.js's placeOrder sends it; 200 is the success.
+    // PlaceOrderCommand's wire shape, as slo/journey.js's placeOrder sends it; 200 is the success.
     call('order', 'POST', '/api/v1/orders', JSON.stringify({
         commandId: uuid(),
         items: [{ productId: product, quantity: 1 }],
@@ -144,7 +144,8 @@ export function visit({ call, think, token: signIn }) {
     think();
 }
 
-// A version-4 UUID, as slo.js builds one, so an order is never a replay of another.
+// A version-4 UUID, as slo/journey.js builds one, so an order is
+// never a replay of another.
 function uuid() {
     const b = new Uint8Array(randomBytes(16));
     b[6] = (b[6] & 0x0f) | 0x40;
