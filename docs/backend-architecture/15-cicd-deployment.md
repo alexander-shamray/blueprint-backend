@@ -537,7 +537,7 @@ running tag back out of the cluster is what that refusal obliges this job to
 do.
 
 **The release is named for the workload, not for the service**, as
-`deploy/helm/README.md` names it when it installs `catalog-api`. The canary's
+`deploy/helm/README.md` names it when it installs one by hand. The canary's
 rollout drives `helm get values`, `helm upgrade --install` **and**
 `kubectl scale deployment` from one string, and the last of those must be the
 Kubernetes object name (`workload.name`). A release called `ordering`
@@ -822,7 +822,9 @@ cases. None of those lists a deployable, and neither does this chapter;
 CI's path filters and image matrix are a list kept separately, in `ci.yml`,
 which [`.github/pipeline-gate/`](../../.github/pipeline-gate/README.md) holds
 to the Dockerfiles; so is the library chart's capability map, in
-`commerce.env`, which `smoke.sh` holds to each descriptor's
+`commerce.env` and the parts it calls
+([ADR-451](adr/ADR-451-the-library-chart-keeps-a-services-part-in-a-file-of-its-own-3032-amending-adr-447.md)), which
+`smoke.sh` holds to each descriptor's
 `smoke.capabilities`.
 
 > **One release owns a RESOURCE, and that is what the two install modes
@@ -899,7 +901,8 @@ installer's to set.
 
 **The templates live once, in a library chart.** `deploy/helm/common` is a
 `type: library` chart every **deployable** chart takes as a `file://`
-dependency, and each one's templates are one-line includes of it. The umbrella
+dependency, and each one's templates are one-line includes of it, but for one
+that chart alone needs, as the gateway's below. The umbrella
 is the exception and takes no such dependency: it depends on the deployable
 charts, and reaches the library only through them — which is why they have to
 be resolved first, or it packages a subchart whose templates are missing.
@@ -926,8 +929,8 @@ there would silently win over the subchart that owns it.
 
 The cost is one command: `file://` dependencies resolve from disk, but they
 must be resolved before `helm lint` or `helm template` will run. `charts/` and
-`Chart.lock` are generated and ignored, not committed —
-`deploy/helm/README.md` argues both.
+`Chart.lock` are generated and ignored, not committed, as
+`.gitignore` argues.
 
 > **The workload's name is routing configuration, not a Helm convention.**
 > Helm's `fullname` is `{{ .Release.Name }}-{{ .Chart.Name }}`, and that is
@@ -1250,9 +1253,9 @@ more than them, and the next paragraph says how.
 **A worker's replica count is a decision and not a copy.** CPU utilisation is
 the wrong signal for a host that waits on a queue and on a third party — it
 idles through a carrier's or a relay's outage and through a backlog alike —
-so each worker's chart sets `autoscaling.enabled: false` and
-`replicaCount: 3`, three for availability across a node drain. **What says
-three is too few is the worker's own overdue gauge**, not the queue: §13.6's
+so each worker's chart sets `autoscaling.enabled: false` and a
+`replicaCount` of its own, for availability across a node drain. **What says
+that count is too few is the worker's own overdue gauge**, not the queue: §13.6's
 queue-backlog rule watches each service's receive endpoint, and each one's
 consumers only write a row, so the replica-bound work is the workers': the
 passes that claim the rows. Each gauge is the wait of the rows a pass is due to

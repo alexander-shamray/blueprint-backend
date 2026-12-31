@@ -3837,8 +3837,8 @@ Ordering calls no peer: Shipping reads its delivery address over the RPC
 its prices come from a local projection (§6.4) and the rest goes over the
 broker, so its `identity.clientCredentials` is `false`.
 
-The reference domain's workers are Shipping's and Notifications'. Each
-consumes from the broker and exposes no API, and each chart,
+The reference domain's workers on the broker are Shipping's and Notifications'.
+Each consumes from it and exposes no API, and each chart,
 `deploy/helm/shipping/` and `deploy/helm/notifications/`, writes
 `service.enabled: false` and `ingress.enabled: false` down.
 `deploy/helm/shipping/values.yaml` is the instance of §15.3's worker fence.
