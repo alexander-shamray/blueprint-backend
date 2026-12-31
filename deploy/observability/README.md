@@ -68,6 +68,7 @@ inputs.
 | 9 | §13.6's and §13.9's tables name exactly the runbooks on disk, both ways, but for those `removed-runbooks.txt` lists |
 | 10 | The published image copies the loaded rule file and the dashboards, and nothing else |
 | 11 | Every label a loaded rule or a panel groups by, joins on or matches is one the metric is written with, and every value matched is one the code records |
+| 12 | Each load run's journey exports what its engine takes, asks only for paths the gateway routes, and reads only series the platform publishes, of services that are projects |
 
 **Check 11 reads the labels and their values from the C# and copies neither.** An instrument kept in a field
 carries the labels its own `Add` and `Record` calls name. An observable gauge is written by a callback the scan

@@ -53,6 +53,10 @@ SOURCE_INPUTS = [
 # pattern-matched, so a second non-runbook file has to be argued for.
 NOT_A_RUNBOOK = {"README.md"}
 
+# The k6 runs, a directory each: an engine of the same name, and the journey it drives.
+LOAD_RUNS = ("slo", "stress")
+GATEWAY_ROUTES = "src/Gateway/Gateway.Api/appsettings.json"
+
 # Runbooks a MORE THAN ONE rule may name, each with the reason. §13.9 requires
 # every alert to have a runbook and every runbook an alert; it does not require
 # one-to-one, and "exactly one" was this gate's own invention.
@@ -692,6 +696,9 @@ def main() -> int:
     #    happened (#155).
     check_chapter_inventories(runbooks)
 
+    # 12. Each load run asks for what the platform serves and publishes.
+    check_load_runs(instruments)
+
     # 10. The published image holds the files judged above and no other.
     check_published_image()
 
@@ -953,6 +960,60 @@ def check_published_image() -> None:
         if path.is_file():
             fail(f"{path.relative_to(OBSERVABILITY).as_posix()}: published with the dashboards and judged by "
                  f"no check here, which read the JSON files directly under dashboards/")
+
+
+# A load run's engine takes these names from journey.js, and k6 finds a scenario's function by `exec` among them.
+TAKEN = re.compile(r"^import \{([^}]*)\} from '\./journey\.js';", re.MULTILINE)
+EXPORTED = re.compile(r"^export (?:function|const) (\w+)", re.MULTILINE)
+EXECUTED = re.compile(r"\bexec: '(\w+)'")
+ASKED_FOR = re.compile(r"/(?:api|bff)/v\d+/[\w/-]*")
+ROUTE_PATH = re.compile(r'"Path": "([^"]+)"')
+JS_COMMENT = re.compile(
+    r"""('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|//[^\n]*|/\*.*?\*/""",
+    re.DOTALL)
+# A PromQL expression where the runs write one: a `query:`, its range handed in or not, or instantQuery's argument.
+QUERY_OPENS = re.compile(r"\bquery: (?!\{)|\binstantQuery\((?=[`'])")
+QUERY_TEXT = re.compile(r"(?:\(\w+\) =>\s*)?((?:[`'][^`']*[`']\s*(?:\+\s*)?)+)")
+
+
+def check_load_runs(instruments: set[str]) -> None:
+    """§13.7's run and the stress run: what journey.js gives, asks for and reads, held to the engine and the tree."""
+    text = read(ROOT / GATEWAY_ROUTES)
+    routes = [path.split("{")[0].rstrip("/") for path in ROUTE_PATH.findall(strip_comments(text))]
+    projects = {project.stem for project in (ROOT / "src").rglob("*.csproj")}
+    for run in LOAD_RUNS:
+        directory = ROOT / "deploy" / "observability" / run
+        engine = TAKEN.search(read(directory / f"{run}.js"))
+        if engine is None:
+            fail(f"{run}/{run}.js takes nothing from journey.js in a form TAKEN can read")
+            continue
+        taken = {name.strip() for name in engine.group(1).split(",")} - {""}
+        # The outcomes are the summary's half of the journey, and only the stress run has them.
+        for path in sorted(directory.glob("*journey.js")) + sorted(directory.glob("outcomes.js")):
+            where = f"{run}/{path.name}"
+            code = JS_COMMENT.sub(lambda match: match.group(1) or " ", read(path))
+            if path.name != "outcomes.js":
+                for name in sorted((taken | set(EXECUTED.findall(code))) - set(EXPORTED.findall(code))):
+                    fail(f"{where} exports no {name}, which the run takes from it")
+            for asked in sorted(set(ASKED_FOR.findall(code))):
+                if not any(f"{asked.rstrip('/')}/".startswith(f"{route}/") for route in routes):
+                    fail(f"{where} asks for {asked}, which no route of the gateway serves")
+            check_load_queries(where, code, instruments, projects)
+
+
+def check_load_queries(where: str, code: str, instruments: set[str], projects: set[str]) -> None:
+    """Every series a load run reads is published, and every service it names is a project."""
+    for opened in QUERY_OPENS.finditer(code):
+        written = QUERY_TEXT.match(code, opened.end())
+        if written is None:
+            fail(f"{where}: a query QUERY_TEXT cannot read, near {code[opened.start():][:60]!r}")
+            continue
+        expression = "".join(re.findall(r"[`']([^`']*)[`']", written.group(1)))
+        for metric in sorted(metrics_in(re.sub(r"\$\{\w+\}", "1m", expression))):
+            if not is_published(metric, instruments):
+                fail(f"{where} reads `{metric}`, which no C# instrument or known exporter publishes")
+        for service in sorted(set(re.findall(r'service_name="([^"]+)"', expression)) - projects):
+            fail(f"{where} reads the series of {service}, which is no project")
 
 
 def data_source_type(source: object) -> str:
