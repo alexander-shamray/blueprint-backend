@@ -1839,7 +1839,11 @@ Canary: route traffic to the new version up the ladder
 `deploy/canary/canary.json` holds as `steps` — a `weight` of 5%, 25% and 50%,
 each held for its `dwellMinutes` of ten while error rate and p99 are watched,
 then 100%. Roll back automatically if either metric regresses beyond that
-file's `thresholds`.
+file's `thresholds`. The p99 leaves out the first minutes of each dwell,
+`WARM_UP_MINUTES` in `deploy/canary/analysis.py`, on both tracks: a new pod's
+first messages are its slowest and the stable track is warm. The error rate
+covers the whole dwell, so a release slow only while it starts is promoted
+and one that fails while it starts is not.
 
 **The mechanism is replica-weighted and it is
 [ADR-022](adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md).**
