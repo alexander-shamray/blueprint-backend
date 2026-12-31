@@ -139,7 +139,7 @@ class Stack:
                 self.up()
                 ended = walking.wait()
             finally:
-                # Windows removes no scratch folder whose log a walk still holds.
+                # Left alone, it would poll to its own deadline.
                 walking.kill()
                 walking.wait()
             print(log.read_text(encoding="utf-8"), flush=True)
@@ -221,7 +221,7 @@ def main(arguments: list[str]) -> int:
                       f"{each.breaks} (ADR-440)")
             return 0
         held = images(model_of([MODEL]), units_at(options.base))
-        with tempfile.TemporaryDirectory() as scratch:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
             run(Stack(options.project, options.old, options.new, held, Path(scratch)))
     except Broken as broken:
         print(f"::error::two-versions: {broken} (ADR-440)", file=sys.stderr)

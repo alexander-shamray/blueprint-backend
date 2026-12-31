@@ -132,6 +132,25 @@ class CarryTests(unittest.TestCase):
         self.assertIn("not finished by the other", self.carried(late, return_value=""))
 
 
+class ScratchTests(unittest.TestCase):
+    def test_a_file_still_held_in_the_scratch_folder_does_not_hide_the_refusal(self) -> None:
+        def held(stack: run.Stack) -> None:
+            log = (stack.scratch / "walk.log").open("w", encoding="utf-8")
+            self.addCleanup(log.close)
+            raise run.Broken("the refusal")
+
+        said = io.StringIO()
+        with (
+            mock.patch.object(run, "excepted", return_value=[]),
+            mock.patch.object(run, "model_of", return_value=MODEL),
+            mock.patch.object(run, "units_at", return_value=UNITS),
+            mock.patch.object(run, "run", held),
+            contextlib.redirect_stderr(said)
+        ):
+            self.assertEqual(1, run.main(["--base", "HEAD", "--old", "old/{}:main"]))
+        self.assertIn("the refusal", said.getvalue())
+
+
 class DeadTests(unittest.TestCase):
     def test_only_an_error_queue_that_holds_a_message_counts(self) -> None:
         self.assertEqual(
