@@ -4,15 +4,19 @@ apiVersion: v1
 kind: ConfigMap
 metadata: { name: overlay, namespace: observability }
 data:
-  # Laid over Compose's file: metrics alone, to the store below.
+  # Laid over Compose's file: metrics to the store below, and the hosts' errors to this pod's own log, since they write
+  # none to theirs (§13.4).
   overlay.yaml: |
     exporters:
       otlp_http: { endpoint: "http://prometheus:9090/api/v1/otlp" }
       nop: {}
+      debug: { verbosity: detailed }
+    processors:
+      filter/errors: { logs: { log_record: [ severity_number < SEVERITY_NUMBER_ERROR ] } }
     service:
       pipelines:
         traces: { exporters: [ nop ] }
-        logs: { exporters: [ nop ] }
+        logs: { processors: [ memory_limiter, filter/errors, batch ], exporters: [ debug ] }
         metrics: { receivers: [ otlp ] }
   prometheus.yaml: |
     otlp:

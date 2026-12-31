@@ -427,7 +427,7 @@ def diagnose() -> None:
         ("get", "pods,jobs", "-A", "-o", "wide"),
         ("get", "events", "-A", "--field-selector", "type=Warning", "--sort-by", ".lastTimestamp"),
         ("-n", "stores", "logs", "-l", "app", "--tail", "40", "--prefix"),
-        ("-n", "observability", "logs", "-l", "app", "--tail", "40", "--prefix"),
+        ("-n", "observability", "logs", "-l", "app", "--tail", "200", "--prefix"),
         ("-n", "commerce", "logs", "-l", "app.kubernetes.io/part-of=commerce", "--tail", "60", "--prefix"),
         ("-n", "commerce", "logs", "-l", "job-name", "--tail", "60", "--prefix")
     ):
