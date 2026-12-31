@@ -46,76 +46,74 @@ class DescriptorTests(unittest.TestCase):
         self.assertEqual(
             out.getvalue().splitlines(),
             workflow_reads.smoke_cases(descriptor_model.load_plan()["workloads"]))
-        self.assertIn(
-            "payments overlay paymentProvider.baseUrl=https://psp.example.invalid/",
-            out.getvalue().splitlines())
-        self.assertIn("notifications host Notifications.Worker", out.getvalue().splitlines())
+        self.assertIn("web-bff capability objectStore", out.getvalue().splitlines())
+        self.assertIn("web-bff host Web.Bff", out.getvalue().splitlines())
 
     def test_a_host_name_smoke_sh_cannot_find_settings_by_is_refused(self) -> None:
         """smoke.sh finds a chart's listeners beside its host's project, so the name must be one word it can
         hand to find; a service with two hosts under one source is why the source alone is not enough."""
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["payments-api"]["serviceName"] = "Payments Api"
+        workloads["web-bff"]["serviceName"] = "Web Bff"
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("payments-api.serviceName" in f and "one project name" in f for f in failures), failures)
+        self.assertTrue(any("web-bff.serviceName" in f and "one project name" in f for f in failures), failures)
 
     def test_a_case_smoke_sh_would_split_into_two_words_is_refused(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["payments-api"]["smoke"]["overlay"] = ["paymentProvider.baseUrl=https://a b/"]
+        workloads["web-bff"]["smoke"]["overlay"] = ["objectStore.endpoint=https://a b/"]
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("payments-api.smoke.overlay" in f for f in failures), failures)
+        self.assertTrue(any("web-bff.smoke.overlay" in f for f in failures), failures)
 
     def test_an_address_and_a_one_item_list_are_one_word_each(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["payments-api"]["smoke"]["overlay"] = [
-            "paymentProvider.baseUrl=https://psp.example.invalid/",
+        workloads["web-bff"]["smoke"]["overlay"] = [
+            "objectStore.endpoint=https://objects.example.invalid/",
             "mail.from=no-reply@commerce.example.invalid",
             "jurisdiction.languages={en}",
         ]
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertFalse(any("payments-api.smoke.overlay" in f for f in failures), failures)
+        self.assertFalse(any("web-bff.smoke.overlay" in f for f in failures), failures)
 
     def test_a_comma_is_refused_even_inside_a_list(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["payments-api"]["smoke"]["overlay"] = ["jurisdiction.languages={en,kk}"]
+        workloads["web-bff"]["smoke"]["overlay"] = ["jurisdiction.languages={en,kk}"]
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("payments-api.smoke.overlay" in f for f in failures), failures)
+        self.assertTrue(any("web-bff.smoke.overlay" in f for f in failures), failures)
 
     def test_a_source_that_holds_another_host_is_refused(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["catalog-api"]["source"] = "src/Services/Ordering"
+        workloads["web-bff"]["source"] = "src/Gateway/Gateway.Api"
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("catalog-api.source" in f and "Catalog.Api.csproj" in f for f in failures), failures)
+        self.assertTrue(any("web-bff.source" in f and "Web.Bff.csproj" in f for f in failures), failures)
 
     def test_two_descriptors_naming_one_chart_are_refused(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["ordering-api"]["chart"] = "catalog"
+        workloads["web-bff"]["chart"] = "gateway"
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("two descriptors name the chart 'catalog'" in f for f in failures), failures)
+        self.assertTrue(any("two descriptors name the chart 'gateway'" in f for f in failures), failures)
 
     def test_a_descriptor_that_does_not_say_whether_it_has_a_database_is_refused(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        del workloads["catalog-api"]["smoke"]["database"]
+        del workloads["web-bff"]["smoke"]["database"]
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("catalog-api.smoke.database" in f for f in failures), failures)
+        self.assertTrue(any("web-bff.smoke.database" in f for f in failures), failures)
 
     def test_a_chart_that_migrates_a_database_it_lacks_is_refused(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["catalog-api"]["smoke"]["database"] = False
+        workloads["web-bff"]["smoke"]["database"] = False
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
@@ -124,42 +122,42 @@ class DescriptorTests(unittest.TestCase):
     def test_a_database_with_no_job_must_name_the_release_that_migrates_it(self) -> None:
         """ADR-118: without the name, nothing orders the rollout behind the schema."""
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        del workloads["notifications-api"]["migratedBy"]
+        del workloads["web-bff-assistant"]["migratedBy"]
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("notifications-api" in f and "names no migratedBy" in f for f in failures), failures)
+        self.assertTrue(any("web-bff-assistant" in f and "names no migratedBy" in f for f in failures), failures)
 
     def test_a_chart_that_migrates_itself_names_no_other(self) -> None:
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["catalog-api"]["migratedBy"] = "notifications"
+        workloads["web-bff"]["migratedBy"] = "web-bff-assistant"
 
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertTrue(any("catalog-api.migratedBy" in f and "no schema" in f for f in failures), failures)
+        self.assertTrue(any("web-bff.migratedBy" in f and "no schema" in f for f in failures), failures)
 
     def test_migrated_by_must_name_a_workload_whose_chart_migrates(self) -> None:
-        for named in ("gateway", "notifications-api", "no-such-workload"):
+        for named in ("gateway", "web-bff-assistant", "no-such-workload"):
             with self.subTest(named=named):
                 workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-                workloads["notifications-api"]["migratedBy"] = named
+                workloads["web-bff-assistant"]["migratedBy"] = named
 
                 failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
                 self.assertTrue(
-                    any("notifications-api.migratedBy" in f and "runs a migration Job" in f
+                    any("web-bff-assistant.migratedBy" in f and "runs a migration Job" in f
                         for f in failures),
                     failures)
 
-    def test_the_shipped_plan_names_the_worker_as_the_api_host_s_migrator(self) -> None:
+    def test_the_shipped_plan_names_web_bff_as_the_assistant_s_migrator(self) -> None:
         cases = workflow_reads.smoke_cases(descriptor_model.load_plan()["workloads"])
 
-        self.assertIn("notifications-api migratedBy notifications", cases)
-        self.assertIn("notifications-api database yes", cases)
-        self.assertIn("notifications-api migrator no", cases)
+        self.assertIn("web-bff-assistant migratedBy web-bff", cases)
+        self.assertIn("web-bff-assistant database yes", cases)
+        self.assertIn("web-bff-assistant migrator no", cases)
 
     def test_migrated_by_prints_the_release_or_nothing(self) -> None:
-        for workload, printed in (("notifications-api", "notifications\n"), ("catalog-api", "\n")):
+        for workload, printed in (("web-bff-assistant", "web-bff\n"), ("web-bff", "\n")):
             with self.subTest(workload=workload):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
@@ -170,15 +168,15 @@ class DescriptorTests(unittest.TestCase):
     def test_a_migrated_by_that_is_not_a_name_is_refused_rather_than_raised(self) -> None:
         """Check 4 refuses it, smoke-cases prints no line for it, and the rollout's question fails closed."""
         workloads = json.loads(json.dumps(descriptor_model.load_plan()["workloads"]))
-        workloads["notifications-api"]["migratedBy"] = ["notifications"]
+        workloads["web-bff-assistant"]["migratedBy"] = ["web-bff"]
 
         cases = workflow_reads.smoke_cases(workloads)
         failures = repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
 
-        self.assertFalse(any(case.startswith("notifications-api migratedBy ") for case in cases), cases)
-        self.assertTrue(any("notifications-api.migratedBy" in f for f in failures), failures)
+        self.assertFalse(any(case.startswith("web-bff-assistant migratedBy ") for case in cases), cases)
+        self.assertTrue(any("web-bff-assistant.migratedBy" in f for f in failures), failures)
         with self.assertRaisesRegex(descriptor_model.PlanError, "names no workload"):
-            descriptor_model.migrated_by("notifications-api", {"workloads": workloads})
+            descriptor_model.migrated_by("web-bff-assistant", {"workloads": workloads})
 
     def test_migrated_by_refuses_a_workload_the_plan_does_not_describe(self) -> None:
         err = io.StringIO()
@@ -189,7 +187,7 @@ class DescriptorTests(unittest.TestCase):
         self.assertIn("no workload 'no-such-workload'", err.getvalue())
 
     def test_migrates_prints_each_host_whose_schema_the_release_migrates(self) -> None:
-        for workload, printed in (("notifications", "notifications-api\n"), ("catalog-api", "")):
+        for workload, printed in (("web-bff", "web-bff-assistant\n"), ("gateway", "")):
             with self.subTest(workload=workload):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
@@ -227,16 +225,6 @@ class CommentTests(unittest.TestCase):
 
 class WorkloadImageTests(unittest.TestCase):
     """The rollout verifies the images the chart pulls, so the chart is the list."""
-
-    def test_a_service_pulls_its_host_and_its_migrator(self) -> None:
-        plan = descriptor_model.load_plan()
-
-        self.assertEqual(
-            {"api": "catalog-api", "migrator": "catalog-migrator"},
-            descriptor_model.workload_images("catalog-api", plan))
-        self.assertEqual(
-            {"api": "shipping-worker", "migrator": "shipping-migrator"},
-            descriptor_model.workload_images("shipping", plan))
 
     def test_the_bff_s_migrator_is_not_named_for_its_host(self) -> None:
         self.assertEqual(

@@ -363,8 +363,8 @@ class TemplateTests(unittest.TestCase):
     so any change to what a query measures is a change to one of them.
     """
 
-    SERVICE, TRACK, WINDOW = "Catalog.Api", "canary", "10m"
-    WHERE = 'service_name="Catalog.Api", deployment_track="canary"'
+    SERVICE, TRACK, WINDOW = "Sample.Api", "canary", "10m"
+    WHERE = 'service_name="Sample.Api", deployment_track="canary"'
     PROBES = 'http_route!~"/health/live|/health/ready|/health/startup"'
     HTTP = "http_server_request_duration_seconds"
 
@@ -597,8 +597,12 @@ class FetchTests(unittest.TestCase):
     the gateway, which consumes nothing: an absent series, read as a rollback.
     """
 
-    def read(self, workload: str) -> dict:
+    def read(self, workload: str, *signals: str) -> dict:
+        """The workload's readings, judged on `signals` where they are given."""
         asked = []
+        plan = descriptor_model.load_plan()
+        if signals:
+            plan["workloads"][workload]["signals"] = list(signals)
 
         def record(_base, expression):
             asked.append(expression)
@@ -607,7 +611,7 @@ class FetchTests(unittest.TestCase):
         original = read_prometheus.query
         read_prometheus.query = record
         try:
-            return read_prometheus.read("http://prometheus.invalid", workload, "10m", descriptor_model.load_plan())
+            return read_prometheus.read("http://prometheus.invalid", workload, "10m", plan)
         finally:
             read_prometheus.query = original
 
@@ -618,12 +622,12 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(set(readings["baseline"]), {"http"})
 
     def test_a_consume_only_workload_reads_only_the_consume_signal(self) -> None:
-        readings = self.read("inventory-api")
+        readings = self.read("web-bff", "consume")
 
         self.assertEqual(set(readings["canary"]), {"consume"})
 
     def test_both_tracks_and_every_signal_where_several_are_declared(self) -> None:
-        readings = self.read("ordering-api")
+        readings = self.read("web-bff", "http", "consume", "saga")
 
         for track in ("canary", "baseline"):
             self.assertEqual(set(readings[track]), {"http", "consume", "saga"})
@@ -646,18 +650,18 @@ class FetchTests(unittest.TestCase):
         original = read_prometheus.query
         read_prometheus.query = record
         try:
-            read_prometheus.read("http://x", "inventory-api", "10m", descriptor_model.load_plan())
+            read_prometheus.read("http://x", "web-bff", "10m", descriptor_model.load_plan())
         finally:
             read_prometheus.query = original
 
-        self.assertTrue(all("Inventory.Api" in e for e in asked), asked)
+        self.assertTrue(all('"Web.Bff"' in e for e in asked), asked)
         self.assertFalse(any("$" in e for e in asked), asked)
 
     def test_an_unknown_workload_is_refused(self) -> None:
         """The name is deliberately not a service's. Spelled as one a service
         could take, this test passes until that service joins the plan and
         then reaches the network instead of the refusal it asserts — which is
-        what `payments-api` did here. The absence is asserted first, so the
+        what one service did here. The absence is asserted first, so the
         fixture cannot go stale silently a second time."""
         unknown = "no-such-workload"
         self.assertNotIn(unknown, descriptor_model.entries(descriptor_model.load_plan()["workloads"]))

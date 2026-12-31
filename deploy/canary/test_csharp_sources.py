@@ -27,36 +27,32 @@ class ConsumerScanTests(unittest.TestCase):
             for name, entry in descriptor_model.entries(self.document["workloads"]).items()
         }
 
-        self.assertTrue(found["inventory-api"])
-        self.assertTrue(found["ordering-api"])
-        self.assertTrue(found["catalog-api"])
-        self.assertTrue(found["payments-api"])
         self.assertFalse(found["gateway"])
         self.assertTrue(found["web-bff"])
 
     def test_a_consumer_service_declaring_no_consume_signal_is_named(self) -> None:
         document = json.loads(json.dumps(self.document))
-        document["workloads"]["inventory-api"]["signals"] = ["http"]
+        document["workloads"]["web-bff"]["signals"] = ["http"]
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(any("inventory-api" in f and "consume" in f for f in failures), failures)
+        self.assertTrue(any("web-bff" in f and "consume" in f for f in failures), failures)
 
     def test_an_argued_exemption_is_accepted(self) -> None:
-        """Catalog's is the shipped one, and the plan passing is the proof."""
-        self.assertIn("consumeExemption", self.workload_catalog())
+        """The assistant release's is a shipped one, and the plan passing is the proof."""
+        self.assertIn("consumeExemption", self.workload_assistant())
         self.assertEqual(repo_gate.check(self.document), [])
 
-    def workload_catalog(self) -> dict:
-        return descriptor_model.entries(self.document["workloads"])["catalog-api"]
+    def workload_assistant(self) -> dict:
+        return descriptor_model.entries(self.document["workloads"])["web-bff-assistant"]
 
     def test_an_empty_exemption_does_not_count_as_an_argument(self) -> None:
         document = json.loads(json.dumps(self.document))
-        document["workloads"]["catalog-api"]["consumeExemption"] = "  "
+        document["workloads"]["web-bff-assistant"]["consumeExemption"] = "  "
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(any("catalog-api" in f for f in failures), failures)
+        self.assertTrue(any("web-bff-assistant" in f for f in failures), failures)
 
     def test_an_exemption_on_a_workload_with_no_consumers_fails(self) -> None:
         """Both directions, as the outbox exemption one tree over: a stale
@@ -83,11 +79,11 @@ class ConsumerScanTests(unittest.TestCase):
 
     def test_an_exemption_beside_a_declared_consume_signal_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
-        document["workloads"]["inventory-api"]["consumeExemption"] = "unneeded"
+        document["workloads"]["web-bff"]["consumeExemption"] = "unneeded"
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(any("inventory-api" in f for f in failures), failures)
+        self.assertTrue(any("web-bff" in f for f in failures), failures)
 
 
 class BulkRegistrationTests(unittest.TestCase):
@@ -187,17 +183,18 @@ class SagaScanTests(unittest.TestCase):
     def setUp(self) -> None:
         self.document = descriptor_model.load_plan()
 
-    def test_the_scan_finds_the_services_it_judges(self) -> None:
-        """Ordering's fulfilment saga is the one state machine, and a scan
-        that found none would let it off."""
-        found = {
-            name: csharp_sources.has_sagas(entry["serviceName"])
-            for name, entry in descriptor_model.entries(self.document["workloads"]).items()
-        }
+    def _failures(self, *signals: str, **fields) -> list[str]:
+        """Check 9 of a service whose one registration is a saga, which no workload that stays has."""
+        tree = service_tree({"Svc.Api/Bus.cs": "bus.AddSagaStateMachine<S, T>();\n"})
+        entry = {"serviceName": "Svc.Api", "signals": list(signals), **fields}
+        return repo_gate._workloads_declare_what_they_receive({"svc": entry}, repo_gate.SIGNALS, {"svc": tree})
 
-        self.assertTrue(found["ordering-api"])
-        for name in ("catalog-api", "inventory-api", "payments-api", "gateway", "web-bff"):
-            self.assertFalse(found[name], name)
+    def test_the_scan_finds_a_saga_and_none_where_there_is_none(self) -> None:
+        self.assertTrue(csharp_sources.has_sagas(
+            "Svc.Api",
+            service_tree({"Svc.Api/Bus.cs": "bus.AddSagaStateMachine<S, T>();\n"})))
+        for name in ("Gateway.Api", "Web.Bff"):
+            self.assertFalse(csharp_sources.has_sagas(name), name)
 
     def test_a_saga_is_not_a_consumer_to_the_consume_scan(self) -> None:
         """The two scans are split because the two signals are: a service
@@ -208,44 +205,32 @@ class SagaScanTests(unittest.TestCase):
         self.assertNotRegex(".AddConsumer<C>()", csharp_sources.SAGA_REGISTRATION)
 
     def test_a_saga_service_declaring_no_saga_signal_is_named(self) -> None:
-        document = json.loads(json.dumps(self.document))
-        document["workloads"]["ordering-api"]["signals"] = ["http", "consume"]
+        self.assertEqual([], self._failures("http", "saga"))
 
-        failures = repo_gate.check(document)
+        failures = self._failures("http")
 
-        self.assertTrue(any("ordering-api" in f and "saga" in f for f in failures), failures)
+        self.assertTrue(any("svc" in f and "saga" in f for f in failures), failures)
 
     def test_an_argued_saga_exemption_is_accepted(self) -> None:
-        document = json.loads(json.dumps(self.document))
-        document["workloads"]["ordering-api"]["signals"] = ["http", "consume"]
-        document["workloads"]["ordering-api"]["sagaExemption"] = "an argument"
-
-        self.assertEqual(repo_gate.check(document), [])
+        self.assertEqual([], self._failures("http", sagaExemption="an argument"))
 
     def test_an_empty_saga_exemption_does_not_count_as_an_argument(self) -> None:
-        document = json.loads(json.dumps(self.document))
-        document["workloads"]["ordering-api"]["signals"] = ["http", "consume"]
-        document["workloads"]["ordering-api"]["sagaExemption"] = "  "
+        failures = self._failures("http", sagaExemption="  ")
 
-        failures = repo_gate.check(document)
-
-        self.assertTrue(any("ordering-api" in f for f in failures), failures)
+        self.assertTrue(any("svc" in f for f in failures), failures)
 
     def test_a_saga_exemption_on_a_workload_with_no_saga_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
-        document["workloads"]["inventory-api"]["sagaExemption"] = "no saga here"
+        document["workloads"]["web-bff"]["sagaExemption"] = "no saga here"
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(any("inventory-api" in f for f in failures), failures)
+        self.assertTrue(any("web-bff" in f for f in failures), failures)
 
     def test_a_saga_exemption_beside_a_declared_saga_signal_fails(self) -> None:
-        document = json.loads(json.dumps(self.document))
-        document["workloads"]["ordering-api"]["sagaExemption"] = "unneeded"
+        failures = self._failures("http", "saga", sagaExemption="unneeded")
 
-        failures = repo_gate.check(document)
-
-        self.assertTrue(any("ordering-api" in f for f in failures), failures)
+        self.assertTrue(any("svc" in f for f in failures), failures)
 
 
 class HealthRouteTests(unittest.TestCase):
