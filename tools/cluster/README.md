@@ -73,15 +73,16 @@ is what the canary is judged on, since `payments-api` declares the `consume` sig
 broker took has to be recorded. A pod asks the service through its Service with `demo`'s token, and the run prints how
 many of those requests failed and fails itself above one in a hundred.
 
-**The ladder dwells two minutes a rung rather than ten**, in a copy of `canary.json` the run makes: with the plan's own
-dwell a run would take over an hour. The canary's p99 leaves the first minute of a window out, so here it is read over
-one minute.
+**The ladder dwells five minutes a rung rather than ten**, in a copy of `canary.json` the run makes: with the plan's own
+dwell a run would take over an hour. The canary's p99 leaves the first `WARM_UP_MINUTES` of a window out, so here it is
+read over the three minutes after them. A shorter dwell would leave too few exports to read: the images set no export
+interval, so the metrics leave once a minute, as a deployed pod's do, and `increase` reads nothing from one sample.
 
 **The same copy raises `latencyP99FloorSeconds` to half a second**, the p99 up to which a canary is not compared with
-the stable track. At the 5% rung one minute of this traffic is about 170 messages, so the slowest two set the p99, and
-one stall on a busy runner can double it: a good release was rolled back at 0.172 s against 0.080 s. The slow release
-reads over two seconds, so it is refused as before. `canary.json` itself keeps its floor, because a production rung is
-read over nine minutes. The weights and every other threshold are the plan's.
+the stable track. At the 5% rung three minutes of this traffic are about 500 messages, so the slowest five set the p99,
+and a stall on a busy runner can reach that many: read over one minute, a good release was rolled back at 0.172 s
+against 0.080 s. The slow release reads over two seconds, so it is refused as before. `canary.json` itself keeps its
+floor, because a production rung is read for longer. The weights and every other threshold are the plan's.
 
 ## What a pass of it proves, and what it does not
 
