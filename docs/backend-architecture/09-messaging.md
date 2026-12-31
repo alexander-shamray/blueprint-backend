@@ -3145,9 +3145,11 @@ so it can arrive long after the instance is gone.
 `capture_failed` is the second reason no saga raises, and the money code
 that runs the other way: the goods have left and the money has not come.
 The payment service takes the money when the despatch is reported, and no
-instance waits for the capture: the despatch ends it, or finds it in
-`Compensating`, which waits on the stock and the verdict. It publishes `PaymentCaptureFailed`, and
-this service consumes it on its commands queue and writes the row
+instance waits for the capture: the despatch ends it, finds it in
+`Compensating`, which waits on the stock and the verdict, or finds none
+([ADR-401](adr/ADR-401-a-despatch-that-finds-no-saga-still-ships-its-order-3004.md)).
+It publishes `PaymentCaptureFailed`, and this service consumes it on its commands
+queue and writes the row
 ([ADR-257](adr/ADR-257-a-payment-is-captured-on-despatch-and-a-capture-refused-for-good-is-a-review-amending-adr-234-adr-235-adr-241-adr-245-and-adr-248.md)).
 An order paid on delivery raises it when the customer refused to pay or paid
 less, which is days after the despatch
