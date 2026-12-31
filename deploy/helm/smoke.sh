@@ -526,6 +526,24 @@ else
 fi
 
 # --------------------------------------------------------------------------
+section 'Every part of the library chart is on the list that renders it (ADR-451)'
+# --------------------------------------------------------------------------
+# A part's template on no list renders nowhere and says nothing, which is a refusal or a setting lost in silence.
+LIBRARY="$CHARTS_DIR/common/templates"
+awk '/^\{\{- define "commerce\.parts\./ { split($0, name, "\""); hook = substr(name[2], 16); lists++; next }
+    /^\{\{- end/ { hook = "" }
+    hook != "" { print "commerce." $0 "." hook }
+    END { print lists + 0 >"/dev/stderr" }' "$LIBRARY/_parts.tpl" 2>"$OUT/part-lists.txt" | sort >"$OUT/parts-listed.txt"
+cat "$LIBRARY"/_*.tpl | sed -n 's/^{{- define "\(commerce\.[a-z-]*\.[A-Za-z]*\)".*/\1/p' |
+    grep -v '^commerce\.parts\.' | sort >"$OUT/parts-defined.txt" || true
+check 'the library lists its parts at all' test "$(cat "$OUT/part-lists.txt")" -gt 0
+if unmatched="$(diff "$OUT/parts-listed.txt" "$OUT/parts-defined.txt")"; then
+    pass "each part's template is on a list, and each list names templates that are there"
+else
+    fail "a part's template and _parts.tpl disagree (< listed alone, > defined alone): $unmatched"
+fi
+
+# --------------------------------------------------------------------------
 section 'Resolving dependencies'
 # --------------------------------------------------------------------------
 # file:// dependencies resolve from disk, so this needs no network and no repo

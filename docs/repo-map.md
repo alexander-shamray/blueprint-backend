@@ -514,8 +514,9 @@ deploy/compose/              §14.1's model, laid out in its `README.md`: one
                              of which `Platform.IntegrationTests` mounts
                              too
 deploy/helm/                 §15.3's charts. `common/` is a LIBRARY chart
-                             holding every template once, and a deployable's
-                             chart is values plus one-line includes. Where a
+                             holding every template once, what one service
+                             alone asks in a file of its own (ADR-451), and a
+                             deployable's chart is values plus one-line includes. Where a
                              chart needs more it carries a template of its own:
                              the gateway's, for which see §15.3 and, for its
                              route switch, §10.2, or a `capabilities.yaml`,

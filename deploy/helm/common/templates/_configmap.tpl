@@ -8,10 +8,13 @@ metadata:
     {{- include "commerce.labels" . | nindent 4 }}
 data:
   {{- include "commerce.config" . | nindent 2 }}
-  {{- if or .Values.suspendable .Values.routeSwitch .Values.priceHold }}
+  {{- $reread := .Values.suspendable }}
+  {{- range $block := splitList "," (include "commerce.reloaded" .) }}
+  {{- $reread = or $reread (index $.Values $block) }}
+  {{- end }}
+  {{- if $reread }}
   {{- /* The kubelet swaps a mounted ConfigMap through a symlink, which inotify
-  misses; polling sees it (ADR-113, the gateway's route switch, ADR-119, and
-  Ordering's price rules, ADR-418). */}}
+  misses; polling sees it (ADR-113, ADR-119). */}}
   DOTNET_USE_POLLING_FILE_WATCHER: "true"
   {{- end }}
 {{- end -}}

@@ -48,6 +48,9 @@ the part for the alerts, dashboards, runbooks and game days has landed. The SLO 
 suites and harness, are two parts of their own. A runbook whose alert serves every service stays, names a sample service
 as its example, and loses its links to a deleted one. The observability gate passes the emptied `src/Services/` too.
 
+**Amended by [ADR-451](ADR-451-the-library-chart-keeps-a-services-part-in-a-file-of-its-own-3032-amending-adr-447.md)**: the library chart's part of a service
+is a file of its own, and what a chart asks of a deployment stands beside that chart.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
