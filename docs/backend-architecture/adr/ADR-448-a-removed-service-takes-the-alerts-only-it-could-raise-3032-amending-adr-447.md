@@ -30,6 +30,10 @@ dashboard written another way is refused. A rule the tool missed is caught by `g
 after every removal; a group it left empty is not. A deployment that loads the published rules gets the shorter file,
 and its Grafana closes the gaps the cut panels leave.
 
+**Amended by [ADR-450](ADR-450-a-load-run-is-an-engine-and-a-journey-and-a-removal-takes-the-journey-3032-amending-adr-448.md)**:
+the part for the SLO and stress runs has landed. A removal takes a run's journey, and the engine that stays refuses to
+start without one.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
