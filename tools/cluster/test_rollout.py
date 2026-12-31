@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,9 @@ from unittest import mock
 import rollout
 import traffic
 from kube import ClusterError
+
+sys.path.append(str(rollout.ROOT / "deploy" / "canary"))
+import analysis  # noqa: E402  the verdict the climb is judged by
 
 JOB = """jobs:
   check:
@@ -77,12 +81,44 @@ class Steps(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    def test_the_dwell_is_the_only_thing_shortened(self):
-        plan = json.loads((rollout.ROOT / "deploy" / "canary" / "canary.json").read_text(encoding="utf-8"))
-        short = rollout.shortened(plan)
-        self.assertEqual({**plan, "steps": None}, {**short, "steps": None})
-        self.assertEqual([rung["weight"] for rung in plan["steps"]], [rung["weight"] for rung in short["steps"]])
-        self.assertEqual([2, 2, 2, 0], [rung["dwellMinutes"] for rung in short["steps"]])
+    CONSUME = {"consume": {"absolute": ["errorRate"]}}
+
+    def setUp(self):
+        self.plan = json.loads((rollout.ROOT / "deploy" / "canary" / "canary.json").read_text(encoding="utf-8"))
+        self.adapted = rollout.adapted(self.plan)
+
+    def verdict(self, canary, baseline):
+        tracks = {
+            track: {"consume": {"errorRate": 0.0, "latencyP99Seconds": p99, "requests": 170}}
+            for track, p99 in (("canary", canary), ("baseline", baseline))}
+        return analysis.analyse(tracks, self.adapted["thresholds"], self.CONSUME)
+
+    def test_the_dwell_and_the_latency_floor_are_all_that_differ(self):
+        thresholds = {**self.plan["thresholds"], "latencyP99FloorSeconds": 0.5}
+        self.assertEqual({**self.plan, "steps": None, "thresholds": thresholds}, {**self.adapted, "steps": None})
+        self.assertEqual(
+            [rung["weight"] for rung in self.plan["steps"]],
+            [rung["weight"] for rung in self.adapted["steps"]])
+        self.assertEqual([2, 2, 2, 0], [rung["dwellMinutes"] for rung in self.adapted["steps"]])
+
+    def test_the_copy_is_raised_and_the_production_file_is_not(self):
+        production = rollout.ROOT / "deploy" / "canary" / "canary.json"
+        before = production.read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            tree = rollout.Rollout(Path(directory), "r", "a", 1).tree
+            copy = json.loads((tree / "deploy" / "canary" / "canary.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.adapted, copy)
+        self.assertEqual(before, production.read_bytes())
+        self.assertEqual(0.05, self.plan["thresholds"]["latencyP99FloorSeconds"])
+
+    def test_a_good_release_a_busy_runner_slowed_is_promoted(self):
+        self.assertEqual(analysis.PROMOTE, self.verdict(0.172, 0.080)["decision"])
+
+    def test_the_slow_release_is_still_refused_on_its_p99(self):
+        waits = int(re.fullmatch(r"WAITFOR DELAY '00:00:(\d\d)';", rollout.SLOW)[1])
+        verdict = self.verdict(waits, 0.080)
+        self.assertEqual(analysis.ROLLBACK, verdict["decision"])
+        self.assertIn("consume p99", verdict["reason"])
 
 
 class Dispatching(unittest.TestCase):

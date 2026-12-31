@@ -72,8 +72,14 @@ broker took has to be recorded. A pod asks the service through its Service with 
 many of those requests failed and fails itself above one in a hundred.
 
 **The ladder dwells two minutes a rung rather than ten**, in a copy of `canary.json` the run makes: with the plan's own
-dwell a run would take over an hour. Weights and thresholds are the plan's. The canary's p99 leaves the first minute of
-a window out, so here it is read over one minute.
+dwell a run would take over an hour. The canary's p99 leaves the first minute of a window out, so here it is read over
+one minute.
+
+**The same copy raises `latencyP99FloorSeconds` to half a second**, the p99 up to which a canary is not compared with
+the stable track. At the 5% rung one minute of this traffic is about 170 messages, so the slowest two set the p99, and
+one stall on a busy runner can double it: a good release was rolled back at 0.172 s against 0.080 s. The slow release
+reads over two seconds, so it is refused as before. `canary.json` itself keeps its floor, because a production rung is
+read over nine minutes. The weights and every other threshold are the plan's.
 
 ## What a pass proves, and what it does not
 
@@ -91,6 +97,8 @@ It does not prove that:
 - §7.1's two database logins are enough, since both Secrets hold `sa`, as on Compose;
 - the earlier release runs on the later one's schema, unless the last change to the service brought a migration;
 - a slow leak or a rare fault is caught, which is what the plan's longer dwell is for;
+- a release whose p99 is worse than the stable track's but under half a second is refused, since the floor here is
+  raised;
 - the `http` and `saga` signals are read, since `payments-api` declares neither;
 - a deployed collector takes the track from the pod (ADR-224): here it is the one the sender reports;
 - the images are signed or the realm is checked, since those steps are in `NOT_RUN`;
