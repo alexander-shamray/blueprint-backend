@@ -125,6 +125,12 @@ class CarryTests(unittest.TestCase):
         self.assertEqual("no start", self.carried(walking, side_effect=run.Broken("no start")))
         walking.kill.assert_called_once_with()
 
+    def test_a_walk_that_failed_before_the_hosts_stopped_is_not_laid_on_the_other_version(self) -> None:
+        early = mock.Mock(**{"poll.return_value": 1, "wait.return_value": 1})
+        self.assertEqual(run.UNFINISHED, self.carried(early, return_value=""))
+        late = mock.Mock(**{"poll.side_effect": [1, None], "wait.return_value": 1})
+        self.assertIn("not finished by the other", self.carried(late, return_value=""))
+
 
 class DeadTests(unittest.TestCase):
     def test_only_an_error_queue_that_holds_a_message_counts(self) -> None:
