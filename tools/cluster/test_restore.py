@@ -3,11 +3,12 @@
 import base64
 import contextlib
 import io
+import re
 import unittest
 from unittest import mock
 
 import restore
-from kube import ClusterError
+from kube import ROOT, ClusterError
 
 NAMES = ["Bff", "Ordering"]
 
@@ -36,6 +37,7 @@ class Shop:
 
     def __init__(self, server):
         self.server, self.orders, self.watched = server, {"kept": server.rows["Ordering"]}, []
+        self.placed = {}
 
     def place(self):
         order = f"order-{len(self.orders)}"
@@ -87,9 +89,12 @@ class Rehearsing(unittest.TestCase):
         with self.assertRaisesRegex(ClusterError, "did not bring back what was copied"):
             self.rehearse(server, put_back=lambda copies: server.rows.update(dict.fromkeys(NAMES, 0)))
 
-    def test_timers_the_broker_no_longer_holds_fail_it(self):
-        with self.assertRaisesRegex(ClusterError, "holds 2 timers"):
-            self.rehearse(Server(), timers=lambda: 2)
+    def test_a_timer_the_broker_no_longer_holds_fails_it_though_others_remain(self):
+        with self.assertRaisesRegex(ClusterError, "held 9 timers before the loss and 8 after"):
+            self.rehearse(Server(), timers=mock.Mock(side_effect=[9, 8]))
+
+    def test_a_timer_that_was_due_is_not_a_lost_one(self):
+        self.rehearse(Server(), timers=mock.Mock(side_effect=[9, 8]), may_fire=lambda placed, start, end: 1)
 
     def test_a_database_that_did_not_come_back_fails_it(self):
         server = Server()
@@ -129,9 +134,28 @@ class Copying(unittest.TestCase):
         with self.assertRaisesRegex(ClusterError, "did not hold still"):
             self.copied(*map(str, range(2 * restore.COPY_TRIES)))
 
-    def test_the_brokers_counts_are_added_up(self):
-        with mock.patch.object(restore, "kubectl", return_value='[{<<"a_delay">>,4},\n {<<"b_delay">>, 3}]\n'):
+    def test_the_brokers_count_is_read(self):
+        with mock.patch.object(restore, "kubectl", return_value="[7]\n"):
             self.assertEqual(7, restore.timers())
+
+    def test_a_broker_with_no_such_exchange_is_no_count(self):
+        with mock.patch.object(restore, "kubectl", return_value="[]\n"):
+            with self.assertRaisesRegex(ClusterError, "names no one exchange"):
+                restore.timers()
+
+    def test_the_timers_are_the_sagas(self):
+        messaging = ROOT / "src" / "Services" / "Ordering" / "Ordering.Infrastructure" / "Messaging"
+        queue = (messaging / "DependencyInjection.cs").read_text(encoding="utf-8")
+        self.assertIn(f'FulfilmentSagaQueue = "{restore.SAGA_TIMERS.removesuffix("_delay")}"', queue)
+        saga = (messaging / "OrderFulfilmentSaga.cs").read_text(encoding="utf-8")
+        minutes = {int(each) * 60 for each in re.findall(r"TimeoutDelay = TimeSpan.FromMinutes\((\d+)\)", saga)}
+        self.assertEqual(set(restore.SHORT_TIMERS), minutes)
+
+    def test_a_timer_may_fire_from_when_it_is_due_until_the_latest_it_can_have_been_armed(self):
+        self.assertEqual(0, restore.may_fire([0], 0, 299))
+        self.assertEqual(1, restore.may_fire([0], 0, 300))
+        self.assertEqual(1, restore.may_fire([0], 390, 400))
+        self.assertEqual(0, restore.may_fire([0], 391, 400))
 
 
 class BackingUp(unittest.TestCase):

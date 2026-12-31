@@ -153,10 +153,10 @@ which here holds every service's database:
 6. Shipping is scaled back.
 
 Every order, payment and saga has to be as it was noted, and the order placed after the backup has to be gone. The
-broker is not lost, so it has to hold the timers still: at least the three-day one of each order. The order that waited
-across the restore has to be sent then, and so has the one taken after it. The run prints **the data lost**, which is
-that order and the rows fewer in each database, and **the time taken**, from the deletion to the first order taken,
-split into the server, the data and the hosts.
+broker is not lost, so it has to hold as many of the sagas' timers as before the loss, less any shorter one that was
+due meanwhile. The order that waited across the restore has to be sent then, and so has the one taken after it. The run
+prints **the data lost**, which is that order and the rows fewer in each database, and **the time taken**, from the
+deletion to the first order taken, split into the server, the data and the hosts.
 
 Neither figure is a recovery point or a recovery time for a deployment. The loss is whatever was written since the last
 backup, so its size is the backup's schedule, and here the databases are nearly empty and the server is a container.
@@ -167,6 +167,7 @@ Beside what is listed above for one service, it does not prove that:
 
 - the broker's or Keycloak's loss can be restored, which ADR-064 demands of a deployment as well;
 - a restore is consistent when one service's database goes back and the others do not, since here all go back together;
+- nothing acts on the lost order afterwards: the broker still holds what was published about it after the backup;
 - the object store, the ERP, the push providers, the pricing service or the assistant's model are reached, since none is
   started and nothing dials one;
 - the gateway's Ingress admits anyone, since no controller runs and the order arrives by a port-forward.
