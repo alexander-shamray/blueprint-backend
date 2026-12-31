@@ -448,8 +448,6 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
             "the guard makes the newest event the winner whatever order the eight ran in");
     }
 
-    /// <summary>A delivery locks its own currency's row alone, so deliveries of one key cannot meet on a second row
-    /// in opposite orders and deadlock.</summary>
     [Fact]
     public async Task A_price_lands_while_another_currency_of_the_product_is_locked()
     {
