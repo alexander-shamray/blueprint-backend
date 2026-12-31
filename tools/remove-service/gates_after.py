@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The gates that judge the tree a removal left: each passes on it, then fails on a mistake planted for it (ADR-447).
 
-Run after remove_service.py, in a tree you can throw away, then with --charts (Helm 3) and, once built, with --built.
+Run after remove_service.py, in a tree you can throw away, then with --charts (Helm 3) and, once built, with --built
+and --containers.
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ DESCRIPTORS = "deploy/canary/deployables"
 GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
 LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
+REDIS_USERS = "deploy/compose/redis/users.conf"
+BROKER_ACCOUNTS = "deploy/compose/rabbitmq/definitions.json"
 PLANTED_RULE = b"""
       - alert: Planted
         expr: planted_refused_total > 0
@@ -180,6 +183,16 @@ def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
 
 
+def a_user_granted_everything(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A Redis user whose rules are not the platform's, which the suites that prove those rules never try."""
+    return written_after(root, REDIS_USERS, b"outside/*.conf", b"\nuser planted-svc on ~Planted.Api:* +@all")
+
+
+def a_grant_cut_too_far(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The BFF's broker account without its own queues, as a cut that took part of its grant would leave."""
+    return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-', b"planted-")
+
+
 @dataclass(frozen=True)
 class Gate:
     """A gate's command, the mistake planted for it, and what it has to say about that one."""
@@ -241,6 +254,18 @@ BUILT_GATES = (
         ("dotnet",)),
 )
 
+# The suites that log in to a real broker and a real Redis as an account §14.1's files declare.
+ACCOUNT_SUITES = (
+    "test",
+    "--test-modules",
+    "artifacts/test-hosts/release/Common.Infrastructure.Tests",
+    "--filter",
+    "FullyQualifiedName~RedisAclTests|FullyQualifiedName~SourceExchangeFilterBrokerTests")
+CONTAINER_GATES = (
+    Gate(ACCOUNT_SUITES, a_user_granted_everything, "user planted-svc", ("dotnet",)),
+    Gate(ACCOUNT_SUITES, a_grant_cut_too_far, "ACCESS_REFUSED", ("dotnet",)),
+)
+
 
 def run(root: Path, gate: Gate) -> tuple[int, str]:
     done = subprocess.run(
@@ -281,8 +306,10 @@ def main(argv: list[str] | None = None) -> int:
     apart = parser.add_mutually_exclusive_group()
     apart.add_argument("--charts", action="store_true", help="the smoke run of the charts, which needs Helm 3, alone")
     apart.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
+    apart.add_argument("--containers", action="store_true", help="those of them that start containers, and no other")
     args = parser.parse_args(argv)
-    gates = BUILT_GATES if args.built else CHART_GATES if args.charts else GATES
+    gates = (
+        BUILT_GATES if args.built else CHART_GATES if args.charts else CONTAINER_GATES if args.containers else GATES)
     found = problems(args.repo_root, gates)
     for problem in found:
         print(f"gates_after.py: {problem}", file=sys.stderr)

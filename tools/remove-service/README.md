@@ -102,6 +102,9 @@ covers it.
 - **A test that needs the service only at run time says so on its first line**:
   `// Removed with: Payments, Shipping` names each service the file goes with, in
   a shared project or in another service's own.
+- **A shared suite logs in to the broker as the BFF and reads the Redis rules from ADR-288's example**, neither of which
+  a removal takes. What logs in as Privacy goes with Privacy: the shared fixture's part that binds its queue, and each
+  holder's suite that waits for a completion there. The holders' own handlers stay, and so do their other tests.
 - **A fixture several services share keeps the part of each service
   in a file of its own**, behind a partial method (`CompositeWorld.Shipping.cs`), so the part
   goes and the call to it compiles to nothing.
@@ -193,7 +196,9 @@ which reads nothing there is not taken for a green one. One of them is Compose's
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
-a workload no chart renders, and a line for a part of the library chart that is gone.
+a workload no chart renders, and a line for a part of the library chart that is gone. With `--containers` it runs, over
+a real broker and a real Redis, the suites of the accounts §14.1's files declare, which have to refuse a Redis user
+granted everything and a broker grant cut too far.
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
