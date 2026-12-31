@@ -25,6 +25,11 @@ in version 8 brings it forward.
 the trial's report is judged and version 8 stays. The review point is now either of the two events that record names,
 and the exits have an order: version 9 is priced first and Wolverine is second.
 
+**Amended by
+[ADR-442](ADR-442-an-orders-fulfilment-is-decided-in-a-plain-class-and-masstransit-carries-it-out-3267.md)**:
+what preserves the exits is also that the order saga's decisions hold no MassTransit type, so an exit rewrites the
+adapter that carries them out and not what they decide.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

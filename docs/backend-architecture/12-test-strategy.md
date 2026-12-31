@@ -1363,8 +1363,11 @@ compiles differently when the realm is wrong.
 
 ## 12.5 Testing the saga
 
-Saga logic is where cross-service bugs live, and MassTransit's in-memory test
-harness makes it testable without any infrastructure at all. In the reference
+Saga logic is where cross-service bugs live. What the saga decides is a plain
+class (§9.6), so `OrderFulfilmentDecisionsTests` asks it about every event in
+every state with no bus at all, and compares whole answers. What carries the
+answers out is tested on MassTransit's in-memory test harness, which needs no
+infrastructure either. In the reference
 domain the suite is the `OrderFulfilmentSaga*Tests` classes in
 `tests/Ordering.Application.Tests/`
 ([E.7.6](appendix-e-reference-domain.md#e76-the-saga-suite)),
@@ -1394,7 +1397,7 @@ deliberately six times the bound meant to fire. Thirty is MassTransit's own
 default for the test timeout, so a registration setting it there states nothing
 and inherits the number the trap below is about. The two scheduler lines are
 the ones production registers (ADR-021), and they are not optional here: §9.6's
-`Initially` arms `StockTimeout`, so the first `OrderPlaced` reaches for a
+first decision arms `StockTimeout`, so the first `OrderPlaced` reaches for a
 scheduler. The in-memory transport implements the delay itself where RabbitMQ
 needs a plugin — the transports differ and the registration under test does
 not.
@@ -1453,7 +1456,7 @@ of that point on an already-cancelled token: no wait, no deadline for a late
 saga to hide inside, and the harness's one shared inactivity token left unspent
 for the assertion after `StockReleased`. The traps below explain why each of
 those matters. The last assertion reads the reason, not just the send, because
-both exits from `Compensating` read `ctx.Saga.CancelReason` (§9.6), so a
+both exits from `Compensating` read `CancelReason` (§9.6), so a
 transition that forgets to set it on entry produces a `CancelOrder` carrying
 null, which `Any<CancelOrder>` alone would not catch.
 
@@ -1696,7 +1699,7 @@ running bus into whatever runs next.
 > **A missing scheduler fails this suite in the costume the traps above
 > describe, which is why the registration is spelled out rather than trimmed.**
 > The two scheduler lines are easy to read as ceremony. They are not: with both
-> deleted, every test that places an order fails, because `Initially` arms the
+> deleted, every test that places an order fails, because placing one arms the
 > stock timeout and the schedule throws, and the saga's exception faults onto
 > the error queue where no assertion sees it. **The ones that wait on a command
 > or a saga state fail as timeouts**, each reporting what the saga never

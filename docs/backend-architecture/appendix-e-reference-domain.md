@@ -1365,6 +1365,8 @@ covers another's command endpoint unless its own source sends there.
 
 ### E.5.3 The fulfilment saga
 
+`OrderFulfilmentDecisions` is in `Ordering.Application/Fulfilment`, with the
+effects it answers with in `FulfilmentDecision.cs`.
 `OrderFulfilmentSaga` and `OrderFulfilmentState` are in
 `Ordering.Infrastructure/Messaging`, with the scheduled expiry messages in
 `FulfilmentTimeouts.cs`. The machine starts on `OrderPlaced` and sends
