@@ -40,6 +40,26 @@ folder of migrations has a snapshot the gate reads whole, and that every host th
 service removed whole breaks no table and no stored value, since none of it is left to roll. Its RPCs, its contracts and
 its document are refused, since their callers and consumers still run.
 
+## An exception
+
+`exceptions.json` is ADR-440's record. An entry has three members and no other:
+
+```json
+{
+  "breaks": "schema Sample sample.Items.Count removed",
+  "adr": "ADR-900",
+  "approved": "https://github.com/<owner>/<repository>/issues/<n>#issuecomment-<id>"
+}
+```
+
+`breaks` is the refusal's own text up to its colon, whole, so an entry can name neither a service nor a kind of break.
+`adr` is the decision that says how the release is made, and `approved` links to where the owner approved it.
+
+- **An entry counts only in the change that adds it.** The break and its entry land together, and after that `main` is
+  past both. An older entry lets nothing through, so the same break made again needs an approval of its own.
+- **An entry that matches no break the change makes is refused**, so the record holds only what it let through.
+- **An excepted break is still named** beside the verdict. No rollout may cross it.
+
 ## What it does not claim
 
 - **SQL written by hand in a migration is not read, nor is a check constraint over a new column judged.** `check` names
@@ -51,15 +71,19 @@ its document are refused, since their callers and consumers still run.
   number, breaks nothing it can read here.
 - **A cached entry is not read**, nor is a new RPC or a new message type sent to a peer that does not have it yet, which
   is [ADR-026](../../docs/backend-architecture/adr/ADR-026-consumer-capability-is-a-release-ahead-of-the-producer-that-uses-it.md)'s.
+- **Who approved an exception is not checked.** The gate holds that an entry links to an issue, a pull request or a
+  comment, and that its ADR exists. Whether the owner said it there, and whether the ADR says what ADR-440 asks of it,
+  is the review's.
 - **A running version made ready is not recognised everywhere.** One whose code reads both types of a column, whose rows
   already satisfy a new constraint, or that no longer publishes a contract, still has the last step refused, because no
   definition says so. That step passes as an exception. A check constraint that only gains values in a list is seen.
 
 ## How it runs
 
-CI runs the suite. No workflow runs `check` yet:
-[#3043](https://github.com/alexander-shamray/blueprint-backend/issues/3043) brings it with the record of exceptions
-ADR-440 asks for, since without one a deliberate break could not pass.
+`ci.yml`'s `pipeline-gate` job, a required check, runs the suite and then `check`: on a pull request's merge commit
+against `main` under it, and on a push against `main` before it. The merge-time guard runs that job again on the merge
+it is about to land. No rollout runs it yet, which
+[#3043](https://github.com/alexander-shamray/blueprint-backend/issues/3043) still asks for.
 
 - `check --base <revision>` compares `--head`, `HEAD` unless named, with the running version. It exits 1 on a refusal
   and 2 on anything it could not read, which is never a pass.
