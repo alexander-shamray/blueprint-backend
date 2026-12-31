@@ -456,25 +456,33 @@ class HttpTests(Compared):
                 each["properties"]["extra"] = {"type": "string"}
                 each["required"].append("extra")
 
-        self.assertEqual(["Ask.extra required"], self.changed(new_member))
+        self.assertEqual(["sent Ask.extra required"], self.changed(new_member))
 
     def test_a_member_removed_is_refused_on_either_side(self) -> None:
-        self.assertEqual(["Ask.note removed"], self.changed(lambda _, ask, __: ask["properties"].pop("note")))
-        self.assertEqual(["Item.note removed"], self.changed(lambda _, __, item: item["properties"].pop("note")))
+        self.assertEqual(["sent Ask.note removed"], self.changed(lambda _, ask, __: ask["properties"].pop("note")))
+        self.assertEqual(["read Item.note removed"], self.changed(lambda _, __, item: item["properties"].pop("note")))
+
+    def test_a_schema_used_both_ways_breaks_once_a_side_by_two_names(self) -> None:
+        old = json.loads(json.dumps(self.document()).replace("schemas/Ask", "schemas/Item"))
+        new = json.loads(json.dumps(old))
+        new["components"]["schemas"]["Item"]["properties"].pop("note")
+        self.assertEqual(
+            ["read Item.note removed", "sent Item.note removed"],
+            self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
 
     def test_null_and_absence_are_refused_where_the_other_side_does_not_expect_them(self) -> None:
         loose, strict = {"type": ["null", "integer"], "format": "int32"}, {"type": "string"}
         self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(count=loose)))
         self.assertEqual(
-            ["Item.count may be null"],
+            ["read Item.count may be null"],
             self.changed(lambda _, __, item: item["properties"].update(count=loose)))
         self.assertEqual([], self.changed(lambda _, __, item: item["properties"].update(note=strict)))
         self.assertEqual(
-            ["Ask.note may not be null"],
+            ["sent Ask.note may not be null"],
             self.changed(lambda _, ask, __: ask["properties"].update(note=strict)))
         self.assertEqual([], self.changed(lambda _, ask, __: ask["required"].remove("count")))
         self.assertEqual(
-            ["Item.count may be absent"],
+            ["read Item.count may be absent"],
             self.changed(lambda _, __, item: item["required"].remove("count")))
 
     def test_a_null_among_values_with_no_type_is_a_null(self) -> None:
@@ -484,12 +492,12 @@ class HttpTests(Compared):
             with self.subTest(held):
                 self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(state=held)))
                 self.assertEqual(
-                    ["Item.state may be null"],
+                    ["read Item.state may be null"],
                     self.changed(lambda _, __, item: item["properties"].update(state=held)))
         old, new = self.document(), self.document()
         old["components"]["schemas"]["Ask"]["properties"]["state"] = values
         self.assertEqual(
-            ["Ask.state may not be null"],
+            ["sent Ask.state may not be null"],
             self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
 
     def test_a_dictionary_that_opens_or_closes_is_refused_by_whoever_reads_it(self) -> None:
@@ -507,48 +515,48 @@ class HttpTests(Compared):
                 old["components"]["schemas"][used]["properties"]["held"] = before
                 new["components"]["schemas"][used]["properties"]["held"] = after
                 self.assertEqual(
-                    [f"{used}.held additionalProperties changed"] * expected,
+                    [f"{'sent' if used == 'Ask' else 'read'} {used}.held additionalProperties changed"] * expected,
                     self.names({OPENAPI: json.dumps(old)}, {OPENAPI: json.dumps(new)}))
 
     def test_a_reference_that_may_be_null_is_judged_where_it_is_used(self) -> None:
         held = {"oneOf": [{"type": "null"}, {"$ref": "#/components/schemas/Item"}]}
         self.assertEqual(
-            ["Item.parts[] may be null"],
+            ["read Item.parts[] may be null"],
             self.changed(lambda _, __, item: item["properties"]["parts"].update(items=held)))
 
     def test_a_type_may_widen_where_it_is_sent_and_narrow_where_it_is_read(self) -> None:
         long = {"type": "integer", "format": "int64"}
         self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(count=long)))
         self.assertEqual(
-            ["Item.count integer int32 -> integer int64"],
+            ["read Item.count integer int32 -> integer int64"],
             self.changed(lambda _, __, item: item["properties"].update(count=long)))
         text = {"type": "string"}
         self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(id=text)))
         self.assertEqual(
-            ["Item.id string uuid -> string"],
+            ["read Item.id string uuid -> string"],
             self.changed(lambda _, __, item: item["properties"].update(id=text)))
         self.assertEqual(
-            ["Ask.count integer int32 -> string"],
+            ["sent Ask.count integer int32 -> string"],
             self.changed(lambda _, ask, __: ask["properties"].update(count=text)))
 
     def test_a_value_is_refused_by_whoever_does_not_know_it(self) -> None:
         more, fewer = {"enum": ["Open", "Shut", "Lost"]}, {"enum": ["Open"]}
         self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"].update(state=more)))
         self.assertEqual(
-            ["Item.state Lost answered"],
+            ["read Item.state Lost answered"],
             self.changed(lambda _, __, item: item["properties"].update(state=more)))
         self.assertEqual([], self.changed(lambda _, __, item: item["properties"].update(state=fewer)))
         self.assertEqual(
-            ["Ask.state Shut refused"],
+            ["sent Ask.state Shut refused"],
             self.changed(lambda _, ask, __: ask["properties"].update(state=fewer)))
 
     def test_a_keyword_the_gate_does_not_know_is_compared_whole(self) -> None:
         self.assertEqual(
-            ["Ask.id maxLength changed"],
+            ["sent Ask.id maxLength changed"],
             self.changed(lambda _, ask, __: ask["properties"]["id"].update(maxLength=9)))
         self.assertEqual([], self.changed(lambda _, ask, __: ask["properties"]["id"].update(description="An id")))
         self.assertEqual(
-            ["Ask.count maximum changed"],
+            ["sent Ask.count maximum changed"],
             self.changed(lambda _, ask, __: ask["properties"]["count"].update(format="int64", maximum=9)))
         self.assertEqual(
             [],
@@ -557,7 +565,7 @@ class HttpTests(Compared):
                 format="double",
                 pattern="x")))
         self.assertEqual(
-            ["Ask.id pattern changed"],
+            ["sent Ask.id pattern changed"],
             self.changed(lambda _, ask, __: ask["properties"].update(id={"type": "string", "pattern": "x"})))
         either = {"oneOf": [{"$ref": "#/components/schemas/Item"}, {"type": "string"}]}
         old, new = self.document(), self.document()
@@ -586,7 +594,7 @@ class HttpTests(Compared):
             [gate.Break(
                 "http",
                 "Sample.Api",
-                "Item.note removed",
+                "read Item.note removed",
                 "a caller of PUT /v1/items/{id} still running reads it",
                 gate.PROTOCOL)],
             found)

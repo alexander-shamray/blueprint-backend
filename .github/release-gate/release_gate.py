@@ -816,12 +816,13 @@ class Http:
                 f"{at} may {'not ' if sent else ''}be null",
                 "may send null" if sent else "reads it as always there",
                 order)
-        # What a named schema holds is judged once, under its own name, which also ends one that holds itself.
+        # What a named schema holds is judged once a side, under its name and the side, so one entry of the record
+        # covers one of the two. It also ends a schema that holds itself.
         if was.name and now.name:
             if (was.name, now.name, sent) in self.met:
                 return
             self.met.add((was.name, now.name, sent))
-        at = was.name or at
+        at = f"{'sent' if sent else 'read'} {was.name}" if was.name else at
         if "enum" in reads.said:
             added = [value for value in writes.said.get("enum", ["any value"]) if value not in reads.said["enum"]]
             for value in added:
@@ -1027,7 +1028,8 @@ def settled(found: list[Break], old: Revision, new: Revision) -> tuple[list[Brea
         "exceptions",
         f"entry for `{each.breaks}`",
         "the change makes no break of that name",
-        "copy the name from the refusal it is for, or take the entry out") for each in added if each.breaks not in names]
+        "copy the name from the refusal it is for, or take the entry out")
+        for each in added if each.breaks not in names]
     let = [each for each in added if each.breaks in names]
     return [each for each in found if each.name not in {held.breaks for held in let}] + idle, let
 
@@ -1081,7 +1083,8 @@ def main(arguments: list[str]) -> int:
             if found:
                 print(f"release-gate: the running version cannot live beside {len(found)} change(s) (ADR-440):")
             else:
-                print(f"release-gate: no definition breaks the running version{', but for what is excepted' * bool(let)}")
+                but = ", but for what is excepted" if let else ""
+                print(f"release-gate: no definition breaks the running version{but}")
             report(found, unread)
             for each in let:
                 print(f"  = {each.breaks}: excepted by {each.adr}, approved at {each.approved}. No rollout crosses it.")
