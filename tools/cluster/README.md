@@ -75,6 +75,10 @@ broker took has to be recorded. That wait lasts while the count of recorded orde
 error queue. A pod asks the service through its Service with `demo`'s token, and the run prints how many of those
 requests failed and fails itself above one in a hundred.
 
+**SQL Server and the broker request processor time** (`stores.yaml`), because a promotion starts pods enough to fill the
+node. An order whose every retry meets a stalled database is parked in the error queue (§9.8) and never recorded, which
+is what production owes it and a red run here.
+
 **The ladder dwells five minutes a rung rather than ten**, in a copy of `canary.json` the run makes: with the plan's own
 dwell a run would take over an hour. The canary's p99 leaves the first `WARM_UP_MINUTES` of a window out, so here it is
 read over the three minutes after them. A shorter dwell would leave too few exports to read: the images set no export
