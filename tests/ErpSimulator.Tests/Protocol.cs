@@ -38,6 +38,10 @@ internal static class Protocol
         return read.Document!;
     }
 
+    /// <summary>The schema of one of the document's shared parameters.</summary>
+    public static async Task<IOpenApiSchema> ParameterAsync(string name) =>
+        (await DocumentAsync()).Components!.Parameters![name].Schema!;
+
     /// <summary>Holds a body to a schema by the keywords this document uses, and no others.</summary>
     public static void ShouldBeA(this JsonNode? body, IOpenApiSchema schema, string at)
     {

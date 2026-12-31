@@ -1,0 +1,37 @@
+// Removed with: Catalog
+using System.Net.Http.Json;
+using Catalog.TestSupport;
+using Xunit;
+
+namespace Platform.Composite.Tests;
+
+/// <summary>What Catalog's host needs to start, and the product the world publishes through it.</summary>
+public sealed partial class CompositeWorld
+{
+    static partial void AddCatalog(List<(string Host, string Key, string Value)> settings)
+    {
+        settings.AddRange(ImageStore("catalog-api"));
+        settings.Add(("catalog-api", "ProductImages:Store:PublicBaseUrl", FakeProductImageStore.PublicBase));
+    }
+
+    static partial void AddPublish(List<Func<HttpClient, string, Task<Guid>>> publishes) =>
+        publishes.Add(async (edge, currency) =>
+        {
+            CancellationToken ct = TestContext.Current.CancellationToken;
+
+            HttpResponseMessage published = await edge.PostAsJsonAsync(
+                "/api/v1/catalog/products",
+                new
+                {
+                    commandId = Guid.CreateVersion7(),
+                    name = "Walnut desk lamp",
+                    imageKey = (string?)null,
+                    amount = 19.90m,
+                    currency
+                },
+                ct);
+            published.EnsureSuccessStatusCode();
+
+            return await published.Content.ReadFromJsonAsync<Guid>(ct);
+        });
+}

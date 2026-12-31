@@ -1,4 +1,4 @@
-// Removed with: Inventory, Notifications, Ordering, Payments, Shipping
+// Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Shipping
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
