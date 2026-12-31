@@ -363,7 +363,8 @@ the run refuses to start until the platform has a journey of its own: one that
 drives nothing would pass.
 
 [`slo/journey.md`](slo/journey.md) says what the sample shop's journey asserts
-and what it needs, a block at a time beside the ones below.
+and what it needs: its blocks go beside the ones below, and set
+`journey_roles` before step 2 and `journey` at step 4.
 
 **An absent series fails the run, for every row it asserts.** It is not treated
 as "no problem observed", for the reason the two rule files exist.
@@ -393,9 +394,9 @@ k6 is a machine tool like Docker: install it with `winget install k6 --source
 winget`, or `choco install k6`, and add it to no manifest.
 
 The blocks run in order in one Git Bash shell from the repository root, with
-`slo/journey.md`'s beside them, which set `journey_roles` before step 2 and
-`journey` at step 4, and running them all again is safe: each one finds what an
-earlier run left and reuses it. `MSYS_NO_PATHCONV=1` stops Git Bash rewriting
+the journey's own between them: `journey_roles` is set before step 2 and
+`journey` at step 4. Running them all again is safe: each one finds what an earlier run
+left and reuses it. `MSYS_NO_PATHCONV=1` stops Git Bash rewriting
 the `/opt/...` paths the containers are handed.
 
 **1. Reach Prometheus through Grafana.** The `grafana` service runs
