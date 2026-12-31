@@ -241,10 +241,17 @@ class Traffic(unittest.TestCase):
     def drain(self, counts, queues="payments-events\t0\t0\n", seconds=60):
         """`await_recorded` for ten orders, on a clock each wait moves by `seconds`; the last count then stands."""
         counts, now = list(counts), [0.0]
+
+        def read(_):
+            count = counts.pop(0) if len(counts) > 1 else counts[0]
+            if count is None:
+                raise ClusterError("no login")
+            return count
+
         clock = mock.Mock(monotonic=lambda: now[0], sleep=lambda _: now.__setitem__(0, now[0] + seconds))
         with (
             mock.patch.object(rollout, "time", clock),
-            mock.patch.object(rollout, "recorded", lambda _: counts.pop(0) if len(counts) > 1 else counts[0]),
+            mock.patch.object(rollout, "recorded", read),
             mock.patch.object(rollout, "kubectl", return_value=queues)
         ):
             rollout.await_recorded("c", 10)
@@ -262,6 +269,11 @@ class Traffic(unittest.TestCase):
         self.assertIn("payments-events: 0 ready, 1 unacknowledged", said)
         self.assertIn("payments-events_error: 2 ready, 0 unacknowledged", said)
         self.assertNotIn("ordering-commands", said)
+
+    def test_a_read_that_fails_is_no_growth_and_does_not_end_the_wait(self):
+        self.drain([7, None, None, 10])
+        with self.assertRaisesRegex(ClusterError, "7 of 10 orders recorded.+payments-events: 0 ready.+no login"):
+            self.drain([7, None])
 
     def test_a_count_that_grows_too_slowly_still_ends(self):
         with self.assertRaisesRegex(ClusterError, "still growing"):

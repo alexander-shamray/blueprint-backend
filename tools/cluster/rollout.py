@@ -268,10 +268,14 @@ def event_queues() -> str:
 def await_recorded(customer: str, published: int) -> None:
     """Wait while the count grows, so a slow drain passes and orders that will not arrive are said to be missing."""
     started = grew = time.monotonic()
-    count = recorded(customer)
-    while count < published:
-        time.sleep(1)
-        now, latest = time.monotonic(), recorded(customer)
+    count, unread = 0, ""
+    while True:
+        # A database that stalls fails this read too, which is no growth and not yet the end.
+        try:
+            latest, unread = recorded(customer), ""
+        except ClusterError as error:
+            latest, unread = count, f"; the last read failed: {error}"
+        now = time.monotonic()
         if latest > count:
             count, grew = latest, now
         if count >= published:
@@ -279,7 +283,8 @@ def await_recorded(customer: str, published: int) -> None:
         stalled = now - grew >= STALL_SECONDS
         if stalled or now - started >= DRAIN_SECONDS:
             how = f"none for {now - grew:.0f}s" if stalled else f"still growing after {now - started:.0f}s"
-            raise ClusterError(f"{count} of {published} orders recorded, {how}; {event_queues()}")
+            raise ClusterError(f"{count} of {published} orders recorded, {how}; {event_queues()}{unread}")
+        time.sleep(1)
 
 
 def served(name: str) -> str:
