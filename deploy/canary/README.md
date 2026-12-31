@@ -228,14 +228,15 @@ A series born inside the window counts whole, at its value: `rate` and
 `increase` measure from a series' first sample, and a new pod's first failures
 are in it. The denominators count the same way, so the two stay one ratio.
 
-**The p99 leaves the window's first minute out**, on both tracks. A new pod's
-first messages are its slowest, and the track it is compared with is warm: on
-the cluster run a good release was rolled back at the 50% rung on them alone,
-at 0.47 s against 0.23 s, where from the second minute on the tracks read
-0.045 s and 0.042 s. Failures in that minute still count, and a release that is
-slow only while it starts may not be caught. The minute is cut by when a sample
-was exported: a pod whose first export comes after it has its first messages
-counted, which can roll a good release back (#3297).
+**The p99 leaves the window's first `WARM_UP_MINUTES` out**, on both tracks. A
+new pod's first messages are its slowest, and the track it is compared with is
+warm. The cut is by when a sample was exported, not by when a message was
+handled, so the warm-up is longer than the SDK's export interval and a scrape's
+delay together: a pod that is up when the dwell begins exports first before it.
+One the autoscaler starts later has its first messages counted. Failures in the
+warm-up still count, and a release that is slow only while it starts may not be caught.
+[ADR-449](../../docs/backend-architecture/adr/ADR-449-the-canarys-p99-leaves-out-a-warm-up-longer-than-an-export-interval-3297-amending-adr-047.md)
+is the decision and holds what was measured.
 
 Every declared signal is compared with the stable track on both metrics, and
 every declared signal must reach `minimumRequests` on its own: a workload is
