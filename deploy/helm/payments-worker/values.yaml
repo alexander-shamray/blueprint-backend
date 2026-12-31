@@ -112,7 +112,7 @@ paymentProvider:
   apiKeySecretRef:
     name: payments-provider
     key: api-key
-  # The map form, as the payments chart's; deploy/helm/README.md has its shape.
+  # The map form, as the payments chart's; deploy/helm/payments/README.md has its shape.
   channels: {}
   defaultChannel: ""
 

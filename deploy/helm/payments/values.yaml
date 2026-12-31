@@ -143,7 +143,7 @@ paymentProvider:
 
   # The keys above render the one channel `default`. A deployment with more
   # states `channels` instead, keyed by name, with `defaultChannel` naming the
-  # one a new intent opens on (ADR-251); deploy/helm/README.md gives the shape.
+  # one a new intent opens on (ADR-251); README.md beside this file gives the shape.
   # Shipped empty, not omitted: the rollout compares both with payments-worker's
   # and refuses a path neither release holds (ADR-125).
   channels: {}
