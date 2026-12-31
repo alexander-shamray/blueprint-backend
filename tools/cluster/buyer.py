@@ -6,7 +6,7 @@ import contextlib
 import json
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Set
 
 from cluster import ask, demo_token
 from kube import ClusterError, forwarded, say
@@ -14,6 +14,7 @@ from kube import ClusterError, forwarded, say
 # A seeded product with stock (deploy/compose/README.md), the one walk-an-order.sh buys.
 PRODUCT = "5eed0000-0000-0000-0000-000000000003"
 SENT = {"dispatched", "delivered"}
+CONFIRMED = {"confirmed"}
 ENDED_UNSENT = {"cancelled", "out_of_stock", "declined"}
 WALK_SECONDS = 240
 
@@ -49,8 +50,8 @@ class Buyer:
         code, body = ask(f"{self._gateway}/bff/v1/orders/{order}", self._token)
         return code, json.loads(body)["status"] if code == 200 else None
 
-    def watch(self, order: str) -> None:
-        """Until the goods have left. A read that failed in transit is asked again."""
+    def watch(self, order: str, until: Set[str] = SENT) -> None:
+        """Until the order has one of these statuses. A read that failed in transit is asked again."""
         started, last = time.monotonic(), None
         while (waited := time.monotonic() - started) < WALK_SECONDS:
             status = last
@@ -59,17 +60,18 @@ class Buyer:
             if status != last:
                 say(f"  [{waited:3.0f}s] the buyer's read says {status}")
                 last = status
-            if status in SENT:
+            if status in until:
                 return
             if status in ENDED_UNSENT:
                 break
             time.sleep(1)
-        raise ClusterError(f"order {order} was not dispatched within {WALK_SECONDS}s; its last status was {last}")
+        wanted = " or ".join(sorted(until))
+        raise ClusterError(f"order {order} was not {wanted} within {WALK_SECONDS}s; its last status was {last}")
 
-    def walk(self) -> str:
+    def walk(self, until: Set[str] = SENT) -> str:
         order = self.place()
         say(f"  placed {order}")
-        self.watch(order)
+        self.watch(order, until)
         return order
 
 

@@ -22,6 +22,10 @@ class Server:
         return {
             "databases": lambda: sorted(self.rows),
             "rows": lambda names: {name: self.rows[name] for name in names},
+            "records": lambda: {f"order-{number} Confirmed" for number in range(self.rows.get("Ordering", 0))},
+            "timers": lambda: 9,
+            "despatch": lambda replicas: 3,
+            "held_order": lambda buyer: buyer.place(),
             "back_up": lambda names: {name: str(self.rows[name]) for name in names},
             "delete_server": lambda: self.deletes and self.rows.clear(),
             "put_back": lambda copies: self.rows.update({name: int(copy) for name, copy in copies.items()})}
@@ -31,7 +35,7 @@ class Shop:
     """A buyer whose every order is a row in both databases."""
 
     def __init__(self, server):
-        self.server, self.orders = server, {"kept": server.rows["Ordering"]}
+        self.server, self.orders, self.watched = server, {"kept": server.rows["Ordering"]}, []
 
     def place(self):
         order = f"order-{len(self.orders)}"
@@ -40,10 +44,8 @@ class Shop:
         self.orders[order] = self.server.rows["Ordering"]
         return order
 
-    walk = place
-
     def watch(self, order):
-        pass
+        self.watched.append(order)
 
     def reads(self, order):
         return (200, "dispatched") if self.orders[order] <= self.server.rows["Ordering"] else (404, None)
@@ -57,24 +59,37 @@ class Rehearsing(unittest.TestCase):
             for name, stub in {**server.stubs(), **over}.items():
                 stack.enter_context(mock.patch.object(restore, name, stub))
             # The order taken after the restore would stand for the lost one in a count of rows.
-            shop = Shop(server)
+            shop = self.shop = Shop(server)
             stack.enter_context(mock.patch.object(restore, "orders_again", lambda buyer: "kept"))
             restore.rehearse(shop, "kept")
         return said.getvalue()
 
     def test_the_loss_and_the_minutes_are_reported(self):
         said = self.rehearse(Server())
-        self.assertIn("1 order of 2 and 2 rows (Bff 1, Ordering 1)", said)
+        self.assertIn("1 order of 3 and 2 rows (Bff 1, Ordering 1)", said)
         self.assertRegex(said, r"time taken: \d+\.\d minutes until an order was taken")
 
-    def test_an_order_that_outlived_the_server_fails_it(self):
-        with self.assertRaisesRegex(ClusterError, "order-1 answered 200 dispatched, not 404"):
+    def test_the_order_that_waited_across_the_restore_has_to_be_sent(self):
+        self.rehearse(Server())
+        self.assertEqual("order-1", self.shop.watched[0])
+
+    def test_a_server_that_kept_the_later_order_fails_it(self):
+        with self.assertRaisesRegex(ClusterError, "did not bring back what was copied:\norder-21 Confirmed"):
             self.rehearse(Server(deletes=False), put_back=lambda copies: None)
+
+    def test_a_read_that_still_has_the_lost_order_fails_it(self):
+        with mock.patch.object(Shop, "reads", lambda shop, order: (200, "dispatched")):
+            with self.assertRaisesRegex(ClusterError, "order-2 answered 200 dispatched, not 404"):
+                self.rehearse(Server())
 
     def test_a_restore_that_lost_what_was_backed_up_fails_it(self):
         server = Server()
-        with self.assertRaisesRegex(ClusterError, "order kept answered 404 None, not 200"):
+        with self.assertRaisesRegex(ClusterError, "did not bring back what was copied"):
             self.rehearse(server, put_back=lambda copies: server.rows.update(dict.fromkeys(NAMES, 0)))
+
+    def test_timers_the_broker_no_longer_holds_fail_it(self):
+        with self.assertRaisesRegex(ClusterError, "holds 2 timers"):
+            self.rehearse(Server(), timers=lambda: 2)
 
     def test_a_database_that_did_not_come_back_fails_it(self):
         server = Server()
@@ -97,6 +112,26 @@ class Deleting(unittest.TestCase):
     def test_a_server_that_kept_its_databases_was_not_lost(self):
         with self.assertRaisesRegex(ClusterError, "still holds"):
             self.delete(["Ordering"])
+
+
+class Copying(unittest.TestCase):
+    def copied(self, *read):
+        with (
+            mock.patch.object(restore, "records", side_effect=[{each} for each in read]),
+            mock.patch.object(restore, "back_up", side_effect=[{"Ordering": str(number)} for number in range(9)])
+        ):
+            return restore.copied(NAMES)
+
+    def test_a_backup_something_moved_under_is_taken_again(self):
+        self.assertEqual(({"Ordering": "1"}, {"captured"}), self.copied("held", "captured", "captured", "captured"))
+
+    def test_records_that_never_hold_still_fail_it(self):
+        with self.assertRaisesRegex(ClusterError, "did not hold still"):
+            self.copied(*map(str, range(2 * restore.COPY_TRIES)))
+
+    def test_the_brokers_counts_are_added_up(self):
+        with mock.patch.object(restore, "kubectl", return_value='[{<<"a_delay">>,4},\n {<<"b_delay">>, 3}]\n'):
+            self.assertEqual(7, restore.timers())
 
 
 class BackingUp(unittest.TestCase):

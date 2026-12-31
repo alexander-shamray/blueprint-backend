@@ -4,14 +4,28 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import re
 import time
 
-from buyer import Buyer
+from buyer import CONFIRMED, Buyer
 from kube import ClusterError, kubectl, say, wait_for
 from rollout import sql
 
 BACKUP = "/var/opt/mssql/data/{name}.bak"
 RECOVERY_SECONDS = 600
+COPY_TRIES = 5
+# What a restore has to bring back as it was: each order, each payment, and each saga with the timer it waits for.
+RECORDS = {
+    "Ordering": (
+        "SELECT CONCAT('order ', Id, ' ', Status) FROM ordering.Orders",
+        "SELECT CONCAT('saga ', OrderId, ' ', CurrentState, ' ', DespatchTimeoutTokenId) "
+        "FROM ordering.OrderFulfilmentStates"),
+    "Payments": (
+        "SELECT CONCAT('payment ', OrderId, ' ', Sequence, ' ', Status, ' ', Amount, ' ', CapturedAmount) "
+        "FROM payments.PaymentIntents",)}
+# The broker's own count, by exchange (deploy/compose/rabbitmq/UPGRADE.md).
+HELD = ("[{element(4, element(2, E)), rabbit_delayed_message:messages_delayed(E)} || "
+        "E <- rabbit_exchange:list(<<\"/\">>), element(3, E) =:= 'x-delayed-message'].")
 
 
 def on_server(command: str, *args: str, stdin: str | None = None) -> str:
@@ -28,6 +42,52 @@ def rows(names: list[str]) -> dict[str, int]:
     count = ("SET NOCOUNT ON; SELECT SUM(p.rows) FROM sys.partitions p JOIN sys.tables t ON t.object_id = p.object_id "
              "WHERE p.index_id IN (0, 1)")
     return {name: int(sql(count, name)) for name in names}
+
+
+def records() -> set[str]:
+    return {
+        line for database, queries in RECORDS.items() for query in queries
+        for line in sql(f"SET NOCOUNT ON; {query}", database).splitlines()}
+
+
+def timers() -> int:
+    """The messages the broker holds for later, a saga's timeouts among them."""
+    said = kubectl("-n", "stores", "exec", "deployment/rabbitmq", "--", "rabbitmqctl", "eval", HELD)
+    return sum(int(count) for count in re.findall(r",\s*(\d+)\}", said))
+
+
+def despatch(replicas: int) -> int:
+    """Set how many pods book parcels, wait for them, and return how many there were."""
+    shipping = ("-n", "commerce", "deployment/shipping")
+    before = int(kubectl("get", *shipping, "-o", "jsonpath={.spec.replicas}"))
+    kubectl("scale", *shipping, f"--replicas={replicas}")
+    kubectl("rollout", "status", *shipping, "--timeout=180s")
+    if not replicas:
+        pods = ("pod", "-l", "app.kubernetes.io/name=shipping")
+        kubectl("-n", "commerce", "wait", "--for=delete", *pods, "--timeout=120s")
+    return before
+
+
+def held_order(buyer: Buyer) -> str:
+    """An order that waits for its parcel, its saga and the saga's three-day timer with it."""
+    order = buyer.walk(CONFIRMED)
+    waiting = f"saga {order} Confirmed "
+
+    def armed() -> bool:
+        return any(re.fullmatch(f"{waiting}\\S+", line, re.IGNORECASE) for line in records())
+
+    wait_for(f"the timer of order {order}", armed, 60)
+    return order
+
+
+def copied(names: list[str]) -> tuple[dict[str, str], set[str]]:
+    """The backups, and the records they hold: read before and after, and again where something moved between."""
+    for _ in range(COPY_TRIES):
+        before = records()
+        copies = back_up(names)
+        if records() == before:
+            return copies, before
+    raise ClusterError(f"the orders and payments did not hold still for a backup in {COPY_TRIES} tries")
 
 
 def back_up(names: list[str]) -> dict[str, str]:
@@ -72,13 +132,15 @@ def orders_again(buyer: Buyer) -> str:
 
 
 def rehearse(buyer: Buyer, kept: str) -> None:
-    """`kept` was sent before the backup and has to be there after it; an order placed after the backup is the loss."""
+    """`kept` was sent before the backup. A second order waits across it, and a third, placed after it, is the loss."""
     names = databases()
-    copies = back_up(names)
+    parcels = despatch(0)
+    waiting = held_order(buyer)
+    copies, copy = copied(names)
     backed_up = time.monotonic()
     say(f"  backed up {len(names)} databases, {sum(map(len, copies.values())) * 3 // 4 // 1024} KiB")
-    late = buyer.walk()
-    before = rows(names)
+    late = held_order(buyer)
+    before, held = rows(names), timers()
 
     deleted = time.monotonic()
     delete_server()
@@ -88,21 +150,31 @@ def rehearse(buyer: Buyer, kept: str) -> None:
     if back := set(names) ^ set(databases()):
         raise ClusterError(f"these databases are on one side of the restore alone: {sorted(back)}")
     after = rows(names)
+    if moved := copy ^ records():
+        raise ClusterError("the restore did not bring back what was copied:\n" + "\n".join(sorted(moved)))
     first = orders_again(buyer)
     ordering = time.monotonic()
 
-    lost = {name: before[name] - after[name] for name in names if before[name] > after[name]}
-    for order, wanted in ((kept, 200), (late, 404)):
+    for order, wanted in ((kept, 200), (waiting, 200), (late, 404)):
         code, status = buyer.reads(order)
         if code != wanted:
             raise ClusterError(f"after the restore the read of order {order} answered {code} {status}, not {wanted}")
-    buyer.watch(first)
+    # Each order was confirmed, and a confirmed order's timer runs for three days, so none of these has fired.
+    if (still := timers()) < len((kept, waiting, late)):
+        raise ClusterError(f"the broker holds {still} timers, fewer than the orders that armed one")
+    despatch(parcels)
+    for order in (waiting, first):
+        buyer.watch(order)
+
+    say(f"  {len(copy)} orders, payments and sagas are as they were copied, and the broker holds {still} timers, "
+        f"{held} before the loss")
+    lost = {name: before[name] - after[name] for name in names if before[name] > after[name]}
     report(deleted - backed_up, lost, (empty - deleted, restored - empty, ordering - restored))
 
 
 def report(window: float, lost: dict[str, int], took: tuple[float, float, float]) -> None:
     server, data, hosts = took
-    say(f"  data lost: what was written in the {window:.0f}s between the backup and the loss, 1 order of 2 and "
+    say(f"  data lost: what was written in the {window:.0f}s between the backup and the loss, 1 order of 3 and "
         f"{sum(lost.values())} rows ({', '.join(f'{name} {count}' for name, count in lost.items())})")
     say(f"  time taken: {sum(took) / 60:.1f} minutes until an order was taken: {server:.0f}s to an empty server, "
         f"{data:.0f}s to restore the databases, {hosts:.0f}s until the platform took an order")

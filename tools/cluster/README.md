@@ -143,14 +143,19 @@ past, since its pod is gone by then; it reaches its database under it.
 demands that whoever runs a service's database has rehearsed its restore. `restore.py` is that rehearsal on SQL Server,
 which here holds every service's database:
 
-1. every database is backed up in full, and the copies leave the server;
-2. a second order is placed and sent;
-3. the server's pod is deleted, and its disk with it, and the one that replaces it has to hold no database;
-4. the copies are restored, and orders are placed until the platform takes one, with no release restarted by hand.
+1. Shipping is scaled to nothing and an order is placed, so that it waits for its parcel with a three-day timer armed;
+2. every database is backed up in full, the copies leave the server, and the orders, the payments and the sagas in them
+   are noted;
+3. another order is placed;
+4. the server's pod is deleted, and its disk with it, and the one that replaces it has to hold no database;
+5. the copies are restored, and orders are placed until the platform takes one, with no release restarted by hand;
+6. Shipping is scaled back.
 
-The order from before the backup has to be there, the one placed after it has to be gone, and the one taken after the
-restore has to be sent. The run prints **the data lost**, which is that order and the rows fewer in each database, and
-**the time taken**, from the deletion to the first order taken, split into the server, the data and the hosts.
+Every order, payment and saga has to be as it was noted, and the order placed after the backup has to be gone. The
+broker is not lost, so it has to hold the timers still: at least the three-day one of each order. The order that waited
+across the restore has to be sent then, and so has the one taken after it. The run prints **the data lost**, which is
+that order and the rows fewer in each database, and **the time taken**, from the deletion to the first order taken,
+split into the server, the data and the hosts.
 
 Neither figure is a recovery point or a recovery time for a deployment. The loss is whatever was written since the last
 backup, so its size is the backup's schedule, and here the databases are nearly empty and the server is a container.
