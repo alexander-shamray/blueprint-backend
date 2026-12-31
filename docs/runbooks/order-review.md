@@ -453,7 +453,7 @@ the same defect one step less obvious.
 
 **And the state stopped being a proxy for the code entirely**, which is why the
 instruction above now says so twice. `cancelled_after_confirmation` is raised
-from two states with different saga lifetimes and the same procedure; the
+from states with different saga lifetimes, and by the order itself, with the same procedure; the
 persisted code carries the procedure, and nothing persists the branch. That is
 the design working rather than a gap: what an operator needs from the row is
 what to *do*, and the row says it.

@@ -2061,11 +2061,11 @@ comparison of timestamps would do here, as §10.7 says: four hosts mint them.
 
 A cancellation therefore outranks a despatch, and the case is real rather
 than defensive. `Order.Cancel` refuses once the order is `Shipped`, so an
-`OrderCancelled` on the wire is proof the order was cancelled before
-despatch; §9.6's compensation can still leave a `ShipmentDispatched` behind
-it, which is the interleaving `MarkOrderShippedHandler` answers without
-shipping anything. Showing the later event would tell a buyer their cancelled
-order is on its way.
+`OrderCancelled` on the wire is proof the order was cancelled before Ordering
+recorded the despatch, though the parcel may have left by then; §9.6's
+compensation can still leave a `ShipmentDispatched` behind it, which is the
+interleaving `MarkOrderShippedHandler` answers without shipping anything. Showing
+the later event would tell a buyer their cancelled order is on its way.
 
 ##### Which cancellation a buyer is told about
 
