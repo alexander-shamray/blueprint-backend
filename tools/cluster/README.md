@@ -122,8 +122,9 @@ It does not prove that:
 5. Dials past the network policies, as below.
 6. Loses the databases' server and restores it, as below.
 
-Two things differ from a deployment for the run's sake: the migrators Compose seeds are told to seed by their image,
-since no chart can (§14.3), and no release scales past three replicas, since there is one node.
+What differs from a deployment for the run's sake: the migrators Compose seeds are told to seed by their image, since
+no chart can (§14.3); every image trusts the throwaway authority and no other; and each release asks for less processor
+and memory than its chart states and scales to three replicas at most, since there is one node.
 
 ### The network policies
 
