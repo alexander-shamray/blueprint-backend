@@ -205,7 +205,7 @@ class ImagePackages(unittest.TestCase):
     def test_the_shipped_matrix_names_each_image_under_the_repository(self):
         packages = ghcr_prune.image_packages(REPO)
         self.assertIn("repo/gateway", packages)
-        self.assertIn("repo/catalog-migrator", packages)
+        self.assertIn("repo/bff-migrator", packages)
         self.assertEqual(len(packages), len(set(packages)))
         self.assertFalse([package for package in packages if "$" in package or "{" in package])
 
@@ -223,7 +223,8 @@ class ImagePackages(unittest.TestCase):
         suites = {path.relative_to(root).as_posix() for path in root.glob("tests/*.Conformance.Tests/Dockerfile")}
         longer = {dockerfile for image, dockerfile in legs
                   if ghcr_prune.keep_days(f"repo/{image}") == ghcr_prune.CONFORMANCE_KEEP_DAYS}
-        self.assertTrue(suites)
+        # A platform with no sample service has no such suite, so what must not be empty is the read of the legs.
+        self.assertTrue(legs)
         self.assertEqual(longer, suites)
 
     def test_a_workflow_that_names_no_image_refuses(self):
