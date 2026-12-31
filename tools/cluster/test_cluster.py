@@ -104,6 +104,12 @@ class Releases(unittest.TestCase):
                     self.assertTrue(dockerfile.startswith(f"FROM blueprint.local/{name}:{build}\n"))
                     self.assertIn("/etc/ssl/certs/ca-certificates.crt\n", dockerfile)
 
+    def test_the_metrics_leave_at_the_sdks_own_interval(self):
+        """A shorter one hides the first export that comes after the canary's warm-up."""
+        for image, dockerfile in cluster.layered().items():
+            with self.subTest(image=image):
+                self.assertNotIn("OTEL_METRIC_EXPORT", dockerfile)
+
     def test_the_release_that_cannot_migrate_differs_in_its_migrator_alone(self):
         tagged = [image for image in cluster.layered() if image.endswith(f":{cluster.UNMIGRATED_TAG}")]
         self.assertEqual(["blueprint.local/payments-migrator:cluster-unmigrated"], tagged)

@@ -138,12 +138,10 @@ def layered() -> dict[str, str]:
     files = {}
     for source, tag in ((BUILD_TAG, TAG), (EARLIER_BUILD_TAG, EARLIER_TAG)):
         for name in HOSTS:
-            # The chart mounts no certificate, so the throwaway authority is in the image, the only one it trusts. The
-            # metrics leave every five seconds, since the SDK's minute is half of a dwell here.
+            # The chart mounts no certificate, so the throwaway authority is in the image, the only one it trusts.
             files[f"{REGISTRY}/{name}:{tag}"] = (
                 f"FROM {REGISTRY}/{name}:{source}\n"
-                "COPY ca.crt /etc/ssl/certs/ca-certificates.crt\n"
-                "ENV OTEL_METRIC_EXPORT_INTERVAL=5000\n")
+                "COPY ca.crt /etc/ssl/certs/ca-certificates.crt\n")
     # The hook runs ahead of the pods, so no image of the host is asked for under this tag.
     files[f"{REGISTRY}/payments-migrator:{UNMIGRATED_TAG}"] = (
         f'FROM {REGISTRY}/payments-migrator:{BUILD_TAG}\nENTRYPOINT ["dotnet", "no-such-migrator.dll"]\n')

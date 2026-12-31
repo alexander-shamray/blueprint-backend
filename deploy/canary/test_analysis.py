@@ -389,7 +389,7 @@ class TemplateTests(unittest.TestCase):
         where = f"{self.WHERE}, {self.PROBES}"
         server = self.counted(f"{self.HTTP}_count", where + ', http_response_status_code=~"5.."')
         grpc = self.counted(f"{self.HTTP}_count", where + ', rpc_grpc_status_code=~"2|4|12|13|14|15"')
-        buckets = self.counted(f"{self.HTTP}_bucket", where + ', http_response_streamed!="true"', "9m")
+        buckets = self.counted(f"{self.HTTP}_bucket", where + ', http_response_streamed!="true"', "8m")
         attempts = f"sum({self.counted(f'{self.HTTP}_count', where)})"
         self.assertEqual(
             self.rendered("http"),
@@ -405,7 +405,7 @@ class TemplateTests(unittest.TestCase):
                 series = f"messaging_masstransit_{signal}"
                 faults = self.counted(f"{series}_errors_ea_total", self.WHERE)
                 attempts = f"sum({self.counted(f'{series}_ea_total', self.WHERE)})"
-                buckets = self.counted(f"{series}_duration_milliseconds_bucket", self.WHERE, "9m")
+                buckets = self.counted(f"{series}_duration_milliseconds_bucket", self.WHERE, "8m")
                 self.assertEqual(
                     self.rendered(signal),
                     {
@@ -464,8 +464,8 @@ class TemplateTests(unittest.TestCase):
                         self.assertIn(placeholder, template)
 
     def test_a_window_that_leaves_no_minute_after_the_warm_up_is_refused(self) -> None:
-        self.assertEqual("1m", analysis.warm("2m"))
-        for window in ("1m", "0m", "600s", "10", ""):
+        self.assertEqual("1m", analysis.warm("3m"))
+        for window in ("2m", "1m", "0m", "600s", "10", ""):
             with self.subTest(window), self.assertRaises(PlanError):
                 analysis.warm(window)
 

@@ -282,7 +282,8 @@ WORKLOAD_AND_TRACK = 'service_name="$SERVICE", deployment_track="$TRACK"'
 
 
 # A pod's first messages are its slowest, and the track it is compared with is warm, so the quantile leaves this out.
-WARM_UP_MINUTES = 1
+# Longer than the SDK's export interval and a scrape's delay together, since the cut is by export time.
+WARM_UP_MINUTES = 2
 
 
 def _counted(series: str, selector: str, window: str = "$WINDOW") -> str:
