@@ -231,8 +231,8 @@ The order is the descriptors' `migratedBy` (`deploy/canary/deployables/`):
 1. Every workload that migrates its own schema, in any order.
 2. A service's second chart after the first, at the same tag: the first one's
    hook migrates the schema both read, and the rollout refuses the second at any
-   other revision (ADR-122, ADR-250). The README beside it says which values the
-   two share (ADR-125).
+   other revision (ADR-122, ADR-250). The README beside the first chart says which
+   values the two share (ADR-125).
 3. `web-bff-assistant` after `web-bff`, at the same tag: one image on one
    schema (ADR-153), which `web-bff`'s hook migrates, so the two roll in
    lockstep as §15.3's two hosts on one database do (ADR-122). The values its
