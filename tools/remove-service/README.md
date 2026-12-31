@@ -102,8 +102,8 @@ covers it.
 - **A test that needs the service only at run time says so on its first line**:
   `// Removed with: Payments, Shipping` names each service the file goes with, in
   a shared project or in another service's own.
-- **A shared suite logs in to the broker as the BFF and reads the Redis rules from ADR-288's example**, neither of which
-  a removal takes. What logs in as Privacy goes with Privacy: the shared fixture's part that binds its queue, and each
+- **`Common.Infrastructure.Tests` logs in to the broker as the BFF and reads the Redis rules from ADR-288's example**,
+  neither of which a removal takes. What logs in as Privacy goes with Privacy: the shared fixture's part that binds its queue, and each
   holder's suite that waits for a completion there. The holders' own handlers stay, and so do their other tests.
 - **A fixture several services share keeps the part of each service
   in a file of its own**, behind a partial method (`CompositeWorld.Shipping.cs`), so the part
