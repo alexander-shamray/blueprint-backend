@@ -1,4 +1,4 @@
-# The three stores Payments dials, in a namespace of their own as a deployment's are (ADR-064).
+# The three stores Payments dials, in a namespace of their own, so the charts name them as outside peers (ADR-065).
 # The credentials are Compose's local defaults (§14.1). cluster.py puts the image names in; a doubled dollar is one.
 apiVersion: v1
 kind: Service
