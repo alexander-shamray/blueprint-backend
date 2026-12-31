@@ -720,6 +720,10 @@ jobs:
       - name: Pull the shared suites' images
         run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq seaweedfs nginx mailpit
 
+      # The accounts a removal takes out of the broker and Redis, by the suites that log in with one that stays.
+      - name: The gates that start containers
+        run: python tools/remove-service/gates_after.py --containers
+
       # The suites whose files the removal deletes: their containers show what is
       # left still runs. Every other but Privacy's, below, is `integration`'s (ADR-439).
       - name: What is left of the shared suites

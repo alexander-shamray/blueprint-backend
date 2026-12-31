@@ -19,12 +19,6 @@ docs/runbooks/unattributed-order.md | BFF
 src/BFF/ | BFF
 src/BuildingBlocks/Common.Contracts/ | contracts
 src/Composite/Platform.Composite/composite.json | BFF
-tests/Common.Infrastructure.Tests/DocumentedRedisGrant.cs | contracts
-tests/Common.Infrastructure.Tests/OperatorSwitchBrokerTests.cs | contracts
-tests/Common.Infrastructure.Tests/RabbitFixture.cs | contracts
-tests/Common.Infrastructure.Tests/RedisAclTests.cs | contracts
-tests/Common.Infrastructure.Tests/SourceExchangeFilterBrokerTests.cs | contracts
-tests/Common.TestSupport/ServiceFixture.cs | contracts
 tests/Common.Web.Tests/RealmImportTests.cs | BFF
 tests/ErpSimulator.Tests/ | simulators
 tests/Platform.Composite.Tests/ | BFF
@@ -33,7 +27,6 @@ tests/Web.Bff.TestSupport/ | BFF
 tests/Web.Bff.Tests/ | BFF
 tools/bff-replay/ | BFF
 tools/cluster/ | cluster run
-tools/dead-letters/ | contracts
 tools/erp-simulator/ | simulators
 tools/game-day/ | game days
 tools/new-service/test_new_service.py | suites
