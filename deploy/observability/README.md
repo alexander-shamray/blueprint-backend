@@ -84,7 +84,8 @@ because it has never counted anything ([#155](https://github.com/alexander-shamr
 corrected.** A total in front of a table only records how stale the sentence
 is. What check 9 pins is the table, which is the claim a reader can check —
 §13.9 names each runbook with its `docs/runbooks/` prefix, §13.6's alert rows
-name it bare in the Runbook column, and both sets must equal the directory.
+name it bare in the Runbook column, and both sets must equal the directory
+but for the runbooks the next paragraph names.
 
 **`removed-runbooks.txt` exists only in a tree a service was removed from.**
 [`tools/remove-service`](../../tools/remove-service/README.md) writes there each runbook it deleted, because it edits no

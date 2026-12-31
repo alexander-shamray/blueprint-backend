@@ -129,7 +129,8 @@ docs/runbooks/               NOT one per alert: a procedure two alerts share
                              exception, so a second non-runbook file has to
                              be argued for. check.py's check 9 reads §13.6's
                              and §13.9's tables and fails when they and the
-                             directory disagree
+                             directory disagree, but for what
+                             removed-runbooks.txt lists (ADR-448)
 docs/superpowers/            one frozen spec + plan per PR, written before it
 
 TODO.md                      optional and gitignored: a link to the user's
@@ -457,7 +458,8 @@ tools/quality-sets/          what earlier sweeps and reviewers found, and
                              with a suite, for docs/token-plan.md
 tools/remove-service/        the scaffold's inverse: deletes a service and
                              reverts the splices tools/new-service made, cuts
-                             the shared test projects, then lists what still
+                             the shared test projects and a service's own
+                             alerts (ADR-448), then lists what still
                              names it; its suite renders a service, removes it
                              and compares the tree
 tools/rename-product/        gives a fresh clone another product name and
