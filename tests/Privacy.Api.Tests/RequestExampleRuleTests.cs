@@ -66,6 +66,14 @@ public class RequestExampleRuleTests(HostSmokeTests.UnreachableInfrastructureFac
         refused.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task The_served_document_is_the_recorded_one()
+    {
+        using JsonDocument document = await DocumentAsync();
+
+        OpenApiRecord.Stale(document, typeof(RequestExampleRuleTests).Assembly).ShouldBeNull();
+    }
+
     private static async Task<JsonDocument> DocumentAsync()
     {
         using HostSmokeTests.AuthenticatedUnreachableFactory authenticated = new();

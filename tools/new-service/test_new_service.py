@@ -1860,6 +1860,10 @@ class RendersAWorker(unittest.TestCase):
         # the two tests and not the file's tail.
         self.assertIn("An_unknown_path_is_a_404_to_a_caller(", smoke)
         self.assertIn("class AuthenticatedUnreachableFactory", smoke)
+        # Nor does it compare one with a record, which this render does not carry.
+        self.assertNotIn(f"tests/{PROBE}.Worker.Tests/openapi.json", self.rendered.created)
+        examples = self.rendered.created[f"tests/{PROBE}.Worker.Tests/RequestExampleRuleTests.cs"]
+        self.assertNotIn("OpenApiRecord", examples)
 
     def test_the_compose_pair_is_migrator_and_worker_and_publishes_no_port(self):
         unit = self.rendered.created[UNIT].replace("\r\n", "\n")
@@ -3014,7 +3018,7 @@ class TheCommandLine(RunsMain):
             # A count and not a list: a number a test pins fails when it is
             # wrong. This root has no `.github/`, so §15.1's allow-list step
             # degrades and writes no file.
-            self.assertIn("87 files created, 7 updated", out)
+            self.assertIn("88 files created, 7 updated", out)
             self.assertIn(f"port {PORT}", out)
             self.assertTrue((root / "src/Services/Zulu/Zulu.Api/Program.cs").exists())
 
