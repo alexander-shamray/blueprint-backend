@@ -1051,6 +1051,14 @@ WORKER_PATCHES: dict[str, tuple[tuple[str, str], ...]] = {
             "        // Counted against the endpoint table, so a document that lost its bodies is not read as clean.\n"
             "        RequestExampleRule.Bodies(document).Count.ShouldBe(RequestExampleRule.Bodied(Endpoints).Count);\n"
             "        RequestExampleRule.Unexampled(document).ShouldBeEmpty();\n"
+            "    }\n"
+            "\n"
+            "    [Fact]\n"
+            "    public async Task The_served_document_is_the_recorded_one()\n"
+            "    {\n"
+            "        using JsonDocument document = await DocumentAsync();\n"
+            "\n"
+            "        OpenApiRecord.Stale(document, typeof(RequestExampleRuleTests).Assembly).ShouldBeNull();\n"
             "    }\n",
             "",
         ),

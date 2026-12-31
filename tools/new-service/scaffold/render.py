@@ -325,6 +325,8 @@ OMITTED = frozenset(
         "src/Services/Catalog/Catalog.Migrator/CatalogSeeder.cs",
         "src/Services/Catalog/Catalog.Infrastructure/Persistence/SeedPricing.cs",
         "tests/Catalog.Api.Tests/CatalogSeederTests.cs",
+        # The document the template's host serves, endpoint by endpoint; STAND_INS renders the one an empty host does.
+        "tests/Catalog.Api.Tests/openapi.json",
         # ADR-090's republish is SQL over the template's products; the host that registers it travels.
         "src/Services/Catalog/Catalog.Migrator/CatalogRepublisher.cs",
         "tests/Catalog.Api.Tests/CatalogRepublisherTests.cs",
@@ -503,11 +505,24 @@ public sealed class CatalogRepublisher(ILogger<CatalogRepublisher> logger)
 }
 """
 
-# An OMITTED file whose type the copied wiring still names, rendered from text
-# of its own in the template's place: the hook travels and the slice does not.
+# The document a host with no endpoint serves, as OpenApiRecord writes it.
+OPENAPI_RECORD = "tests/Catalog.Api.Tests/openapi.json"
+EMPTY_OPENAPI_RECORD = """{
+  "info": {
+    "title": "Catalog.Api | v1",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.1",
+  "paths": {}
+}
+"""
+
+# An OMITTED file the copied wiring still names, by its type or its path, rendered from text of its own in the
+# template's place: the hook travels and the slice does not. A worker serves no document, so it takes no record.
 STAND_INS = {
     "src/Services/Catalog/Catalog.Migrator/CatalogSeeder.cs": EMPTY_SEEDER,
     "src/Services/Catalog/Catalog.Migrator/CatalogRepublisher.cs": EMPTY_REPUBLISHER,
+    OPENAPI_RECORD: EMPTY_OPENAPI_RECORD,
 }
 
 # Anything left in the rendered tree fails the run, once `production` and EF's
@@ -1093,6 +1108,8 @@ def render_projects(repo_root: Path, names: Names, migration_id: str, labels: tu
             restore(names.rename(ASSEMBLY_MARKER), csharp_newline)
         )
     for template, text in STAND_INS.items():
+        if template == OPENAPI_RECORD and names.host != API_HOST:
+            continue
         created[names.rename(template)] = restore(names.rename(text), csharp_newline)
     return created
 
