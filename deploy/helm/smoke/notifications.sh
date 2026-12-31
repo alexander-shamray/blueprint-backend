@@ -346,3 +346,11 @@ refuses_chart notifications 'a suspended canary is refused (ADR-022)' 'suspended
 reaches_by_port notifications identity 443
 
 reaches_by_port notifications mail 587
+
+judge_capability mail mail.enabled \
+    --set mail.enabled=true \
+    --set-string mail.host=relay.example.invalid --set mail.port=587 \
+    --set-string mail.from=no-reply@commerce.example.invalid \
+    --set-string mail.security=StartTls --set-string mail.userName=relay-user \
+    --set-string mail.passwordSecretRef.name=the-relay \
+    --set-string mail.passwordSecretRef.key=password

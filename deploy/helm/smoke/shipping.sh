@@ -115,3 +115,9 @@ refuses_own 'a cluster under an id ADR-104 lets an operator stop fails the rende
     --set clusters.shipping.address=http://elsewhere:8080/
 
 reaches_by_port shipping carrier 443
+
+judge_capability carrier carrier.enabled \
+    --set carrier.enabled=true \
+    --set-string carrier.baseUrl=https://carrier.example.invalid/ \
+    --set-string carrier.apiKeySecretRef.name=the-carrier \
+    --set-string carrier.apiKeySecretRef.key=api-key

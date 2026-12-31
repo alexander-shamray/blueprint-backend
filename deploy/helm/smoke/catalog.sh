@@ -16,6 +16,9 @@ check 'catalog: ProductImages__Store__PublicBaseUrl is in the ConfigMap' \
          in_cm && /^ *ProductImages__Store__PublicBaseUrl: "https:\/\/images\.example\.com"$/ { found = 1 }
          END { exit found ? 0 : 1 }' "$OUT/catalog-object-store.yaml"
 
+refuses_chart web-bff 'a public base on the BFF fails the render' \
+    'objectStore.publicBaseUrl is set on a chart that' \
+    --set-string 'objectStore.publicBaseUrl=https://images.example.invalid'
 refuses_chart catalog 'a cleared public base fails the render' \
     'objectStore.publicBaseUrl is required' --set-string 'objectStore.publicBaseUrl='
 refuses_chart catalog 'a plain-HTTP public base fails the render' \

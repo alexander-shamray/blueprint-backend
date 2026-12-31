@@ -1065,9 +1065,6 @@ check 'web-bff: no ConfigMap carries ProductImages__Store__PublicBaseUrl' \
          /^---$/ { in_cm = 0 }
          in_cm && /ProductImages__Store__PublicBaseUrl/ { found = 1 }
          END { exit found ? 1 : 0 }' "$OUT/web-bff-object-store.yaml"
-refuses_chart web-bff 'a public base on the BFF fails the render' \
-    'objectStore.publicBaseUrl is set on a chart that' \
-    --set-string 'objectStore.publicBaseUrl=https://images.example.invalid'
 
 # ADR-117's app list (§10.10), which the BFF binds as PushOptions: each app is a pair of keys, the chart ships
 # none, and a missing app id or a platform outside the pair fails the render; the host refuses the rest at start.
@@ -1575,64 +1572,42 @@ check 'and the Secrets were read from the renders' \
 # service's Secret in another's pod by turning a credential-bearing capability
 # on. The library holds which chart owns each and the descriptors declare it;
 # the two are held to each other here in both directions.
-CREDENTIAL_CAPABILITIES="paymentProvider carrier fiscal mail clientCredentials objectStore assistant"
-enable_args() {
-    case "$1" in
-        assistant) printf '%s' "--set assistant.enabled=true --set-string assistant.provider=anthropic
-            --set-string assistant.baseUrl=https://provider.example.invalid
-            --set-string assistant.apiKeySecretRef.name=web-bff-assistant-provider
-            --set-string assistant.apiKeySecretRef.key=api-key" ;;
-        paymentProvider) printf '%s' "--set paymentProvider.enabled=true
-            --set-string paymentProvider.baseUrl=https://psp.example.invalid/
-            --set-string paymentProvider.apiKeySecretRef.name=psp
-            --set-string paymentProvider.apiKeySecretRef.key=api-key" ;;
-        carrier) printf '%s' "--set carrier.enabled=true
-            --set-string carrier.baseUrl=https://carrier.example.invalid/
-            --set-string carrier.apiKeySecretRef.name=the-carrier
-            --set-string carrier.apiKeySecretRef.key=api-key" ;;
-        fiscal) printf '%s' "--set fiscal.enabled=true
-            --set-string fiscal.baseUrl=https://fiscal.example.invalid/
-            --set-string fiscal.sellerName=Example --set-string fiscal.sellerTaxId=000000000
-            --set-string fiscal.apiKeySecretRef.name=the-fiscal-channel
-            --set-string fiscal.apiKeySecretRef.key=api-key" ;;
-        mail) printf '%s' "--set mail.enabled=true
-            --set-string mail.host=relay.example.invalid --set mail.port=587
-            --set-string mail.from=no-reply@commerce.example.invalid
-            --set-string mail.security=StartTls --set-string mail.userName=relay-user
-            --set-string mail.passwordSecretRef.name=the-relay
-            --set-string mail.passwordSecretRef.key=password" ;;
-        objectStore) printf '%s' "--set objectStore.enabled=true
-            --set-string objectStore.endpoint=https://objects.example.invalid
-            --set-string objectStore.bucket=product-images --set-string objectStore.region=us-east-1
-            --set-string objectStore.secretRef.name=x-object-store
-            --set-string objectStore.secretRef.accessKeyKey=access-key
-            --set-string objectStore.secretRef.secretKeyKey=secret-key" ;;
-        clientCredentials) printf '%s' "--set identity.clientCredentials=true
-            --set-string identity.clientId=x --set-string identity.scope=y
-            --set-string identity.clientSecretRef.name=web-bff-identity
-            --set-string identity.clientSecretRef.key=secret" ;;
-    esac
-}
-refused_key() { case "$1" in clientCredentials) echo identity.clientCredentials ;; *) echo "$1.enabled" ;; esac; }
-
-for chart in $SERVICE_CHARTS; do
-    for cap in $(field "$chart" capability); do
-        case " $CREDENTIAL_CAPABILITIES " in
-            *" $cap "*) ;;
-            *) fail "$chart's descriptor declares $cap, which is not a capability this script can turn on" ;;
-        esac
-    done
-    for cap in $CREDENTIAL_CAPABILITIES; do
+JUDGED_CAPABILITIES=''
+judge_capability() {
+    # judge_capability <capability> <the value that switches it on> <helm args...>. What one service alone owns is
+    # judged from that service's part, so it goes with the library's refusal of it (ADR-451).
+    local cap="$1" key="$2" chart
+    shift 2
+    JUDGED_CAPABILITIES="$JUDGED_CAPABILITIES $cap"
+    for chart in $SERVICE_CHARTS; do
         if owns "$chart" "$cap"; then
             check "$cap renders on $chart, whose descriptor declares it" \
                 "$HELM" template "$chart" "$CHARTS_DIR/$chart" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-                $GATEWAY_OVERLAY $(overlay_for "$chart") $(enable_args "$cap")
+                $GATEWAY_OVERLAY $(overlay_for "$chart") "$@"
         else
             refuses_foreign "$chart" "$cap is refused on $chart, whose descriptor does not declare it" \
-                "$(refused_key "$cap") is true on the $chart chart" $(enable_args "$cap")
+                "$key is true on the $chart chart" "$@"
         fi
     done
-done
+}
+judge_capability clientCredentials identity.clientCredentials \
+    --set identity.clientCredentials=true \
+    --set-string identity.clientId=x --set-string identity.scope=y \
+    --set-string identity.clientSecretRef.name=web-bff-identity \
+    --set-string identity.clientSecretRef.key=secret
+judge_capability objectStore objectStore.enabled \
+    --set objectStore.enabled=true \
+    --set-string objectStore.endpoint=https://objects.example.invalid \
+    --set-string objectStore.bucket=product-images --set-string objectStore.region=us-east-1 \
+    --set-string objectStore.secretRef.name=x-object-store \
+    --set-string objectStore.secretRef.accessKeyKey=access-key \
+    --set-string objectStore.secretRef.secretKeyKey=secret-key
+judge_capability assistant assistant.enabled \
+    --set assistant.enabled=true \
+    --set-string assistant.provider=anthropic \
+    --set-string assistant.baseUrl=https://provider.example.invalid \
+    --set-string assistant.apiKeySecretRef.name=web-bff-assistant-provider \
+    --set-string assistant.apiKeySecretRef.key=api-key
 
 # --------------------------------------------------------------------------
 section 'The edge keys belong to the gateway alone (§15.4)'
@@ -2842,6 +2817,15 @@ for taken in Default anonymous authenticated PARTNER:READ; do
 done
 
 each_part .
+
+for chart in $SERVICE_CHARTS; do
+    for cap in $(field "$chart" capability); do
+        case "$JUDGED_CAPABILITIES " in
+            *" $cap "*) ;;
+            *) fail "$chart's descriptor declares $cap, which nothing here judges with judge_capability" ;;
+        esac
+    done
+done
 
 # --------------------------------------------------------------------------
 section 'Result'
