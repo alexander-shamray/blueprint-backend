@@ -3,6 +3,7 @@ using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
 using Common.Contracts.Shipping.V1;
+using MassTransit;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Infrastructure.Messaging;
@@ -44,22 +45,27 @@ public class OrderFulfilmentSagaNoInstanceTests
         }
     }
 
-    [Fact]
-    public async Task An_event_for_an_order_with_no_instance_is_discarded_in_silence()
+    [Theory]
+    [InlineData("StockReserved")]
+    [InlineData("StockReservationFailed")]
+    [InlineData("PaymentDeclined")]
+    [InlineData("StockReleased")]
+    [InlineData("OrderConfirmed")]
+    [InlineData("OrderPriceHoldExtended")]
+    [InlineData("OrderPricesMoved")]
+    [InlineData("PaymentAttemptEnded")]
+    [InlineData("OrderPriceProposed")]
+    [InlineData("OrderRepriced")]
+    public async Task An_event_for_an_order_with_no_instance_is_discarded_in_silence(string name)
     {
         // Pins MassTransit's default for a missing instance: consumed cleanly and dropped.
         (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();
         await using (provider)
         {
-            var orphan = Guid.CreateVersion7();
+            await Publish(harness, (dynamic)FulfilmentHappenings.All[name]);
 
-            await Publish(harness, SagaContracts.StockReleased(orphan));
-
-            (await Consumed<StockReleased>(harness, m => m.OrderId == orphan)).ShouldBeTrue();
-
-            ConsumeFaults<StockReleased>(harness).ShouldAllBe(e => e == null);
-
-            (await NotYetSent<CancelOrder>(harness, m => m.OrderId == orphan)).ShouldBeFalse();
+            harness.Consumed.Select(_ => true, Spent()).ShouldHaveSingleItem().Exception.ShouldBeNull();
+            harness.Sent.Select(_ => true, Spent()).ShouldBeEmpty();
         }
     }
 
@@ -105,7 +111,7 @@ public class OrderFulfilmentSagaNoInstanceTests
 
             (await Consumed<PaymentAuthorised>(harness, m => m.OrderId == orphan)).ShouldBeTrue();
 
-            ConsumeFaults<PaymentAuthorised>(harness).ShouldContain(e => e != null);
+            ConsumeFaults<PaymentAuthorised>(harness).ShouldContain(e => e is SagaException);
         }
     }
 
@@ -128,7 +134,7 @@ public class OrderFulfilmentSagaNoInstanceTests
 
             (await Consumed<OrderCancelled>(harness, m => m.OrderId == orphan)).ShouldBeTrue();
 
-            ConsumeFaults<OrderCancelled>(harness).ShouldContain(e => e != null);
+            ConsumeFaults<OrderCancelled>(harness).ShouldContain(e => e is SagaException);
         }
     }
 
@@ -151,7 +157,7 @@ public class OrderFulfilmentSagaNoInstanceTests
 
             (await Consumed<OrderCancelled>(harness, m => m.OrderId == orphan)).ShouldBeTrue();
 
-            ConsumeFaults<OrderCancelled>(harness).ShouldContain(e => e != null);
+            ConsumeFaults<OrderCancelled>(harness).ShouldContain(e => e is SagaException);
         }
     }
 
@@ -174,7 +180,7 @@ public class OrderFulfilmentSagaNoInstanceTests
 
             (await Consumed<OrderCancelled>(harness, m => m.OrderId == orphan)).ShouldBeTrue();
 
-            ConsumeFaults<OrderCancelled>(harness).ShouldContain(e => e != null);
+            ConsumeFaults<OrderCancelled>(harness).ShouldContain(e => e is SagaException);
         }
     }
 

@@ -9,6 +9,9 @@ public static class FulfilmentHappenings
 {
     internal static readonly Guid Order = Guid.Parse("7c1f0b6f-1a01-4b57-9d0c-5d0f3f523c0e");
 
+    // Ahead of every test's clock, so a timer armed for it does not run out under the test.
+    private static readonly DateTimeOffset HeldUntil = SagaContracts.Occurred.AddHours(3);
+
     /// <summary>§9.6's own delays, as the machine hands them over.</summary>
     internal static readonly FulfilmentDelays Delays = new(
         Stock: OrderFulfilmentSaga.StockTimeoutDelay,
@@ -18,25 +21,27 @@ public static class FulfilmentHappenings
         Release: OrderFulfilmentSaga.ReleaseTimeoutDelay,
         Despatch: OrderFulfilmentSaga.DespatchTimeoutDelay);
 
-    internal static readonly IReadOnlyDictionary<string, object> All = new Dictionary<string, object>
+    internal static readonly IReadOnlyDictionary<string, object> All = Of(Order);
+
+    internal static Dictionary<string, object> Of(Guid order) => new()
     {
-        ["OrderPlaced"] = SagaContracts.OrderPlaced(Order, OrderFulfilmentSagaHarness.Customer),
-        ["StockReserved"] = SagaContracts.StockReserved(Order),
-        ["StockReservationFailed"] = SagaContracts.StockReservationFailed(Order),
-        ["PaymentAuthorised"] = SagaContracts.PaymentAuthorised(Order, "psp-ref"),
-        ["PaymentDeclined"] = SagaContracts.PaymentDeclined(Order, "card_declined"),
-        ["StockReleased"] = SagaContracts.StockReleased(Order),
-        ["ShipmentDispatched"] = SagaContracts.ShipmentDispatched(Order, "TRACK-1"),
+        ["OrderPlaced"] = SagaContracts.OrderPlaced(order, OrderFulfilmentSagaHarness.Customer),
+        ["StockReserved"] = SagaContracts.StockReserved(order),
+        ["StockReservationFailed"] = SagaContracts.StockReservationFailed(order),
+        ["PaymentAuthorised"] = SagaContracts.PaymentAuthorised(order, "psp-ref"),
+        ["PaymentDeclined"] = SagaContracts.PaymentDeclined(order, "card_declined"),
+        ["StockReleased"] = SagaContracts.StockReleased(order),
+        ["ShipmentDispatched"] = SagaContracts.ShipmentDispatched(order, "TRACK-1"),
         ["OrderCancelled"] = SagaContracts.OrderCancelled(
-            Order,
+            order,
             OrderFulfilmentSagaHarness.Customer,
             CancelReasons.CustomerRequest),
-        ["OrderConfirmed"] = SagaContracts.OrderConfirmed(Order, OrderFulfilmentSagaHarness.Customer),
-        ["OrderPriceHoldExtended"] = SagaContracts.OrderPriceHoldExtended(Order, SagaContracts.Occurred),
-        ["OrderPricesMoved"] = SagaContracts.OrderPricesMoved(Order),
-        ["PaymentAttemptEnded"] = SagaContracts.PaymentAttemptEnded(Order),
-        ["OrderPriceProposed"] = SagaContracts.OrderPriceProposed(Order, SagaContracts.Occurred),
-        ["OrderRepriced"] = SagaContracts.OrderRepriced(Order, SagaContracts.Occurred),
+        ["OrderConfirmed"] = SagaContracts.OrderConfirmed(order, OrderFulfilmentSagaHarness.Customer),
+        ["OrderPriceHoldExtended"] = SagaContracts.OrderPriceHoldExtended(order, HeldUntil),
+        ["OrderPricesMoved"] = SagaContracts.OrderPricesMoved(order),
+        ["PaymentAttemptEnded"] = SagaContracts.PaymentAttemptEnded(order),
+        ["OrderPriceProposed"] = SagaContracts.OrderPriceProposed(order, HeldUntil),
+        ["OrderRepriced"] = SagaContracts.OrderRepriced(order, HeldUntil),
         ["StockTimeout.Received"] = new TimerRanOut(FulfilmentTimer.Stock),
         ["PaymentTimeout.Received"] = new TimerRanOut(FulfilmentTimer.Payment),
         ["PaymentEndTimeout.Received"] = new TimerRanOut(FulfilmentTimer.PaymentEnd),
