@@ -1050,6 +1050,7 @@ class TemplateTests(unittest.TestCase):
 
         remove_service.apply(root, remove_service.plan(root, remove_service.TEMPLATE))
 
+        (root / "src/Services/Ordering").mkdir(parents=True, exist_ok=True)
         created = render_into(root, PROBE, SHAPES["api"]).created
         self.assertNotIn("ordering", created[f"deploy/compose/services/{PROBE.lower()}.yml"])
 
