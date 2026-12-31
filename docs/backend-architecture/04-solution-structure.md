@@ -279,7 +279,9 @@ instant and mock-free. It is worth defending. Enforce it with an architecture
 test rather than a code review convention, as a service's
 `tests/<Service>.Domain.Tests/ArchitectureTests.cs` does (a pure consumer has no
 Domain project); [E.2.2](appendix-e-reference-domain.md#e22-the-domain-gate)
-holds one.
+holds one. The analyser that holds [§5.4](05-tactical-ddd.md#54-an-aggregate)'s
+clock rule is a package every Domain project declares and no reference in the
+table's sense: it runs in the compiler alone, and no assembly names it.
 
 **The gate is an exact allow-list, because the table's row is one** —
 "`Common.Domain` and nothing else". A blacklist only bans what someone thought
