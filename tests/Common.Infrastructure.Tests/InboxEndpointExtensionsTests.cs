@@ -18,12 +18,15 @@ public sealed class InboxEndpointExtensionsTests
         "src/BuildingBlocks/Common.Infrastructure.Messaging/Switching/ReceiveEndpointSwitch.cs"
     ];
 
-    // Each service the tree holds, so one added later is read and one a fork removed is not asked for.
+    // Each service that registers a consumer, so one added later is read and one a fork removed is not asked for.
+    // A service the scaffold has just rendered registers none and has no endpoint yet.
     private static readonly string[] Hosts =
     [
         .. Directory
             .GetDirectories(Path.Combine(RepositoryRoot(), "src", "Services"))
-            .Select(service => $"Services/{Path.GetFileName(service)}"),
+            .Select(service => $"Services/{Path.GetFileName(service)}")
+            .Where(host => Callers(RepositoryRoot(), ".AddConsumer<").Any(
+                c => c.Contains($"/{host}/", StringComparison.Ordinal))),
         "BFF/Web.Bff"
     ];
 
