@@ -852,7 +852,8 @@ class Http:
         for name in sorted(given - before.keys()) if sent else ():
             self.refuse(f"{at}.{name} required", "does not send it", ASKED)
         for keyword, mark in (("items", "[]"), ("additionalProperties", "{}")):
-            old, new = (side.said.get(keyword, True) for side in (was, now))
+            # A schema that says nothing allows anything, as an absent one does.
+            old, new = (True if held == {} else held for held in (was.said.get(keyword, {}), now.said.get(keyword, {})))
             writes, reads = (old, new) if sent else (new, old)
             if isinstance(old, dict) and isinstance(new, dict):
                 self.shape(old, new, f"{at}{mark}", sent)
