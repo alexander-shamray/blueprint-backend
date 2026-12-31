@@ -614,7 +614,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(journeys)
     deployment, charts = without_charts(repo_root, names)
     rendered.updated.update(deployment)
-    updated, shared = without_service(repo_root, names, rendered.deleted, rendered.moved)
+    updated, shared = without_service(repo_root, names, [*rendered.deleted, *charts], rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))

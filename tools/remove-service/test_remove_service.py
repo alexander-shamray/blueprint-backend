@@ -17,6 +17,7 @@ from unittest import mock
 
 import remove_service  # first: it puts tools/new-service on sys.path
 import cases
+import chart_files
 import kept_protos
 import shared_tests
 import new_service
@@ -1125,6 +1126,27 @@ class ScanTests(unittest.TestCase):
                         standing |= {finding.key() for finding in gate.scan_text(relative, text, gate.RULES)}
 
                 self.assertEqual(accepted, standing)
+
+
+class ChartReaderTests(unittest.TestCase):
+    """A build fails on an item that copies a file which is gone, so a chart's readers go with the chart."""
+
+    READ = re.compile(r'Include="[.\\]+deploy\\helm\\(?P<chart>[\w-]+)\\')
+
+    def test_no_project_that_stays_includes_a_file_of_a_chart_that_went(self):
+        projects = [path for path in (REPO_ROOT / "tests").glob("*/*.csproj") if self.READ.search(path.read_text("utf-8"))]
+        self.assertTrue(projects, "no project reads a chart, so nothing here was asked")
+        for name in shared_tests.service_names(REPO_ROOT):
+            charts = set(chart_files.releases(REPO_ROOT, Names(name)).values())
+            if not any(charts & set(self.READ.findall(path.read_text("utf-8"))) for path in projects):
+                continue
+            with self.subTest(removed=name):
+                rendered = remove_service.plan(REPO_ROOT, name)
+                for path in projects:
+                    relative = path.relative_to(REPO_ROOT).as_posix()
+                    if not relative.startswith(tuple(f"{gone}/" for gone in rendered.deleted)):
+                        left = rendered.updated.get(relative) or path.read_text("utf-8")
+                        self.assertEqual(charts & set(self.READ.findall(left)), set(), relative)
 
 
 class CommandLineTests(unittest.TestCase):
