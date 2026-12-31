@@ -64,9 +64,9 @@ its document are refused, since their callers and consumers still run.
 ## At a rollout
 
 `rollout` holds the workload being rolled to what every installed release serves, its own stable track and any canary
-among them. The older of the two revisions is the running version. For a release of the same service, the newer side's
-own folder is laid over the older tree, with the building blocks, contract shapes and OpenAPI documents that go with
-it, and the two are compared as `check` does. For any other, what the two images share is compared.
+among them. The older of the two revisions is the running version. What is compared is the two images: each one's own
+folder, the building blocks, and the contract shapes and OpenAPI documents its service records. Two releases of one
+service are compared as `check` does, and any other two in what they share.
 
 - **What the roll does not carry is not judged.** Another service's change between the two revisions is that service's
   own roll to answer for.

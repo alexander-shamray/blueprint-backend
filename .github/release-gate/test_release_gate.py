@@ -785,6 +785,28 @@ class RolloutTests(unittest.TestCase):
             {"sample-api": broken},
             self.roll("other-api", last, sample_api=self.first, third_api=self.first))
 
+    def test_a_vocabulary_binds_the_releases_that_name_its_contracts_and_no_other(self) -> None:
+        def reasons(text: str) -> str:
+            return f'public static class Reasons {{ public const string Late = "{text}"; }}'
+
+        before = self.commit({REASONS: reasons("late")})
+        last = self.commit({REASONS: reasons("delayed")})
+        served = {"sample_api": before, "other_api": before, "third_api": before}
+        broken = ['value contracts Reasons.Late "late" -> "delayed"']
+        self.assertEqual({"sample-api": broken, "other-api": broken}, self.roll("sample-api", last, **served))
+        self.assertEqual({}, self.roll("third-api", last, **served))
+
+    def test_a_building_block_enum_binds_the_service_that_stores_it(self) -> None:
+        lane = "src/BuildingBlocks/Common.Application/Status.cs"
+        columns = stored("Unused", "Status = Status.Late;")
+        before = self.commit({
+            lane: "public enum Status { Early, Late }",
+            ENTITY: columns[ENTITY],
+            MAPPING: columns[MAPPING]})
+        last = self.commit({lane: "public enum Status { Early }"})
+        self.assertEqual(["sample-api"], [*self.roll("sample-api", last, sample_api=before)])
+        self.assertEqual({}, self.roll("third-api", last, third_api=before))
+
     def test_an_http_answer_binds_the_release_whose_code_names_its_route(self) -> None:
         def document(imported: str, read: str) -> str:
             def answer(type_: str) -> dict:
@@ -797,7 +819,8 @@ class RolloutTests(unittest.TestCase):
 
         before = self.commit({
             OPENAPI: document("integer", "integer"),
-            f"{self.PEER}/Other.Api/Endpoints.cs": 'app.MapGroup("/v1/sample/items").MapGet(\n    "v1/sample/items", Read);',
+            f"{self.PEER}/Other.Api/Endpoints.cs":
+                'app.MapGroup("/v1/sample/items").MapGet(\n    "v1/sample/items", Read);',
             f"{self.PEER}/Other.Infrastructure/Imports.cs": 'const string Route = "v1/sample/imports";'})
         uncalled = self.commit({OPENAPI: document("integer", "string")})
         self.assertEqual({}, self.roll("sample-api", uncalled, other_api=before, third_api=before))
