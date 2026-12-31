@@ -1410,8 +1410,8 @@ configuration, not the service's tree — and the Helm chart
 starts under Compose — and cannot be deployed, with nothing in the render
 saying so. That is a gap in the scaffold rather than a contradiction here, and
 it is **owed**, and the shape of what is owed is the shape §15.3 already
-describes: a `Chart.yaml`, one one-line include per template the library chart
-defines, and a `values.yaml`. Only the last is real work, and it is real work —
+describes: a `Chart.yaml`, one one-line include per object the library chart
+renders, and a `values.yaml`. Only the last is real work, and it is real work —
 it carries every per-service decision, which is precisely what a template
 cannot guess and what §15.3 spends a section arguing.
 
