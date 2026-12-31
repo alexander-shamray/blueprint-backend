@@ -27,10 +27,10 @@ namespace Platform.Composite.Tests;
 public sealed class ProcessTelemetryTests(CompositeWorld world)
 {
     private const string Process = "the process";
-    private const string Service = "notifications-api";
     private const string Edge = "gateway";
 
-    // Two hosts that hold no queue, so the world's own are the only consumers.
+    private static readonly string Service = CompositeWorld.Second;
+
     private static readonly string[] Pair = [Service, Edge];
 
     private const string Sent = "0af7651916cd43dd8448eb211c80319c";

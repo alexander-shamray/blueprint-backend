@@ -1,3 +1,4 @@
+// Removed with: Ordering
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Shipping.Application.Addresses;
@@ -15,17 +16,18 @@ public sealed partial class InProcessParityTests
             GetDeliveryAddress,
             "a placed order's address is read by the service account the realm gave the permission",
             "1 Test Street",
-            (world, seed, _) => AddressAsync(world, seed.Order)));
+            async (world, _, _) => await AddressAsync(world, await world.OrderedAsync())));
         cases.Add(new(
             GetDeliveryAddress,
             "a service account the realm gave no permission is refused by the owner's policy",
             "PermissionDenied: ",
-            async (world, seed, _) =>
+            async (world, _, _) =>
             {
+                Guid order = await world.OrderedAsync();
                 CompositeWorld.Grant("shipping-worker");
                 try
                 {
-                    return await AddressAsync(world, seed.Order);
+                    return await AddressAsync(world, order);
                 }
                 catch (AddressSourceRefusedException refused) when (refused.InnerException is RpcException ended)
                 {

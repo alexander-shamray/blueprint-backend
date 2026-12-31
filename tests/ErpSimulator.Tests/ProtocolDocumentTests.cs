@@ -3,9 +3,6 @@ using Catalog.Application.Products.ImportPrices;
 using Catalog.Application.Products.ImportProducts;
 using Catalog.Application.Products.PublishProduct;
 using Catalog.Domain.Products;
-using Inventory.Application.Stock.ImportStock;
-using Inventory.Domain.Locations;
-using Inventory.Domain.Stock;
 using Microsoft.OpenApi;
 using Shouldly;
 using Xunit;
@@ -14,7 +11,7 @@ namespace ErpSimulator.Tests;
 
 /// <summary>What docs/protocols/erp-exchange-v1.yaml promises beside the platform's own limits, and what it keeps
 /// out of a sale.</summary>
-public sealed class ProtocolDocumentTests
+public sealed partial class ProtocolDocumentTests
 {
     [Fact]
     public async Task Every_width_is_the_one_its_owner_holds()
@@ -26,17 +23,13 @@ public sealed class ProtocolDocumentTests
         product["accountingName"].MaxLength.ShouldBe(PublishProductValidator.MaxNameLength);
         product["barcodes"].MaxItems.ShouldBe(Catalog.Domain.Products.Product.MaxBarcodes);
         product["barcodes"].Items!.MaxLength.ShouldBe(ProductBarcode.MaxLength);
-        schemas["Batch"].MaxLength.ShouldBe(StockBatch.MaxBatchCodeLength);
-        (await ParameterAsync("LocationCode")).MaxLength.ShouldBe(Location.MaxCodeLength);
     }
 
     [Fact]
     public async Task A_page_is_no_longer_than_the_import_it_is_handed_to_takes()
     {
-        int stock = int.Parse((await ParameterAsync("StockLimit")).Maximum!, CultureInfo.InvariantCulture);
         int catalogue = int.Parse((await ParameterAsync("CatalogueLimit")).Maximum!, CultureInfo.InvariantCulture);
 
-        stock.ShouldBe(ImportStockCommand.MaxRecords);
         TakesProducts(catalogue).ShouldBeTrue();
         TakesProducts(catalogue + 1).ShouldBeFalse();
         TakesPrices(catalogue).ShouldBeTrue();

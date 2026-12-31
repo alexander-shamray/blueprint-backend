@@ -11,18 +11,16 @@ namespace Platform.Composite.Tests;
 /// started it, and one no host started carries none.</summary>
 [Collection(nameof(CompositeCollection))]
 [Trait("Category", "Integration")]
-public sealed class SpanHostTests(CompositeWorld world)
+public sealed partial class SpanHostTests(CompositeWorld world)
 {
     private const string Currency = "EUR";
     private const string Edge = "gateway";
     private const string Catalog = "catalog-api";
-    private const string Ordering = "ordering-api";
 
     // The sources of §13.2's instrumentations, as the spans they start name them.
     private const string Calls = "System.Net.Http";
     private const string Sql = "OpenTelemetry.Instrumentation.EntityFrameworkCore";
     private const string Redis = "OpenTelemetry.Instrumentation.StackExchangeRedis";
-    private const string Bus = "MassTransit";
 
     private static readonly TimeSpan Ended = TimeSpan.FromSeconds(30);
 
@@ -46,28 +44,6 @@ public sealed class SpanHostTests(CompositeWorld world)
         Activity asked = await spans.FirstAsync(span => span.SpanId == served.ParentSpanId, Ended);
         asked.Source.Name.ShouldBe(Calls);
         Host(asked).ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task A_consumers_spans_carry_the_host_that_consumed_and_not_the_one_that_published()
-    {
-        using Spans spans = new();
-        ActivityTraceId trace = await PublishedAsync(spans);
-
-        // ADR-036's price reaching Ordering, which the publish waited for: the receive and what it wrote.
-        Activity written = await spans.FirstAsync(
-            span => span.TraceId == trace && span.Source.Name == Sql && span.DisplayName == "Ordering",
-            Ended);
-        Activity received = await spans.FirstAsync(span => span.SpanId == written.ParentSpanId, Ended);
-        Activity sent = await spans.FirstAsync(span => span.SpanId == received.ParentSpanId, Ended);
-
-        received.Source.Name.ShouldBe(Bus);
-        received.Kind.ShouldBe(ActivityKind.Consumer);
-        Host(received).ShouldBe(Name(Ordering));
-        Host(written).ShouldBe(Name(Ordering));
-
-        sent.Kind.ShouldBe(ActivityKind.Producer);
-        Host(sent).ShouldBe(Name(Catalog));
     }
 
     [Fact]

@@ -43,7 +43,12 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     {
         ILookup<string, string> methods = world.Composite.Grpc.Methods.Values
             .ToLookup(method => method.Host, method => method.FullName);
-        methods.Count.ShouldBeGreaterThan(1, "fewer than two hosts map a gRPC method, so the split is unread");
+        methods.Select(host => host.Key).ShouldBe(
+            CompositeHost.Named(world.Running).Where(host =>
+                CompositeHost.EndpointsOf(world.Running, host)["Kestrel:Endpoints:Grpc:Url"] is not null),
+            ignoreOrder: true,
+            "the hosts that map a gRPC method are not those given a port for one");
+        methods.ShouldNotBeEmpty("no host maps a gRPC method, so the split is unread");
 
         foreach (IGrouping<string, string> host in methods)
         {
@@ -116,10 +121,13 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     {
         await world.SeededAsync();
 
+        // The BFF alone hears of a product in a tree with neither service that keeps its own copy of one.
+        int hearing = HostTable.All.Any(row => row.Key is "ordering-api" or "inventory-api") ? 2 : 1;
+
         // The same clear, read where a message is consumed, long after any bus was built.
         List<IGrouping<string, string>> queues = [];
         DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
-        while (queues.SelectMany(queue => queue).Distinct().Count() < 2 && DateTimeOffset.UtcNow < until)
+        while (queues.SelectMany(queue => queue).Distinct().Count() < hearing && DateTimeOffset.UtcNow < until)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
             queues = world.BusLog
@@ -130,7 +138,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
         }
 
         queues.SelectMany(queue => queue).Distinct().Count()
-            .ShouldBeGreaterThan(1, "fewer than two hosts logged a message consumed, so nothing was compared");
+            .ShouldBeGreaterThanOrEqualTo(hearing, "too few hosts logged a message consumed to compare");
 
         // ADR-036 names a queue for the service that owns it, and a row for its Compose service, so the
         // queue's first word is in the name of the one host its lines may reach.
@@ -141,14 +149,13 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     [Fact]
     public async Task A_host_that_stops_stops_every_other_and_the_process_exits_non_zero()
     {
-        // Two hosts that hold no queue, so the world's own are the only consumers.
-        IConfigurationRoot configuration = world.Configuration("notifications-api", "gateway");
+        IConfigurationRoot configuration = world.Configuration(CompositeWorld.Second, "gateway");
         await using CompositeHost composite = CompositeWorld.Build(configuration);
 
         Task<int> run = composite.RunAsync(TestContext.Current.CancellationToken);
         await CompositeWorld.ReadyAsync(configuration, run);
 
-        composite.Hosts["notifications-api"].Lifetime.StopApplication();
+        composite.Hosts[CompositeWorld.Second].Lifetime.StopApplication();
 
         (await run.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken)).ShouldBe(1);
         composite.Hosts["gateway"].Lifetime.ApplicationStopped.IsCancellationRequested.ShouldBeTrue();
@@ -157,7 +164,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     [Fact]
     public async Task A_stop_that_was_asked_for_stops_every_host_and_exits_zero()
     {
-        IConfigurationRoot configuration = world.Configuration("notifications-api", "gateway");
+        IConfigurationRoot configuration = world.Configuration(CompositeWorld.Second, "gateway");
         await using CompositeHost composite = CompositeWorld.Build(configuration);
         using CancellationTokenSource shutdown = new();
 
