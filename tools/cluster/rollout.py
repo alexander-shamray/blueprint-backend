@@ -38,7 +38,7 @@ STEP_SECONDS = 1800
 # The endpoint that records an order; one whose every retry failed (§9.8) is in the queue of that name and `_error`.
 EVENTS_QUEUE = "payments-events"
 # How long the count of recorded orders may stand still, past an order's whole retry ladder, and the whole wait's bound.
-STALL_SECONDS = 180
+STALL_SECONDS = 300
 DRAIN_SECONDS = 900
 
 LADDER = "Whether the workload climbs the ladder"
