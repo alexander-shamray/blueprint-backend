@@ -454,6 +454,7 @@ decision looks wrong.
 | **ADR-445** | [A clone is renamed by one command, and a list says what keeps the old name (#3033)](adr/ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md) |
 | **ADR-446** | [Removing Catalog leaves the scaffold its template (#3032), amending ADR-439 and ADR-443](adr/ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md) |
 | **ADR-447** | [The empty platform loses one shared artefact at a time, each with the gate that judges it (#3032), amending ADR-102](adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md) |
+| **ADR-448** | [A removed service takes the alerts only it could raise (#3032), amending ADR-447](adr/ADR-448-a-removed-service-takes-the-alerts-only-it-could-raise-3032-amending-adr-447.md) |
 
 ---
 

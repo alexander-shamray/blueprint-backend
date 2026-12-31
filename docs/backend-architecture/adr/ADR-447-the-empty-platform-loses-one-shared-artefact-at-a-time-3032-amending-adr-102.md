@@ -43,6 +43,11 @@ tool does not edit, so the part that cuts the contracts has to settle what that 
 service's contracts for whoever takes its place, and stands until the parts that cut them land. Each of the two has to
 say whether it cuts for one removed service or only for all of them, and to amend that record.
 
+**Amended by [ADR-448](ADR-448-a-removed-service-takes-the-alerts-only-it-could-raise-3032-amending-adr-447.md)**:
+the part for the alerts, dashboards, runbooks and game days has landed. The SLO and stress runs, and the game days'
+suites and harness, are two parts of their own. A runbook whose alert serves every service stays, names a sample service
+as its example, and loses its links to a deleted one. The observability gate passes the emptied `src/Services/` too.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
