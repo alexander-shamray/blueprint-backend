@@ -193,11 +193,12 @@ public sealed class ErasureSweepAndReissueTests(ServiceFixture fixture) : IAsync
         await fixture.ExecuteAsync(
             """
             INSERT INTO privacy.ErasureCompletions (RequestId, Responder, Count, Counted, ReceivedAt)
-            VALUES ({0}, 'ordering', 1, 1, SYSDATETIMEOFFSET()), ({0}, 'catalog', 1, 0, SYSDATETIMEOFFSET()),
-                ({1}, {2}, 1, 1, SYSDATETIMEOFFSET()), ({1}, {3}, 1, 1, SYSDATETIMEOFFSET())
+            VALUES ({0}, {2}, 1, 1, SYSDATETIMEOFFSET()), ({0}, 'catalog', 1, 0, SYSDATETIMEOFFSET()),
+                ({1}, {3}, 1, 1, SYSDATETIMEOFFSET()), ({1}, {4}, 1, 1, SYSDATETIMEOFFSET())
             """,
             request,
             other,
+            PrivacyApiFactory.Holders[0],
             PrivacyApiFactory.Holders[1],
             PrivacyApiFactory.Holders[2]);
         await MakeDueAsync(request);
