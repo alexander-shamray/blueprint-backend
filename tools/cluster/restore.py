@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import json
 import re
 import time
 from collections.abc import Iterable
@@ -116,11 +117,19 @@ def back_up(names: list[str]) -> dict[str, str]:
     return copies
 
 
+def ready_servers() -> set[str]:
+    pods = json.loads(kubectl("-n", "stores", "get", "pod", "-l", "app=sql", "-o", "json"))["items"]
+    return {
+        f"pod/{pod['metadata']['name']}" for pod in pods
+        if any(each["type"] == "Ready" and each["status"] == "True" for each in pod["status"].get("conditions", []))}
+
+
 def delete_server() -> None:
     """The pod and the disk it held, then the empty server the Deployment puts in its place."""
     before = kubectl("-n", "stores", "get", "pod", "-l", "app=sql", "-o", "name").strip()
     kubectl("-n", "stores", "delete", before, "--grace-period=0", "--force", "--wait=true")
-    kubectl("-n", "stores", "rollout", "status", "deployment/sql", "--timeout=300s")
+    # Not the Deployment's status, which can still count the pod just deleted.
+    wait_for("the server in the lost one's place", lambda: bool(ready_servers() - {before}), 300)
     if left := databases():
         raise ClusterError(f"the server was not lost: it still holds {left}")
 

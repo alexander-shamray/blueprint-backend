@@ -3,6 +3,7 @@
 import base64
 import contextlib
 import io
+import json
 import re
 import unittest
 from unittest import mock
@@ -106,13 +107,27 @@ class Deleting(unittest.TestCase):
     def delete(self, left):
         with (
             mock.patch.object(restore, "kubectl", return_value="pod/sql-1\n") as asked,
+            mock.patch.object(restore, "ready_servers", side_effect=[{"pod/sql-1"}, set(), {"pod/sql-2"}]) as ready,
+            mock.patch("kube.time.sleep"),
             mock.patch.object(restore, "databases", return_value=left)
         ):
             restore.delete_server()
+        self.assertEqual(3, ready.call_count)
         return [call.args for call in asked.call_args_list]
 
     def test_the_pod_that_holds_the_disk_is_deleted(self):
         self.assertIn("pod/sql-1", self.delete([])[1])
+
+    def test_a_pod_still_starting_is_not_a_server(self):
+        def pod(name, **status):
+            return {"metadata": {"name": name}, "status": status}
+
+        pods = [
+            pod("new"),
+            pod("starting", conditions=[{"type": "Ready", "status": "False"}]),
+            pod("up", conditions=[{"type": "Initialized", "status": "True"}, {"type": "Ready", "status": "True"}])]
+        with mock.patch.object(restore, "kubectl", return_value=json.dumps({"items": pods})):
+            self.assertEqual({"pod/up"}, restore.ready_servers())
 
     def test_a_server_that_kept_its_databases_was_not_lost(self):
         with self.assertRaisesRegex(ClusterError, "still holds"):
