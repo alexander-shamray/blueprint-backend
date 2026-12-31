@@ -1584,7 +1584,7 @@ running bus into whatever runs next.
 >
 > **A fault releases the barrier too, and that is correct rather than a hole.**
 > The harness records a delivery whether the pipeline returned or threw, so an
-> event the machine has no branch for satisfies this wait as readily as one it
+> event the saga refuses in that state satisfies this wait as readily as one it
 > handles. The barrier is about **ordering** and never about outcome; a test
 > whose subject is the outcome reads `Consumed.Select<T>(spent).Exception`, as
 > the callout further down insists. What the wait cannot be satisfied by is a

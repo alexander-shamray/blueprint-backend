@@ -2312,7 +2312,9 @@ recalls nothing, so every timer a later one replaced still arrives. MassTransit
 discards it by its token, as *Saga state* below says; the instant is the second
 guard, for a message sent again by hand with no token. A payment's expiry with no
 `ArmedFor` was armed for an order whose price is held to no time, or by an older
-release.
+release. The decisions also ignore, in each state that can meet one, an expiry
+that belongs to another of these states, an answer that names another attempt,
+and an answer to a question no longer open. The diagram draws none of these.
 
 `ConfirmationTimeoutDelay` is the one set against this repository's own
 mechanisms rather than against a peer — `RetryPolicy`'s ladder on
@@ -2556,8 +2558,9 @@ instance holds, one event or timer, and the time, and returns what the instance
 now holds and a list of effects: send this command, arm or disarm this timer,
 finish. It holds no MassTransit type, reads no clock and does no I/O.
 `OrderFulfilmentSaga` in `Ordering.Infrastructure/Messaging` is the machine: it
-finds the instance, hands it every event in every state, and carries out what
-comes back. The diagram above is the specification of both: every state, event
+finds the instance, hands over every event in every state an order can be in,
+and carries out what comes back; before that, `OrderPlaced` alone starts one.
+The diagram above is the specification of both: every state, event
 and schedule the machine declares is an arrow there, and every arrow is a branch
 of the decisions. What the excerpts below carry is the rules the two are built
 on rather than the transitions, which the diagram already states.
@@ -2931,9 +2934,8 @@ that never comes, take the timeout's
 > event must be receivable in **some** state, with one side read from the
 > machine and the other from the decisions rather than from one more list. Measured, because a gate nobody has
 > seen red is a gate nobody has established is looking at anything —
-> declaring an unhandled event fails it, and classifying that event as
-> unreachable in `Compensating` leaves every other assertion in the file
-> green.
+> declaring an unhandled event fails it, however that event is classified in
+> `Compensating`.
 
 > **A cancellation has more than one source and the saga sees each.** The
 > saga's own `CancelOrder` is sent on the branches that cancel the order —
@@ -2960,7 +2962,7 @@ that never comes, take the timeout's
 > | `AwaitingPrice` | Stock held and **no payment under way**. The order's own cancellation, on a price declined, never answered or not put to anyone, arrives here too | Release and wait for the stock alone, recording `OrderCancelled.Reason` |
 > | `AwaitingConfirmation` | The card is authorised, and **nothing downstream has been told** — `ConfirmOrder` is in flight, so no `OrderConfirmed` has been published and the shipping service has nothing to prepare | `AwaitingPayment`'s compensation unchanged, one state later: release, wait, cancel. It escalates nothing, because the payment service voids off `OrderCancelled` itself and there is no despatch to stop. **What it cannot see is whether the aggregate confirmed a moment before the customer cancelled** — that is caught in `Compensating` below, on the confirmation's arrival, or, where the release ended the instance first, on the despatch of the cancelled order ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)) |
 > | `Confirmed` | The card is authorised **and the shipping service has been told** | Escalate — `cancelled_after_confirmation`, because a despatch may still be moving — and finalise. A second `OrderConfirmed` is absorbed here rather than faulted: it is either §9.5's unrecorded redelivery or a rollout handing this replica an instance the previous release advanced |
-> | `Compensating` | A cancellation is already the outcome — but the money, the reservation, the **confirmation** and the news of a parcel that left may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `PaymentAuthorised` escalates `payment_authorised_during_compensation`; `OrderConfirmed` escalates `cancelled_after_confirmation`; `ShipmentDispatched` sends `MarkOrderShipped` and raises nothing itself, since the cancelled order raises that same row ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)); `PaymentDeclined`, `PaymentAttemptEnded` for the attempt that is owed and `PaymentTimeout` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **`Ignore(StockReserved)` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
+> | `Compensating` | A cancellation is already the outcome — but the money, the reservation, the **confirmation** and the news of a parcel that left may still land | Every arrival written out, none left to the catch-all: `Ignore` for `OrderCancelled`, `StockReserved` and `StockReservationFailed`, since the exits cancel the order anyway, and for `OrderPriceHoldExtended`, `OrderPricesMoved`, `OrderPriceProposed` and `OrderRepriced`, since the wait the prices were compared or changed for is over; `PaymentAuthorised` escalates `payment_authorised_during_compensation`; `OrderConfirmed` escalates `cancelled_after_confirmation`; `ShipmentDispatched` sends `MarkOrderShipped` and raises nothing itself, since the cancelled order raises that same row ([ADR-437](adr/ADR-437-a-despatch-of-a-cancelled-order-is-a-review-3041-amending-adr-401.md)); `PaymentDeclined`, `PaymentAttemptEnded` for the attempt that is owed and `PaymentTimeout` escalate nothing and simply record that the verdict is in or given up on. **This state waits on two halves and finalises on neither alone** (ADR-025). **Ignoring `StockReserved` absorbs the event and does not release the reservation**, and it is [ADR-024](adr/ADR-024-a-release-answers-for-the-order-not-for-the-reservation.md) rather than this machine that makes that safe: §9.4 orders nothing, so a release handled before its reserve would otherwise strand the reservation that follows it. The stock service owes the tombstone |
 >
 > **Every row above is what happens when the cancellation ARRIVES, and the
 > harder case is the interval before it does.** Each of those transitions
@@ -3427,8 +3429,8 @@ the ADR's own named successor — needs them. **MassTransit reads them back
 regardless, and that is what carries correctness meanwhile**: a scheduled
 message is delivered with the token id its schedule was armed with, and one
 that no longer matches the instance is discarded before the machine is asked —
-so a stale timeout never reaches a transition at all. It is `Finalize`, not
-the `Unschedule` beside it, that keeps a long-delayed `DespatchExpired` from
+so a stale timeout never reaches a transition at all. It is `Finish`, not
+the `DisarmTimer` beside it, that keeps a long-delayed `DespatchExpired` from
 raising a false `not_despatched` review: the deleted instance is what makes
 the later delivery harmless.
 
@@ -4458,8 +4460,8 @@ cfg.ReceiveEndpoint(
 > stale-timeout mechanism.** A state machine is idempotent against a
 > redelivered *non-initial* event in the sense that the **transition** no
 > longer applies, and not in the sense that the machine absorbs it:
-> [§9.6](09-messaging.md) keeps MassTransit's default, so an event no state
-> accepts raises `UnhandledEventException` rather than being absorbed. Being
+> [§9.6](09-messaging.md) answers an event the state refuses with
+> `UnhandledEventException` rather than absorbing it. Being
 > past the state that handled it is exactly what makes it fault, unless §9.6
 > writes the event out for the later state, as it does this one.
 >
@@ -4561,11 +4563,11 @@ machine. A second answer to a command delivered twice does, being a new event,
 and so does the redelivery whose inbox row was never written, because the filter
 records it only after the consumer returns: the saga state commits, the row does
 not, and the next delivery finds an instance that has moved on. **Those cases
-are rare, and the threshold stays at zero because the machine enumerates it
+are rare, and the threshold stays at zero because the decisions enumerate it
 rather than because a catch-all swallows it.** MassTransit's default way of
 saying "no transition applies" is to throw, which sends every such arrival
-through the retry policy above and into this queue — and §9.6 keeps that
-default. Each event that legitimately arrives in a state with no work for it is
+through the retry policy above and into this queue — and §9.6 answers a refusal
+with that same exception. Each event that legitimately arrives in a state with no work for it is
 written out with its own `Ignore`, so what reaches this queue is an arrival no
 state should see: a misroute, or an answer that contradicts an earlier one, and
 either is worth a page. A crash that lost the instance's commands is not a
