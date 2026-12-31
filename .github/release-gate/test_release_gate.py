@@ -640,6 +640,20 @@ class CommandTests(unittest.TestCase):
         self.assertIn(gate.EXPAND, said)
         self.assertEqual(0, self.run_main("check", "--base", "HEAD")[0])
 
+    def test_an_excepted_break_passes_and_is_named(self) -> None:
+        before = self.commit(snapshot(SchemaTests.COUNT))
+        for path, text in (
+            (ExceptionTests.ADR, "a stop"),
+            (gate.RECORD, json.dumps([ExceptionTests.ENTRY]))
+        ):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text, encoding="utf-8")
+        self.commit(snapshot(), "feat: drop\n\nPR: #7")
+        code, said = self.run_main("check", "--base", before)
+        self.assertEqual(0, code)
+        self.assertIn("Count removed: excepted by ADR-900", said)
+        self.assertIn("0 of 1 push(es) refused", self.run_main("history", "--since", before)[1])
+
     def test_what_cannot_be_read_is_no_pass(self) -> None:
         before = self.commit(snapshot())
         self.commit("partial class Nothing { }")
@@ -665,12 +679,70 @@ class CommandTests(unittest.TestCase):
         self.assertIn("1 of 2 push(es) refused", said)
 
 
+class ExceptionTests(Compared):
+    """ADR-440's clauses 5 to 7: one entry, one break, in the change that makes it."""
+
+    ADR = "docs/backend-architecture/adr/ADR-900-a-stop.md"
+    ENTRY = {
+        "breaks": "schema Sample sample.Items.Count removed",
+        "adr": "ADR-900",
+        "approved": "https://github.com/o/r/issues/7#issuecomment-1"}
+    BEFORE = {SNAPSHOT: snapshot(SchemaTests.COUNT, SchemaTests.NAME), ADR: ""}
+
+    def settle(self, new: str, *entries: object, before: tuple[object, ...] = ()) -> tuple[list[str], list[str]]:
+        old = Tree({**self.BEFORE, gate.RECORD: json.dumps(before)})
+        after = Tree({**self.BEFORE, SNAPSHOT: new, gate.RECORD: json.dumps([*before, *entries])})
+        found, let = gate.settled(gate.compare(old, after)[0], old, after)
+        return [each.name for each in found], [each.breaks for each in let]
+
+    def test_an_entry_lets_its_one_break_through(self) -> None:
+        self.assertEqual(([], [self.ENTRY["breaks"]]), self.settle(snapshot(SchemaTests.NAME), self.ENTRY))
+        self.assertEqual(
+            (["schema Sample sample.Items.Name removed"], [self.ENTRY["breaks"]]),
+            self.settle(snapshot(), self.ENTRY))
+
+    def test_an_entry_an_earlier_change_made_lets_nothing_through(self) -> None:
+        dropped = snapshot(SchemaTests.NAME)
+        self.assertEqual(([self.ENTRY["breaks"]], []), self.settle(dropped, before=(self.ENTRY,)))
+        self.assertEqual(
+            ([], [self.ENTRY["breaks"]]),
+            self.settle(dropped, {**self.ENTRY, "approved": "https://github.com/o/r/pull/8"}, before=(self.ENTRY,)))
+
+    def test_an_entry_for_no_break_the_change_makes_is_refused(self) -> None:
+        for breaks in ("schema Sample sample.Items.Size removed", "schema Sample", ""):
+            with self.subTest(breaks):
+                refused, let = self.settle(snapshot(SchemaTests.NAME), {**self.ENTRY, "breaks": breaks})
+                self.assertEqual([self.ENTRY["breaks"], f"record exceptions entry for `{breaks}`"], refused)
+                self.assertEqual([], let)
+
+    def test_an_entry_that_is_not_whole_is_no_verdict(self) -> None:
+        for entry in (
+            {"breaks": self.ENTRY["breaks"], "adr": "ADR-900"},
+            {**self.ENTRY, "service": "Sample"},
+            {**self.ENTRY, "adr": "ADR-901"},
+            {**self.ENTRY, "approved": "the owner said so"},
+            {**self.ENTRY, "approved": None},
+            "schema Sample sample.Items.Count removed"
+        ):
+            with self.subTest(entry), self.assertRaisesRegex(gate.Refused, "exceptions.json"):
+                self.settle(snapshot(SchemaTests.NAME), entry)
+        with self.assertRaisesRegex(gate.Refused, "exceptions.json"):
+            gate.recorded(Tree({gate.RECORD: "{}"}))
+
+    def test_a_revision_from_before_the_record_has_no_entry(self) -> None:
+        self.assertEqual([], gate.recorded(Tree(self.BEFORE)))
+
+
 class CoverageTests(unittest.TestCase):
     """What the gate looks at in this repository, so a new service it cannot see is a red build."""
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.head = gate.Revision(gate.ROOT, "HEAD")
+
+    def test_the_record_is_where_the_gate_reads_it_and_whole(self) -> None:
+        self.assertTrue(gate.RECORD in self.head.blobs, gate.RECORD)
+        gate.recorded(self.head)
 
     def test_every_context_has_a_snapshot_the_gate_reads_whole(self) -> None:
         contexts = {path.rpartition("/")[0] for path in self.head.paths(gate.MIGRATION)}

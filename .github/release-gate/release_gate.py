@@ -27,6 +27,9 @@ SHAPES = re.compile(r"(?:^|/)contract-shapes\.json$")
 PROTO = re.compile(r"^src/.*\.proto$")
 OPENAPI = re.compile(r"^tests/[^/]+/openapi\.json$")
 SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
+RECORD = ".github/release-gate/exceptions.json"
+DECISION = re.compile(r"^docs/backend-architecture/adr/(ADR-\d+)-[^/]*\.md$")
+APPROVAL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?")
 
 # What a refusal tells the reader to do instead, one order to a kind of break (ADR-440, clause 4).
 EXPAND = ("roll a version that adds the new shape beside the old and writes both, then one that reads only the new, "
@@ -979,6 +982,56 @@ def compare(old: Revision, new: Revision) -> tuple[list[Break], list[str]]:
     return sorted(set(found)), unread
 
 
+# --- the record of exceptions (ADR-440, clauses 5 to 7) --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Excepted:
+    """One break let through: `breaks` is a `Break.name`, whole."""
+
+    breaks: str
+    adr: str
+    approved: str
+
+
+def recorded(revision: Revision) -> list[Excepted]:
+    def entries(text: str) -> list[Excepted]:
+        held = json.loads(text)
+        if not isinstance(held, list):
+            raise Refused("not a list of entries")
+        return [entry(said) for said in held]
+
+    def entry(said: object) -> Excepted:
+        keys = ("breaks", "adr", "approved")
+        if not isinstance(said, dict) or said.keys() != set(keys) or not all(isinstance(said[k], str) for k in keys):
+            raise Refused(f"an entry holds {', '.join(keys)}, each a text, and nothing else: {said}")
+        if said["adr"] not in decisions:
+            raise Refused(f"{said['adr']} is no decision under docs/backend-architecture/adr/")
+        if not APPROVAL.fullmatch(said["approved"]):
+            raise Refused(f"{said['approved']} links to no issue, pull request or comment")
+        return Excepted(**said)
+
+    decisions = {said[1] for path in revision.blobs if (said := DECISION.match(path))}
+    return [each for text in revision.read([RECORD] if RECORD in revision.blobs else []).values()
+            for each in parsed(RECORD, entries, text)]
+
+
+def settled(found: list[Break], old: Revision, new: Revision) -> tuple[list[Break], list[Excepted]]:
+    """What is still refused, and the entries that let the rest through. Only an entry this change adds counts, so one
+    left from an earlier change never lets a later break of the same name past."""
+    before = recorded(old)
+    added = [each for each in recorded(new) if each not in before]
+    names = {each.name for each in found}
+    idle = [Break(
+        "record",
+        "exceptions",
+        f"entry for `{each.breaks}`",
+        "the change makes no break of that name",
+        "copy the name from the refusal it is for, or take the entry out") for each in added if each.breaks not in names]
+    let = [each for each in added if each.breaks in names]
+    return [each for each in found if each.name not in {held.breaks for held in let}] + idle, let
+
+
 def pushes(root: Path, since: str, until: str) -> list[tuple[str, str, str]]:
     """Each push of a range as its parent, its last commit and its pull request, read from the `PR:` trailers."""
     grouped: list[list[str]] = []
@@ -996,7 +1049,8 @@ def pushes(root: Path, since: str, until: str) -> list[tuple[str, str, str]]:
 
 
 def judge(root: Path, push: tuple[str, str, str]) -> list[Break]:
-    return compare(Revision(root, push[0]), Revision(root, push[1]))[0]
+    old, new = Revision(root, push[0]), Revision(root, push[1])
+    return settled(compare(old, new)[0], old, new)[0]
 
 
 def report(found: list[Break], unread: list[str]) -> None:
@@ -1021,12 +1075,16 @@ def main(arguments: list[str]) -> int:
     options = parser.parse_args(arguments)
     try:
         if options.command == "check":
-            found, unread = compare(Revision(options.root, options.base), Revision(options.root, options.head))
+            old, new = Revision(options.root, options.base), Revision(options.root, options.head)
+            found, unread = compare(old, new)
+            found, let = settled(found, old, new)
             if found:
                 print(f"release-gate: the running version cannot live beside {len(found)} change(s) (ADR-440):")
             else:
-                print("release-gate: no definition breaks the running version")
+                print(f"release-gate: no definition breaks the running version{', but for what is excepted' * bool(let)}")
             report(found, unread)
+            for each in let:
+                print(f"  = {each.breaks}: excepted by {each.adr}, approved at {each.approved}. No rollout crosses it.")
             return 1 if found else 0
         every = pushes(options.root, options.since, options.until)
         size = max(1, len(every) // (options.jobs * 4))
