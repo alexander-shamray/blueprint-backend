@@ -61,7 +61,7 @@ class EmptyPlatformTests(unittest.TestCase):
     def test_the_run_lists_the_files_owed_and_only_counts_those_on_purpose(self):
         listed = set(re.findall(r"^  (\S+): \d+ line\(s\), at ", self.out.getvalue(), re.MULTILINE))
 
-        self.assertIn("src/Gateway/Gateway.Api/appsettings.json", listed)
+        self.assertIn("src/Composite/Platform.Composite/composite.json", listed)
         self.assertNotIn("docs/roadmap.md", listed)
         self.assertRegex(self.out.getvalue(), r"\d+ files name one of them on purpose")
 

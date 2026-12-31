@@ -460,10 +460,10 @@ tools/quality-sets/          what earlier sweeps and reviewers found, and
                              with a suite, for docs/token-plan.md
 tools/remove-service/        the scaffold's inverse: deletes a service and
                              reverts the splices tools/new-service made, cuts
-                             the shared test projects and a service's own
-                             alerts (ADR-448), then lists what still
-                             names it; its suite renders a service, removes it
-                             and compares the tree
+                             the shared test projects, a service's own
+                             alerts (ADR-448) and its gateway routes, then
+                             lists what still names it; its suite renders a
+                             service, removes it and compares the tree
 tools/rename-product/        gives a fresh clone another product name and
                              package prefix (ADR-445), then checks that no old
                              one is left outside the list in its README; stdlib

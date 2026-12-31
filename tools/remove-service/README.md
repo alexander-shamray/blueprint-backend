@@ -28,7 +28,7 @@ the table is what that list is checked against.
 
 **It then prints the files it searched that still name the service**, but for
 those that name one on purpose, which it only counts. The contracts under
-`Common.Contracts`, the gateway's routes, the BFF and the charts are among
+`Common.Contracts`, the BFF and the charts are among
 those it prints: the tool does not cut them yet, as the next section says.
 
 The search skips what is not part of the tree or cannot be read as text:
@@ -80,8 +80,8 @@ covers it.
   wait on each, because the unit they are read from is deleted. A tree
   without `src/Composite/Platform.Composite` has no such form and nothing is
   looked for; a tree with it and without one of its files is refused. What a
-  peer still holds for the removed host, a gateway cluster's destination or a
-  caller's hop in `composite.json`, stays and is in the list of mentions.
+  peer still holds for the removed host, a caller's hop in `composite.json`,
+  stays and is in the list of mentions.
 
 - **A `.proto` that a remaining project compiles is kept**
   ([ADR-443](../../docs/backend-architecture/adr/ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)).
@@ -140,9 +140,23 @@ covers it.
   stress runs stay too, though they load a shop that is gone, and so do the game days' own suites, of which `coverage`
   alone is kept green.
 
+- **A gateway cluster that dials the service's hosts and no other goes**, by the address and not by its name, and its
+  routes go with it, from the route file and from the composite host's ports. So does what those routes alone named: a
+  permission of `GatewayPermissions`, and a rate limiter with its registration, its budget and the budget's stress
+  value. The `anonymous` and `authenticated` limiters stay with no route left, since a deployment's own routes name
+  them. A comment that opens a route goes with it, so one that serves every route belongs above `Routes`.
+- **The gateway's suite keeps what proves the edge.** A file of one service's routes says so on its first line, as any
+  shared suite's does, and a test of the edge itself uses `ProbeRoute`'s, which no removal touches. The tool takes the
+  service out of the suite's lists written by hand. What only a route an operator may stop can show goes with Privacy,
+  which has the only such routes.
+- **Every other Compose unit stops waiting for what the service's unit defined**, the gateway's among them. A wait on
+  a service no file defines fails the whole model.
+
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
-which reads nothing there is not taken for a green one. `removal-build` runs it after every removal.
+which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
+the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
+solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route.
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
