@@ -555,14 +555,32 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     {
         if (!moved.TryGetValue(port, out int free))
         {
-            TcpListener listener = new(IPAddress.Loopback, 0);
+            TcpListener listener = Listener();
             held.Add(listener);
-            listener.Start();
             free = ((IPEndPoint)listener.LocalEndpoint).Port;
             moved[port] = free;
         }
 
         return free.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // Below the ports a system hands to outgoing connections, on Linux and Windows alike: any other process could be
+    // given one of those between the listener's release here and the host's own bind.
+    private static TcpListener Listener()
+    {
+        while (true)
+        {
+            TcpListener listener = new(IPAddress.Loopback, Random.Shared.Next(20_000, 32_000));
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch (SocketException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+            {
+                listener.Dispose();
+            }
+        }
     }
 
     private static string OnLoopback(string url)
