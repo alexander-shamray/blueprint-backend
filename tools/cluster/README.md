@@ -54,7 +54,7 @@ Payments, because the database, the broker and Keycloak are the only stores its 
 `rollout.py` reads the scripts out of `deploy.yml`'s `rollout` job and runs them, so what climbs the ladder here is what
 would climb it in production: the guards on the workload and the tag, the scale-up, the climb with its verdicts from
 [`deploy/canary/`](../../deploy/canary/README.md), and the cleanup. The steps it leaves out are in `NOT_RUN`, each with
-its reason, and a step the job gains fails the suite until it is in one list or the other.
+its reason, and a named step the job gains fails the suite until it is in one list or the other.
 
 | Release | What is wrong with it | How it has to end |
 |---|---|---|
