@@ -30,8 +30,10 @@ src/BuildingBlocks/Common.Contracts/ | contracts
 src/Composite/Platform.Composite/composite.json | routes
 src/Gateway/ | routes
 tests/Common.Infrastructure.Tests/DocumentedRedisGrant.cs | contracts
+tests/Common.Infrastructure.Tests/OperatorSwitchBrokerTests.cs | contracts
 tests/Common.Infrastructure.Tests/RabbitFixture.cs | contracts
 tests/Common.Infrastructure.Tests/RedisAclTests.cs | contracts
+tests/Common.Infrastructure.Tests/SourceExchangeFilterBrokerTests.cs | contracts
 tests/Common.TestSupport/ServiceFixture.cs | contracts
 tests/Common.Web.Tests/RealmImportTests.cs | realm
 tests/ErpSimulator.Tests/ | simulators
