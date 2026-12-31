@@ -194,7 +194,15 @@ public class ChapterRulesTests
                         StringComparison.Ordinal)))
         ];
 
-        services.ShouldNotBeEmpty();
+        // The solution's own folders, so a walk that finds nothing passes only where the solution holds nothing.
+        const string opens = "<Folder Name=\"/src/Services/";
+        services.ShouldBe(
+            File.ReadLines(Path.Combine(root.FullName, "Platform.slnx"))
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith(opens, StringComparison.Ordinal) &&
+                    line.EndsWith("/\">", StringComparison.Ordinal))
+                .Select(line => line[opens.Length..^"/\">".Length]),
+            ignoreOrder: true);
         without.ShouldBeEmpty($"no ChapterRuleTests under tests/: {string.Join(", ", without)}");
     }
 

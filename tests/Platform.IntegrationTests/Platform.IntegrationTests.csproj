@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <!-- The contracts are one assembly referencing nothing (§4.3), so the assertions are about all of it. -->
+    <ProjectReference Include="..\Common.TestSupport\Common.TestSupport.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\Common.Contracts\Common.Contracts.csproj" />
   </ItemGroup>
 
