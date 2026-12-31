@@ -32,7 +32,7 @@ SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
 RECORD = ".github/release-gate/exceptions.json"
 DESCRIPTORS = "deploy/canary/deployables"
 NAMESPACE = re.compile(r"\bCommon\.Contracts\.\w+\.V\d+\b")
-CALLED = re.compile(r'"/?(v\d+/[^"{?\s]+)')
+CALLED = re.compile(r'(\bMap\w*\(\s*)?"/?(v\d+/[^"{?\s]+)')
 LINKED = re.compile(r'<Protobuf\s[^>]*?\bInclude="([^"]+)"')
 DECISION = re.compile(r"^docs/backend-architecture/adr/(ADR-\d+)-[^/]*\.md$")
 APPROVAL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+(?:#[\w-]+)?")
@@ -1090,7 +1090,7 @@ class Image:
         self.served = {path: parsed(path, proto, text) for path, text in revision.read(sorted(self.protos)).items()}
         self.namespaces = {name for source in own.values() for name in NAMESPACE.findall(source)}
         self.shapes = shapes(revision.read(revision.paths(SHAPES)))
-        self.routes = tuple({f"/{route}" for source in own.values() for route in CALLED.findall(source)})
+        self.routes = tuple({f"/{route}" for source in own.values() for maps, route in CALLED.findall(source) if not maps})
         self.documents = revision.read(revision.paths(OPENAPI))
 
     def called(self, host: Image, documents: dict[str, str]) -> dict[str, str]:
