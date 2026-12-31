@@ -41,6 +41,7 @@ REALM = "deploy/compose/keycloak/realm-export.json"
 CANARY = "deploy/canary/canary.py"
 DESCRIPTORS = "deploy/canary/deployables"
 GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
+LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 PLANTED_RULE = b"""
       - alert: Planted
@@ -169,6 +170,11 @@ def a_peer_nobody_deploys(root: Path) -> contextlib.AbstractContextManager[None]
     return written_after(root, GATEWAY_CHART, b"egressTo:", b"\n    - { workload: planted-api, port: http }")
 
 
+def a_part_that_is_gone(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The library chart listing a part whose file is not there, as a cut that forgot the list would leave."""
+    return written_after(root, LIBRARY_PARTS, b'{{- define "commerce.parts.config" -}}', b"\nplanted")
+
+
 def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     """A route whose cluster is not there, as a cut that forgot the route would leave."""
     return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
@@ -218,6 +224,7 @@ CHART_GATES = (
         a_peer_nobody_deploys,
         "FAIL gateway's egress to planted-api on http",
         ("bash",)),
+    Gate(("deploy/helm/smoke.sh",), a_part_that_is_gone, "< commerce.planted.config", ("bash",)),
 )
 
 # The gateway reads its route file where it stands, so the planted one needs no second build.
@@ -248,11 +255,16 @@ def run(root: Path, gate: Gate) -> tuple[int, str]:
 def problems(root: Path, gates: tuple[Gate, ...] = GATES) -> list[str]:
     """What is wrong with each gate on this tree; a gate that is red already is not shown its mistake."""
     found: list[str] = []
+    clean: dict[tuple[str, ...], tuple[int, str]] = {}
     for gate in gates:
         name = " ".join(gate.command)
-        code, said = run(root, gate)
-        if code != 0:
-            found.append(f"{name} fails on the tree the removal left:\n{said}")
+        whole = (*gate.program, *gate.command)
+        if whole not in clean:
+            # Every mistake is taken out again, so a gate with two of them reads one clean tree.
+            clean[whole] = run(root, gate)
+            if (first := clean[whole])[0] != 0:
+                found.append(f"{name} fails on the tree the removal left:\n{first[1]}")
+        if clean[whole][0] != 0:
             continue
         with gate.plant(root):
             code, said = run(root, gate)

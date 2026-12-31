@@ -28,7 +28,7 @@ the table is what that list is checked against.
 
 **It then prints the files it searched that still name the service**, but for
 those that name one on purpose, which it only counts. The contracts under
-`Common.Contracts`, the BFF and the library chart are among
+`Common.Contracts` and the BFF are among
 those it prints: the tool does not cut them yet, as the next section says.
 
 The search skips what is not part of the tree or cannot be read as text:
@@ -179,7 +179,13 @@ covers it.
 - **The Helm smoke run asks each service's questions in a file of its own**, `deploy/helm/smoke/<service>.sh`, which
   says so on its first line and goes with the service, as `deploy/canary/test_reference_services.py` does. `smoke.sh`
   and the rest of the canary's suite aim every general case at the gateway's and the BFF's charts, which no removal
-  takes. The library chart is not cut yet, so what it refuses of a removed service's settings stays.
+  takes.
+- **The library chart keeps what one service asks of it in a file of its own**, `_<chart>.tpl` under
+  `deploy/helm/common/templates/`, which says so on its first line and goes with the service
+  ([ADR-451](../../docs/backend-architecture/adr/ADR-451-the-library-chart-keeps-a-services-part-in-a-file-of-its-own-3032-amending-adr-447.md)).
+  `_parts.tpl` lists the parts and the charts a shared setting is for, a chart a line, and loses those lines. The smoke
+  run refuses a part on no list and a line with no part. What a chart asks of a deployment is its own `README.md`'s,
+  so `deploy/helm/README.md` names no service.
 
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
@@ -187,7 +193,7 @@ which reads nothing there is not taken for a green one. One of them is Compose's
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
-a workload no chart renders.
+a workload no chart renders, and a line for a part of the library chart that is gone.
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
