@@ -1,8 +1,11 @@
+using System.Data.Common;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using Common.Application;
 using Common.Contracts.Catalog.V1;
 using Common.TestSupport;
+using Dapper;
+using Microsoft.Data.SqlClient;
 using Ordering.Application.Orders;
 using Ordering.Domain.Common;
 using Ordering.Domain.Orders;
@@ -443,6 +446,47 @@ public sealed class ProductPriceProjectionTests(ServiceFixture fixture) : IAsync
         (await AmountAsync(product)).ShouldBe(
             17m,
             "the guard makes the newest event the winner whatever order the eight ran in");
+    }
+
+    /// <summary>A delivery locks its own currency's row alone, so deliveries of one key cannot meet on a second row
+    /// in opposite orders and deadlock.</summary>
+    [Fact]
+    public async Task A_price_lands_while_another_currency_of_the_product_is_locked()
+    {
+        Guid product = Guid.CreateVersion7();
+        await HandleAsync(Publish(product, 19.99m, "EUR", Published));
+        await HandleAsync(PriceOf(product, 17.99m, "GBP", Published));
+
+        await using SqlConnection holder = new(fixture.ConnectionString);
+        await holder.OpenAsync(TestContext.Current.CancellationToken);
+        await using DbTransaction held =
+            await holder.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await holder.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE ordering.ProductPrices
+                SET Amount = Amount
+                WHERE ProductId = @product
+                    AND Currency = CAST('GBP' AS char(3));
+                """,
+                new { product },
+                held,
+                cancellationToken: TestContext.Current.CancellationToken));
+
+        await HandleAsync(PriceOf(product, 24.99m, "EUR", Later))
+            .WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+
+        (await ReadPriceAsync(product, "EUR")).ShouldBe(Money.Of(24.99m, "EUR"));
+    }
+
+    [Fact]
+    public async Task A_currency_longer_than_the_column_is_refused_rather_than_cut_to_another()
+    {
+        Guid product = Guid.CreateVersion7();
+
+        await Should.ThrowAsync<SqlException>(() => HandleAsync(PriceOf(product, 12m, "EURO", Published)));
+
+        (await RowCountAsync(product)).ShouldBe(0);
     }
 
     [Fact]

@@ -258,7 +258,10 @@ public sealed class ProductPriceProjection(
                 new
                 {
                     ProductId = productId,
-                    Currency = currency.ToUpperInvariant(),
+                    // Not Unicode, as the column is not: an nvarchar turns the MERGE's seek for one key into a scan of
+                    // the product's rows, which locks the next key too, and deliveries of one new price that take
+                    // the two in opposite orders deadlock. No length, since one would cut a longer code to three.
+                    Currency = new DbString { Value = currency.ToUpperInvariant(), IsAnsi = true },
                     Amount = amount,
                     OccurredAt = occurredAt
                 },
