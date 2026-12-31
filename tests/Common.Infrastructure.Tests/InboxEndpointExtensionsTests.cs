@@ -55,7 +55,10 @@ public sealed class InboxEndpointExtensionsTests
         string root = RepositoryRoot();
         string[] alone = [.. Callers(root, "UseConsumeFilter(typeof(InboxFilter<>)").Where(c => c != Helper)];
 
-        alone.ShouldNotBeEmpty("the saga's endpoint takes the inbox alone, so a scan finding none read nothing");
+        alone.ShouldBe(
+            Callers(root, ".ConfigureSaga<"),
+            ignoreOrder: true,
+            "a saga's endpoint takes the inbox alone and no other does, so a scan that found none read nothing");
         alone.ShouldBe(Callers(root, ".UseSourceExchangeCheck(").Where(c => c != Helper), ignoreOrder: true);
         foreach (string file in alone.Append(Helper))
         {
