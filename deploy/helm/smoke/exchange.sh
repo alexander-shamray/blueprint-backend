@@ -44,7 +44,7 @@ refuses_chart exchange 'an ERP with the grant off and cleared fails the render' 
 refuses_foreign web-bff 'an ERP is refused on a chart that is not Exchange' 'erp is set on the web-bff chart' \
     --set-string erp.apiKeySecretRef.name=exchange-erp
 
-check "Exchange's two peers are in its render, for the name gate to have read" \
-    test "$(grep -cE '^ *Exchange__(Catalog|Inventory)__BaseUrl: "http://' "$OUT/exchange.yaml")" -eq 2
+check "the name gate read Exchange's two peers out of the platform's render" \
+    test "$(grep -cE '^Exchange__(Catalog|Inventory) ' "$OUT/addressed.txt")" -eq 2
 
 reaches_by_port exchange erp 443
