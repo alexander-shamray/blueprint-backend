@@ -461,8 +461,9 @@ tools/quality-sets/          what earlier sweeps and reviewers found, and
 tools/remove-service/        the scaffold's inverse: deletes a service and
                              reverts the splices tools/new-service made, cuts
                              the shared test projects, a service's own
-                             alerts (ADR-448), its gateway routes and its
-                             realm and object store accounts, then lists what
+                             alerts (ADR-448), its gateway routes, its
+                             charts and its realm and object store accounts,
+                             then lists what
                              still names it; its suite renders a service,
                              removes it and compares the tree
 tools/rename-product/        gives a fresh clone another product name and

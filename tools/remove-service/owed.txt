@@ -7,14 +7,14 @@
 .github/pipeline-gate/test_leg_projects.py | suites
 .github/pipeline-gate/test_pipeline_gate.py | suites
 .github/secret-scan/allowed/ | with the file each entry is for
-.github/workflows/cluster.yml | charts
+.github/workflows/cluster.yml | cluster run
 .github/workflows/erp-simulator.yml | simulators
-deploy/canary/ | charts
 deploy/compose/ | simulators
 deploy/compose/keycloak/ | BFF
 deploy/compose/rabbitmq/ | contracts
 deploy/compose/services/web-bff.yml | BFF
-deploy/helm/ | charts
+deploy/helm/README.md | chart library
+deploy/helm/common/ | chart library
 docs/personal-data.md | contracts
 docs/protocols/ | simulators
 docs/runbooks/unattributed-order.md | BFF
@@ -34,7 +34,7 @@ tests/Platform.IntegrationTests/ | contracts
 tests/Web.Bff.TestSupport/ | BFF
 tests/Web.Bff.Tests/ | BFF
 tools/bff-replay/ | BFF
-tools/cluster/ | charts
+tools/cluster/ | cluster run
 tools/dead-letters/ | contracts
 tools/erp-simulator/ | simulators
 tools/game-day/ | game days

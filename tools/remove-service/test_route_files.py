@@ -258,6 +258,32 @@ class RouteFilesTests(unittest.TestCase):
                 self.write("deploy/compose/services/yankee.yml", waiting + before)
                 self.assertEqual(self.edited(), {"deploy/compose/services/yankee.yml": waiting + after})
 
+    def test_the_chart_s_list_of_what_the_image_holds_loses_what_the_image_did(self):
+        shipped = (
+            '{{{{ define }}}}\n{{\n  "routes": [{0}],\n  "clusters": [{1}],\n  "suspendable": [{2}],\n'
+            '  "permissions": [{3}],\n  "limiters": [{4}]\n}}\n')
+        self.write(
+            route_files.OWN_ROUTES,
+            shipped.format(
+                '"yankee", "zulu"',
+                '"yankee", "zulu"',
+                '"zulu"',
+                '"yankee:read", "zulu:admin"',
+                '"anonymous", "zulu-open"'))
+        self.routes(
+            [YANKEE, route("zulu", "zulu", "zulu:admin", "zulu-open")],
+            [cluster("yankee", "yankee-api"), cluster("zulu", "zulu-api")])
+
+        self.assertEqual(
+            self.edited()[route_files.OWN_ROUTES],
+            shipped.format('"yankee"', '"yankee"', "", '"yankee:read"', '"anonymous"'))
+
+        # A worker has no route, and an operator may stop it all the same.
+        self.routes([YANKEE], [cluster("yankee", "yankee-api")])
+        left = self.edited()[route_files.OWN_ROUTES]
+        self.assertIn('"routes": ["yankee", "zulu"]', left)
+        self.assertIn('"suspendable": []', left)
+
     def test_a_tree_without_a_gateway_is_left_alone(self):
         self.assertEqual(self.edited(), {})
 
