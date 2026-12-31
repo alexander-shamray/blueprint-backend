@@ -13,8 +13,6 @@ deploy/compose/ | simulators
 deploy/compose/keycloak/ | BFF
 deploy/compose/rabbitmq/ | contracts
 deploy/compose/services/web-bff.yml | BFF
-deploy/helm/README.md | chart library
-deploy/helm/common/ | chart library
 docs/personal-data.md | contracts
 docs/protocols/ | simulators
 docs/runbooks/unattributed-order.md | BFF

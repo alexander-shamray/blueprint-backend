@@ -1,6 +1,6 @@
-"""A removed service's charts out of the deployment: the descriptors, the umbrella, the peers' fences and the smoke run.
+"""A removed service's charts out of the deployment, with its part of the library chart and of the smoke run.
 
-ADR-447. A descriptor names the tree its chart deploys, so it decides which charts go. The library chart stays whole.
+ADR-447, ADR-451. A descriptor names the tree its chart deploys, so it decides which charts go.
 """
 
 from __future__ import annotations
@@ -15,10 +15,12 @@ HELM = "deploy/helm"
 CANARY = "deploy/canary"
 DESCRIPTORS = f"{CANARY}/deployables"
 UMBRELLA = f"{HELM}/platform/Chart.yaml"
+LIBRARY = f"{HELM}/common/templates"
+PARTS = f"{LIBRARY}/_parts.tpl"
 
-# shared_tests.REMOVED_WITH, in the comment of a shell script or a Python suite.
-MARKER = re.compile(r"^# Removed with: (?P<names>\w+(?:, \w+)*)$")
-MARKED = (f"{HELM}/smoke/*.sh", f"{CANARY}/*.py")
+# shared_tests.REMOVED_WITH, in the comment of a shell script or a Python suite, or of a Helm template.
+MARKER = re.compile(r"^(?:# |\{\{- /\* )Removed with: (?P<names>\w+(?:, \w+)*)(?: \*/\}\})?$")
+MARKED = (f"{HELM}/smoke/*.sh", f"{CANARY}/*.py", f"{LIBRARY}/_*.tpl")
 DEPENDENCY = re.compile(r"^(?:  #.*\n)*  - name: (?P<name>\S+)\n(?:    .*\n)+", re.MULTILINE)
 WORKLOAD = re.compile(r"^workload:\n(?:  #.*\n)*  name: (?P<name>\S+)$", re.MULTILINE)
 PEER = re.compile(r"^    - \{ workload: (?P<name>[\w-]+), port: \w+ \}")
@@ -67,6 +69,11 @@ def without_charts(repo_root: Path, names: Names) -> tuple[dict[str, str], list[
         raise ScaffoldError(f"{UMBRELLA}: no dependency on {', '.join(sorted(charts - listed))}")
     left = DEPENDENCY.sub(lambda entry: "" if entry["name"] in charts else entry.group(0), text)
     edits[UMBRELLA] = restore(left, newline)
+
+    if (repo_root / PARTS).is_file():
+        text, newline = read(repo_root, PARTS)
+        # A list of the library names a chart a line, and nothing else in the file is a bare name.
+        edits[PARTS] = restore("\n".join(line for line in text.split("\n") if line not in charts), newline)
 
     gone: set[str] = set()
     for chart in sorted(charts):

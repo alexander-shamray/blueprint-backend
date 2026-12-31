@@ -32,6 +32,18 @@ YANKEE = values(
     "yankee",
     "  ingressFrom:\n    - { workload: edge, port: http }\n",
     "  egressTo:\n    - { workload: zulu-api, port: grpc }   # the one hop\n")
+PARTS = """\
+{{- /* zulu's part is zulu's. */}}
+{{- define "commerce.parts.config" -}}
+yankee
+zulu
+zuluish
+{{- end -}}
+{{- define "commerce.grantHolders" -}}
+edge
+zulu-worker
+{{- end -}}
+"""
 TREE = {
     "deploy/canary/deployables/edge.json": descriptor("edge", "src/Edge"),
     "deploy/canary/deployables/yankee.json": descriptor("yankee", "src/Services/Yankee"),
@@ -47,6 +59,10 @@ TREE = {
     "deploy/helm/zulu/values.yaml": values("zulu-api"),
     "deploy/helm/zulu-worker/values.yaml": values("zulu-worker"),
     "deploy/helm/zuluish/values.yaml": values("zuluish"),
+    "deploy/helm/common/templates/_helpers.tpl": "{{- /* Shared by every chart. */}}\n",
+    "deploy/helm/common/templates/_yankee.tpl": "{{- /* Removed with: Yankee */}}\n",
+    "deploy/helm/common/templates/_zulu.tpl": "{{- /* Removed with: Zulu */}}\n",
+    chart_files.PARTS: PARTS,
     chart_files.UMBRELLA: "# The list.\ndependencies:\n" + dependency("zulu")
     + "  # After zulu, which migrates\n  # its schema.\n" + dependency("zulu-worker")
     + dependency("zuluish") + dependency("yankee") + "  # Last.\n" + dependency("edge"),
@@ -74,7 +90,13 @@ class ChartFilesTests(unittest.TestCase):
                 "deploy/helm/zulu-worker",
                 "deploy/helm/smoke/zulu.sh",
                 "deploy/canary/test_reference_services.py",
+                "deploy/helm/common/templates/_zulu.tpl",
             ])
+
+    def test_the_library_chart_s_lists_lose_the_service_s_charts_and_no_other_line(self):
+        edits, _ = self.without("Zulu")
+
+        self.assertEqual(edits[chart_files.PARTS], PARTS.replace("\nzulu\n", "\n").replace("zulu-worker\n", ""))
 
     def test_the_umbrella_loses_the_dependency_and_the_comment_that_opens_it(self):
         edits, _ = self.without("Zulu")
