@@ -321,8 +321,8 @@ is designed and not running, or is off until a deployment turns it on, says so.
   one of them installed daily on a throwaway cluster
   ([`deploy/helm/`](../deploy/helm/README.md),
   [`tools/cluster/`](../tools/cluster/README.md)).
-- A canary release, designed and not yet deployed: its plan is data and its
-  decision a tested function, and nothing of it has reached a cluster
+- A canary release: its plan is data and its decision a tested function, and one
+  service is rolled by it daily on a throwaway cluster. No environment uses it yet
   ([`deploy/canary/`](../deploy/canary/README.md),
   [ADR-022](backend-architecture/adr/ADR-022-the-canary-is-a-second-release-weighted-by-replicas.md)).
 
