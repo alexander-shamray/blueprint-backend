@@ -121,7 +121,7 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
     {
         await world.SeededAsync();
 
-        // The BFF alone hears of a product in a tree with neither service that keeps its own copy of one.
+        // Beside the BFF, Ordering hears of a product and Catalog of the stock Inventory gives it.
         int hearing = HostTable.All.Any(row => row.Key is "ordering-api" or "inventory-api") ? 2 : 1;
 
         // The same clear, read where a message is consumed, long after any bus was built.
