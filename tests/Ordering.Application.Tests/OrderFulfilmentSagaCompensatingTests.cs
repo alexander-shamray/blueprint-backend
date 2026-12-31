@@ -3,6 +3,7 @@ using Common.Contracts.Inventory.V2;
 using Common.Contracts.Ordering.V1;
 using Common.Contracts.Ordering.V2;
 using Common.Contracts.Payments.V1;
+using Common.Contracts.Shipping.V1;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Ordering.Infrastructure.Messaging;
@@ -54,6 +55,50 @@ public class OrderFulfilmentSagaCompensatingTests
             ConsumeFaults<OrderConfirmed>(harness).ShouldAllBe(e => e == null);
 
             (await saga.Exists(orderId, x => x.Compensating)).ShouldNotBeNull();
+        }
+    }
+
+    [Fact]
+    [Covers("Compensating", "ShipmentDispatched")]
+    public async Task A_despatch_while_compensating_reaches_the_order_and_the_compensation_still_ends()
+    {
+        // The order is cancelled and answers for its own state (ADR-437); the release is still owed.
+        (ServiceProvider provider, ITestHarness harness) = await StartHarnessAsync();
+        await using (provider)
+        {
+            var orderId = Guid.CreateVersion7();
+
+            await Publish(harness, SagaContracts.OrderPlaced(orderId, Customer));
+            await Publish(harness, SagaContracts.StockReserved(orderId));
+            await Publish(harness, SagaContracts.PaymentAuthorised(orderId, "auth-despatched"));
+            (await Sent<ConfirmOrder>(harness, m => m.OrderId == orderId)).ShouldBeTrue();
+
+            await Publish(
+                harness,
+                SagaContracts.OrderCancelled(orderId, Customer, CancelReasons.CustomerRequest));
+
+            ISagaStateMachineTestHarness<OrderFulfilmentSaga, OrderFulfilmentState> saga =
+                harness.GetSagaStateMachineHarness<OrderFulfilmentSaga, OrderFulfilmentState>();
+
+            (await saga.Exists(orderId, x => x.Compensating)).ShouldNotBeNull();
+
+            await Publish(harness, SagaContracts.ShipmentDispatched(orderId, "TRACK-CANCELLED"));
+
+            (await Sent<MarkOrderShipped>(
+                harness,
+                m => m.OrderId == orderId && m.TrackingNumber == "TRACK-CANCELLED"))
+                .ShouldBeTrue();
+
+            ConsumeFaults<ShipmentDispatched>(harness).ShouldAllBe(e => e == null);
+
+            (await saga.Exists(orderId, x => x.Compensating)).ShouldNotBeNull();
+
+            await Publish(harness, SagaContracts.StockReleased(orderId));
+
+            (await Sent<CancelOrder>(harness, m => m.OrderId == orderId && m.Reason == CancelReasons.CustomerRequest))
+                .ShouldBeTrue();
+
+            (await saga.NotExists(orderId)).ShouldBeNull();
         }
     }
 
