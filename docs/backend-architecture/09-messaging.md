@@ -2321,8 +2321,8 @@ and why it is deliberately not long enough to outlast the second, is argued
 below and at the schedule that arms it.
 
 > **`Compensating` is the one state whose exit is a join rather than an
-> event**, which is why the diagram gives it a single unlabelled arrow to
-> `[*]` and a self-loop for every arrival. It is reached from
+> event**, which is why the diagram gives it a single arrow to
+> `[*]`, labelled with the join, and a self-loop for every arrival. It is reached from
 > `AwaitingPayment` with `AuthorisePayment` already sent and unanswered, so
 > two services owe it an answer — in the reference domain Inventory for the
 > reservation, Payments for the verdict
@@ -2355,8 +2355,8 @@ below and at the schedule that arms it.
 [E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)
 lists each in its own Consumes column, for the same reason: a fact the
 service publishes is also a fact its workflow has to react to. `Compensating`
-writes each of them out, so the machine has a branch for them in every state
-it can reach one in. They are named rather than counted, because the property
+writes out each of them but `OrderPlaced`, which only creates an instance, so the machine has a branch
+for them in every state it can reach one in. They are named rather than counted, because the property
 the sentence is about is self-subscription, not arity.
 
 The diagram has exactly the states the machine declares and no others.
