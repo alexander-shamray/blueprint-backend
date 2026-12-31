@@ -5,7 +5,6 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Common.Infrastructure.Identity;
 using Common.Infrastructure.Redis;
@@ -29,16 +28,11 @@ using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using Testcontainers.RabbitMq;
 using Testcontainers.Redis;
-using WireMock.RequestBuilders;
-using WireMock.ResponseBuilders;
 using WireMock.Server;
 using WireMock.Settings;
 using Xunit;
 using CatalogApiFactory = Catalog.TestSupport.CatalogApiFactory;
 using FakeProductImageStore = Catalog.TestSupport.FakeProductImageStore;
-using Mailpit = Notifications.TestSupport.Mailpit;
-using NotificationsFixture = Notifications.TestSupport.ServiceFixture;
-using NotificationsWorkerFactory = Notifications.TestSupport.NotificationsWorkerFactory;
 using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
 
 namespace Platform.Composite.Tests;
@@ -65,6 +59,12 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         ["shipping-worker"] = [DeliveryAddress]
     };
 
+    /// <summary>The service a suite runs beside the gateway in a second composite host.</summary>
+    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers. A tree without it has
+    /// Catalog's, whose one queue is fed by Inventory and awaited by no suite here.</remarks>
+    public static string Second { get; } =
+        HostTable.All.Any(row => row.Key == "notifications-api") ? "notifications-api" : "catalog-api";
+
     /// <summary>The issuer every host's JWT scheme trusts in this suite.</summary>
     public static TestIssuer Issuer { get; } = new();
 
@@ -90,13 +90,12 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private RabbitMqContainer? _broker;
     private CompositeHost? _composite;
     private Task<int>? _run;
-    private WireMockServer? _contacts;
+
+    // The containers one service alone needs, which its own file adds.
+    private readonly List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> _peers = [];
 
     // Each service's own simulators, by their mappings: started when its settings first ask, stopped with the world.
     private readonly Dictionary<string, WireMockServer> _simulators = [];
-
-    /// <summary>The relay every notice leaves by.</summary>
-    public Mailpit Relay { get; } = Mailpit.Plain();
 
     /// <summary>The configuration the running composite host was built from.</summary>
     public IConfigurationRoot Running { get; private set; } = null!;
@@ -136,19 +135,21 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         // The first account only names the container's default user; every other login is the definitions'.
         _broker = new RabbitMqBuilder(image)
-            .WithUsername("ordering-svc")
-            .WithPassword(LocalPassword("ordering"))
+            .WithUsername("catalog-svc")
+            .WithPassword(LocalPassword("catalog"))
             .Build();
+
+        AddNotificationsPeers(_peers);
 
         await DaemonRetry.CreateAsync(image, ct);
         await Task.WhenAll(
+        [
             _sql.StartAsync(ct),
             DaemonRetry.StartAsync(_broker, ct),
             DaemonRetry.StartAsync(_cache, ct),
             DaemonRetry.StartAsync(_coordination, ct),
-            Relay.StartAsync(ct));
-
-        _contacts = WireMockServer.Start(new WireMockServerSettings { Urls = ["http://127.0.0.1:0"] });
+            .. _peers.Select(peer => peer.Start(ct))
+        ]);
 
         // The shipped §7.4 jobs, one a database, as the Compose file runs them before the one service.
         string[] databases = [.. Units.Where(unit => unit.IsSql).Select(unit => unit.Database()).Distinct()];
@@ -187,12 +188,13 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             await _composite.DisposeAsync();
 
         _shutdown.Dispose();
-        _contacts?.Stop();
 
         foreach (WireMockServer simulator in _simulators.Values)
             simulator.Stop();
 
-        await Relay.DisposeAsync();
+        foreach ((_, IAsyncDisposable peer) in _peers)
+            await peer.DisposeAsync();
+
         await _coordination.DisposeAsync();
         await _cache.DisposeAsync();
 
@@ -345,7 +347,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         }
     }
 
-    /// <summary>Publishes a product with stock and waits for its price to reach Ordering (ADR-036).</summary>
+    /// <summary>Publishes a product, with stock and with its price in Ordering (ADR-036) where the tree has
+    /// those services.</summary>
     public async Task<Guid> PublishedAsync(HttpClient edge, string currency)
     {
         ArgumentNullException.ThrowIfNull(edge);
@@ -365,52 +368,17 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         published.EnsureSuccessStatusCode();
         Guid product = await published.Content.ReadFromJsonAsync<Guid>(ct);
 
-        (await edge.PutAsJsonAsync($"/api/v1/inventory/stock/{product}", new { onHand = 10 }, ct))
-            .EnsureSuccessStatusCode();
+        List<Func<HttpClient, Guid, Task>> follows = [];
+        AddStock(follows);
+        AddPrice(follows);
 
-        DateTimeOffset until = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(60);
-        while (!await AnyAsync("Ordering", "SELECT 1 FROM ordering.ProductPrices WHERE ProductId = @p0", product))
-        {
-            if (DateTimeOffset.UtcNow >= until)
-                throw new TimeoutException("The product's price did not reach Ordering.");
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250), ct);
-        }
+        foreach (Func<HttpClient, Guid, Task> follow in follows)
+            await follow(edge, product);
 
         return product;
     }
 
-    /// <summary>Places an order for one <paramref name="product"/> as the buyer <paramref name="edge"/> is.</summary>
-    public static async Task<Guid> PlacedAsync(HttpClient edge, Guid product, string currency)
-    {
-        ArgumentNullException.ThrowIfNull(edge);
-        CancellationToken ct = TestContext.Current.CancellationToken;
-
-        HttpResponseMessage placed = await edge.PostAsJsonAsync(
-            "/api/v1/orders",
-            new
-            {
-                commandId = Guid.CreateVersion7(),
-                items = new[] { new { productId = product, quantity = 1 } },
-                shippingAddress = new
-                {
-                    line1 = "1 Test Street",
-                    line2 = (string?)null,
-                    city = "Almaty",
-                    postalCode = "050000",
-                    country = "KZ"
-                },
-                currency
-            },
-            ct);
-
-        if (!placed.IsSuccessStatusCode)
-            throw new InvalidOperationException(await placed.Content.ReadAsStringAsync(ct));
-
-        return await placed.Content.ReadFromJsonAsync<Guid>(ct);
-    }
-
-    /// <summary>One product on sale and one order placed for it, made once for the suites that read them.</summary>
+    /// <summary>One product on sale, made once for the suites that read it.</summary>
     public Task<Seed> SeededAsync() => _seed.Value;
 
     private async Task<Seed> SeedAsync()
@@ -419,38 +387,12 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         Guid buyer = Guid.CreateVersion7();
         using HttpClient edge = Edge(buyer, "catalog:write inventory:admin orders:write");
 
-        Guid product = await PublishedAsync(edge, currency);
-
-        return new Seed(buyer, product, await PlacedAsync(edge, product, currency), currency);
+        return new Seed(buyer, await PublishedAsync(edge, currency), currency);
     }
 
     /// <summary>A buyer's <c>Authorization</c> header, whose token carries <paramref name="permissions"/>.</summary>
     public static string BuyerToken(Guid buyer, params string[] permissions) =>
         Issuer.Bearer(buyer, BuyerClient, permissions);
-
-    /// <summary>Keycloak answering one user, with the mailbox the notices go to (ADR-052).</summary>
-    public void ContactAnswers(Guid customer, string email)
-    {
-        JsonObject user = new()
-        {
-            ["id"] = customer.ToString("D"),
-            ["username"] = $"customer-{customer:N}",
-            ["firstName"] = "Aigerim",
-            ["enabled"] = true,
-            ["email"] = email,
-            ["emailVerified"] = true,
-            ["attributes"] = new JsonObject { ["locale"] = new JsonArray("en") }
-        };
-
-        _contacts!
-            .Given(Request.Create().WithPath(NotificationsFixture.UserPath(customer)).UsingGet())
-            .RespondWith(
-                Response
-                    .Create()
-                    .WithStatusCode(200)
-                    .WithHeader("Content-Type", "application/json")
-                    .WithBody(user.ToJsonString()));
-    }
 
     /// <summary>Whether a query over one service's database returned any row.</summary>
     public async Task<bool> AnyAsync(string database, string sql, params object[] arguments)
@@ -549,6 +491,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         AddShipping(owned);
         AddReceipts(owned);
         AddPrivacy(owned);
+        AddNotifications(owned);
 
         foreach ((string Host, string Key, string Value) setting in owned)
             yield return setting;
@@ -561,23 +504,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             yield return (host, "Identity:Client:Scope", "commerce-api");
         }
 
-        yield return ("notifications-api", "Jurisdiction:Required:0", "order-placed/email");
         yield return ("gateway", "Ingress:Enabled", "false");
-
-        const string worker = "notifications-worker";
-        yield return (worker, "Mail:Host", Relay.Host);
-        yield return (worker, "Mail:Port", Relay.Port.ToString(CultureInfo.InvariantCulture));
-        yield return (worker, "Mail:From", NotificationsWorkerFactory.LocalFrom);
-        yield return (worker, "Mail:Security", "None");
-        yield return (worker, "ContactSource:BaseUrl", _contacts!.Urls[0] + "/");
-        yield return (worker, "ContactSource:Realm", NotificationsWorkerFactory.LocalRealm);
-        yield return (worker, "Jurisdiction:Languages:0", "en");
-        yield return (worker, "Jurisdiction:TimeZone", NotificationsWorkerFactory.InventedTimeZone);
-        yield return (worker, "Jurisdiction:LogRetention", NotificationsWorkerFactory.InventedLogRetention);
-        yield return (worker, "Jurisdiction:ContactRetention", NotificationsWorkerFactory.InventedContactRetention);
-        yield return (worker, "Jurisdiction:OrderRetention", NotificationsWorkerFactory.InventedOrderRetention);
-        yield return (worker, "Jurisdiction:ConsentRetention", NotificationsWorkerFactory.InventedConsentRetention);
-        yield return (worker, "Delivery:GiveUpAge", NotificationsWorkerFactory.InventedGiveUpAge);
     }
 
     private const string NotASecret = "not-a-real-secret";
@@ -607,6 +534,15 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     partial void AddReceipts(List<(string Host, string Key, string Value)> settings);
 
     static partial void AddPrivacy(List<(string Host, string Key, string Value)> settings);
+
+    partial void AddNotifications(List<(string Host, string Key, string Value)> settings);
+
+    partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers);
+
+    // What a published product is followed by in the services that hold their own copy of it.
+    static partial void AddStock(List<Func<HttpClient, Guid, Task>> follows);
+
+    partial void AddPrice(List<Func<HttpClient, Guid, Task>> follows);
 
     private string Simulator(string mappings)
     {
@@ -695,7 +631,7 @@ public sealed class TestPrincipal(
 }
 
 /// <summary>What <see cref="CompositeWorld.SeededAsync"/> made.</summary>
-public sealed record Seed(Guid Buyer, Guid Product, Guid Order, string Currency);
+public sealed record Seed(Guid Buyer, Guid Product, string Currency);
 
 /// <summary>One world for the suite, and a category every member class inherits (§12.4).</summary>
 [CollectionDefinition(nameof(CompositeCollection), DisableParallelization = true)]

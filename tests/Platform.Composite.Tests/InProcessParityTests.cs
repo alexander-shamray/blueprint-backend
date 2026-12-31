@@ -1,27 +1,15 @@
 extern alias WebBff;
 
-using System.Net;
 using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.ClientFactory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Notifications.Application.Preferences;
-using Notifications.Application.Rendering;
 using Shouldly;
 using WebBff::Catalog.Pricing.V1;
-using WebBff::Inventory.Stock.V1;
-using WebBff::Notifications.Devices.V1;
-using WebBff::Notifications.Preferences.V1;
-using WebBff::Ordering.Purchases.V1;
 using WebBff::Web.Bff;
-using WebBff::Web.Bff.Assistant;
 using Xunit;
-using DevicesClient = WebBff::Notifications.Devices.V1.Devices.DevicesClient;
-using PreferencesClient = WebBff::Notifications.Preferences.V1.Preferences.PreferencesClient;
 using PricingClient = WebBff::Catalog.Pricing.V1.Pricing.PricingClient;
-using RegularPurchasesClient = WebBff::Ordering.Purchases.V1.RegularPurchases.RegularPurchasesClient;
-using StockClient = WebBff::Inventory.Stock.V1.Stock.StockClient;
 
 namespace Platform.Composite.Tests;
 
@@ -33,17 +21,9 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
 {
     public const string GetPrices = "/catalog.pricing.v1.Pricing/GetPrices";
     public const string SearchPrices = "/catalog.pricing.v1.Pricing/SearchPrices";
-    public const string GetAvailability = "/inventory.stock.v1.Stock/GetAvailability";
-    public const string RegisterDevice = "/notifications.devices.v1.Devices/Register";
-    public const string SignOutDevice = "/notifications.devices.v1.Devices/SignOut";
-    public const string SignOutAllDevices = "/notifications.devices.v1.Devices/SignOutAll";
-    public const string GetPreferences = "/notifications.preferences.v1.Preferences/Get";
-    public const string SetPreference = "/notifications.preferences.v1.Preferences/Set";
     public const string GetDeliveryAddress = "/ordering.delivery.v1.DeliveryAddresses/Get";
-    public const string GetRegularPurchases = "/ordering.purchases.v1.RegularPurchases/Get";
 
     private const string NotAGuid = "not-a-guid";
-    private const string Applied = "\"outcome\": \"APPLIED\"";
 
     /// <summary>Every case, by the method it calls: the list a gRPC method added to any host has to join.</summary>
     private static readonly List<ParityCase> Parity = WithOwned(
@@ -78,130 +58,23 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
             SearchPrices,
             "a search the owner's validator refuses",
             "InvalidArgument: Search",
-            (world, seed, _) => SearchAsync(world, seed.Currency, "")),
-
-        new(
-            GetAvailability,
-            "a stocked product is available",
-            "\"inStock\": true",
-            (world, seed, _) => AvailabilityAsync(world, seed.Product)),
-        new(
-            GetAvailability,
-            "an id that is no GUID is the caller's error",
-            "InvalidArgument: product_id[0] is not a GUID.",
-            (world, _, _) => AvailabilityAsync(world, NotAGuid)),
-        new(
-            GetAvailability,
-            "more ids than the owner's validator allows",
-            "InvalidArgument: ProductIds",
-            (world, _, _) => AvailabilityAsync(
-                world,
-                [.. Enumerable.Range(0, 101).Select(_ => (object)Guid.CreateVersion7())])),
-
-        new(
-            RegisterDevice,
-            "a buyer's device is registered",
-            Applied,
-            (world, _, run) => RegisterAsync(world, run, run.Installation.ToString("D"), "fcm")),
-        new(
-            RegisterDevice,
-            "an installation that is no GUID is the caller's error",
-            "InvalidArgument: installation_id is not a GUID.",
-            (world, _, run) => RegisterAsync(world, run, NotAGuid, "fcm")),
-        new(
-            RegisterDevice,
-            "a platform the owner's validator refuses",
-            "InvalidArgument: Platform",
-            (world, _, run) => RegisterAsync(world, run, run.Installation.ToString("D"), "carrier-pigeon")),
-
-        new(
-            RegisterDevice,
-            "a client that sends no token is refused before the owner's class",
-            "Unauthenticated: ",
-            (world, _, run) => world.AsBuyerAsync(
-                run.Buyer,
-                async bff => Shown(
-                    await bff.GetRequiredService<GrpcClientFactory>()
-                        .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
-                        .RegisterAsync(Registration(run.Installation.ToString("D"), "fcm"))))),
-
-        new(
-            SignOutDevice,
-            "a registered device is signed out",
-            Applied,
-            async (world, _, run) =>
-            {
-                await RegisterAsync(world, run, run.Installation.ToString("D"), "apns");
-
-                return await SignOutAsync(world, run, sequence: 2);
-            }),
-        new(
-            SignOutDevice,
-            "a sequence the owner's validator refuses",
-            "InvalidArgument: Sequence",
-            (world, _, run) => SignOutAsync(world, run, sequence: 0)),
-
-        new(
-            SignOutAllDevices,
-            "every device of a buyer's is signed out",
-            "{ }",
-            async (world, _, run) =>
-            {
-                await RegisterAsync(world, run, run.Installation.ToString("D"), "fcm");
-
-                return await world.AsBuyerAsync(
-                    run.Buyer,
-                    async bff => Shown(
-                        await bff.GetRequiredService<DevicesClient>().SignOutAllAsync(new SignOutAllRequest())));
-            }),
-
-        new(
-            GetPreferences,
-            "a buyer reads the pair the deployment requires and the defaults",
-            "\"source\": \"REQUIRED\"",
-            (world, _, run) => world.AsBuyerAsync(
-                run.Buyer,
-                async bff => Shown(
-                    await bff.GetRequiredService<PreferencesClient>().GetAsync(new GetPreferencesRequest())))),
-
-        new(
-            SetPreference,
-            "a buyer opts in under the client the token names",
-            Applied,
-            (world, _, run) => SetAsync(world, run, TemplateKeys.OrderConfirmed, ConsentVocabulary.Push)),
-        new(
-            SetPreference,
-            "a pair the deployment requires takes no preference",
-            "\"outcome\": \"REQUIRED\"",
-            (world, _, run) => SetAsync(world, run, TemplateKeys.OrderPlaced, ConsentVocabulary.Email)),
-        new(
-            SetPreference,
-            "a topic the owner's validator refuses",
-            "InvalidArgument: Topic",
-            (world, _, run) => SetAsync(world, run, "weather", ConsentVocabulary.Email)),
-        new(
-            SetPreference,
-            "a version that is no GUID is the caller's error",
-            "InvalidArgument: read_version is not a GUID.",
-            (world, _, run) => SetAsync(world, run, TemplateKeys.OrderConfirmed, ConsentVocabulary.Push, NotAGuid)),
-
-        new(
-            GetRegularPurchases,
-            "a buyer's turn reads the buyer's own profile",
-            "\"recorded\": true",
-            (world, _, run) => RegularPurchasesAsync(world, run, "orders:write")),
-        new(
-            GetRegularPurchases,
-            "a turn whose token lacks the permission is refused by the owner's policy",
-            "PermissionDenied: ",
-            (world, _, run) => RegularPurchasesAsync(world, run))
+            (world, seed, _) => SearchAsync(world, seed.Currency, ""))
     ]);
 
-    // Implemented in the file named after the service, which tools/remove-service deletes with it (ADR-439).
+    // Each implemented in the file named after its service, which tools/remove-service deletes with it (ADR-439).
+    static partial void AddInventory(List<ParityCase> cases);
+
+    static partial void AddNotifications(List<ParityCase> cases);
+
+    static partial void AddOrdering(List<ParityCase> cases);
+
     static partial void AddShipping(List<ParityCase> cases);
 
     private static List<ParityCase> WithOwned(List<ParityCase> cases)
     {
+        AddInventory(cases);
+        AddNotifications(cases);
+        AddOrdering(cases);
         AddShipping(cases);
 
         return cases;
@@ -262,58 +135,6 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
         stale.ShouldBeEmpty($"{string.Join(", ", stale)}: a parity case for a method no host maps any longer.");
     }
 
-    [Fact]
-    public async Task A_client_that_sends_no_token_is_refused_in_process_and_writes_nothing()
-    {
-        Guid buyer = Guid.CreateVersion7();
-        RegisterRequest request = Registration(Guid.CreateVersion7().ToString("D"), "fcm");
-
-        RpcException refused = await Should.ThrowAsync<RpcException>(() => world.AsBuyerAsync(
-            buyer,
-            async bff =>
-                await bff.GetRequiredService<GrpcClientFactory>()
-                    .CreateClient<DevicesClient>(CompositeWorld.BareDevices)
-                    .RegisterAsync(request)));
-
-        // Notifications' own [Authorize], which the calling host's authenticated buyer does not satisfy (ADR-231).
-        refused.StatusCode.ShouldBe(StatusCode.Unauthenticated);
-
-        (await world.AnyAsync(
-            "Notifications",
-            "SELECT 1 FROM notifications.DeviceInstallations WHERE InstallationId = @p0",
-            Guid.Parse(request.InstallationId))).ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task A_device_registered_in_process_belongs_to_the_subject_of_the_token_the_bff_forwarded()
-    {
-        Run run = new(Guid.CreateVersion7(), Guid.CreateVersion7());
-
-        (await RegisterAsync(world, run, run.Installation.ToString("D"), "fcm")).ShouldContain(Applied);
-
-        (await world.AnyAsync(
-            "Notifications",
-            "SELECT 1 FROM notifications.DeviceInstallations WHERE InstallationId = @p0 AND SubjectId = @p1",
-            run.Installation,
-            run.Buyer)).ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task A_buyers_request_at_the_gateway_is_answered_in_process_as_that_buyer()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        Guid buyer = Guid.CreateVersion7();
-        using HttpClient edge = world.Edge(buyer, "orders:write");
-        IReadOnlyDictionary<(string Route, string Method), long> before = world.Counts.Snapshot();
-
-        Uri preferences = new("/bff/v1/notification-preferences", UriKind.Relative);
-        using HttpResponseMessage read = await edge.GetAsync(preferences, ct);
-
-        read.StatusCode.ShouldBe(HttpStatusCode.OK, await read.Content.ReadAsStringAsync(ct));
-        Since(before, InProcessGrpc.InProcessRoute, GetPreferences).ShouldBe(1);
-        Since(before, InProcessGrpc.WireRoute, GetPreferences).ShouldBe(0);
-    }
-
     private async Task<string> EndingAsync(ParityCase parity, Seed seed, string route)
     {
         IReadOnlyDictionary<(string Route, string Method), long> before = world.Counts.Snapshot();
@@ -362,79 +183,6 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
 
         return Shown(await BffClient<PricingClient>(world, PricingHop.ClientName).SearchPricesAsync(request));
     }
-
-    private static async Task<string> AvailabilityAsync(CompositeWorld world, params object[] products)
-    {
-        GetAvailabilityRequest request = new();
-        request.ProductId.AddRange(products.Select(product => product.ToString()));
-
-        return Shown(await BffClient<StockClient>(world, StockHop.ClientName).GetAvailabilityAsync(request));
-    }
-
-    private static Task<string> RegisterAsync(CompositeWorld world, Run run, string installation, string platform) =>
-        world.AsBuyerAsync(
-            run.Buyer,
-            async bff => Shown(
-                await bff.GetRequiredService<DevicesClient>().RegisterAsync(Registration(installation, platform))));
-
-    private static Task<string> SignOutAsync(CompositeWorld world, Run run, long sequence) =>
-        world.AsBuyerAsync(
-            run.Buyer,
-            async bff => Shown(
-                await bff.GetRequiredService<DevicesClient>().SignOutAsync(
-                    new SignOutRequest { InstallationId = run.Installation.ToString("D"), Sequence = sequence })));
-
-    private static RegisterRequest Registration(string installation, string platform) =>
-        new()
-        {
-            InstallationId = installation,
-            Platform = platform,
-            AppId = "com.example.shop",
-            Token = Guid.CreateVersion7().ToString("N"),
-            Sequence = 1,
-            Key = ByteString.CopyFrom(new byte[32])
-        };
-
-    private static Task<string> SetAsync(
-        CompositeWorld world,
-        Run run,
-        string topic,
-        string channel,
-        string version = "") =>
-        world.AsBuyerAsync(
-            run.Buyer,
-            async bff =>
-            {
-                SetPreferenceReply reply = await bff.GetRequiredService<PreferencesClient>().SetAsync(
-                    new SetPreferenceRequest
-                    {
-                        Topic = topic,
-                        Channel = channel,
-                        OptedIn = true,
-                        ReadVersion = version
-                    });
-
-                // The two fields the owner mints a write, which no two writes share.
-                if (reply.Preference is { } written)
-                {
-                    written.Version.ShouldNotBeEmpty();
-                    written.Version = "";
-                    written.SetAt = null;
-                }
-
-                return Shown(reply);
-            });
-
-    // Inside no request, as a turn is by the time its tool is called (ADR-365).
-    private static async Task<string> RegularPurchasesAsync(
-        CompositeWorld world,
-        Run run,
-        params string[] permissions) =>
-        Shown(await world.Composite.Hosts["web-bff"].Services.GetRequiredService<TurnCredential>().Under(
-            CompositeWorld.BuyerToken(run.Buyer, permissions),
-            () => BffClient<RegularPurchasesClient>(world, RegularPurchasesHop.ClientName)
-                .GetAsync(new GetRegularPurchasesRequest())
-                .ResponseAsync));
 
     private static TClient BffClient<TClient>(CompositeWorld world, string name)
         where TClient : class =>
