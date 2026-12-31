@@ -190,6 +190,18 @@ class RoundTripTests(unittest.TestCase):
         differing = {path for path, digest in manifest(root).items() if before.get(path) != digest}
         self.assertEqual(differing, {"Platform.slnx", "deploy/extra.txt"})
 
+    def test_a_directory_left_empty_goes_as_a_clone_would_have_it(self):
+        root = self.fresh_root()
+        for path in ("deploy/only/yankee/a.sh", "deploy/only/zulu.sh", "deploy/kept/a.sh", "deploy/kept/b.sh"):
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text("a\n", encoding="utf-8")
+
+        gone = ["deploy/only/yankee", "deploy/only/zulu.sh", "deploy/kept/a.sh"]
+        remove_service.apply(root, remove_service.Plan(deleted=gone))
+
+        self.assertFalse((root / "deploy/only").exists())
+        self.assertTrue((root / "deploy/kept/b.sh").is_file())
+
     def test_plan_writes_nothing(self):
         root = self.fresh_root()
         render_into(root, PROBE, SHAPES["api"])

@@ -630,7 +630,10 @@ def plan(repo_root: Path, name: str) -> Plan:
 
 
 def apply(repo_root: Path, rendered: Plan) -> None:
-    """Make the change. Validation was the plan's; an I/O failure here is not rolled back."""
+    """Make the change. Validation was the plan's; an I/O failure here is not rolled back.
+
+    A directory left empty goes too: git keeps none, so a gate run here meets what a clone of the result would.
+    """
     for relative, text in rendered.updated.items():
         (repo_root / relative).parent.mkdir(parents=True, exist_ok=True)
         with (repo_root / relative).open("w", encoding="utf-8", newline="") as handle:
@@ -641,6 +644,10 @@ def apply(repo_root: Path, rendered: Plan) -> None:
             shutil.rmtree(target)
         else:
             target.unlink()
+        for parent in target.relative_to(repo_root).parents[:-1]:
+            if any((repo_root / parent).iterdir()):
+                break
+            (repo_root / parent).rmdir()
 
 
 def plan_every(
