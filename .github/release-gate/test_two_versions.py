@@ -92,6 +92,26 @@ class StackTests(unittest.TestCase):
         self.assertEqual(["-p", "other"], self.project("--project", "other"))
 
 
+class CarryTests(unittest.TestCase):
+    def carried(self, walking: mock.Mock, **compose: object) -> str:
+        """What `carry` refuses with, the walk being `walking`."""
+        with (
+            tempfile.TemporaryDirectory() as scratch,
+            mock.patch.object(run.subprocess, "Popen", return_value=walking),
+            mock.patch.object(run.Stack, "compose", **compose),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(run.Broken) as refused
+        ):
+            stack = run.Stack(None, "old/{}", "new/{}", run.images(MODEL, UNITS), Path(scratch))
+            stack.carry(hosts_new=True)
+        return str(refused.exception)
+
+    def test_a_stack_that_does_not_start_ends_the_walk_and_is_what_is_reported(self) -> None:
+        walking = mock.Mock(**{"poll.return_value": 1})
+        self.assertEqual("no start", self.carried(walking, side_effect=run.Broken("no start")))
+        walking.kill.assert_called_once_with()
+
+
 class DeadTests(unittest.TestCase):
     def test_only_an_error_queue_that_holds_a_message_counts(self) -> None:
         self.assertEqual(
