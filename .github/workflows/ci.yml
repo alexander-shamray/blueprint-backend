@@ -428,6 +428,11 @@ jobs:
         working-directory: tools/new-service
         run: python -m unittest
 
+      # The tool's suite runs the SLO run's own on what a removal leaves; the pin is observability.yml's.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.12.0'
+
       # The scaffold's inverse renders into a copy and removes what it
       # rendered, so a splice added to the scaffold fails here until it is undone.
       - name: Test the remove-service tool against this repository
@@ -657,6 +662,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
+
+      # One of the gates below is the SLO run's own suite; the pin is observability.yml's.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.12.0'
 
       - name: Remove what the case names
         env:
