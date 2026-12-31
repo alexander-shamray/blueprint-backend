@@ -961,14 +961,21 @@ class RemainingListTests(unittest.TestCase):
 class CaseTests(unittest.TestCase):
     """What CI removes, read from the tree."""
 
-    def test_every_service_but_the_template_is_removed_alone_or_is_pending(self):
-        services = set(shared_tests.service_names(REPO_ROOT)) - {remove_service.TEMPLATE}
+    def test_every_service_but_the_template_is_removed_alone_and_then_with_the_rest(self):
+        services = [name for name in shared_tests.service_names(REPO_ROOT) if name != remove_service.TEMPLATE]
         self.assertGreater(len(services), 1)
-        self.assertLessEqual(cases.PENDING, services)
 
-        removed = {case["services"] for case in cases.cases(REPO_ROOT)}
+        removed = [case["services"] for case in cases.cases(REPO_ROOT)]
 
-        self.assertEqual(removed, services - cases.PENDING)
+        self.assertEqual(removed, [*services, " ".join(services)])
+
+    def test_a_pending_service_is_not_removed_and_holds_the_combined_case_back(self):
+        pending = mock.patch.object(cases, "PENDING", frozenset({"Zulu"}))
+        with tempfile.TemporaryDirectory() as directory, pending:
+            for name in ("Catalog", "Yankee", "Zulu"):
+                (Path(directory) / "src" / "Services" / name).mkdir(parents=True)
+
+            self.assertEqual([case["services"] for case in cases.cases(Path(directory))], ["Yankee"])
 
     def test_a_service_added_later_is_in_both_kinds_of_case_with_no_edit(self):
         with tempfile.TemporaryDirectory() as directory:

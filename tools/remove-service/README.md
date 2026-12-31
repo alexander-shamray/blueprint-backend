@@ -95,9 +95,9 @@ line is read as complete when files went unread.
 - **The composite form's stress override loses the keys of its hosts.**
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
-service under `src/Services` but the template and those its `PENDING` names, and
-then, once none is pending, all of them together, one run of the tool after another.
-The tool does remove a pending one, and what is left builds, but a test left behind still needs it.
+service under `src/Services` but the template, and then all of them together, one run
+of the tool after another. A service that has to wait for its tests goes in its `PENDING`,
+which is empty and which holds the combined case back while it is not.
 
 ## What it does not do
 

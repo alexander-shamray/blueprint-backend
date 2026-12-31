@@ -11,8 +11,8 @@ from shared_tests import service_names
 
 TOGETHER = f"every-service-but-{remove_service.TEMPLATE}"
 
-# Two suites outside its own still need it: Privacy's, and the shared one that reads the domain projects (ADR-443).
-PENDING = frozenset({"Ordering"})
+# A service whose removal leaves a suite red goes here until its tests are cut; none does (ADR-443).
+PENDING: frozenset[str] = frozenset()
 
 # The fewest test projects that must have run a test, so a run that found few of them fails.
 FLOOR = 20

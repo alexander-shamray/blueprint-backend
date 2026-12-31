@@ -20,6 +20,9 @@ them at another or deletes them; the tool's list of mentions is what says where 
 may then sit beside the contracts and not with the service that serves it, until that service takes it back.
 `Ordering` waits because Privacy's own suites and the shared test of the domain projects still name it.
 
+**Carried out in #3032**: those suites no longer name `Ordering`. `PENDING` is empty, and `removal-build` removes
+Ordering, and every service but the template together.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
