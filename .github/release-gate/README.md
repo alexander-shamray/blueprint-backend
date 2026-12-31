@@ -64,9 +64,9 @@ its document are refused, since their callers and consumers still run.
 ## At a rollout
 
 `rollout` holds the workload being rolled to what every installed release serves, its own stable track and any canary
-among them. The older of the two revisions is the running version. What is compared is the two images: each one's own
-folder, the building blocks, and the contract shapes and OpenAPI documents its service records. Two releases of one
-service are compared as `check` does, and any other two in what they share.
+among them. The older of the two revisions is the running version. Two releases of one service are compared as `check`
+does, over that service's own folder, the building blocks, and the contract shapes and OpenAPI documents it records. Two
+releases of different services are compared in the contracts, the `.proto` files and the routes both use.
 
 - **What the roll does not carry is not judged.** Another service's change between the two revisions is that service's
   own roll to answer for.
@@ -74,7 +74,8 @@ service are compared as `check` does, and any other two in what they share.
   service or host.
 - **A contract and a `.proto` bind the releases that use them**, whichever of the two rolls first. A release uses each
   `.proto` its projects compile and each contract namespace its code names, both read from the revision it was built
-  from. A stored vocabulary among the contracts binds any two releases that share a namespace.
+  from. A stored vocabulary among the contracts binds any two releases that share a namespace. Whose record a contract
+  is in does not matter, so two consumers of a third service's contract are held to it too.
 - **An HTTP document binds its own host's releases, and a release whose code names one of its routes**, in the
   operations under that route. A route is read from a text that opens with its version, `v1/…`, and is not one the
   code maps, which it serves itself. One a caller puts together from smaller parts is not seen, nor is one that only a
