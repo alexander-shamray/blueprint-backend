@@ -115,6 +115,12 @@ PINS = [
     # Helm 4 changes what a chart renders to, so it is a decision and not a bump.
     Pin("Helm", ".github/workflows/helm.yml", HELM, newest_release("helm/helm", line=1)),
     Pin("Helm for the cluster run", ".github/workflows/cluster.yml", HELM, newest_release("helm/helm", line=1)),
+    Pin("Helm for the rollout", ".github/workflows/deploy.yml", HELM, newest_release("helm/helm", line=1)),
+    Pin(
+        "Prometheus for the cluster run",
+        "tools/cluster/rollout.py",
+        r"prom/prometheus:v(\d+\.\d+\.\d+)",
+        newest_release("prometheus/prometheus", line=1)),
     # The Kubernetes a chart is tried on is chosen; its patches are not.
     Pin(
         "k3s",
