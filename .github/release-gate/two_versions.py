@@ -24,6 +24,7 @@ UNITS = "deploy/compose/services"
 WALK = "deploy/compose/walk-an-order.sh"
 # How many orders are tried before one is caught between its placing and its despatch.
 CATCHES = 3
+UNFINISHED = "an order placed now does not reach its despatch"
 # By PATH, since Windows looks in System32 first and finds WSL's there.
 BASH = shutil.which("bash") or "bash"
 
@@ -114,7 +115,7 @@ class Stack:
 
     def walk(self) -> None:
         if subprocess.run([BASH, WALK], cwd=ROOT).returncode:
-            raise Broken("an order placed now does not reach its despatch")
+            raise Broken(UNFINISHED)
         self.settled()
 
     def carry(self, *, hosts_new: bool) -> None:
@@ -143,7 +144,7 @@ class Stack:
                 walking.wait()
             print(log.read_text(encoding="utf-8"), flush=True)
             if ended:
-                raise Broken("an order one version placed is not finished by the other")
+                raise Broken("an order one version placed is not finished by the other" if caught else UNFINISHED)
             if caught:
                 return self.settled()
         raise Broken(f"each of {CATCHES} orders was despatched before the hosts stopped, so none was carried over")
