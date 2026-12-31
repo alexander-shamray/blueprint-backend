@@ -285,6 +285,10 @@ class Shares(unittest.TestCase):
         self.assertEqual(self.taken(doomed, 5), {"images": 3, "cache": 2})
 
 
+# What a job's token is allowed in an hour (ADR-444).
+HOUR = 5000
+
+
 def log_of(owed, *before):
     """A job's log as GitHub returns it: a byte-order mark, an instant before every line, and a command's colours."""
     lines = [
@@ -295,7 +299,7 @@ def log_of(owed, *before):
     return "\ufeff" + "\r\n".join(f"2026-11-06T12:00:00.0000000Z {line}" for line in lines)
 
 
-def hour_with(left, limit=1000):
+def hour_with(left, limit=HOUR):
     """What rate_limit answers with that many of the hour's requests left."""
     core = {"limit": limit, "used": limit - left, "remaining": left, "reset": int(NOW.timestamp())}
     return {"resources": {"core": core}}
@@ -310,7 +314,7 @@ class Main(unittest.TestCase):
         # The event of each, a schedule's where this names none.
         self.events = []
         # What each read of the hour's requests answers, the last one from then on.
-        self.hour = [1000]
+        self.hour = [HOUR]
         self.paths = []
         self.asked = []
 
@@ -570,7 +574,7 @@ class Main(unittest.TestCase):
     def test_a_run_that_stood_down_hands_over_to_the_one_before_it(self):
         self.hour = [ghcr_prune.RUN_REQUESTS - 1]
         _, stood_down = self.run_main("--delete")
-        self.hour = [1000]
+        self.hour = [HOUR]
         code, out = self.run_over_the_cap(stood_down, log_of("4"))
         self.assertEqual(code, 1)
         self.assertIn("the run of run-1 found 4", out)
@@ -586,8 +590,8 @@ class Main(unittest.TestCase):
         self.hour = [950, 640]
         _, out = self.run_main("--delete")
         reset = ghcr_prune.stamp(NOW)
-        self.assertIn(f"the hour's requests at the start: 950 of 1,000 left, 50 used, reset at {reset}", out)
-        self.assertIn(f"the hour's requests before deleting: 640 of 1,000 left, 360 used, reset at {reset}", out)
+        self.assertIn(f"the hour's requests at the start: 950 of 5,000 left, 4,050 used, reset at {reset}", out)
+        self.assertIn(f"the hour's requests before deleting: 640 of 5,000 left, 4,360 used, reset at {reset}", out)
 
     def test_a_run_deletes_no_more_than_the_hour_has_left_above_the_reserve(self):
         for left, deletions in ((ghcr_prune.RESERVE + 2, 2), (ghcr_prune.RESERVE - 1, 0)):
@@ -598,7 +602,7 @@ class Main(unittest.TestCase):
                 self.assertEqual((code, len(self.deleted)), (0, deletions))
                 self.assertIn(f"{deletions} deletions at most", out)
 
-    def test_several_runs_in_one_hour_never_spend_it(self):
+    def test_several_runs_in_one_hour_delete_and_never_spend_it(self):
         spent = 0
         fetch, taken = self.fetch, 0
         self.versions = [version(f"v{n}") for n in range(2000)]
@@ -606,7 +610,7 @@ class Main(unittest.TestCase):
         def counted(path):
             nonlocal spent
             if path == "rate_limit":
-                return hour_with(1000 - spent)
+                return hour_with(HOUR - spent)
             # Each listing page stands for the hundred a real run reads.
             spent += 100 if "/versions" in path else 1
             return fetch(path)
@@ -617,10 +621,14 @@ class Main(unittest.TestCase):
             taken += 1
 
         self.fetch = counted
-        for _ in range(5):
+        after = []
+        for _ in range(20):
             self.assertEqual(self.run_main("--delete", delete=delete)[0], 0)
-            self.assertLess(spent, 1000)
-        self.assertEqual(taken, ghcr_prune.MAX_DELETES)
+            self.assertLess(spent, HOUR)
+            after.append(taken)
+        self.assertEqual(after[:2], [ghcr_prune.MAX_DELETES, 2 * ghcr_prune.MAX_DELETES])
+        # The last runs found too little left and stood down.
+        self.assertEqual(after[-2], after[-1])
 
     def test_a_report_never_asks_what_the_hour_has_left(self):
         self.run_main()
