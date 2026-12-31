@@ -32,7 +32,8 @@ runs over every one that is left, another service's own included. CI removes Inv
 so `PENDING` is empty, and then every service but the template together. This record is otherwise unchanged.
 
 **Amended by [ADR-446](ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)**:
-the tool no longer refuses Catalog, whose removal leaves the scaffold its template.
+the tool no longer refuses Catalog, whose removal leaves the scaffold its template. CI removes it alone too, and its
+last case removes every service.
 
 ---
 

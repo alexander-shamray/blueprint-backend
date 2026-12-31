@@ -26,7 +26,7 @@ projects reads the services from the tree. `PENDING` is empty, and `removal-buil
 but the template together.
 
 **Amended by [ADR-446](ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)**: the
-tool removes the template too, so the last case removes every service, and `PENDING` holds Catalog's removal alone.
+tool removes the template too, so CI removes it alone as well, and the last case removes every service.
 
 ---
 
