@@ -16,8 +16,7 @@ using static Ordering.Application.Tests.OrderFulfilmentSagaHarness;
 namespace Ordering.Application.Tests;
 
 /// <summary>§9.6's saga carrying decisions out: the row an event is for, the queues, the timers and the end.</summary>
-/// <remarks>What is to be done is asked of <see cref="OrderFulfilmentDecisions"/>, whose own answers are not judged
-/// here (ADR-442).</remarks>
+/// <remarks>What is to be done is asked of <see cref="OrderFulfilmentDecisions"/> (ADR-442).</remarks>
 [Collection(nameof(OrderFulfilmentSagaCollection))]
 public class OrderFulfilmentSagaCarryingOutTests
 {
