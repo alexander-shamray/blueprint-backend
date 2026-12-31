@@ -24,10 +24,11 @@ RECORDS = {
     "Payments": (
         "SELECT CONCAT('payment ', OrderId, ' ', Sequence, ' ', Status, ' ', Amount, ' ', CapturedAmount) "
         "FROM payments.PaymentIntents",)}
-# The broker's own count (deploy/compose/rabbitmq/UPGRADE.md), of the one exchange that holds the saga's timers.
+# The broker's own count (deploy/compose/rabbitmq/UPGRADE.md), of the one exchange that holds the saga's timers. A pair,
+# since Erlang prints a list of small numbers as text.
 SAGA_TIMERS = "ordering-fulfilment-saga_delay"
-HELD = ("[rabbit_delayed_message:messages_delayed(E) || E <- rabbit_exchange:list(<<\"/\">>), "
-        f"element(4, element(2, E)) =:= <<\"{SAGA_TIMERS}\">>].")
+HELD = ("Held = [rabbit_delayed_message:messages_delayed(E) || E <- rabbit_exchange:list(<<\"/\">>), "
+        f"element(4, element(2, E)) =:= <<\"{SAGA_TIMERS}\">>], {{length(Held), lists:sum(Held)}}.")
 # When a confirmed order's shorter timers go off after it is placed, OrderFulfilmentSaga's delays; the despatch one runs
 # for three days. LAG_SECONDS is how much later than the order itself the last of them may be armed.
 SHORT_TIMERS = (300, 600, 900)
@@ -59,7 +60,7 @@ def records() -> set[str]:
 def timers() -> int:
     """How many timers the broker holds for the sagas."""
     said = kubectl("-n", "stores", "exec", "deployment/rabbitmq", "--", "rabbitmqctl", "eval", HELD)
-    if (count := re.fullmatch(r"\[(\d+)\]", said.strip())) is None:
+    if (count := re.fullmatch(r"\{1,(\d+)\}", said.strip())) is None:
         raise ClusterError(f"the broker names no one exchange {SAGA_TIMERS}: {said.strip()}")
     return int(count[1])
 
