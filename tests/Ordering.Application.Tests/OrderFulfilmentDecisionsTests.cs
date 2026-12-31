@@ -137,6 +137,44 @@ public sealed class OrderFulfilmentDecisionsTests
 
     [Theory]
     [MemberData(nameof(Answers))]
+    [Covers("AwaitingPayment", "StockReserved")]
+    [Covers("AwaitingPayment", "PaymentAttemptEnded")]
+    [Covers("AwaitingPayment", "OrderPriceProposed")]
+    [Covers("AwaitingPayment", "OrderRepriced")]
+    [Covers("AwaitingPayment", "PaymentEndTimeout.Received")]
+    [Covers("AwaitingPayment", "PriceTimeout.Received")]
+    [Covers("EndingPayment", "StockReserved")]
+    [Covers("EndingPayment", "OrderPriceHoldExtended")]
+    [Covers("EndingPayment", "OrderPricesMoved")]
+    [Covers("EndingPayment", "OrderPriceProposed")]
+    [Covers("EndingPayment", "OrderRepriced")]
+    [Covers("EndingPayment", "PaymentTimeout.Received")]
+    [Covers("EndingPayment", "PriceTimeout.Received")]
+    [Covers("AwaitingPrice", "StockReserved")]
+    [Covers("AwaitingPrice", "OrderPriceHoldExtended")]
+    [Covers("AwaitingPrice", "OrderPricesMoved")]
+    [Covers("AwaitingPrice", "PaymentAttemptEnded")]
+    [Covers("AwaitingPrice", "PaymentTimeout.Received")]
+    [Covers("AwaitingPrice", "PaymentEndTimeout.Received")]
+    [Covers("AwaitingConfirmation", "StockReserved")]
+    [Covers("AwaitingConfirmation", "OrderPriceHoldExtended")]
+    [Covers("AwaitingConfirmation", "OrderPricesMoved")]
+    [Covers("AwaitingConfirmation", "OrderPriceProposed")]
+    [Covers("AwaitingConfirmation", "OrderRepriced")]
+    [Covers("AwaitingConfirmation", "PaymentAttemptEnded")]
+    [Covers("Confirmed", "OrderConfirmed")]
+    [Covers("Confirmed", "StockReserved")]
+    [Covers("Confirmed", "OrderPriceHoldExtended")]
+    [Covers("Confirmed", "OrderPricesMoved")]
+    [Covers("Confirmed", "OrderPriceProposed")]
+    [Covers("Confirmed", "OrderRepriced")]
+    [Covers("Confirmed", "PaymentAttemptEnded")]
+    [Covers("Compensating", "OrderPriceHoldExtended")]
+    [Covers("Compensating", "OrderPricesMoved")]
+    [Covers("Compensating", "OrderPriceProposed")]
+    [Covers("Compensating", "OrderRepriced")]
+    [Covers("Compensating", "PaymentEndTimeout.Received")]
+    [Covers("Compensating", "PriceTimeout.Received")]
     public void An_event_that_is_not_taken_changes_nothing(string stage, string[] taken, string[] ignored)
     {
         OrderFulfilment order = At(Enum.Parse<FulfilmentStage>(stage));
@@ -176,6 +214,25 @@ public sealed class OrderFulfilmentDecisionsTests
         ReserveStock reserve = send.Command.ShouldBeOfType<ReserveStock>();
         reserve.OrderId.ShouldBe(Order);
         reserve.Lines.ShouldBe([new StockLine(SagaContracts.Product, 1.25m)]);
+    }
+
+    [Fact]
+    public void A_line_that_names_its_location_is_reserved_there()
+    {
+        var location = Guid.Parse("0b6a1e2d-3c40-4c53-9a2f-6f0b1f7e0d4f");
+        OrderPlaced placed = SagaContracts.OrderPlaced(Order, OrderFulfilmentSagaHarness.Customer);
+
+        Decide(
+            new() { OrderId = Order, Stage = FulfilmentStage.Initial },
+            placed with { Lines = [placed.Lines[0] with { LocationId = location }] })
+            .Effects[1]
+            .ShouldBeOfType<SendCommand>()
+            .Command
+            .ShouldBeOfType<ReserveStock>()
+            .Lines
+            .ShouldHaveSingleItem()
+            .LocationId
+            .ShouldBe(location);
     }
 
     [Fact]
@@ -245,6 +302,7 @@ public sealed class OrderFulfilmentDecisionsTests
     [InlineData("EndingPayment", FulfilmentTimer.PaymentEnd)]
     [InlineData("AwaitingPrice", FulfilmentTimer.Price)]
     [InlineData("AwaitingConfirmation", FulfilmentTimer.Confirmation)]
+    [Covers("AwaitingConfirmation", "OrderCancelled")]
     public void A_cancellation_before_the_order_is_confirmed_gives_the_stock_back(string stage, FulfilmentTimer waited)
     {
         OrderFulfilment order = At(Enum.Parse<FulfilmentStage>(stage)) with { PaymentVerdictOutstanding = true };
@@ -255,6 +313,24 @@ public sealed class OrderFulfilmentDecisionsTests
             new DisarmTimer(waited),
             ReleaseTheStock,
             ArmRelease);
+    }
+
+    [Theory]
+    [InlineData("AwaitingStock", CancelReasons.OutOfStock)]
+    [InlineData("AwaitingPayment", CancelReasons.OutOfStock)]
+    [InlineData("EndingPayment", CancelReasons.OutOfStock)]
+    [InlineData("AwaitingPrice", CancelReasons.PriceDeclined)]
+    [InlineData("AwaitingPrice", CancelReasons.PriceUnanswered)]
+    [InlineData("AwaitingConfirmation", CancelReasons.OutOfStock)]
+    public void A_cancellations_own_reason_is_the_one_the_order_ends_with(string stage, string reason)
+    {
+        FulfilmentDecision cancelled = Decide(
+            At(Enum.Parse<FulfilmentStage>(stage)),
+            SagaContracts.OrderCancelled(Order, OrderFulfilmentSagaHarness.Customer, reason));
+
+        cancelled.Order.CancelReason.ShouldBe(reason);
+        Decide(cancelled.Order, All["StockReleased"]).Effects.ShouldContain(Cancel(reason));
+        Decide(cancelled.Order, All["ReleaseTimeout.Received"]).Effects.ShouldContain(Cancel(reason));
     }
 
     [Theory]
@@ -285,6 +361,12 @@ public sealed class OrderFulfilmentDecisionsTests
     [InlineData("AwaitingPrice")]
     [InlineData("AwaitingConfirmation")]
     [InlineData("Confirmed")]
+    [Covers("AwaitingStock", "StockReleased")]
+    [Covers("AwaitingPayment", "StockReleased")]
+    [Covers("EndingPayment", "StockReleased")]
+    [Covers("AwaitingPrice", "StockReleased")]
+    [Covers("AwaitingConfirmation", "StockReleased")]
+    [Covers("Confirmed", "StockReleased")]
     public void A_release_nobody_asked_for_is_remembered_as_a_cancellation(string stage)
     {
         OrderFulfilment order = At(Enum.Parse<FulfilmentStage>(stage));
@@ -300,13 +382,13 @@ public sealed class OrderFulfilmentDecisionsTests
         OrderFulfilment order = At(Enum.Parse<FulfilmentStage>(stage)) with { PaymentVerdictOutstanding = true };
 
         ShouldDo(
-            Decide(order, All["PaymentAuthorised"]),
+            Decide(order, SagaContracts.PaymentAuthorised(Order, "psp-ref") with { Amount = 142.98m }),
             Entered(order, FulfilmentStage.AwaitingConfirmation) with { PaymentVerdictOutstanding = false },
             new DisarmTimer(FulfilmentTimer.Payment),
             new DisarmTimer(FulfilmentTimer.PaymentEnd),
             new SendCommand(
                 FulfilmentService.Ordering,
-                new ConfirmOrder(Order, "psp-ref") { HeldAmount = SagaContracts.Total }),
+                new ConfirmOrder(Order, "psp-ref") { HeldAmount = 142.98m }),
             new ArmTimer(FulfilmentTimer.Confirmation, Delays.Confirmation));
     }
 
@@ -330,6 +412,7 @@ public sealed class OrderFulfilmentDecisionsTests
     [Theory]
     [InlineData("AwaitingPayment")]
     [InlineData("EndingPayment")]
+    [Covers("EndingPayment", "PaymentDeclined")]
     public void A_decline_gives_the_stock_back(string stage)
     {
         OrderFulfilment order = At(Enum.Parse<FulfilmentStage>(stage)) with { PaymentVerdictOutstanding = true };
@@ -526,6 +609,31 @@ public sealed class OrderFulfilmentDecisionsTests
     }
 
     [Fact]
+    public void A_later_attempt_is_asked_about_ended_and_followed_as_the_first_is()
+    {
+        OrderFulfilment held = Held() with { PaymentAttempt = 2 };
+
+        Decide(held, new TimerRanOut(FulfilmentTimer.Payment, HeldUntil))
+            .Effects
+            .ShouldContain(new SendCommand(FulfilmentService.Ordering, new CheckHeldPrices(Order, 2)));
+        Decide(held with { PriceCheckPending = true }, SagaContracts.OrderPricesMoved(Order, attempt: 2))
+            .Effects
+            .ShouldContain(new SendCommand(FulfilmentService.Payments, new EndPaymentAttempt(Order, 2)));
+        Decide(Ending() with { PaymentAttempt = 2 }, SagaContracts.PaymentAttemptEnded(Order, attempt: 2))
+            .Effects
+            .ShouldContain(new SendCommand(FulfilmentService.Ordering, new RepriceOrder(Order, 3)));
+
+        OrderFulfilment pricing = Pricing() with { PaymentAttempt = 2 };
+
+        Decide(pricing, new TimerRanOut(FulfilmentTimer.Price, Limit))
+            .Effects
+            .ShouldContain(new SendCommand(FulfilmentService.Ordering, new ExpirePriceWait(Order, 2)));
+        Decide(pricing, SagaContracts.OrderRepriced(Order, HeldUntil, attempt: 3))
+            .Effects
+            .ShouldContain(AuthoriseAttempt(SagaContracts.RepricedAuthorisation, 3));
+    }
+
+    [Fact]
     public void An_attempt_nobody_ended_in_time_is_a_timeout_and_its_verdict_stays_owed()
     {
         OrderFulfilment order = Ending();
@@ -648,6 +756,7 @@ public sealed class OrderFulfilmentDecisionsTests
     [Theory]
     [InlineData("AwaitingConfirmation", FulfilmentTimer.Confirmation)]
     [InlineData("Confirmed", FulfilmentTimer.Despatch)]
+    [Covers("AwaitingConfirmation", "ShipmentDispatched")]
     public void A_despatch_ships_the_order_and_ends(string stage, FulfilmentTimer waited)
     {
         OrderFulfilment order = At(Enum.Parse<FulfilmentStage>(stage));
@@ -708,6 +817,7 @@ public sealed class OrderFulfilmentDecisionsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Covers("Compensating", "PaymentTimeout.Received")]
     public void A_verdict_while_compensating_ends_it_once_the_stock_has_settled(bool settled)
     {
         OrderFulfilment order = At(FulfilmentStage.Compensating) with
@@ -726,9 +836,15 @@ public sealed class OrderFulfilmentDecisionsTests
         ShouldDo(Decide(order, All["PaymentDeclined"]), heard, [disarm, .. end]);
         ShouldDo(Decide(order, All["PaymentAttemptEnded"]), heard, [disarm, .. end]);
         ShouldDo(Decide(order, All["PaymentTimeout.Received"]), heard, end);
+        ShouldDo(
+            Decide(order with { PaymentWaitEndsAt = Now }, new TimerRanOut(FulfilmentTimer.Payment, Now)),
+            heard with { PaymentWaitEndsAt = Now },
+            end);
     }
 
     [Fact]
+    [Covers("Compensating", "OrderConfirmed")]
+    [Covers("Compensating", "ShipmentDispatched")]
     public void Word_of_the_order_while_compensating_is_passed_on_and_the_wait_goes_on()
     {
         OrderFulfilment order = At(FulfilmentStage.Compensating);
