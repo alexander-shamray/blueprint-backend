@@ -115,6 +115,16 @@ def pods(listed: dict) -> list[Pod]:
     return list(found.values())
 
 
+def unready(deployed: dict, running: list[Pod]) -> set[str]:
+    """The Deployments with no ready pod, by the label `pods` knows a workload by."""
+    wanted = set()
+    for item in deployed["items"]:
+        labels = item["spec"]["template"]["metadata"]["labels"]
+        if item["metadata"]["namespace"] in NAMESPACES:
+            wanted.add(f"{item['metadata']['namespace']}/{labels.get('app.kubernetes.io/name') or labels.get('app')}")
+    return wanted - set(map(str, running))
+
+
 def script(targets: Iterable[Target]) -> str:
     """Dials side by side, so that a pod whose every dial is refused takes one dial's time."""
     dials = [
@@ -199,9 +209,10 @@ def check(image: str, releases: Iterable[str]) -> None:
     for namespace in ("commerce", "stores"):
         kubectl("-n", namespace, "wait", "--for=condition=Ready", f"pod/{STRANGER}", "--timeout=60s")
     policies = json.loads(kubectl("get", "networkpolicies", "-A", "-o", "json"))["items"]
+    deployed = json.loads(kubectl("get", "deployments", "-A", "-o", "json"))
     running = pods(json.loads(kubectl("get", "pods", "-A", "-o", "json")))
-    if missing := set(releases) - {pod.workload for pod in running if pod.namespace == "commerce"}:
-        raise ClusterError(f"no ready pod to dial from: {sorted(missing)}")
+    if missing := unready(deployed, running) | {f"commerce/{each}" for each in releases} - set(map(str, running)):
+        raise ClusterError(f"no ready pod to dial, so no refusal would mean anything: {sorted(missing)}")
     api = kubectl("-n", "default", "get", "service/kubernetes", "-o", "jsonpath={.spec.clusterIP}")
     targets = [Target(pod, pod.address, port) for pod in running for port in pod.ports]
     targets.append(Target(None, api, ("https", 443)))
