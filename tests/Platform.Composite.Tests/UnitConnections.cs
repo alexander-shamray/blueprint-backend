@@ -4,7 +4,6 @@ using Common.Infrastructure.Transport;
 using Common.TestSupport;
 using Web.Bff.Migrator;
 using Web.Bff.Persistence;
-using CatalogFixture = Catalog.TestSupport.ServiceFixture;
 
 namespace Platform.Composite.Tests;
 
@@ -80,8 +79,8 @@ public static partial class UnitConnections
         string support = $"{database}.TestSupport";
 
         return Type
-            .GetType($"{support}.{typeof(CatalogFixture).Name}, {support}", throwOnError: false)
-            ?.GetMethod(nameof(CatalogFixture.RunMigratorAsync), [typeof(string), typeof(string)])
+            .GetType($"{support}.ServiceFixture, {support}", throwOnError: false)
+            ?.GetMethod("RunMigratorAsync", [typeof(string), typeof(string)])
             ?.CreateDelegate<Func<string?, string?, Task<int>>>();
     }
 

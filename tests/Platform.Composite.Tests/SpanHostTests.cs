@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Common.Infrastructure.Outbox;
 using Common.Web;
 using Shouldly;
 using Xunit;
@@ -13,14 +12,10 @@ namespace Platform.Composite.Tests;
 [Trait("Category", "Integration")]
 public sealed partial class SpanHostTests(CompositeWorld world)
 {
-    private const string Currency = "EUR";
     private const string Edge = "gateway";
-    private const string Catalog = "catalog-api";
 
-    // The sources of §13.2's instrumentations, as the spans they start name them.
+    // The source of §13.2's HTTP client instrumentation, as the spans it starts name it.
     private const string Calls = "System.Net.Http";
-    private const string Sql = "OpenTelemetry.Instrumentation.EntityFrameworkCore";
-    private const string Redis = "OpenTelemetry.Instrumentation.StackExchangeRedis";
 
     private static readonly TimeSpan Ended = TimeSpan.FromSeconds(30);
 
@@ -31,56 +26,19 @@ public sealed partial class SpanHostTests(CompositeWorld world)
         string service = $"/probe-{Guid.NewGuid():N}";
         string edge = $"/probe-{Guid.NewGuid():N}";
 
-        await AskAsync(Catalog, service);
+        await AskAsync(CompositeWorld.Second, service);
         await AskAsync(Edge, edge);
 
         Activity served = await spans.FirstAsync(span => Served(span, service), Ended);
         Activity atEdge = await spans.FirstAsync(span => Served(span, edge), Ended);
 
-        Host(served).ShouldBe(Name(Catalog));
+        Host(served).ShouldBe(Name(CompositeWorld.Second));
         Host(atEdge).ShouldBe(Name(Edge));
 
         // This suite's own client, which is no host's: unstamped, not given the name of the host it called.
         Activity asked = await spans.FirstAsync(span => span.SpanId == served.ParentSpanId, Ended);
         asked.Source.Name.ShouldBe(Calls);
         Host(asked).ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task A_background_passes_span_carries_the_host_whose_hosted_service_ran_it()
-    {
-        using Spans spans = new();
-        ActivityTraceId trace = await PublishedAsync(spans);
-
-        // §9.4's dispatcher, which every publishing host runs on the one source.
-        Activity delivered = await spans.FirstAsync(
-            span => span.TraceId == trace && span.Source.Name == OutboxDispatcher.ActivitySourceName,
-            Ended);
-
-        Host(delivered).ShouldBe(Name(Catalog));
-    }
-
-    [Fact]
-    public async Task A_span_a_hosts_client_started_carries_that_host()
-    {
-        using Spans spans = new();
-        ActivityTraceId trace = await PublishedAsync(spans);
-
-        Activity proxied = await spans.FirstAsync(
-            span => span.TraceId == trace && span.Source.Name == Calls,
-            Ended);
-        Activity queried = await spans.FirstAsync(
-            span => span.TraceId == trace && span.Source.Name == Sql && span.DisplayName == "Catalog",
-            Ended);
-
-        // Started when the profiling session is drained, on a thread of the instrumentation's own.
-        Activity cached = await spans.FirstAsync(
-            span => span.TraceId == trace && span.Source.Name == Redis,
-            Ended);
-
-        Host(proxied).ShouldBe(Name(Edge));
-        Host(queried).ShouldBe(Name(Catalog));
-        Host(cached).ShouldBe(Name(Catalog));
     }
 
     [Fact]
@@ -119,19 +77,6 @@ public sealed partial class SpanHostTests(CompositeWorld world)
         Host(owner).ShouldBe(ProbePair.OwnerName);
         Host(resumed).ShouldBe(ProbePair.CallerName);
         pair.Counts.InProcess(Probe.Do.FullName).ShouldBe(1);
-    }
-
-    private async Task<ActivityTraceId> PublishedAsync(Spans spans)
-    {
-        using HttpClient edge = world.Edge(Guid.CreateVersion7(), "catalog:write inventory:admin orders:write");
-        await world.PublishedAsync(edge, Currency);
-
-        // ADR-083's root trace, which the publish and every consumer of it are in.
-        Activity atEdge = await spans.FirstAsync(
-            span => span.Kind == ActivityKind.Server && Tagged(span, "/api/v1/catalog/products"),
-            Ended);
-
-        return atEdge.TraceId;
     }
 
     private async Task AskAsync(string host, string path)

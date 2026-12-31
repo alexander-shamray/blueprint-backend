@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -31,9 +30,6 @@ using Testcontainers.Redis;
 using WireMock.Server;
 using WireMock.Settings;
 using Xunit;
-using CatalogApiFactory = Catalog.TestSupport.CatalogApiFactory;
-using FakeProductImageStore = Catalog.TestSupport.FakeProductImageStore;
-using TestAuthHandler = Catalog.TestSupport.TestAuthHandler;
 
 namespace Platform.Composite.Tests;
 
@@ -61,9 +57,11 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     /// <summary>The service a suite runs beside the gateway in a second composite host.</summary>
     /// <remarks>One that holds no queue, so the world's own hosts are the only consumers. A tree without it
-    /// (ADR-439) has Catalog's, whose one queue is fed by Inventory and awaited by no suite here.</remarks>
+    /// (ADR-439) has Catalog's, whose one queue is fed by Inventory and awaited by no suite here, or else the
+    /// BFF, whose queues nothing feeds once Catalog is gone.</remarks>
     public static string Second { get; } =
-        HostTable.All.Any(row => row.Key == "notifications-api") ? "notifications-api" : "catalog-api";
+        new[] { "notifications-api", "catalog-api", "web-bff" }
+            .First(host => HostTable.All.Any(row => row.Key == host));
 
     /// <summary>The issuer every host's JWT scheme trusts in this suite.</summary>
     public static TestIssuer Issuer { get; } = new();
@@ -261,7 +259,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             configuration,
             [
                 "--environment=Development",
-                $"--{AuthenticationExtensions.AuthorityKey}={CatalogApiFactory.UnreachableAuthority}"
+                $"--{AuthenticationExtensions.AuthorityKey}={UnreachableAuthority}"
             ],
             (host, registrations) =>
             {
@@ -303,8 +301,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         int port = HealthProbe.PortOf(CompositeHost.EndpointsOf(Running, "gateway"))!.Value;
 
         HttpClient client = new() { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
-        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString("D"));
-        client.DefaultRequestHeaders.Add(TestAuthHandler.PermissionsHeader, permissions);
+        client.DefaultRequestHeaders.Add(TestPrincipal.UserHeader, user.ToString("D"));
+        client.DefaultRequestHeaders.Add(TestPrincipal.PermissionsHeader, permissions);
         client.DefaultRequestHeaders.Add(TestPrincipal.ClientHeader, BuyerClient);
         client.DefaultRequestHeaders.Add(HeaderNames.Authorization, BuyerToken(user));
 
@@ -313,6 +311,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     /// <summary>A client of the BFF's to Notifications with no credential handler, which sends no token.</summary>
     public const string BareDevices = "notifications-devices-bare";
+
+    // .invalid never resolves (RFC 2606), so a host that asked it would fail and not reach a real one.
+    private const string UnreachableAuthority = "https://identity.invalid/realms/test";
 
     // The policy scheme that chooses between §12.4's and §11.3's by what a request carries.
     private const string EitherScheme = "TestOrToken";
@@ -330,7 +331,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         await using AsyncServiceScope scope = bff.Services.CreateAsyncScope();
 
         DefaultHttpContext request = new() { RequestServices = scope.ServiceProvider };
-        request.Request.Headers[TestAuthHandler.UserHeader] = buyer.ToString("D");
+        request.Request.Headers[TestPrincipal.UserHeader] = buyer.ToString("D");
         request.Request.Headers[TestPrincipal.ClientHeader] = BuyerClient;
         request.Request.Headers.Authorization = BuyerToken(buyer);
         request.User = TestPrincipal.Read(request.Request.Headers)!;
@@ -348,25 +349,14 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     }
 
     /// <summary>Publishes a product, with stock and with its price in Ordering (ADR-036) where the tree has
-    /// those services.</summary>
+    /// those services. A tree without Catalog has the id alone.</summary>
     public async Task<Guid> PublishedAsync(HttpClient edge, string currency)
     {
         ArgumentNullException.ThrowIfNull(edge);
-        CancellationToken ct = TestContext.Current.CancellationToken;
 
-        HttpResponseMessage published = await edge.PostAsJsonAsync(
-            "/api/v1/catalog/products",
-            new
-            {
-                commandId = Guid.CreateVersion7(),
-                name = "Walnut desk lamp",
-                imageKey = (string?)null,
-                amount = 19.90m,
-                currency
-            },
-            ct);
-        published.EnsureSuccessStatusCode();
-        Guid product = await published.Content.ReadFromJsonAsync<Guid>(ct);
+        List<Func<HttpClient, string, Task<Guid>>> publishes = [];
+        AddPublish(publishes);
+        Guid product = publishes is [{ } publish] ? await publish(edge, currency) : Guid.CreateVersion7();
 
         List<Func<HttpClient, Guid, Task>> follows = [];
         AddStock(follows);
@@ -421,13 +411,13 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         services
             .AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, TestPrincipal>(TestAuthHandler.SchemeName, _ => { })
+            .AddScheme<AuthenticationSchemeOptions, TestPrincipal>(TestPrincipal.SchemeName, _ => { })
             .AddPolicyScheme(
                 EitherScheme,
                 displayName: null,
                 either => either.ForwardDefaultSelector = request =>
-                    request.Request.Headers.ContainsKey(TestAuthHandler.UserHeader)
-                        ? TestAuthHandler.SchemeName
+                    request.Request.Headers.ContainsKey(TestPrincipal.UserHeader)
+                        ? TestPrincipal.SchemeName
                         : JwtBearerDefaults.AuthenticationScheme);
 
         if (!Callers.Contains(host))
@@ -474,19 +464,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             yield return (unit.Host, $"ConnectionStrings:{unit.Name}", value);
         }
 
-        foreach (string host in new[] { "catalog-api", "web-bff" })
-        {
-            // ADR-106's store, which both validate at start; nothing here stores or signs an image.
-            yield return (host, "ProductImages:Store:Endpoint", "https://store.invalid");
-            yield return (host, "ProductImages:Store:Bucket", "images");
-            yield return (host, "ProductImages:Store:Region", "us-east-1");
-            yield return (host, "ProductImages:Store:AccessKey", "not-a-real-key");
-            yield return (host, "ProductImages:Store:SecretKey", NotASecret);
-        }
-
-        yield return ("catalog-api", "ProductImages:Store:PublicBaseUrl", FakeProductImageStore.PublicBase);
-
-        List<(string Host, string Key, string Value)> owned = [];
+        List<(string Host, string Key, string Value)> owned = [.. ImageStore("web-bff")];
+        AddCatalog(owned);
         AddPayments(owned);
         AddShipping(owned);
         AddReceipts(owned);
@@ -506,6 +485,16 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         yield return ("gateway", "Ingress:Enabled", "false");
     }
+
+    // ADR-106's store, which a host that names it validates at start; nothing here stores or signs an image.
+    private static IEnumerable<(string Host, string Key, string Value)> ImageStore(string host) =>
+    [
+        (host, "ProductImages:Store:Endpoint", "https://store.invalid"),
+        (host, "ProductImages:Store:Bucket", "images"),
+        (host, "ProductImages:Store:Region", "us-east-1"),
+        (host, "ProductImages:Store:AccessKey", "not-a-real-key"),
+        (host, "ProductImages:Store:SecretKey", NotASecret)
+    ];
 
     private const string NotASecret = "not-a-real-secret";
 
@@ -527,6 +516,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     // Each implemented in the file named after its service, which tools/remove-service deletes with the service: a
     // call to a partial method with no body compiles to nothing (ADR-439).
+    static partial void AddCatalog(List<(string Host, string Key, string Value)> settings);
+
     partial void AddPayments(List<(string Host, string Key, string Value)> settings);
 
     partial void AddShipping(List<(string Host, string Key, string Value)> settings);
@@ -538,6 +529,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     partial void AddNotifications(List<(string Host, string Key, string Value)> settings);
 
     partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers);
+
+    // How a product is published, which only Catalog does.
+    static partial void AddPublish(List<Func<HttpClient, string, Task<Guid>>> publishes);
 
     // What follows a published product: its stock in Inventory, and its price reaching Ordering.
     static partial void AddStock(List<Func<HttpClient, Guid, Task>> follows);
@@ -594,6 +588,9 @@ public sealed class TestPrincipal(
     UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
+    public const string SchemeName = "Test";
+    public const string UserHeader = "X-Test-User";
+    public const string PermissionsHeader = "X-Test-Permissions";
     public const string ClientHeader = "X-Test-Client";
 
     /// <summary>The claim Notifications reads the client from.</summary>
@@ -604,14 +601,14 @@ public sealed class TestPrincipal(
     {
         ArgumentNullException.ThrowIfNull(headers);
 
-        if (!headers.TryGetValue(TestAuthHandler.UserHeader, out StringValues user))
+        if (!headers.TryGetValue(UserHeader, out StringValues user))
             return null;
 
         List<Claim> claims = [new(ClaimTypes.NameIdentifier, user.ToString())];
         if (headers.TryGetValue(ClientHeader, out StringValues client))
             claims.Add(new Claim(ClientClaim, client.ToString()));
 
-        if (headers.TryGetValue(TestAuthHandler.PermissionsHeader, out StringValues granted))
+        if (headers.TryGetValue(PermissionsHeader, out StringValues granted))
         {
             claims.AddRange(
                 granted
@@ -620,13 +617,13 @@ public sealed class TestPrincipal(
                     .Select(permission => new Claim(PermissionClaim.Type, permission)));
         }
 
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, TestAuthHandler.SchemeName));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
     }
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
         Task.FromResult(
             Read(Request.Headers) is { } principal
-                ? AuthenticateResult.Success(new AuthenticationTicket(principal, TestAuthHandler.SchemeName))
+                ? AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName))
                 : AuthenticateResult.NoResult());
 }
 

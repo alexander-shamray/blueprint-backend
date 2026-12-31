@@ -1,4 +1,4 @@
-// Removed with: Ordering
+// Removed with: Catalog, Ordering
 using System.Diagnostics;
 using Shouldly;
 using Xunit;

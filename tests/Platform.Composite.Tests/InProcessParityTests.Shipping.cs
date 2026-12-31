@@ -1,4 +1,4 @@
-// Removed with: Ordering
+// Removed with: Catalog, Ordering
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Shipping.Application.Addresses;
