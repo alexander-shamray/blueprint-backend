@@ -41,6 +41,10 @@ whose cap only the schedule spent without a person asking, and
 [ADR-414](ADR-414-a-prune-behind-its-cap-fails-only-where-its-backlog-has-grown-over-two-days-3186-amending-adr-391.md),
 whose earlier figure was a scheduled run's.
 
+**Amended by
+[ADR-444](ADR-444-the-job-tokens-share-5000-requests-an-hour-so-several-prunes-may-work-in-one-3014-amending-adr-432.md)**:
+the job tokens share 5,000 requests an hour, so several runs in one hour may do work.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

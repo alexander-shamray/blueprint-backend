@@ -37,7 +37,7 @@ CONFORMANCE_SUFFIX = "-conformance"
 KEEP_NEWEST = 10
 # What one bad run can do. Raising it is the owner's trade-off, and a backlog that grows past it fails (ADR-414).
 MAX_DELETES = 400
-# What a deleting run asks to find of the hour's requests before it starts: about 310 of them list the versions. The
+# What a deleting run asks to find of the hour's requests before it starts, which covers its listing (ADR-444). The
 # reserve is what its deletions leave, for the comparison after them and for the other jobs' tokens (ADR-432).
 RUN_REQUESTS = 600
 RESERVE = 100
