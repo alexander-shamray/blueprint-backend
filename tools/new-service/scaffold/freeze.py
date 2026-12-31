@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
-from scaffold import TEMPLATE, ScaffoldError, read, restore
+from scaffold import TEMPLATE, WORKER_HOST, Names, ScaffoldError, read, restore
 from scaffold.render import (
     COMPOSE_DIR,
     COMPOSE_TEMPLATE_UNIT,
     MIGRATION_LABELS,
     classify,
+    render_projects,
+    render_service_compose,
     template_broker_permission,
     template_environment,
     template_redis_user,
@@ -18,6 +21,7 @@ from scaffold.render import (
 from scaffold.template import SHARED, kept_as
 from scaffold.verify import SCAN_ALLOW_LIST, allow_list_trees, load_scan_gate
 
+PROBE = "Probe"
 HEADING = f"# --- The template {TEMPLATE} left behind, kept by tools/remove-service "
 
 
@@ -32,7 +36,24 @@ def freeze(repo_root: Path) -> dict[str, str]:
         "redis": template_redis_user(repo_root),
     }
     kept[SHARED] = json.dumps(entries, indent=2, ensure_ascii=False) + "\n"
+    prove(kept)
     return kept
+
+
+def prove(kept: dict[str, str]) -> None:
+    """Render every shape from the kept files alone, so a template that no longer renders refuses the removal."""
+    with tempfile.TemporaryDirectory(prefix="scaffold-template-") as directory:
+        root = Path(directory)
+        for relative, text in kept.items():
+            (root / relative).parent.mkdir(parents=True, exist_ok=True)
+            (root / relative).write_bytes(text.encode("utf-8"))
+        for names, port in (
+            (Names(PROBE), 5199),
+            (Names(PROBE, WORKER_HOST), None),
+            (Names(PROBE, WORKER_HOST, pure_consumer=True), None),
+        ):
+            render_projects(root, names, "20260101000000", MIGRATION_LABELS)
+            render_service_compose(root, names, port)
 
 
 def allowed(repo_root: Path, kept: dict[str, str]) -> tuple[str, list[str]] | None:
