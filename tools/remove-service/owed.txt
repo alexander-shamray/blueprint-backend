@@ -15,9 +15,6 @@ deploy/compose/keycloak/ | BFF
 deploy/compose/rabbitmq/ | contracts
 deploy/compose/services/web-bff.yml | BFF
 deploy/helm/ | charts
-deploy/observability/README.md | load runs
-deploy/observability/slo/ | load runs
-deploy/observability/stress/ | load runs
 docs/personal-data.md | contracts
 docs/protocols/ | simulators
 docs/runbooks/unattributed-order.md | BFF

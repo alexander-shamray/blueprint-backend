@@ -22,6 +22,8 @@ DOMAIN_NAMES = ".github/domain-name-gate/domain_name_gate.py"
 CHAPTER = "docs/backend-architecture/01-planted.md"
 OBSERVABILITY = "deploy/observability/check.py"
 RULES = "deploy/observability/alerts/platform-alerts.yaml"
+SLO_JOURNEY = "deploy/observability/slo/journey.js"
+VERDICT = "deploy/observability/slo/verdict.js"
 SCENARIO = "tools/game-day/scenarios/planted.py"
 GATEWAY_UNIT = "deploy/compose/services/gateway.yml"
 ROUTE_FILE = "src/Gateway/Gateway.Api/appsettings.json"
@@ -119,6 +121,16 @@ def written_after(root: Path, relative: str, anchor: bytes, mistake: bytes) -> I
         path.write_bytes(before)
 
 
+def a_load_on_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The SLO run asking for a path no route serves, as a cut that forgot the journey would leave."""
+    return written_after(root, SLO_JOURNEY, b"\n", b"export const PLANTED = '/api/v1/planted/things';\n")
+
+
+def a_verdict_that_passes_anything(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The SLO run's verdict calling every row met, a missing series among them."""
+    return written_after(root, VERDICT, b"export function rowBreach(row, value) {", b"\n    return null;")
+
+
 def a_wait_on_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     """The gateway waiting for a service no unit defines, as a cut that forgot the wait would leave."""
     return written_after(root, GATEWAY_UNIT, b"depends_on:", b"\n      planted-api: { condition: service_started }")
@@ -156,6 +168,12 @@ GATES = (
     Gate((PIPELINE, "shards"), an_exclusion_nobody_selects, "excludes Planted., which no shard"),
     Gate((DOMAIN_NAMES, "check"), a_chapter_that_names_a_service, f"{CHAPTER}:3 names Planted"),
     Gate((OBSERVABILITY,), an_alert_nothing_feeds, "Planted: reads `planted_refused_total`, which no C# instrument"),
+    Gate((OBSERVABILITY,), a_load_on_nothing, "slo/journey.js asks for /api/v1/planted/things, which no route"),
+    Gate(
+        ("--test", "deploy/observability/slo/*.test.js"),
+        a_verdict_that_passes_anything,
+        "measured 0.2500, limit 0.1",
+        ("node", "--test-reporter=tap")),
     Gate(
         ("-m", "unittest", "discover", "-s", "tools/game-day", "-p", "test_coverage.py"),
         a_game_day_without_its_runbook,

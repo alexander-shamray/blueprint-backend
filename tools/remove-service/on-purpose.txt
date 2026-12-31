@@ -10,10 +10,12 @@ CLAUDE.md | the example of a migration command
 Directory.Packages.props | StackExchange.Redis, and a comment
 deploy/keycloak/ | the gate asks for a worker's client while its host is in the tree, and its suite makes up realms
 deploy/objectstore/ | comments, what the README says of Catalog's read, and the suite's own two pairs
+deploy/observability/README.md | a past mistake of the gate, told of the service it was made in
 deploy/observability/alerts/ | comments, cases made up under a sample name, and a matcher of releases that may be absent
 deploy/observability/check.py | comments
 deploy/observability/dashboards/ | the description of a panel that stays
 deploy/observability/removed-runbooks.txt | the deleted runbooks the chapter still names (ADR-448)
+deploy/observability/stress/report.test.js | readings made up under a sample name
 deploy/workflow_paths/ | the suite's made-up paths
 docs/ | the tool edits no document (ADR-102, ADR-447)
 docs/runbooks/ | a runbook whose alert stays, with a sample service as its example (ADR-448)
