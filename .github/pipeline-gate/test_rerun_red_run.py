@@ -198,21 +198,21 @@ class Rerun(unittest.TestCase):
         self.assertIn("rerun: publish-packages", self.out.getvalue())
 
     def test_a_publish_skipped_behind_a_red_job_is_owed_for_the_filters_the_push_matched(self) -> None:
-        api, migrator = (f"publish-images (ordering, ordering-{image}, src/D...)" for image in ("api", "migrator"))
-        ordering = [{"name": api, "pushes": ["success"]}, {"name": migrator, "pushes": ["success"]}]
-        half = [ordering[0], {"name": migrator, "pushes": ["skipped"]}]
-        running = [ordering[0], {"name": migrator, "conclusion": None, "pushes": []}]
-        carrier = [{"name": "publish-images (carrier-conformance, x, y)", "pushes": ["success"]}]
+        api, migrator = (f"publish-images (bff, bff-{image}, src/D...)" for image in ("api", "migrator"))
+        both = [{"name": api, "pushes": ["success"]}, {"name": migrator, "pushes": ["success"]}]
+        half = [both[0], {"name": migrator, "pushes": ["skipped"]}]
+        running = [both[0], {"name": migrator, "conclusion": None, "pushes": []}]
+        longer = [{"name": "publish-images (web-bff, x, y)", "pushes": ["success"]}]
         packages = [{"name": "publish-packages", "pushes": ["success"]}]
         for case, matched, newer, second in (
-            ("no newer image job", ["ordering"], [], "passed"),
-            ("the newer one skipped too", ["ordering"], [{**SKIPPED_IMAGES, "pushes": []}], "passed"),
-            ("one leg of the filter not pushed", ["ordering"], half, "passed"),
-            ("one leg still running", ["ordering"], running, "passed"),
-            ("a filter whose name ends another's", ["conformance"], carrier, "passed"),
-            ("one filter of two", ["catalog", "ordering"], ordering, "passed"),
-            ("a package", ["building-blocks", "ordering"], ordering, "passed"),
-            ("every leg pushed", ["ordering"], ordering, "superseded"),
+            ("no newer image job", ["bff"], [], "passed"),
+            ("the newer one skipped too", ["bff"], [{**SKIPPED_IMAGES, "pushes": []}], "passed"),
+            ("one leg of the filter not pushed", ["bff"], half, "passed"),
+            ("one leg still running", ["bff"], running, "passed"),
+            ("a filter whose name ends another's", ["bff"], longer, "passed"),
+            ("one filter of two", ["gateway", "bff"], both, "passed"),
+            ("a package", ["building-blocks", "bff"], both, "passed"),
+            ("every leg pushed", ["bff"], both, "superseded"),
             ("the packages pushed", ["assistant"], packages, "superseded"),
             ("filters that publish nothing", ["code", "deploy", "guard"], [], "superseded"),
             ("no filter", [], [], "superseded"),
@@ -412,7 +412,7 @@ class TheShippedWorkflow(unittest.TestCase):
         self.assertEqual(
             read[rerun_red_run.PACKAGES],
             set(re.findall(r"if: .*?\bneeds\.changes\.outputs\.([a-z-]+) == 'true'", steps)))
-        self.assertLessEqual({"ordering", "building-blocks"}, read[rerun_red_run.IMAGES])
+        self.assertLessEqual({"bff", "building-blocks"}, read[rerun_red_run.IMAGES])
         for name, filters in read.items():
             with self.subTest(job=name):
                 self.assertLessEqual(filters, set(pipeline_gate.read_filters_by_name(text)))

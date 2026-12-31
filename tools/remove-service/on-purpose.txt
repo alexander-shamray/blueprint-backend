@@ -17,4 +17,3 @@ tools/ci-cost/ | the suite's made-up package names
 tools/new-service/ | the scaffold renders from Catalog (ADR-446)
 tools/quality-sets/ | findings and reviews quoted as they were written
 tools/remove-service/ | this tool
-tools/rename-product/ | the suite's made-up projects

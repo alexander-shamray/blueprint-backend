@@ -3,6 +3,9 @@
 # part that lands deletes its lines; the suite refuses a line that no file needs any longer.
 
 .github/messaging-gate/outside.txt | contracts
+.github/messaging-gate/test_messaging_gate.py | contracts
+.github/pipeline-gate/test_leg_projects.py | suites
+.github/pipeline-gate/test_pipeline_gate.py | suites
 .github/secret-scan/allowed/ | with the file each entry is for
 .github/workflows/cluster.yml | charts
 .github/workflows/erp-simulator.yml | simulators
@@ -43,4 +46,7 @@ tools/cluster/ | charts
 tools/dead-letters/ | contracts
 tools/erp-simulator/ | simulators
 tools/game-day/ | alerts
+tools/new-service/test_new_service.py | suites
 tools/psp-simulator/ | simulators
+tools/remove-service/test_remove_service.py | suites
+tools/rename-product/test_rename_product.py | suites
