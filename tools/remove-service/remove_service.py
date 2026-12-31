@@ -639,8 +639,9 @@ def plan_every(
         try:
             shutil.copytree(repo_root, copy, ignore=skipped)
         except shutil.Error as error:
-            # Raised once the rest is copied: a file that cannot be read is named, as for one service.
-            unread.extend(Path(source).relative_to(repo_root).as_posix() for source, _, _ in error.args[0])
+            # Refused, not skipped: a plan would take a file the copy lacks for one the tree never had.
+            files = ", ".join(Path(source).relative_to(repo_root).as_posix() for source, _, _ in error.args[0])
+            raise ScaffoldError(f"could not read {files}; every removal is planned in a copy of the tree") from error
         plans = {}
         for name in services:
             plans[name] = plan(copy, name)
