@@ -243,6 +243,21 @@ class RouteFilesTests(unittest.TestCase):
                 "deploy/compose/services/xray.yml": waiting.format("").replace("    depends_on:\n", ""),
             })
 
+    def test_a_waits_comment_goes_when_no_wait_under_it_is_left(self):
+        self.write(UNIT, "services:\n  zulu-api:\n    image: a\n")
+        sql, zulu = ("      {}: {{ condition: service_healthy }}\n".format(name) for name in ("sql", "zulu-api"))
+        own, shared = "      # Why Zulu,\n      # and when.\n", "      # Why both.\n"
+        waiting = "services:\n  yankee-api:\n    depends_on:\n"
+        for before, after in (
+            (sql + own + zulu, sql),
+            (sql + own + zulu + shared + sql, sql + shared + sql),
+            (shared + zulu + sql, shared + sql),
+            (shared + sql + zulu, shared + sql),
+        ):
+            with self.subTest(before=before):
+                self.write("deploy/compose/services/yankee.yml", waiting + before)
+                self.assertEqual(self.edited(), {"deploy/compose/services/yankee.yml": waiting + after})
+
     def test_a_tree_without_a_gateway_is_left_alone(self):
         self.assertEqual(self.edited(), {})
 

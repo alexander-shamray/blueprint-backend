@@ -1,7 +1,7 @@
 """A removed service out of the gateway's route file, what those routes alone named, and every Compose unit's waits.
 
-ADR-447. A cluster goes when it dials nothing but the service's hosts; its routes go with it, and then each permission,
-limiter and switch no route left names.
+ADR-447. A cluster goes when it dials nothing but the service's hosts; its routes go with it, and then each permission
+and limiter no route left names. ADR-104's list of what an operator may stop loses the service by its own name.
 """
 
 from __future__ import annotations
@@ -108,9 +108,21 @@ def without_budget(lines: list[str], limiter: str) -> None:
 
 
 def without_waits(lines: list[str], services: set[str]) -> list[str]:
-    """The unit less each `depends_on` entry for a service that is gone, and less a `depends_on` left with none."""
+    """The unit less each `depends_on` entry for a service that is gone, a comment with no entry left under it, and a
+    `depends_on` left with none."""
     wait = re.compile(r"^      (?P<name>[\w-]+): \{ condition: \w+ \}$")
-    left = [line for line in lines if (found := wait.match(line)) is None or found["name"] not in services]
+    left: list[str] = []
+    is_cut = False
+    for line in [*lines, ""]:
+        if (found := wait.match(line)) is not None and found["name"] in services:
+            is_cut = True
+            continue
+        if is_cut and found is None:
+            while left[-1].startswith("      #"):
+                left.pop()
+        is_cut = False
+        left.append(line)
+    left.pop()
     return [
         line for i, line in enumerate(left)
         if line != "    depends_on:" or i + 1 < len(left) and indent(left[i + 1]) > 4
