@@ -128,6 +128,18 @@ class Reading(unittest.TestCase):
         self.assertEqual(("serving", "host"), (found.name, found.workload))
         self.assertEqual((("http", 8080), ("9", 9)), found.ports)
 
+    def test_a_workload_with_no_ready_pod_is_missed(self):
+        def deployment(namespace, name, key):
+            template = {"metadata": {"labels": {key: name}}}
+            return {"metadata": {"namespace": namespace}, "spec": {"template": template}}
+
+        deployed = [
+            deployment("commerce", "host", COMMERCE),
+            deployment("stores", "sql", "app"),
+            deployment("stores", "mailpit", "app"),
+            deployment("kube-system", "coredns", "app")]
+        self.assertEqual({"stores/mailpit"}, policies.unready({"items": deployed}, [HOST, STORE]))
+
 
 if __name__ == "__main__":
     unittest.main()
