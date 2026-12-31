@@ -199,9 +199,16 @@ def cache_plan(versions: list[dict]) -> list[dict]:
     return [v for v in versions if not tags_of(v)]
 
 
-def requests_left(fetch: Fetch) -> int:
-    """What is left of the hour's requests, which the repository's job tokens share. GitHub counts no such read."""
-    return fetch("rate_limit")["resources"]["core"]["remaining"]
+def requests_left(fetch: Fetch, when: str) -> int:
+    """What is left of the hour's requests, which the repository's job tokens share. GitHub counts no such read.
+
+    The whole figure is printed, since a green run's log is the only place a job's limit and its sharing show (ADR-432).
+    """
+    core = fetch("rate_limit")["resources"]["core"]
+    reset = stamp(datetime.fromtimestamp(core["reset"], timezone.utc))
+    print(f"the hour's requests {when}: {core['remaining']:,} of {core['limit']:,} left, {core['used']:,} used, "
+          f"reset at {reset}")
+    return core["remaining"]
 
 
 def owed_in(log: str) -> int | None:
@@ -282,7 +289,7 @@ def main(
     args = parser.parse_args(argv)
     repo = args.repo or origin_repo()
     # Before any other request, since one the hour cannot pay for is refused and waits for its reset.
-    if args.delete and (hour := requests_left(fetch)) < RUN_REQUESTS:
+    if args.delete and (hour := requests_left(fetch, "at the start")) < RUN_REQUESTS:
         print(f"::notice::nothing read or deleted: {hour:,} of the hour's requests are left, and a run starts with at "
               f"least {RUN_REQUESTS:,}")
         return 0
@@ -325,7 +332,7 @@ def main(
     deleted = 0
     # A tag that would not go keeps what it names until a later run gets past it.
     blocked: set[str] = set()
-    cap = min(MAX_DELETES, max(0, requests_left(fetch) - RESERVE))
+    cap = min(MAX_DELETES, max(0, requests_left(fetch, "before deleting") - RESERVE))
     if cap < min(MAX_DELETES, len(doomed)):
         print(f"{cap:,} deletions at most, since the hour's requests are nearly spent")
     for package, version in within_cap(doomed, cap):

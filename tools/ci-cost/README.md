@@ -106,6 +106,7 @@ A `--delete` run spends the hour's requests that every job of the repository
 shares, so it asks what is left of them: below `RUN_REQUESTS` it exits 0 having
 read nothing, and it deletes no more than leaves `RESERVE`
 ([ADR-432](../../docs/backend-architecture/adr/ADR-432-the-prune-also-starts-when-ci-ends-on-main-and-stands-down-for-the-hours-requests-3233.md)).
+Its log gives the limit, what is used and the reset each time it asks.
 One that leaves more than the next one can delete reads the log of an earlier
 run that a schedule or a push started, and exits 1 where the backlog has grown since, or where a
 read was refused and no run gives a figure, by
