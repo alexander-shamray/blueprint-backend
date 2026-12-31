@@ -39,8 +39,8 @@ def databases() -> list[str]:
 
 def rows(names: list[str]) -> dict[str, int]:
     """How many rows each database's tables hold."""
-    count = ("SET NOCOUNT ON; SELECT SUM(p.rows) FROM sys.partitions p JOIN sys.tables t ON t.object_id = p.object_id "
-             "WHERE p.index_id IN (0, 1)")
+    count = ("SET NOCOUNT ON; SELECT SUM(rows) FROM sys.partitions "
+             "WHERE index_id IN (0, 1) AND OBJECTPROPERTY(object_id, 'IsUserTable') = 1")
     return {name: int(sql(count, name)) for name in names}
 
 
