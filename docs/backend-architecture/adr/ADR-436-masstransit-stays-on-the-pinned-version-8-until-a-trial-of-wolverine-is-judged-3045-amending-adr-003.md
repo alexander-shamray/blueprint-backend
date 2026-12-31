@@ -32,6 +32,11 @@ package or the advisory is suppressed by name. That build would be ours to publi
 used. A broker or .NET release that version 8 does not work with has no answer but an exit. And the review point is now
 an event with no date: a trial that is put off puts the decision off with it, and nothing but #3049 being open says so.
 
+**Amended by
+[ADR-441](ADR-441-masstransit-stays-on-the-pinned-version-8-after-the-trial-of-wolverine-3049-amending-adr-003-adr-014-and-adr-436.md)**:
+the report is judged and no exit is chosen. The answer to a security problem in version 8 stands past the report, and
+version 9 comes before Wolverine when the question is opened again.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

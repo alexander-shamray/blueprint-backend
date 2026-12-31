@@ -13,6 +13,11 @@ publish side and thin consumer adapters on the receive side — is what keeps th
 migration a bounded piece of work rather than a rewrite. Switching is an
 ADR-level decision, not a silent swap.
 
+**Amended by
+[ADR-441](ADR-441-masstransit-stays-on-the-pinned-version-8-after-the-trial-of-wolverine-3049-amending-adr-003-adr-014-and-adr-436.md)**:
+a trial moved one service without a saga, and that is bounded work. The order saga was not tried, and by the trial's
+report it would be a rewrite.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

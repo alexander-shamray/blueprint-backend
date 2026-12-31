@@ -447,6 +447,7 @@ decision looks wrong.
 | **ADR-438** | [The broker runs RabbitMQ 4.4 with CloudAMQP's fork of the delayed exchange, and Quartz follows it (#3046), amending ADR-021](adr/ADR-438-the-broker-runs-rabbitmq-4-4-with-cloudamqps-delayed-exchange-3046.md) |
 | **ADR-439** | [Remove-service cuts the shared test projects, and CI removes each service and tests what is left (#3032), amending ADR-102](adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md) |
 | **ADR-440** | [The running version is the one `main` holds for a pull request and the one a release serves for a rollout (#3043), adding to ADR-007 and ADR-026](adr/ADR-440-the-running-version-is-the-one-main-holds-and-the-one-a-release-serves-3043.md) |
+| **ADR-441** | [MassTransit stays on the pinned version 8 after the trial of Wolverine (#3049), amending ADR-003, ADR-014 and ADR-436](adr/ADR-441-masstransit-stays-on-the-pinned-version-8-after-the-trial-of-wolverine-3049-amending-adr-003-adr-014-and-adr-436.md) |
 
 ---
 
