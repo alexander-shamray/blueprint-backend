@@ -866,8 +866,8 @@ service has been built**, which is two commands and a cleanup.
 
 **CI does this too, in a `scaffold-build` job of its own**, so the class is
 caught on the pull request rather than in six months. That does not retire the
-block below: the job renders `Yankee`, and an `Xray` worker beside it, and
-builds them after the fact, where running these locally is how you find
+block below: the job renders `Yankee`, with an `Xray` worker and a `Whiskey`
+pure consumer beside it, and builds them after the fact, where running these locally is how you find
 out before pushing — and the cleanup half exists only here, because the runner
 discards its checkout.
 
