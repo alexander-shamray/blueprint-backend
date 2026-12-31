@@ -39,8 +39,8 @@ supersede this one if Appendix E is ever restructured by service, and would
 then owe the tool, the suite and the gate that keeps the structure covered.
 
 **Amended by [ADR-447](ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)**:
-a run of `tools/remove-service` counts the chapters and Appendix E among the files that name a service on purpose, and no
-longer lists them, so a fork finds their mentions by a search.
+a run of `tools/remove-service` counts the chapters and Appendix E among the files that name a service on purpose, and
+no longer lists them, so a fork finds their mentions by a search.
 
 ---
 
