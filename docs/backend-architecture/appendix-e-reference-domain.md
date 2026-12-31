@@ -3380,8 +3380,12 @@ The mapper tests are in
 ### E.7.6 The saga suite
 
 The suite is the `OrderFulfilmentSaga*Tests` classes in
-`tests/Ordering.Application.Tests/`, mostly one per state, over the
-registration they share in `OrderFulfilmentSagaHarness.cs`.
+`tests/Ordering.Application.Tests/`, one per subject. Two start no harness to
+judge the saga: `OrderFulfilmentSagaDefinitionTests` reads the machine without
+running it, and `OrderFulfilmentSagaOrdersOfEventsTests` searches every order in
+which its events may arrive, the machine and the decisions together. The others
+share the registration in `OrderFulfilmentSagaHarness.cs`. What the saga decides
+about one event is `OrderFulfilmentDecisionsTests`' beside them.
 
 ### E.7.7 The contract discovery
 
