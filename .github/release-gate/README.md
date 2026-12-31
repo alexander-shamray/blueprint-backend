@@ -76,8 +76,9 @@ it, and the two are compared as `check` does. For any other, what the two images
   `.proto` its projects compile and each contract namespace its code names, both read from the revision it was built
   from. A stored vocabulary among the contracts binds any two releases that share a namespace.
 - **An HTTP document binds its own host's releases, and a release whose code names one of its routes**, in the
-  operations under that route. A route is read from a text that opens with its version, `v1/…`, so one a caller puts
-  together from smaller parts is not seen, nor is one that only a setting names.
+  operations under that route. A route is read from a text that opens with its version, `v1/…`, and is not one the
+  code maps, which it serves itself. One a caller puts together from smaller parts is not seen, nor is one that only a
+  setting names.
 - **A rollback is asked the other way round.** No migration is taken back, so the older tag has to live on what the
   newer release made. A peer ahead of the tag is asked the same way.
 - **SQL written by hand is not named here.** `check` named it on the pull request that brought it.

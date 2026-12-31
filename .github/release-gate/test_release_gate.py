@@ -797,6 +797,7 @@ class RolloutTests(unittest.TestCase):
 
         before = self.commit({
             OPENAPI: document("integer", "integer"),
+            f"{self.PEER}/Other.Api/Endpoints.cs": 'app.MapGroup("/v1/sample/items").MapGet(\n    "v1/sample/items", Read);',
             f"{self.PEER}/Other.Infrastructure/Imports.cs": 'const string Route = "v1/sample/imports";'})
         uncalled = self.commit({OPENAPI: document("integer", "string")})
         self.assertEqual({}, self.roll("sample-api", uncalled, other_api=before, third_api=before))
