@@ -27,28 +27,31 @@ public sealed class DomainClockTests
         names.ShouldContain("Ordering.Domain");
 
         ParallelOptions few = new() { MaxDegreeOfParallelism = 4, CancellationToken = Ct };
-        await Parallel.ForEachAsync(projects, few, async (project, _) =>
-        {
-            (int exit, string output) = await RunAsync(
-                ["msbuild", project, "-getItem:PackageReference", "-getItem:AdditionalFiles"]);
+        await Parallel.ForEachAsync(
+            projects,
+            few,
+            async (project, _) =>
+            {
+                (int exit, string output) = await RunAsync(
+                    ["msbuild", project, "-getItem:PackageReference", "-getItem:AdditionalFiles"]);
 
-            exit.ShouldBe(0, output);
-            using JsonDocument evaluated = JsonDocument.Parse(output);
-            JsonElement items = evaluated.RootElement.GetProperty("Items");
-            JsonElement analyser = items
-                .GetProperty("PackageReference")
-                .EnumerateArray()
-                .Where(item => item.GetProperty("Identity").GetString() == Analyser)
-                .ShouldHaveSingleItem(project);
-            analyser.GetProperty("PrivateAssets").GetString().ShouldBe("all", project);
-            string list = items
-                .GetProperty("AdditionalFiles")
-                .EnumerateArray()
-                .Select(item => item.GetProperty("FullPath").GetString().ShouldNotBeNull())
-                .Where(path => Path.GetFileName(path) == BannedList)
-                .ShouldHaveSingleItem(project);
-            File.Exists(list).ShouldBeTrue(list);
-        });
+                exit.ShouldBe(0, output);
+                using JsonDocument evaluated = JsonDocument.Parse(output);
+                JsonElement items = evaluated.RootElement.GetProperty("Items");
+                JsonElement analyser = items
+                    .GetProperty("PackageReference")
+                    .EnumerateArray()
+                    .Where(item => item.GetProperty("Identity").GetString() == Analyser)
+                    .ShouldHaveSingleItem(project);
+                analyser.GetProperty("PrivateAssets").GetString().ShouldBe("all", project);
+                string list = items
+                    .GetProperty("AdditionalFiles")
+                    .EnumerateArray()
+                    .Select(item => item.GetProperty("FullPath").GetString().ShouldNotBeNull())
+                    .Where(path => Path.GetFileName(path) == BannedList)
+                    .ShouldHaveSingleItem(project);
+                File.Exists(list).ShouldBeTrue(list);
+            });
     }
 
     [Fact]
