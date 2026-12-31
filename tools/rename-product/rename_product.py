@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rename the product and the package prefix in a fresh clone, and find any old name left (ADR-062, #3033).
+"""Rename the product and the package prefix in a fresh clone, and find any old name left (ADR-445).
 
 README.md owns what is renamed, what is allowed to keep the old name, and what is refused.
 """

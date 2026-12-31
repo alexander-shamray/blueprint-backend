@@ -718,7 +718,7 @@ jobs:
           compression-level: 1
 
   # What an adopter does to a fresh clone, done to this one: renamed, it holds no
-  # old name, still builds, and its tests pass (ADR-444). Two names, so one put
+  # old name, still builds, and its tests pass (ADR-445). Two names, so one put
   # where the other belongs is seen. It gates nothing, for `scaffold`'s reason.
   rename-build:
     needs: changes
@@ -798,7 +798,7 @@ jobs:
         run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq keycloak
 
       # The suite that imports the realm and asks it for the audience the hosts
-      # check. The other container suites are `integration`'s (ADR-444).
+      # check. The other container suites are `integration`'s (ADR-445).
       - name: The BFF's suites against the renamed realm
         run: >
           dotnet test --test-modules "artifacts/test-hosts/release/Web.Bff.Tests"
