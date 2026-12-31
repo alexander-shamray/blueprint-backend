@@ -217,11 +217,12 @@ class Rollout:
         return process.returncode, "".join(lines)
 
 
-def sql(batch: str) -> str:
-    """One batch in the service's database, as the login its Secrets hold."""
-    command = ('/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -I -d Payments '
+def sql(batch: str, database: str = "Payments") -> str:
+    """One batch in a service's database, as the login the Secrets hold."""
+    command = ('/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -I -d "$2" '
                '-h -1 -W -Q "$1"')
-    return kubectl("-n", "stores", "exec", "deployment/sql", "--", "/bin/sh", "-c", command, "sh", batch).strip()
+    shell = ("/bin/sh", "-c", command, "sh", batch, database)
+    return kubectl("-n", "stores", "exec", "deployment/sql", "--", *shell).strip()
 
 
 @contextlib.contextmanager
