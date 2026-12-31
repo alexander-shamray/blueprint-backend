@@ -67,6 +67,74 @@ class OutboxMetricsTests(unittest.TestCase):
         self.assertTrue(any("found no service hosting OutboxDispatcher" in f for f in found), found)
 
 
+ENGINE = "import {\n    rows,\n    unconfigured,\n} from './journey.js';\n"
+JOURNEY = """\
+// /api/v1/gone is only talked about.
+export const SCENARIOS = { command: { exec: 'visit' } };
+export function unconfigured() {}
+export function visit() { http.get(`${__ENV.BASE_URL}/api/v1/things/${id}`); }
+export function rows(window) {
+    instantQuery(`sum(increase(things_total[${window}])) or vector(0)`);
+    return [{ query: `max(things_total{service_name="Svc.Api"}) / ` +
+        `sum(things_total)`, limit: 1 }];
+}
+"""
+
+
+class LoadRunTests(unittest.TestCase):
+    """Check 12, over a made-up run: what it asks for is served, what it reads is published."""
+
+    def failures_for(self, journey: str, engine: str = ENGINE, **extra: str) -> list[str]:
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        for relative, text in {
+            check.GATEWAY_ROUTES:
+                '{ // "Path": "/api/v1/gone"\n "Match": { "Path": "/api/v1/things/{**catch-all}" } }',
+            "src/Services/Svc/Svc.Api/Svc.Api.csproj": "<Project />",
+            "deploy/observability/slo/slo.js": engine,
+            "deploy/observability/slo/journey.js": journey,
+            **{f"deploy/observability/slo/{name}.js": text for name, text in extra.items()},
+        }.items():
+            (root / relative).parent.mkdir(parents=True, exist_ok=True)
+            (root / relative).write_text(text, encoding="utf-8")
+        with (
+            mock.patch.object(check, "ROOT", root),
+            mock.patch.object(check, "LOAD_RUNS", ("slo",)),
+            mock.patch.object(check, "failures", []) as failures,
+        ):
+            check.check_load_runs({"things_total"})
+            return list(failures)
+
+    def test_a_journey_over_what_is_there_passes(self) -> None:
+        self.assertEqual(self.failures_for(JOURNEY), [])
+
+    def test_each_thing_the_platform_lacks_is_named(self) -> None:
+        for present, absent, expected in (
+            ("/api/v1/things/", "/api/v1/thingsold/", "asks for /api/v1/thingsold/, which no route"),
+            ("sum(things_total)", "sum(others_total)", "reads `others_total`"),
+            ("increase(things_total", "increase(others_total", "reads `others_total`"),
+            ("Svc.Api", "Gone.Api", "the series of Gone.Api, which is no project"),
+            ("function unconfigured", "function configured", "exports no unconfigured"),
+            ("exec: 'visit'", "exec: 'browse'", "exports no browse"),
+            ("query: `max", "query: expression(`max", "a query QUERY_TEXT cannot read"),
+        ):
+            with self.subTest(absent=absent):
+                found = self.failures_for(JOURNEY.replace(present, absent))
+
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(expected, found[0])
+
+    def test_the_text_that_takes_a_journeys_place_gives_the_engine_every_name_too(self) -> None:
+        stand_in = {"no-journey": "export function unconfigured() {}\n"}
+
+        self.assertEqual(
+            self.failures_for(JOURNEY, **stand_in),
+            ["slo/no-journey.js exports no rows, which the run takes from it"])
+
+    def test_an_engine_that_takes_no_journey_is_refused(self) -> None:
+        self.assertIn("takes nothing from journey.js", self.failures_for(JOURNEY, engine="")[0])
+
+
 class RemovedServiceTests(unittest.TestCase):
     """What tools/remove-service leaves: no service at all, and a chapter naming a runbook it deleted (ADR-448)."""
 
