@@ -61,7 +61,8 @@ unset variable are not answers.
 them to the same pairs: each account in `s3.json` is a pair `PAIRS` names, a
 unit holds its access key, and each of its policies has a file and a line of
 `init.txt`, with no policy left that no account names. An account that outlived
-its service fails it
+its service fails it. `ci.yml`'s `removal-build` runs it after each service is
+taken out, which for every service but Catalog leaves the store as shipped
 ([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)).
 A platform without Catalog has one pair, and its sentinel is not read back.
 
