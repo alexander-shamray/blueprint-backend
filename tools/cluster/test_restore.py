@@ -135,11 +135,11 @@ class Copying(unittest.TestCase):
             self.copied(*map(str, range(2 * restore.COPY_TRIES)))
 
     def test_the_brokers_count_is_read(self):
-        with mock.patch.object(restore, "kubectl", return_value="[7]\n"):
-            self.assertEqual(7, restore.timers())
+        with mock.patch.object(restore, "kubectl", return_value="{1,12}\n"):
+            self.assertEqual(12, restore.timers())
 
     def test_a_broker_with_no_such_exchange_is_no_count(self):
-        with mock.patch.object(restore, "kubectl", return_value="[]\n"):
+        with mock.patch.object(restore, "kubectl", return_value="{0,0}\n"):
             with self.assertRaisesRegex(ClusterError, "names no one exchange"):
                 restore.timers()
 
