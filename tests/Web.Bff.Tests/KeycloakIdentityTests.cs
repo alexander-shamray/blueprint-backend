@@ -39,33 +39,34 @@ public sealed partial class KeycloakIdentityTests(KeycloakFixture keycloak)
         jwt.Audiences.ShouldContain(AuthenticationExtensions.Audience);
     }
 
-    [Fact]
-    public async Task The_BFF_service_account_carries_no_permission_claim()
-    {
-        // §11.4's vocabulary is a person's; a host holds a permission only where its read crosses subjects (ADR-052).
-        await IssuedExactlyAsync(BffClient, BffSecret);
-    }
-
-    /// <summary>A calling host's client gets a token with the audience and exactly the permissions it was granted.
-    /// </summary>
-    private async Task<string> IssuedExactlyAsync(string client, string secret, params string[] grant)
+    // A row each, which tools/remove-service takes out with the service; the BFF's, which holds no permission, stays.
+    [Theory]
+    [InlineData(BffClient, BffSecret, "")]
+    [InlineData("shipping-worker", "local-dev-shipping-secret", "orders:delivery-address")]
+    [InlineData("exchange-api", "local-dev-exchange-secret", "catalog:import inventory:import")]
+    public async Task A_calling_hosts_client_is_issued_exactly_the_grant_its_record_names(
+        string client,
+        string secret,
+        string grant)
     {
         (bool granted, string token) = await keycloak.ClientCredentialsAsync(client, secret);
 
-        granted.ShouldBeTrue($"the realm must hold {client} with service accounts enabled (§11.5)");
+        granted.ShouldBeTrue(
+            $"the realm must hold {client} with service accounts enabled (§11.5, ADR-052, ADR-368)");
 
         JwtSecurityToken jwt = Tokens.ReadJwtToken(token);
 
         // Without the audience, the permission rides a token no service validates.
         jwt.Audiences.ShouldContain(AuthenticationExtensions.Audience);
 
-        // Exactly, as ADR-052 sizes this credential by what a thief could read with it.
-        jwt.Claims
-            .Where(c => c.Type == PermissionClaim.Type)
-            .Select(c => c.Value)
-            .ShouldBe(grant, ignoreOrder: true);
+        // Exactly, as ADR-052 sizes this credential by what a thief could read with it. §11.4's vocabulary is a
+        // person's; a host holds a permission only where its read crosses subjects.
+        string[] permissions =
+        [
+            .. jwt.Claims.Where(c => c.Type == PermissionClaim.Type).Select(c => c.Value)
+        ];
 
-        return token;
+        permissions.ShouldBe(grant.Split(' ', StringSplitOptions.RemoveEmptyEntries), ignoreOrder: true);
     }
 
     private static async Task<HttpStatusCode> StatusOfAsync(HttpClient client, string path, string token)
