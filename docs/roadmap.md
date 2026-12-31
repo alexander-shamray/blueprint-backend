@@ -237,9 +237,9 @@ scaffold.
 | **25** | `ci: integration categories, canary deploy, quality gates` | 5d | 99 | 29 |
 
 This phase is a third of the total, which surprises people who read a plan as a
-list of features. PR-21's saga carries a timeout on every wait state and a
-compensation path per failure, and each of those is a harness test. PR-24 is
-six days of writing: a runbook per §13.6 condition, each checked from the
+list of features. PR-21's saga carries a timeout on every wait state and the
+compensation paths of §9.6, and each of those is a test (§12.5). PR-24 is
+six days of writing: the runbooks of §13.9, each checked from the
 alert to the procedure and from the procedure back to the alert.
 
 **PR-24 has landed, and the estimate was right about the size for the wrong
