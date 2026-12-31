@@ -1193,6 +1193,27 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn(PROBE.lower(), err.lower())
         self.assertEqual(manifest(root), before)
 
+    def test_all_names_a_file_it_cannot_read_and_goes_on(self):
+        root = self.copy()
+        (root / "locked.txt").write_text("held by another program", encoding="utf-8")
+        copytree = shutil.copytree
+
+        def refusing(source, target, **options):
+            if Path(source).name == "locked.txt":
+                raise PermissionError(13, "in use", source)
+            return shutil.copy2(source, target, **options)
+
+        def outermost(*paths, **options):
+            # copytree hands its own calls the function by position.
+            return copytree(*paths, **options, **({"copy_function": refusing} if len(paths) == 2 else {}))
+
+        with mock.patch.object(shutil, "copytree", outermost):
+            code, out, err = self.run_main("--all", "--repo-root", str(root))
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("could not read locked.txt; it may still name Catalog or", out)
+        self.assertEqual(shared_tests.service_names(root), [])
+
     def test_all_in_a_tree_with_no_service_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             code, _, err = self.run_main("--all", "--repo-root", directory)

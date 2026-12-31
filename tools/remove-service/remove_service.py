@@ -636,7 +636,11 @@ def plan_every(
 
     with tempfile.TemporaryDirectory(prefix="remove-service-") as directory:
         copy = Path(directory) / "tree"
-        shutil.copytree(repo_root, copy, ignore=skipped)
+        try:
+            shutil.copytree(repo_root, copy, ignore=skipped)
+        except shutil.Error as error:
+            # Raised once the rest is copied: a file that cannot be read is named, as for one service.
+            unread.extend(Path(source).relative_to(repo_root).as_posix() for source, _, _ in error.args[0])
         plans = {}
         for name in services:
             plans[name] = plan(copy, name)
