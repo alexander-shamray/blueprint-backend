@@ -11,8 +11,8 @@ namespace Common.Infrastructure.Tests;
 
 /// <summary><see cref="SourceExchangeFilter{T}"/> on a real broker, where a delivery names its exchange.</summary>
 /// <remarks>
-/// Each test names its own exchanges under the <c>bff-</c> prefix, the one <c>bff-svc</c> may bind. The
-/// delayed routes need ADR-021's plugin, which this stock image lacks, so the suite of a service that schedules holds them.
+/// Each test names its own exchanges under the <c>bff-</c> prefix, the one <c>bff-svc</c> may bind. The delayed
+/// routes need ADR-021's plugin, which this stock image lacks, so a service that schedules has them in its suite.
 /// </remarks>
 [Collection(nameof(IntegrationCollection))]
 public sealed class SourceExchangeFilterBrokerTests(RabbitFixture fixture)

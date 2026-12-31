@@ -67,7 +67,8 @@ public sealed class RedisAclTests(RedisFixture fixture)
         File.ReadLines(DocumentedRedisGrant.PathOf("users.conf"))
             .Single(l => l.StartsWith("include ", StringComparison.Ordinal)).ShouldBe($"include {outside}*.conf");
         // The example logs nobody in, so it takes the password an adopter adds after `on`.
-        string user = DocumentedRedisGrant.OutsideServiceLine().Replace(" on ", " on >s3cret ", StringComparison.Ordinal) + "\n";
+        string example = DocumentedRedisGrant.OutsideServiceLine();
+        string user = example.Replace(" on ", " on >s3cret ", StringComparison.Ordinal) + "\n";
 
         await using RedisContainer redis = new RedisBuilder(ComposeImage.Of("redis-coordination"))
             .WithResourceMapping(
