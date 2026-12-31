@@ -135,34 +135,16 @@ class SharedValuesTests(unittest.TestCase):
     def test_the_shipped_pairs_are_read_from_both_ends(self) -> None:
         plan = descriptor_model.load_plan()
 
-        self.assertEqual(
-            [("notifications-api", "jurisdiction.required"), ("web-bff", "push.apps")],
-            descriptor_model.shared_values("notifications", plan))
-        self.assertEqual(
-            [("notifications", "jurisdiction.required")],
-            descriptor_model.shared_values("notifications-api", plan))
         assistant = sorted(descriptor_model.entries(plan["workloads"])["web-bff-assistant"]["sharesValues"]["web-bff"])
         self.assertEqual(
-            [("notifications", "push.apps")] + [("web-bff-assistant", key) for key in assistant],
-            descriptor_model.shared_values("web-bff", plan))
+            [("web-bff-assistant", key) for key in assistant],
+            [pair for pair in descriptor_model.shared_values("web-bff", plan) if pair[0] == "web-bff-assistant"])
         self.assertEqual(
             [("web-bff", key) for key in assistant],
             descriptor_model.shared_values("web-bff-assistant", plan))
         # ADR-153: the two releases of one host are given its accounts and Secrets, so each is held to the other.
         self.assertIn("identity.clientSecretRef", assistant)
-        self.assertEqual([], descriptor_model.shared_values("catalog-api", plan))
-
-    def test_payments_two_releases_are_held_to_one_set_of_channels(self) -> None:
-        """ADR-125: a channel only the API is given is one the worker's reconciliation cannot ask."""
-        plan = descriptor_model.load_plan()
-        keys = [f"paymentProvider.{key}" for key in ("apiKeySecretRef", "baseUrl", "channels", "defaultChannel")]
-
-        self.assertEqual(
-            [("payments-worker", key) for key in keys],
-            descriptor_model.shared_values("payments-api", plan))
-        self.assertEqual(
-            [("payments-api", key) for key in keys],
-            descriptor_model.shared_values("payments-worker", plan))
+        self.assertEqual([], descriptor_model.shared_values("gateway", plan))
 
     def test_both_charts_of_a_pair_ship_every_key_it_shares(self) -> None:
         """A path neither chart ships is refused at every rollout that leaves it unstated, so each ships a default."""
@@ -194,8 +176,10 @@ class SharedValuesTests(unittest.TestCase):
     def test_the_cli_prints_one_pair_a_line_and_refuses_an_unknown_workload(self) -> None:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = canary.main(["canary", "shared-values", "--workload", "notifications-api"])
-        self.assertEqual((0, "notifications jurisdiction.required\n"), (code, out.getvalue()))
+            code = canary.main(["canary", "shared-values", "--workload", "web-bff-assistant"])
+        pairs = descriptor_model.shared_values("web-bff-assistant", descriptor_model.load_plan())
+        self.assertIn(("web-bff", "push.apps"), pairs)
+        self.assertEqual((0, "".join(f"{peer} {key}\n" for peer, key in pairs)), (code, out.getvalue()))
 
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, canary.main(["canary", "shared-values", "--workload", "nobody"]))
@@ -213,7 +197,7 @@ class SharedValuesTests(unittest.TestCase):
         for message, declared in cases.items():
             with self.subTest(message):
                 workloads = self.workloads
-                workloads["notifications"]["sharesValues"] = declared
+                workloads["web-bff-assistant"]["sharesValues"] = declared
 
                 self.assertTrue(any(message in f for f in self._checked(workloads)), self._checked(workloads))
 
@@ -221,7 +205,7 @@ class SharedValuesTests(unittest.TestCase):
         for declared in [["web-bff"], {"web-bff": 1}]:
             with self.subTest(declared=declared):
                 plan = descriptor_model.load_plan()
-                plan["workloads"]["notifications"]["sharesValues"] = declared
+                plan["workloads"]["web-bff-assistant"]["sharesValues"] = declared
 
                 failures = repo_gate.check(plan)
 
@@ -229,7 +213,7 @@ class SharedValuesTests(unittest.TestCase):
 
     def test_a_pair_declared_from_both_ends_is_refused(self) -> None:
         workloads = self.workloads
-        workloads["web-bff"]["sharesValues"] = {"notifications": ["push.apps"]}
+        workloads["web-bff"]["sharesValues"] = {"web-bff-assistant": ["push.apps"]}
 
         self.assertTrue(any("one declaration is the pair's owner" in f for f in self._checked(workloads)))
 
@@ -248,11 +232,11 @@ class SharedValuesTests(unittest.TestCase):
         mine = {"jurisdiction": {"required": ["order-placed/email", "order-confirmed/email"]}}
         theirs = {"jurisdiction": {"required": ["order-placed/email"]}}
 
-        differences = descriptor_model.values_agree("jurisdiction.required", mine, theirs, "notifications-api")
+        differences = descriptor_model.values_agree("jurisdiction.required", mine, theirs, "peer-api")
 
         self.assertEqual(1, len(differences), differences)
         self.assertIn('only this release names "order-confirmed/email"', differences[0])
-        self.assertIn("only notifications-api names nothing", differences[0])
+        self.assertIn("only peer-api names nothing", differences[0])
 
     def test_absent_null_and_empty_are_three_answers(self) -> None:
         """A chart refuses null as unstated and takes [] as none (Appendix E), so neither stands in for the other."""
@@ -343,7 +327,7 @@ class SharedValuesTests(unittest.TestCase):
         for key in ["identity.authority", "image", "image.tag"]:
             with self.subTest(key=key):
                 workloads = self.workloads
-                workloads["notifications"]["sharesValues"]["web-bff"].append(key)
+                workloads["web-bff-assistant"]["sharesValues"]["web-bff"].append(key)
 
                 failures = rollout_gate._rollout_holds_shared_values(workloads, self._workflow(self.shipped))
 
@@ -353,19 +337,19 @@ class SharedValuesTests(unittest.TestCase):
 
     def test_a_key_pinned_quoted_literal_or_after_a_comma_is_refused(self) -> None:
         for flag, key in [
-            ("--set-string 'jurisdiction.required={a,b}'", "jurisdiction.required"),
+            ("--set-string 'identity.scope={a,b}'", "identity.scope"),
             ("--set image.pullPolicy=Always,push.apps={a}", "push.apps"),
             ('--set-literal "push.apps=a"', "push.apps"),
             ("--set-json=push.apps='[1, 2]'", "push.apps"),
             ("--set push.apps[0]=a", "push.apps"),
-            ("--set-string jurisdiction.required[1].topic=x", "jurisdiction.required"),
+            ("--set-string identity.scope[1].topic=x", "identity.scope"),
         ]:
             with self.subTest(flag=flag):
                 pinned = self.shipped + f"\n          helm upgrade x deploy/helm/x {flag}\n"
 
                 failures = rollout_gate._rollout_holds_shared_values(self.workloads, self._workflow(pinned))
 
-                # One per descriptor naming the key: push.apps is declared beside both of web-bff's peers.
+                # One per descriptor naming the key: each of web-bff's peers may declare push.apps.
                 self.assertTrue(failures)
                 for failure in failures:
                     self.assertIn(f"names {key}, which", failure)
@@ -436,9 +420,8 @@ class SharedValuesTests(unittest.TestCase):
 
     def test_with_no_pair_declared_there_is_nothing_to_compare(self) -> None:
         workloads = self.workloads
-        del workloads["notifications"]["sharesValues"]
-        del workloads["web-bff-assistant"]["sharesValues"]
-        del workloads["payments-worker"]["sharesValues"]
+        for entry in workloads.values():
+            entry.pop("sharesValues", None)
 
         self.assertEqual([], rollout_gate._rollout_holds_shared_values(workloads, self._workflow("")))
 
@@ -446,17 +429,18 @@ class SharedValuesTests(unittest.TestCase):
 class EmptyUntilTests(unittest.TestCase):
     """ADR-126: a value earlier revisions misread stays empty while either track serves one; check 15 holds it."""
 
-    PUSH_DELIVERIES = "d17636c3b91b4dca35aec83ddd6455aaf4604d1f"
-    SMS_DELIVERIES = "afbe8bb5ef0a449cf192670e85ba02f088eee2d9"
-    SMS_FALLBACK = "1eee6183dedbe312f0da1eefca8dea08d32e6f1b"
-    SUBJECT_KIND = "f11dbe77257bf1bdf79f98a9e9b444833e045270"
-    LINE_TAX = "1c9a97f933ad5efe04da137fb68cba684087e290"
-    DELIVERY_CHARGE = "84af0d359a61d9a92ebb278eaa168ff46e11b44d"
-    PRICING_SERVICE = "6ef744f6da49ef0edfd870616f0895390766b425"
+    SINCE = "d17636c3b91b4dca35aec83ddd6455aaf4604d1f"
+
+    @property
+    def plan(self) -> dict:
+        """The shipped plan, and one key declared on a workload that stays, so that the checks have a subject."""
+        plan = json.loads(json.dumps(descriptor_model.load_plan()))
+        plan["workloads"]["web-bff"]["emptyUntil"] = {"push.apps": self.SINCE, "objectStore.bucket": self.SINCE}
+        return plan
 
     @property
     def workloads(self) -> dict:
-        return json.loads(json.dumps(descriptor_model.entries(descriptor_model.load_plan()["workloads"])))
+        return descriptor_model.entries(self.plan["workloads"])
 
     def _checked(self, workloads: dict) -> list[str]:
         return repo_gate.check({**descriptor_model.load_plan(), "workloads": workloads})
@@ -470,39 +454,17 @@ class EmptyUntilTests(unittest.TestCase):
     def shipped(self) -> str:
         return workflow_reads.WORKFLOW.read_text(encoding="utf-8")
 
-    def test_each_shipped_key_waits_on_the_last_commit_of_its_deliveries(self) -> None:
-        plan = descriptor_model.load_plan()
-
+    def test_a_declared_key_is_read_with_its_revision_and_none_where_none_is(self) -> None:
         self.assertEqual(
-            [
-                ("push.apps", self.PUSH_DELIVERIES),
-                ("sms.baseUrl", self.SMS_DELIVERIES),
-                ("sms.fallback.baseUrl", self.SMS_FALLBACK),
-            ],
-            descriptor_model.empty_until("notifications", plan))
-        self.assertEqual(
-            [("privacy.workerResponders", self.SUBJECT_KIND)],
-            descriptor_model.empty_until("privacy-api", plan))
-        self.assertEqual(
-            [
-                ("jurisdiction.tax.rates", self.LINE_TAX),
-                ("pricing.delivery.charges", self.DELIVERY_CHARGE),
-                ("pricing.service.baseUrl", self.PRICING_SERVICE),
-            ],
-            descriptor_model.empty_until("ordering-api", plan))
-        self.assertEqual([], descriptor_model.empty_until("web-bff", plan))
+            [("objectStore.bucket", self.SINCE), ("push.apps", self.SINCE)],
+            descriptor_model.empty_until("web-bff", self.plan))
+        self.assertEqual([], descriptor_model.empty_until("gateway", self.plan))
 
     def test_the_cli_prints_one_key_a_line_and_refuses_an_unknown_workload(self) -> None:
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = canary.main(["canary", "empty-until", "--workload", "notifications"])
-        self.assertEqual(
-            (
-                0,
-                f"push.apps {self.PUSH_DELIVERIES}\nsms.baseUrl {self.SMS_DELIVERIES}\n"
-                f"sms.fallback.baseUrl {self.SMS_FALLBACK}\n",
-            ),
-            (code, out.getvalue()))
+        with contextlib.redirect_stdout(out), mock.patch.object(canary, "load_plan", return_value=self.plan):
+            code = canary.main(["canary", "empty-until", "--workload", "web-bff"])
+        self.assertEqual((0, f"objectStore.bucket {self.SINCE}\npush.apps {self.SINCE}\n"), (code, out.getvalue()))
 
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, canary.main(["canary", "empty-until", "--workload", "nobody"]))
@@ -513,13 +475,13 @@ class EmptyUntilTests(unittest.TestCase):
     def test_a_declaration_check_4_refuses(self) -> None:
         cases = {
             "which names no key": {},
-            "which is not a dotted values path": {"push..apps": self.PUSH_DELIVERIES},
-            "which is not a whole commit object name": {"push.apps": self.PUSH_DELIVERIES[:12]},
+            "which is not a dotted values path": {"push..apps": self.SINCE},
+            "which is not a whole commit object name": {"push.apps": self.SINCE[:12]},
         }
         for message, declared in cases.items():
             with self.subTest(message):
                 workloads = self.workloads
-                workloads["notifications"]["emptyUntil"] = declared
+                workloads["web-bff"]["emptyUntil"] = declared
 
                 self.assertTrue(any(message in f for f in self._checked(workloads)), self._checked(workloads))
 
@@ -527,7 +489,7 @@ class EmptyUntilTests(unittest.TestCase):
         for declared in [["push.apps"], {"push.apps": 1}]:
             with self.subTest(declared=declared):
                 plan = descriptor_model.load_plan()
-                plan["workloads"]["notifications"]["emptyUntil"] = declared
+                plan["workloads"]["web-bff"]["emptyUntil"] = declared
 
                 self.assertTrue(any("emptyUntil" in failure for failure in repo_gate.check(plan)))
 
@@ -598,9 +560,8 @@ class EmptyUntilTests(unittest.TestCase):
     def test_candidate_values_are_held_to_their_source_without_check_14(self) -> None:
         """Check 14 is silent with no `sharesValues` declared, so check 15 cannot lean on it."""
         workloads = self.workloads
-        del workloads["notifications"]["sharesValues"]
-        del workloads["web-bff-assistant"]["sharesValues"]
-        del workloads["payments-worker"]["sharesValues"]
+        for entry in workloads.values():
+            entry.pop("sharesValues", None)
         self.assertEqual([], rollout_gate._rollout_holds_shared_values(workloads, self._workflow("")))
         for mutation, message in [
             (
@@ -721,7 +682,7 @@ class EmptyUntilTests(unittest.TestCase):
 
     def test_a_key_the_rollout_sets_itself_is_refused(self) -> None:
         workloads = self.workloads
-        workloads["notifications"]["emptyUntil"]["image.tag"] = self.PUSH_DELIVERIES
+        workloads["web-bff"]["emptyUntil"]["image.tag"] = self.SINCE
 
         failures = rollout_gate._rollout_keeps_values_empty(workloads, self._workflow(self.shipped))
 

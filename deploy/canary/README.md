@@ -49,14 +49,14 @@ from those above it, and `test_canary.py` holds the table's order to that.
 | `repo_gate.py` | `check`: the plan and the descriptors held against the sources, the alerts, the charts, `smoke.sh` and the workflow, and `SOURCE_INPUTS` |
 | `canary.py` | The command line: arguments and exit codes |
 | `read_prometheus.py` | The one file that talks to anything. Runs `analysis.py`'s queries for the signals a workload declares and writes what came back |
-| `fixtures/` | Output a tool really printed, which the suite reads: `cosign verify -o json` for `catalog-api`, what `verified-digest` is tested against, and `gh attestation verify --format json` for it, without the signature bundle, for `attested-image` |
-| `test_*.py` | One suite per module, named for it; `test_canary.py` holds the command line and the layering. Together they are the assurance this tree gives; `tools/cluster/` runs the rollout. `canary_testing.py` holds what more than one of them builds |
+| `fixtures/` | Output a tool really printed, which the suite reads: `cosign verify -o json` for a published image, what `verified-digest` is tested against, and `gh attestation verify --format json` for it, without the signature bundle, for `attested-image` |
+| `test_*.py` | One suite per module, named for it; `test_canary.py` holds the command line and the layering. Together they are the assurance this tree gives; `tools/cluster/` runs the rollout. `canary_testing.py` holds what more than one of them builds, and `test_reference_services.py` what the plan says of the sample services, so that the rest stands without them |
 
 ## A deployable is one descriptor
 
 Every deployable is described once, by a JSON file under `deployables/` named
-for its Helm release: `deployables/catalog-api.json` is the release
-`catalog-api`. §15.3 states the rule; this is the schema, and what reads it:
+for its Helm release: `deployables/gateway.json` is the release
+`gateway`. §15.3 states the rule; this is the schema, and what reads it:
 
 - `deploy.yml` holds a dispatch to its descriptor through `canary.py chart`,
   and `realm.yml`'s scheduled job loops over `canary.py workloads`;
@@ -73,9 +73,10 @@ word
 of a `for` loop's list, bare or in a `{a,b}` brace list. They miss a list
 built by `read -ra`, `printf -v` or `mapfile`, an indexed assignment,
 indirection, a sequence, a parameter-expansion default such as
-`${X:-catalog}`, and a name in a word that holds an expansion, such as the
-path `"$DIR"/catalog`. A chart left out of `SERVICE_CHARTS`, however it is
+`${X:-gateway}`, and a name in a word that holds an expansion, such as the
+path `"$DIR"/gateway`. A chart left out of `SERVICE_CHARTS`, however it is
 written, fails `smoke.sh`'s own comparison against the chart directories.
+The parts `smoke.sh` sources from `deploy/helm/smoke/` are read with it.
 Adding a deployable to the deployment is its descriptor, its chart and the
 umbrella's dependency on that chart; `smoke.sh` and check 4 refuse any one of
 them without the others. Its image and any credential-bearing capability are

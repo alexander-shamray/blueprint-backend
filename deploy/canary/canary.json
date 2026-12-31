@@ -7,7 +7,7 @@
     "It is NOT trimmed to what a three-replica deployment can express, and that",
     "is the point of tolerance.weightOvershootPoints being zero — with three",
     "stable pods a single canary already serves 25%, and a plan that silently",
-    "accepted that would have written 5% while shipping five times the blast",
+    "accepted that would have written 5% and shipped five times the blast",
     "radius. `canary.py plan` refuses instead and names the stable replica",
     "count the step needs (ADR-022).",
     "",

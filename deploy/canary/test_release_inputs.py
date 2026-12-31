@@ -60,8 +60,8 @@ class TagTests(unittest.TestCase):
         the stable track is scaled up.
         """
         plan = descriptor_model.load_plan()
-        prefix = release_inputs.migration_prefix("catalog-api", plan)
-        self.assertEqual(prefix, "catalog-api-migrate-")
+        prefix = release_inputs.migration_prefix("web-bff", plan)
+        self.assertEqual(prefix, "web-bff-migrate-")
 
         release_inputs.validate_tag("a" * (63 - len(prefix)), prefix)
         with self.assertRaises(descriptor_model.PlanError) as raised:

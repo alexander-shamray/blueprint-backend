@@ -38,16 +38,16 @@ class PlanDocumentTests(unittest.TestCase):
         shipped keys are the positive control."""
         # The trailing newline is the case `match` plus `$` lets through and
         # `fullmatch` does not (review round twelve).
-        for bad in ("two words", "cat*", "../etc", "Catalog", "-lead", "a" * 54, "", "catalog-api\n"):
+        for bad in ("two words", "cat*", "../etc", "Gateway", "-lead", "a" * 54, "", "gateway\n"):
             with self.subTest(key=bad):
                 document = json.loads(json.dumps(self.document))
-                document["workloads"][bad] = dict(document["workloads"]["catalog-api"])
+                document["workloads"][bad] = dict(document["workloads"]["gateway"])
                 failures = repo_gate.check(document)
                 self.assertTrue(
                     any("is not a Helm release name" in f and repr(bad) in f for f in failures),
                     failures,
                 )
-        for good in ("catalog-api", "a", "x" * 53, "a-1"):
+        for good in ("gateway", "a", "x" * 53, "a-1"):
             with self.subTest(key=good):
                 self.assertIsNotNone(release_inputs.RELEASE_NAME.fullmatch(good))
 
@@ -67,7 +67,7 @@ class PlanDocumentTests(unittest.TestCase):
             list(descriptor_model.entries(self.document["workloads"])),
         )
         self.assertNotIn("$comment", out.getvalue())
-        self.assertIn("catalog-api", out.getvalue().splitlines())
+        self.assertIn("gateway", out.getvalue().splitlines())
 
     def test_attested_image_exits_non_zero_on_another_image(self) -> None:
         """The rollout stops on the exit code alone (ADR-404)."""

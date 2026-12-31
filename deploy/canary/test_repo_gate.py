@@ -30,20 +30,14 @@ class SignalTests(unittest.TestCase):
         return descriptor_model.entries(self.document["workloads"])[name]
 
     def test_every_workload_declares_a_signal_it_actually_receives(self) -> None:
-        """Inventory is the sharp case: its HTTP surface is the admin route,
-        and its commands and events arrive on the broker, so HTTP alone judges
-        none of its work. The edge consumes nothing."""
+        """The edge consumes nothing, and the BFF is the one host that serves and subscribes."""
         declared = {
             name: set(entry.get("signals", []))
             for name, entry in descriptor_model.entries(self.document["workloads"]).items()
         }
 
-        self.assertEqual(declared["inventory-api"], {"consume"})
-        self.assertEqual(declared["payments-api"], {"consume"})
-        self.assertEqual(declared["ordering-api"], {"http", "consume", "saga"})
         self.assertEqual(declared["gateway"], {"http"})
         self.assertEqual(declared["web-bff"], {"http", "consume"})
-        self.assertEqual(declared["catalog-api"], {"http"})
 
     def test_a_workload_with_no_signal_fails_the_plan(self) -> None:
         document = json.loads(json.dumps(self.document))
@@ -67,13 +61,10 @@ class SignalTests(unittest.TestCase):
 
     def test_a_workload_with_no_signal_may_roll_in_place(self) -> None:
         """ADR-250: nothing arrives at it, so no rung could judge it, and it never climbs one."""
-        worker = self.document["workloads"]["payments-worker"]
-        self.assertEqual([], worker["signals"])
-        self.assertIn("offLadder", worker)
-
-        failures = repo_gate.check(self.document)
-
-        self.assertEqual([], [f for f in failures if "workloads.payments-worker" in f], failures)
+        entry = {"chart": "x", "signals": [], "httpExemption": "no HTTP surface", "offLadder": "nothing to judge it on"}
+        values = "service:\n  enabled: false\nbroker:\n  enabled: false\n"
+        with mock.patch.object(repo_gate, "_chart_values", return_value=values):
+            self.assertEqual([], repo_gate._ladder_reads("x", entry, descriptor_model.ROOT))
 
     def test_a_workload_something_arrives_at_cannot_argue_its_way_off_the_ladder(self) -> None:
         """The premise is the chart's to state: a Service or a broker account is somewhere work arrives."""
@@ -86,14 +77,12 @@ class SignalTests(unittest.TestCase):
             failures)
 
     def test_a_worker_with_a_broker_account_cannot_leave_the_ladder_unjudged(self) -> None:
-        document = json.loads(json.dumps(self.document))
-        shipping = document["workloads"]["shipping"]
-        shipping["signals"] = []
-        shipping["offLadder"] = "nothing to judge it on"
+        entry = {"chart": "x", "signals": [], "httpExemption": "no HTTP surface", "offLadder": "nothing to judge it on"}
+        values = "service:\n  enabled: false\nbroker:\n  enabled: true\n"
+        with mock.patch.object(repo_gate, "_chart_values", return_value=values):
+            failures = repo_gate._ladder_reads("x", entry, descriptor_model.ROOT)
 
-        failures = repo_gate.check(document)
-
-        self.assertTrue(any("workloads.shipping" in f and "under broker:" in f for f in failures), failures)
+        self.assertTrue(any("workloads.x" in f and "under broker:" in f for f in failures), failures)
 
     def test_a_workload_with_no_signal_still_argues_its_http_exemption(self) -> None:
         failures = repo_gate.check(self._unjudged_gateway(offLadder="nothing to judge it on"))
@@ -118,19 +107,19 @@ class HttpExemptionTests(unittest.TestCase):
 
     def test_a_workload_without_http_and_without_an_argument_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
-        document["workloads"]["inventory-api"].pop("httpExemption", None)
+        document["workloads"]["web-bff"]["signals"] = ["consume"]
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(any("inventory-api" in f and "httpExemption" in f for f in failures), failures)
+        self.assertTrue(any("web-bff" in f and "httpExemption" in f for f in failures), failures)
 
     def test_an_empty_http_exemption_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
-        document["workloads"]["inventory-api"]["httpExemption"] = "  "
+        document["workloads"]["web-bff"].update(signals=["consume"], httpExemption="  ")
 
         failures = repo_gate.check(document)
 
-        self.assertTrue(any("inventory-api" in f for f in failures), failures)
+        self.assertTrue(any("web-bff" in f for f in failures), failures)
 
     def test_an_http_exemption_beside_a_declared_http_signal_fails(self) -> None:
         document = json.loads(json.dumps(self.document))
@@ -479,7 +468,7 @@ class DescriptorTypeTests(unittest.TestCase):
     """A descriptor field of the wrong JSON type is a failure, never a traceback."""
 
     def test_a_field_of_the_wrong_type_is_a_failure_not_a_type_error(self) -> None:
-        for key, bad in (("serviceName", ["Ordering.Api"]), ("chart", 7), ("signals", [["http"]]), ("signals", "http")):
+        for key, bad in (("serviceName", ["Web.Bff"]), ("chart", 7), ("signals", [["http"]]), ("signals", "http")):
             with self.subTest(key=key, value=bad):
                 plan = descriptor_model.load_plan()
                 name = sorted(descriptor_model.entries(plan["workloads"]))[0]
@@ -735,8 +724,8 @@ class SourceInputTests(unittest.TestCase):
     TREE_ROOTS = {"root", "ROOT", "source"}
     # Bases below a path the declared list already covers: CANARY is
     # deploy/canary, which deploy.yml watches whole, and csproj.parent is a
-    # project directory under src.
-    RELATIVE_BASES = {"CANARY", "csproj.parent"}
+    # project directory under src; smoke.parent is deploy/helm, watched whole.
+    RELATIVE_BASES = {"CANARY", "csproj.parent", "smoke.parent"}
     # A base that is an expression, and the repository path it stands for.
     EXPRESSION_BASES = {"Path(__file__).resolve().parents[1]": "deploy"}
     # A first operand the scan cannot resolve, and the declared entry that
@@ -894,24 +883,24 @@ class ImageSourceTests(unittest.TestCase):
         failures = repo_gate.check(
             descriptor_model.load_plan(),
             source=self._tree("/healthz/live"),
-            workload="catalog-api")
+            workload="gateway")
 
         self.assertEqual(
-            ["catalog-api"],
+            ["gateway"],
             [f.split(".")[1].split(".serviceName")[0]
              for f in failures if "not an entry assembly" in f])
 
     def test_the_other_workloads_are_not_judged_against_this_image(self) -> None:
         """A tag names one workload's image. CI builds an image only for a
-        service a commit changed, so an Ordering image legitimately predates a
-        Catalog-only change — and judging Catalog's plan entry against it
+        service a commit changed, so the BFF's image legitimately predates a
+        gateway-only change — and judging the gateway's plan entry against it
         would refuse a rollout that is fine."""
         failures = repo_gate.check(
             descriptor_model.load_plan(),
             source=self._tree("/healthz/live"),
-            workload="ordering-api")
+            workload="web-bff")
 
-        self.assertEqual([], [f for f in failures if "catalog-api" in f], failures)
+        self.assertEqual([], [f for f in failures if "gateway" in f], failures)
 
     def test_a_source_without_a_workload_is_refused(self) -> None:
         """Because the alternative is one image's revision answering for every
@@ -924,7 +913,7 @@ class ImageSourceTests(unittest.TestCase):
         """A name no key matches scopes nothing: every tree would come from
         the checkout and the image would answer for none of them, which is
         the scoping absent rather than refused."""
-        for name in ("", "catalog", "catalog-api "):
+        for name in ("", "gate", "gateway "):
             with self.subTest(workload=name):
                 failures = repo_gate.check(
                     descriptor_model.load_plan(),
@@ -952,10 +941,10 @@ class ImageSourceTests(unittest.TestCase):
 
     @classmethod
     def _building(cls, plan: dict) -> Path:
-        """A tree whose one host is the assembly catalog-api names."""
+        """A tree whose one host is the assembly gateway names."""
         tree = cls._tree("/healthz/live")
         host = tree / "src" / "Services" / "Svc" / "Svc.Api"
-        host.rename(host.with_name(plan["workloads"]["catalog-api"]["serviceName"]))
+        host.rename(host.with_name(plan["workloads"]["gateway"]["serviceName"]))
         for csproj in host.parent.glob("*/Svc.Api.csproj"):
             csproj.rename(csproj.with_name(f"{csproj.parent.name}.csproj"))
         return tree
@@ -972,7 +961,7 @@ class ImageSourceTests(unittest.TestCase):
                 (self._building(plan), self._tree("/healthz/live"), True),
                 (self._tree("/healthz/live"), self._building(plan), False)):
             with self.subTest(installed_builds_it=not refused):
-                failures = repo_gate.check(plan, source=candidate, workload="catalog-api", installed=installed)
+                failures = repo_gate.check(plan, source=candidate, workload="gateway", installed=installed)
 
                 self.assertEqual(
                     refused,
@@ -983,13 +972,14 @@ class ImageSourceTests(unittest.TestCase):
         """The baseline query excludes the installed image's routes, so one
         the scan cannot read counts its probes as traffic on that track."""
         plan = descriptor_model.load_plan()
+        plan["workloads"]["web-bff"].update(signals=["consume"], httpExemption="judged by consume alone")
         readable = self._tree("/healthz/live")
         unreadable = service_tree({"Svc.Api/Health.cs": "app.MapHealthChecks(Routes.Live);\n"})
 
         for workload, installed, refused in (
-                ("catalog-api", unreadable, True),
-                ("catalog-api", readable, False),
-                ("notifications", unreadable, False)):
+                ("gateway", unreadable, True),
+                ("gateway", readable, False),
+                ("web-bff", unreadable, False)):
             with self.subTest(workload=workload, refused=refused):
                 failures = repo_gate.check(plan, source=readable, workload=workload, installed=installed)
 
@@ -1002,7 +992,7 @@ class ImageSourceTests(unittest.TestCase):
         failures = repo_gate.check(
             descriptor_model.load_plan(),
             source=self._tree("/healthz/live"),
-            workload="catalog-api")
+            workload="gateway")
 
         self.assertEqual([], [f for f in failures if "not a chart under" in f])
 
@@ -1027,7 +1017,7 @@ class TrackSourceTests(unittest.TestCase):
         try:
             read_prometheus.read(
                 "http://prometheus.invalid",
-                "catalog-api",
+                "gateway",
                 "10m",
                 descriptor_model.load_plan(),
                 **trees)
@@ -1073,7 +1063,7 @@ class TrackSourceTests(unittest.TestCase):
                 read_prometheus.main([
                     "read_prometheus.py",
                     "--workload",
-                    "catalog-api",
+                    "gateway",
                     "--window",
                     "10m",
                     "--source",
@@ -1145,23 +1135,23 @@ class SecondReleaseTests(unittest.TestCase):
                 self.assertEqual(entry["serviceName"], repo_gate._chart_service_name(values))
 
     def test_a_chart_whose_service_name_is_not_its_hosts_is_refused(self) -> None:
-        entry = {"chart": "catalog", "serviceName": "Catalog.Api"}
+        entry = {"chart": "gateway", "serviceName": "Gateway.Api"}
         for values in (
-            "observability:\n  serviceName: Ordering.Api\n",
+            "observability:\n  serviceName: Web.Bff\n",
             "observability:\n  otlp: x\n",
-            "other:\n  serviceName: Catalog.Api\n"
+            "other:\n  serviceName: Gateway.Api\n"
         ):
             with self.subTest(values=values):
                 with mock.patch.object(repo_gate, "_chart_values", return_value=values):
-                    failures = repo_gate._telemetry_reads("catalog", entry, descriptor_model.ROOT)
+                    failures = repo_gate._telemetry_reads("gateway", entry, descriptor_model.ROOT)
 
                 self.assertTrue(any("observability.serviceName" in f and "ADR-224" in f for f in failures), failures)
 
     def test_a_chart_whose_service_name_is_its_hosts_passes(self) -> None:
-        entry = {"chart": "catalog", "serviceName": "Catalog.Api"}
-        values = "observability:\n  otlpEndpoint: http://x:4317\n  serviceName: 'Catalog.Api'\nnext:\n"
+        entry = {"chart": "gateway", "serviceName": "Gateway.Api"}
+        values = "observability:\n  otlpEndpoint: http://x:4317\n  serviceName: 'Gateway.Api'\nnext:\n"
         with mock.patch.object(repo_gate, "_chart_values", return_value=values):
-            self.assertEqual([], repo_gate._telemetry_reads("catalog", entry, descriptor_model.ROOT))
+            self.assertEqual([], repo_gate._telemetry_reads("gateway", entry, descriptor_model.ROOT))
 
     def test_a_quoted_recreate_is_recreate(self) -> None:
         entry = {"chart": "web-bff-assistant"}
