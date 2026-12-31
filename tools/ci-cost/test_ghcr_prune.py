@@ -295,6 +295,12 @@ def log_of(owed, *before):
     return "\ufeff" + "\r\n".join(f"2026-11-06T12:00:00.0000000Z {line}" for line in lines)
 
 
+def hour_with(left, limit=1000):
+    """What rate_limit answers with that many of the hour's requests left."""
+    core = {"limit": limit, "used": limit - left, "remaining": left, "reset": int(NOW.timestamp())}
+    return {"resources": {"core": core}}
+
+
 class Main(unittest.TestCase):
     def setUp(self):
         self.versions = image_family("gone") + newer_images()
@@ -318,7 +324,7 @@ class Main(unittest.TestCase):
         self.paths.append(path)
         if path == "rate_limit":
             left = self.hour.pop(0) if len(self.hour) > 1 else self.hour[0]
-            return {"resources": {"core": {"remaining": left}}}
+            return hour_with(left)
         page = re.search(r"[?&]page=(\d+)", path)
         first = page is None or page[1] == "1"
         if "workflows/ghcr-prune.yml" in path:
@@ -575,6 +581,14 @@ class Main(unittest.TestCase):
         self.assertEqual((code, self.deleted, self.paths), (0, [], ["rate_limit"]))
         self.assertIn("::notice::nothing read or deleted", out)
 
+    def test_a_deleting_run_logs_the_hours_figure_each_time_it_asks(self):
+        # A run that deletes prints nothing else to say which limit GitHub counts its token against (ADR-432).
+        self.hour = [950, 640]
+        _, out = self.run_main("--delete")
+        reset = ghcr_prune.stamp(NOW)
+        self.assertIn(f"the hour's requests at the start: 950 of 1,000 left, 50 used, reset at {reset}", out)
+        self.assertIn(f"the hour's requests before deleting: 640 of 1,000 left, 360 used, reset at {reset}", out)
+
     def test_a_run_deletes_no_more_than_the_hour_has_left_above_the_reserve(self):
         for left, deletions in ((ghcr_prune.RESERVE + 2, 2), (ghcr_prune.RESERVE - 1, 0)):
             with self.subTest(left=left):
@@ -592,7 +606,7 @@ class Main(unittest.TestCase):
         def counted(path):
             nonlocal spent
             if path == "rate_limit":
-                return {"resources": {"core": {"remaining": 1000 - spent}}}
+                return hour_with(1000 - spent)
             # Each listing page stands for the hundred a real run reads.
             spent += 100 if "/versions" in path else 1
             return fetch(path)
