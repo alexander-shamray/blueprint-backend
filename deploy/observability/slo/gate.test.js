@@ -1,3 +1,4 @@
+// Removed with: Catalog, Inventory, Ordering, Payments
 // Run with `node --test "deploy/observability/slo/*.test.js"`. The subject is
 // the floor and the stock precondition, not a passing run: every case
 // here is a run that must fail, beside the one that must not.

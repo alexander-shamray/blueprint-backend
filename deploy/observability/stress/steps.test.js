@@ -135,7 +135,7 @@ test('an instant in a ramp belongs to no step, and a hold\'s end belongs to the 
 });
 
 test('the order ceiling counts every VU-second at the shortest session', () => {
-    // (10 + 50) VUs × 210 s = 12,600 VU-seconds; at 4 s a session that is 3,150 sessions, a quarter ordering.
+    // (10 + 50) VUs × 210 s = 12,600 VU-seconds; at 4 s a session that is 3,150 sessions, a quarter with an order.
     assert.equal(maxOrders([10, 50], 30, 180, 4, 0.25), 788);
 });
 
@@ -164,7 +164,7 @@ test('a warm-up holds the first step\'s VUs before the staircase, and moves ever
 });
 
 test('the order ceiling counts the warm-up\'s VU-seconds too, so the stock covers them', () => {
-    // 788 as above, plus 10 VUs × (30 + 600) s = 6,300 VU-seconds: 1,575 sessions, a quarter ordering.
+    // 788 as above, plus 10 VUs × (30 + 600) s = 6,300 VU-seconds: 1,575 sessions, a quarter with an order.
     assert.equal(maxOrders([10, 50], 30, 180, 4, 0.25, 600), 1182);
     assert.equal(maxOrders([10, 50], 30, 180, 4, 0.25, 0), 788);
 });

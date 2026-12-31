@@ -19,8 +19,11 @@ dashboards/
   correlation.json        one request's log lines and traces, by its id
 slo/
   slo.js                  the k6 SLO run of §13.7 and §15.1
+  journey.js              what the run's users do, and the rows it is held to
 stress/
   stress.js               the k6 stress run: users rising in steps to a knee
+  journey.js              one user's visit
+  outcomes.js             what the visits were for, a column each in the summary
   sample.mjs              Docker and SQL Server readings while it runs
   summarise.mjs           the per-step table and the knee, afterwards
 check.py                  the gate — run it before pushing
@@ -348,21 +351,19 @@ one per §13.7 row this run's own traffic can actually produce.
 **One of §13.7's seven rows is not evaluated**, and it is named in
 `teardown()` rather than quietly dropped: availability, because a three-minute
 run cannot compute a monthly objective. Asserting it would fail every run on a
-healthy platform, which is how a gate gets switched off. Event end-to-end is
-asserted over the two events the run's own orders publish, `OrderPlaced` and
-`OrderConfirmed`, as the request rows are scoped to their request types.
+healthy platform, which is how a gate gets switched off.
 
-**The run must reach the happy path, and two checks hold that.** `placeOrder`
-asserts only the synchronous answer, and the stock reservation fails later, in
-the saga, so a product without stock leaves every check green while every order
-is cancelled `out_of_stock` ([#993](https://github.com/alexander-shamray/blueprint-backend/issues/993)).
-`setup()` reads the product's stock through the gateway, which needs the
-`inventory:admin` permission on the SLO client, and refuses a product with
-fewer available than the run places (540). `teardown()` waits up to 50 seconds
-(`SETTLE_ATTEMPTS` and `SETTLE_SLEEP_SECONDS`) for the tail of the saga, then
-fails the run when fewer than 90% of the orders `orders.placed` counted ended
-confirmed (`orders.fulfilment.duration`). Both decisions are `slo/gate.js`,
-tested by `slo/gate.test.js`.
+**The run is two files.** `slo/slo.js` is the same on any platform: the token,
+the client's thresholds, the settling and Prometheus's verdict.
+`slo/journey.js` is what the platform's own users do, with the §13.7 rows it
+is held to, and it says what must be true before the run starts and what must
+have ended well before its rows are read. Where `tools/remove-service` took a
+service the journey needs, `slo/no-journey.js`'s text is in its place, and
+the run refuses to start until the platform has a journey of its own: one that
+drives nothing would pass.
+
+[`slo/journey.md`](slo/journey.md) says what the sample shop's journey asserts
+and what it needs, a block at a time beside the ones below.
 
 **An absent series fails the run, for every row it asserts.** It is not treated
 as "no problem observed", for the reason the two rule files exist.
@@ -380,13 +381,6 @@ is what makes the authoritative half of this gate mean anything.
 **Availability (99.9% monthly) is deliberately not evaluated.** A three-minute
 run cannot; `http_req_failed` bounds the error rate *during the run*, which is a
 much weaker claim, and the run says so rather than reporting a pass.
-
-**The two overdue gauges are recorded, never asserted.** `teardown()` prints
-`shipping.shipments.overdue` and `notifications.overdue` once the run has
-settled, because [ADR-063](../../docs/backend-architecture/adr/ADR-063-a-worker-that-waits-on-a-third-party-is-scaled-by-hand.md)
-waits on a baseline under load for both and this run is the only load the
-platform has. No rule pages on either yet, so there is no limit to fail the
-run on, and an absent series or a refused read is printed rather than failed.
 
 ### Running it locally
 
@@ -411,7 +405,7 @@ appends `/api/v1/query` to it, as `tools/game-day` reads alerts. No overlay
 publishes 9090: one would recreate `grafana`, and with no data volume its
 Prometheus would start empty. Bring the stack up with `--build`, since the
 services are built from source and the result is reported with this commit,
-and let it idle a minute, so the outbox and overdue gauges `teardown()` reads,
+and let it idle a minute, so the gauges `teardown()` reads,
 which the services and workers export on a timer, have reported once; the
 run's own traffic makes the other series:
 
@@ -423,13 +417,13 @@ curl -fsS http://localhost:3000/api/datasources/proxy/uid/prometheus/-/ready \
 ```
 
 **2. Create the SLO client at runtime, once.** The Compose realm has no client
-with `orders:write` and a GUID `sub`, which `slo.js`'s header states as an
-obligation, and whether the realm should carry one is not decided here. The
+for the run, and whether it should carry one is not decided here. Name the
+permissions the journey needs first, as `export journey_roles='<role> <role>'`. The
 `commerce-api` client scope already maps a client's `commerce-api` roles into
 the `permission` claim, so a service account holding the roles is enough. The
 list of default scopes names `basic` as well: naming the list replaces the
 realm's, and `basic` carries the mapper that writes `sub`, which step 3 checks.
-The block reads the client before creating it, grants both roles either way,
+The block reads the client before creating it, grants the roles either way,
 since granting a held role changes nothing, and exports the secret for step 5:
 
 ```bash
@@ -441,7 +435,7 @@ id=$($kcadm get clients -r commerce -q clientId=slo-run --fields id --format csv
     -s publicClient=false -s serviceAccountsEnabled=true \
     -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
     -s 'defaultClientScopes=["basic","commerce-api"]' | tr -d '\r')
-for role in orders:write inventory:admin; do
+for role in $journey_roles; do
     $kcadm add-roles -r commerce --uusername service-account-slo-run \
         --cclientid commerce-api --rolename "$role"
 done
@@ -455,7 +449,7 @@ and this block makes it again with a new secret.
 
 **3. Check the token before loading anything.** Request it from
 `localhost:8080`, the host the gateway's authority accepts. The check prints
-`token check: pass` and exits 0 when `permission` holds both roles, `sub` is a
+`token check: pass` and exits 0 when `permission` holds every role, `sub` is a
 GUID and `iss` is `http://localhost:8080/realms/commerce`, and `fail` with
 exit 1 otherwise:
 
@@ -464,7 +458,7 @@ token=$(curl -fsS http://localhost:8080/realms/commerce/protocol/openid-connect/
     -d grant_type=client_credentials -d client_id=slo-run --data-urlencode client_secret="$CLIENT_SECRET" \
     | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
 echo "$token" | py -3.14 -c '
-import base64, json, sys, uuid
+import base64, json, os, sys, uuid
 try:
     part = sys.stdin.read().strip().split(".")[1]
     claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
@@ -475,52 +469,20 @@ try:
     guid = bool(uuid.UUID(sub))
 except ValueError:
     guid = False
-ok = {"orders:write", "inventory:admin"} <= set(perm) and guid and iss == "http://localhost:8080/realms/commerce"
+ok = set(os.environ["journey_roles"].split()) <= set(perm) and guid and iss == "http://localhost:8080/realms/commerce"
 print("permission:", ",".join(perm), "| sub:", sub, "| iss:", iss)
 print("token check:", "pass" if ok else "fail")
 sys.exit(0 if ok else 1)'
 ```
 
-**4. Choose the product and the currency.** The scenario orders one product in
-one currency, and without a matching row in `ordering.ProductPrices` every
-order is a 422 (§6.6). The read names no id. It takes the first seeded
-product, from the `5eed0000-` ids
-[`deploy/compose/README.md`](../compose/README.md#seeded-products)'s table
-owns, that Ordering holds as available. Its price must end in none of the
-pence the payment simulator scripts
-([`psp-simulator/README.md`](../compose/psp-simulator/README.md)), because
-one may cancel the order or leave it waiting. The currency comes from the same row, so a
-change to the seed moves both. `none` means Ordering has received no usable
-product yet. The password is read inside the container, as its healthcheck
-reads it, so the command carries none:
-
-```bash
-row=$(docker exec commerce-sql-1 sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec "$@"' sh \
-    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -d Ordering -h -1 -W -s , \
-    -Q "SET NOCOUNT ON; SELECT TOP 1 LOWER(CONVERT(char(36), ProductId)), Currency FROM ordering.ProductPrices
-        WHERE IsAvailable = 1 AND CONVERT(char(36), ProductId) LIKE '5EED0000-%'
-        AND CAST(ROUND(Amount * 100, 0) AS bigint) % 100 NOT BETWEEN 1 AND 9 ORDER BY CONVERT(char(36), ProductId)" \
-    | tr -d '\r')
-IFS=, read -r product currency <<< "$row"
-echo "product: ${product:-none}, currency: ${currency:-none}"
-```
-
-**4a. Restock the product.** The run places 540 single-unit orders and
-`setup()` refuses a product with fewer available. The SLO client holds
-`inventory:admin`, so its token sets an absolute count, and a repeat sets the
-same one; `available` is that count less what earlier runs still reserve:
-
-```bash
-curl -fsS -X PUT "http://localhost:5000/api/v1/inventory/stock/$product" \
-    -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{"onHand": 100000}'
-curl -fsS "http://localhost:5000/api/v1/inventory/stock/$product" -H "Authorization: Bearer $token"
-```
+**4. Give the journey what it needs.** `journey` holds an `-e` pair for each
+variable `slo/journey.js` reads, and `journey=()` is right for one that reads
+none.
 
 **5. Run it.** `BASE_URL` is the gateway on 5000, never a service port. The
 secret reaches k6 through the environment step 2 exported, never `-e`. The run
-takes three to four minutes: about 190 seconds of load, because the orders
-start ten seconds in, then `teardown()` waits up to 50 seconds for the saga's
-tail before it asks Prometheus:
+lasts as long as the journey's scenarios, then `teardown()` waits for the
+journey to settle before it asks Prometheus:
 
 ```bash
 k6 run \
@@ -528,8 +490,7 @@ k6 run \
   -e PROM_URL=http://localhost:3000/api/datasources/proxy/uid/prometheus \
   -e TOKEN_URL=http://localhost:8080/realms/commerce/protocol/openid-connect/token \
   -e CLIENT_ID=slo-run \
-  -e SLO_PRODUCT_ID="$product" \
-  -e SLO_CURRENCY="$currency" \
+  "${journey[@]}" \
   deploy/observability/slo/slo.js
 echo "k6 exit: $?"
 ```
@@ -538,33 +499,15 @@ echo "k6 exit: $?"
 `teardown()` silent but for its `SLO run: not evaluated` and `SLO run:
 recorded, not asserted` lines. 99 is a k6 threshold crossed, with `teardown()`
 passing. 107 is a `fail()`: from `teardown()`, `SLO run failed:` and one line
-per breached row; from `setup()`, the configuration or stock refusal, with no
+per breached row; from `setup()`, what is not configured or not ready, with no
 load driven. It wins over 99 when both happen. 105 is an interrupt: on Ctrl+C
 k6 stops the load and still runs `teardown()` over the shortened window, but
 does not report its verdict, so an interrupted run is neither a pass nor a
 fail.
 
 **Nothing has to be undone afterwards.** The client stays in the running realm
-for the next run, the product keeps its count, and the orders a run placed,
-an interrupted one's included, go on through the saga with their stock
-reserved; the next run's step 4a sets the count again.
-
-**A run does leave a backlog, so wait for it to clear before the next.** It
-places orders faster than one `shipping-worker` books them or one
-`notifications-worker` sends their notices, so both are still working through
-them long after k6 exits: on one machine a run left about 45 minutes of
-bookings ([#1130](https://github.com/alexander-shamray/blueprint-backend/issues/1130)),
-and a second run inside that window adds to the same queue. That run starts
-on a target that is not quiescent, and its recorded readings include the
-first run's backlog. Wait until both gauges are back near zero:
-
-```bash
-for gauge in shipping_shipments_overdue_seconds notifications_overdue_seconds; do
-  curl -fsS -G http://localhost:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
-    --data-urlencode "query=max($gauge)"
-  echo
-done
-```
+for the next run. A journey may leave work the platform has still to finish,
+and a run that starts before it is done is not on a quiescent target.
 
 A failed run is a finding, not a reason to loosen anything: thresholds, rate
 budgets and checks stay as they are. A defect in `slo.js` is fixed; a defect in
@@ -575,7 +518,7 @@ the platform is filed, and the output goes in the pull request either way.
 `stress/stress.js` answers a different question from the SLO run: not whether
 latency regressed, but which part of the platform gives out first when
 hundreds of people use it at once, and at roughly what load. Distinct
-signed-in users walk the domain's typical journey through the gateway, and
+signed-in users walk a typical journey through the gateway, and
 their number rises in steps. Each step is measured, and the first step at
 which the platform degrades is the knee.
 
@@ -643,27 +586,24 @@ uses the override.
 the highest step, `stress-0001` upwards, through Keycloak's admin API, as the
 SLO client is made at runtime and never in `realm-export.json`. It gives each
 user a fresh password for the run, held in memory and never written, and
-grants `orders:write`. Before it sets the passwords it lowers the realm's
+grants the journey's `USER_ROLE`. Before it sets the passwords it lowers the realm's
 password hash to `stress/keycloak.js`'s `CHEAP_HASH`, and `teardown()` puts
 the realm's own policy back: at Keycloak's default argon2 hash, the ramp's
 thousands of first sign-ins held it at four cores and more. Each VU signs in
 once and refreshes its token before it lapses. Keycloak's calls are reported
 as their own operation, `token`, and left out of the journey's figures. A
-Keycloak user's id is a GUID, which is the `sub` an order's owner is bound
-from. The client's service account holds `inventory:admin`, and `setup()`
-uses it to restock a product that cannot cover its share of every order the
-staircase could place.
+Keycloak user's id is a GUID, which is the `sub` a row's owner is bound
+from. The client's service account holds the journey's `SERVICE_ROLE`, and
+`setup()` hands its token to `refusalBefore()`, which readies the platform or
+says why the run must not start.
 
-**The journey.** Each iteration is one visit: the anonymous product listing,
-up to `PRODUCT_VIEWS_MAX` product pages, the saved address (saved on a first
-visit), a checkout quote, and in an `ORDER_SHARE` of visits an order followed
-by *my orders* through the BFF. Users pause between `THINK_MIN_SECONDS` and
-`THINK_MAX_SECONDS` between steps. Each is a constant at the top of
-`stress.js`, with the reason for its value.
-Orders are spread evenly over every product `STRESS_PRODUCTS` names, which
-loads the saga and the queues; naming a single id there is the hot-row
-variant, which loads Inventory's reservation of that one row instead. No
-product in the default run is hotter than the rest.
+**The journey.** Each iteration is one visit, `stress/journey.js`'s, and users
+pause from `THINK_MIN_SECONDS` to `THINK_MAX_SECONDS` between its steps. Like
+the SLO run's, it is the platform's own: `stress/no-journey.js`'s text takes its
+place when a service it needs goes, and the run then refuses to start.
+
+[`stress/journey.md`](stress/journey.md) says what the sample shop's visit is,
+and how to choose its products.
 
 **The staircase.** `STRESS_PROFILE` names a level, one of `steps.js`'s
 `LEVELS` (`low`, `medium`, `high` and `xhigh`), each starting where the one
@@ -686,12 +626,11 @@ minute and a rate needs two exports.
 **The warm-up.** `STRESS_WARMUP_SECONDS`, unset by default, holds the first
 step's VUs for that long before the staircase's first ramp, and is measured
 as no step, nor judged by the stop rule. On fresh volumes the default
-staircase and the levels end before any row passes Ordering's
+staircase and the levels end before any row passes
 `SagaInboxCleanupService.DuplicateDetectionWindow`, so that cleanup has
 nothing to delete, where a deployment's always has: a warm-up longer than
 the window measures the steps with it at work. `RetentionPolicy`'s windows
-are days, which no warm-up reaches. The stock `setup()` sets covers the
-warm-up's orders too.
+are days, which no warm-up reaches.
 
 **What each step records.** From k6: p50, p95, p99 and max per operation,
 and per step the request rate and the failures, split into 429s, other 4xx,
@@ -707,8 +646,8 @@ split a growing queue into arrival and handling, the consumed queues with the
 lowest consumer utilisation, the `_error` queues, `messaging.delivery.lag`
 overall and for the BFF's consumers (the BFF's read model is their
 projection, so that lag is its staleness),
-`orders.fulfilment.duration` and the share of orders confirmed, both overdue
-gauges, and, from the runtime meter every service exports, the work waiting
+`stress/outcomes.js`'s figures of what the visits were for, and, from the
+runtime meter every service exports, the work waiting
 for a thread-pool thread and the time collections paused it. From
 `stress/sample.mjs`, every `INTERVAL_MS`: the machine's CPU as a share of
 all its processors, each container's CPU and memory from
@@ -819,20 +758,9 @@ docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-com
     up -d --build --wait
 ```
 
-**2. Choose the products.** Every seeded product Ordering holds as available,
-in the first one's currency, whose price ends in none of the pence the payment
-simulator scripts, as the SLO run's step 4 chooses one. The query is
-`stress/products.sql`, which `stress/remote/stack.ps1` reads too:
-
-```bash
-rows=$(docker exec commerce-sql-1 sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec "$@"' sh \
-    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -d Ordering -h -1 -W -s , \
-    -Q "$(cat deploy/observability/stress/products.sql)" \
-    | tr -d '\r')
-currency=$(echo "$rows" | head -1 | cut -d, -f2)
-products=$(echo "$rows" | grep ",$currency\$" | cut -d, -f1 | paste -sd, -)
-echo "currency: ${currency:-none}, products: ${products:-none}"
-```
+**2. Give the journey what it needs.** `journey` holds an `-e` pair for each
+variable `stress/journey.js` reads, and `journey=()` is right for one that
+reads none.
 
 **3. Run it, with the sampler beside it, then summarise.** k6 is the
 override's `k6` service, which sets the gateway's, Keycloak's and
@@ -852,8 +780,7 @@ node deploy/observability/stress/sample.mjs "$out" &
 export KEYCLOAK_ADMIN_PASSWORD=admin
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.stress.yml \
   run --rm k6 run --address 127.0.0.1:6565 \
-  -e STRESS_PRODUCTS="$products" \
-  -e STRESS_CURRENCY="$currency" \
+  "${journey[@]}" \
   -e STRESS_OUT="$out" \
   deploy/observability/stress/stress.js
 echo "k6 exit: $?"
@@ -869,7 +796,7 @@ may have begun when it lands. 107 is a refusal, of a
 variable at start or from `setup()`, with no load driven. `summarise.mjs`
 prints four machine-readable lines: `Knee:`; then `First to give up:`, each
 service with what crossed and services apart by ` | `, as in
-`First to give up: Ordering.Api: 5xx 3.2% | sql: 4 deadlocks`, or
+`First to give up: Web.Bff: 5xx 3.2% | sql: 4 deadlocks`, or
 `none named` when only the journey's figures moved; then `Ended:`, the reason
 first and then the step, the level and the stop rule, as in
 `Ended: knee at step 4 (800 VUs); level low, stop rule knee`; then
@@ -894,7 +821,7 @@ step 3 and step 4, and `docker-compose.composite.stress.yml` in place of
 `docker-compose.stress.yml` in the first two
 ([ADR-242](../../docs/backend-architecture/adr/ADR-242-the-composite-form-has-a-stress-override-of-its-own-held-to-the-default-forms.md)).
 The override gives each host the keys the default form's gives it, so the
-two runs differ by the form and by Ordering's replicas, which that form does
+two runs differ by the form and by the replicas of a host, which that form does
 not have. The sampler then reads one container for every host, and the
 summary's runtime and broker figures are the process's, as *In the composite
 form the label still names the host* above says.
@@ -906,11 +833,9 @@ the hash leaves it lowered, since k6 runs no `teardown()` then; the next run
 puts back, at its end, the realm's policy without the cheap hash, which for
 `realm-export.json`'s realm, setting none, is its own. A user other than the
 stress users who signs in during a run has their password re-hashed at the
-cheap hash, and at the realm's own at their next sign-in after it. The orders
-stay, owned by the users, and go on through the saga, and their bookings and
-notices are still draining when k6 exits. Wait until
-both overdue gauges are near zero, as the SLO run's last block reads them,
-before the next run; after step 4 the workers drain at their paced rate again.
+cheap hash, and at the realm's own at their next sign-in after it. What the
+visits set going stays too: wait until it has drained before the next run;
+after step 4 the workers drain at their paced rate again.
 
 ### Running it from a second machine
 
@@ -977,7 +902,8 @@ the interface holding the default route.
    `deploy/compose/docker-compose.stress-remote.yml`, which publishes the
    gateway, Keycloak and Grafana on the machine's LAN address beside
    loopback, idles a minute, and chooses the products by
-   `stress/products.sql`. It opens only its results port, `ResultsPort` in
+   `stress/products.sql`, where the journey has one. It opens only its results
+   port, `ResultsPort` in
    `stress/remote/common.ps1`, to the subnet, and prints the second machine's
    command with the address and a one-time token. Every request on that port
    carries the token, so another machine on the subnet cannot claim the run.

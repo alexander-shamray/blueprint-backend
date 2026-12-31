@@ -1,4 +1,5 @@
-// The two decisions of slo.js that must not rest on a passing run: whether the
+// Removed with: Catalog, Inventory, Ordering, Payments
+// The two decisions of journey.js that must not rest on a passing run: whether the
 // run has the stock it consumes, and whether enough of its orders were
 // confirmed. They are plain functions of numbers, with no k6 import, so
 // gate.test.js can run them under Node.

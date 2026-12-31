@@ -206,18 +206,24 @@ Invoke-ComposeUp @($BaseFile, $StressFile, $RemoteOverride) 'Bringing the stack 
 Write-Host "Letting the stack idle a minute, as the run's step 1 does."
 Start-Sleep -Seconds 60
 
-$sql = Get-Content -Raw (Join-Path $StressDir 'products.sql')
-$rows = Invoke-Native {
-    docker exec $SqlContainer sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec "$@"' sh `
-        /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -d Ordering -h -1 -W -s ',' -Q $sql
-} 'Choosing the products'
-$pairs = @($rows | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-f-]{36},[A-Z]{3}$' } |
-    ForEach-Object { , ($_ -split ',') })
-if ($pairs.Count -eq 0) {
-    throw 'Ordering holds no seeded product the run can order.'
+# The sample shop's journey alone needs products; its query goes with it (stress/journey.md).
+$products = ''
+$currency = ''
+$productsQuery = Join-Path $StressDir 'products.sql'
+if (Test-Path $productsQuery) {
+    $sql = Get-Content -Raw $productsQuery
+    $rows = Invoke-Native {
+        docker exec $SqlContainer sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" exec "$@"' sh `
+            /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -h -1 -W -s ',' -Q $sql
+    } 'Choosing the products'
+    $pairs = @($rows | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-f-]{36},[A-Z]{3}$' } |
+        ForEach-Object { , ($_ -split ',') })
+    if ($pairs.Count -eq 0) {
+        throw 'The stack holds no seeded product the run can order.'
+    }
+    $currency = $pairs[0][1]
+    $products = ($pairs | Where-Object { $_[1] -eq $currency } | ForEach-Object { $_[0] }) -join ','
 }
-$currency = $pairs[0][1]
-$products = ($pairs | Where-Object { $_[1] -eq $currency } | ForEach-Object { $_[0] }) -join ','
 
 $run = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outRelative = "artifacts/stress/$run"
