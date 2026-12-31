@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""A change's definitions held to the version still running (ADR-440): schema, stored values, message contracts and
-`.proto` files, read as text from two revisions. The README beside it owns what this refuses. Stdlib only, on the
-licence gate's terms.
+"""A change's definitions held to the version still running (ADR-440): schema, stored values, message contracts,
+`.proto` files and OpenAPI documents, read as text from two revisions. The README beside it owns what this refuses.
+Stdlib only, on the licence gate's terms.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ SNAPSHOT = re.compile(r"(?:^|/)Migrations/\w+ModelSnapshot\.cs$")
 MIGRATION = re.compile(r"(?:^|/)Migrations/\d{14}_\w+(?<!\.Designer)\.cs$")
 SHAPES = re.compile(r"(?:^|/)contract-shapes\.json$")
 PROTO = re.compile(r"^src/.*\.proto$")
+OPENAPI = re.compile(r"^tests/[^/]+/openapi\.json$")
 SOURCE = re.compile(r"^src/.*(?<!\.Designer)(?<!Snapshot)\.cs$")
 
 # What a refusal tells the reader to do instead, one order to a kind of break (ADR-440, clause 4).
@@ -36,6 +37,8 @@ VALUE = "roll a version that declares and handles the value and writes it nowher
 CONTRACT = "publish a new version of the contract in the order ADR-282 gives, and remove this one last"
 OPTIONAL = "add the member as optional (§9.2)"
 PROTOCOL = "serve the new member beside the old first, move every caller, then remove the old"
+ASKED = "take it as optional, or in both shapes, first, move every caller, then this change"
+ANSWERED = "roll every caller to a version that reads both answers first, then this change"
 
 
 class Refused(Exception):
@@ -695,6 +698,225 @@ def proto_breaks(owner: str, old: dict[str, str], new: dict[str, str]) -> list[B
     return found
 
 
+# --- HTTP, as each host's recorded OpenAPI document has it ----------------------------------------------------------
+
+
+VERBS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+TYPES = {"array", "boolean", "integer", "null", "number", "object", "string"}
+GROWN = {("int32", "int64"), ("int32", "double"), ("float", "double")}
+# What `Http.shape` reads by name, and what says nothing a caller holds to. Any other keyword is compared whole.
+READ = {"$ref", "type", "format", "enum", "properties", "required", "items", "additionalProperties"}
+SAID = {"default", "deprecated", "description", "example", "examples", "title"}
+
+
+def within(inner: set[str], outer: set[str]) -> bool:
+    return inner <= (outer | {"integer"} if "number" in outer else outer)
+
+
+class Http:
+    """One host's document at both revisions. A caller is the older side of each: it sends what the new version has to
+    take, and reads what the new version answers."""
+
+    def __init__(self, owner: str, old: dict, new: dict) -> None:
+        self.owner, self.old, self.new = owner, old, new
+        self.found: list[Break] = []
+        self.met: set[tuple[str, str, bool]] = set()
+        self.operation = ""
+
+    def refuse(self, what: str, why: str, order: str) -> None:
+        self.found.append(Break("http", self.owner, what, f"a caller of {self.operation} still running {why}", order))
+
+    def breaks(self) -> list[Break]:
+        after = {key: said for key, _, said in self.operations(self.new)}
+        for key, name, was in self.operations(self.old):
+            self.operation = name
+            if key not in after:
+                self.refuse(f"{name} removed", "calls it", PROTOCOL)
+                continue
+            self.parameters(was["parameters"], after[key]["parameters"])
+            self.body(was.get("requestBody"), after[key].get("requestBody"))
+            self.answers(was["responses"], after[key]["responses"])
+        return self.found
+
+    @staticmethod
+    def operations(document: dict) -> list[tuple[str, str, dict]]:
+        """Each operation by what a caller sends, where a route parameter's name is not part of the path."""
+        found = []
+        for path, item in document["paths"].items():
+            for verb in VERBS:
+                if verb not in item:
+                    continue
+                places = re.findall(r"\{([^}]*)\}", path)
+                parameters = {}
+                for each in item.get("parameters", []) + item[verb].get("parameters", []):
+                    at = str(places.index(each["name"])) if each["in"] == "path" else each["name"].lower()
+                    parameters[(each["in"], at)] = each
+                key = f"{verb} {re.sub(r'{[^}]*}', '{}', path)}"
+                found.append((key, f"{verb.upper()} {path}", {**item[verb], "parameters": parameters}))
+        return found
+
+    def parameters(self, old: dict, new: dict) -> None:
+        for key, was in old.items():
+            at = f"{self.operation} {was['in']} {was['name']}"
+            if key not in new:
+                self.refuse(f"{at} removed", "sends it", PROTOCOL)
+                continue
+            if new[key].get("required") and not was.get("required"):
+                self.refuse(f"{at} required", "may leave it out", ASKED)
+            self.shape(was["schema"], new[key]["schema"], at, True)
+        for key in new.keys() - old.keys():
+            if new[key].get("required"):
+                at = f"{self.operation} {new[key]['in']} {new[key]['name']}"
+                self.refuse(f"{at} required", "does not send it", ASKED)
+
+    def body(self, old: dict | None, new: dict | None) -> None:
+        at = f"{self.operation} body"
+        if new and new.get("required") and not (old or {}).get("required"):
+            self.refuse(f"{at} required", "may send none", ASKED)
+        if old and not new:
+            self.refuse(f"{at} removed", "sends it", PROTOCOL)
+        elif old:
+            self.content(old, new, at, True)
+
+    def answers(self, old: dict, new: dict) -> None:
+        for status, was in old.items():
+            at = f"{self.operation} {status}"
+            if status in new:
+                self.content(was, new[status], at, False)
+            elif status.startswith("2"):
+                self.refuse(f"{at} removed", "waits for it", ANSWERED)
+
+    def content(self, old: dict, new: dict, at: str, sent: bool) -> None:
+        for media, was in old.get("content", {}).items():
+            now = new.get("content", {}).get(media)
+            if now is None:
+                self.refuse(f"{at} {media} removed", "sends it" if sent else "reads it", PROTOCOL)
+            else:
+                self.shape(was.get("schema", {}), now.get("schema", {}), at, sent)
+
+    def shape(self, old: dict, new: dict, at: str, sent: bool) -> None:
+        """`sent` is a shape the caller writes, which may only widen; the other it reads, which may only narrow."""
+        was, now = self.schema(self.old, old), self.schema(self.new, new)
+        verb, order = ("sends", ASKED) if sent else ("reads", ANSWERED)
+        # Whoever writes a value has to stay inside what the other side reads.
+        writes, reads = (was, now) if sent else (now, was)
+        old_type, new_type = was.spelt, now.spelt
+        formats = (writes.said.get("format"), reads.said.get("format"))
+        if not within(writes.types - {"null"}, reads.types) or not (
+                formats[1] is None or formats[0] == formats[1] or formats in GROWN):
+            self.refuse(f"{at} {old_type} -> {new_type}", f"{verb} the old type", order)
+            return
+        if "null" in writes.types and "null" not in reads.types:
+            self.refuse(
+                f"{at} may {'not ' if sent else ''}be null",
+                "may send null" if sent else "reads it as always there",
+                order)
+        # What a named schema holds is judged once, under its own name, which also ends one that holds itself.
+        if was.name and now.name:
+            if (was.name, now.name, sent) in self.met:
+                return
+            self.met.add((was.name, now.name, sent))
+        at = was.name or at
+        if "enum" in reads.said:
+            added = [value for value in writes.said.get("enum", ["any value"]) if value not in reads.said["enum"]]
+            for value in added:
+                self.refuse(
+                    f"{at} {value} {'refused' if sent else 'answered'}",
+                    "may send it" if sent else "does not know it",
+                    order)
+        for keyword in sorted(reads.said.keys() - READ - SAID):
+            # The generator writes a number's pattern from its type, which is judged above.
+            if keyword == "pattern" and old_type != new_type:
+                continue
+            if self.whole(self.old, was.said.get(keyword)) != self.whole(
+                self.new,
+                now.said.get(keyword)
+            ):
+                self.refuse(f"{at} {keyword} changed", f"{verb} what the old one allows", order)
+        self.members(was, now, at, sent)
+
+    def members(self, was: Shape, now: Shape, at: str, sent: bool) -> None:
+        before, after = was.said.get("properties", {}), now.said.get("properties", {})
+        needed, given = set(was.said.get("required", [])), set(now.said.get("required", []))
+        for name, held in before.items():
+            if name not in after:
+                self.refuse(f"{at}.{name} removed", "sends it" if sent else "reads it", PROTOCOL)
+                continue
+            if sent and name in given - needed:
+                self.refuse(f"{at}.{name} required", "may leave it out", ASKED)
+            if not sent and name in needed - given:
+                self.refuse(f"{at}.{name} may be absent", "reads it as always there", ANSWERED)
+            self.shape(held, after[name], f"{at}.{name}", sent)
+        for name in sorted(given - before.keys()) if sent else ():
+            self.refuse(f"{at}.{name} required", "does not send it", ASKED)
+        for keyword, mark in (("items", "[]"), ("additionalProperties", "{}")):
+            inner = [side.said.get(keyword) for side in (was, now)]
+            if all(isinstance(each, dict) for each in inner):
+                self.shape(*inner, f"{at}{mark}", sent)
+
+    @staticmethod
+    def schema(document: dict, node: dict) -> Shape:
+        """A schema with its reference followed, and a null beside one other shape read as that shape or null."""
+        name, null = "", False
+        while True:
+            others = [each for each in node.get("oneOf", []) if each != {"type": "null"}]
+            if "$ref" in node:
+                name = name or node["$ref"].removeprefix("#/components/schemas/").replace("/", ".")
+                node = pointed(document, node["$ref"])
+            elif len(others) == 1:
+                null, node = null or len(node["oneOf"]) > 1, others[0]
+            else:
+                break
+        kinds = node.get("type", [])
+        types = {kinds} if isinstance(kinds, str) else set(kinds)
+        if None in node.get("enum", []):
+            node, null = {**node, "enum": [value for value in node["enum"] if value is not None]}, True
+        return Shape(name, (types or TYPES) | ({"null"} if null else set()), node)
+
+    def whole(self, document: dict, value: object, inside: tuple[str, ...] = ()) -> object:
+        """A keyword's value with every reference in it followed once, so a change behind one is a change."""
+        if isinstance(value, dict):
+            if (to := value.get("$ref")) and to not in inside:
+                return self.whole(document, pointed(document, to), (*inside, to))
+            return {key: self.whole(document, held, inside) for key, held in value.items() if key not in SAID}
+        return [self.whole(document, held, inside) for held in value] if isinstance(value, list) else value
+
+
+@dataclass(frozen=True)
+class Shape:
+    name: str
+    types: set[str]
+    said: dict
+
+    @property
+    def spelt(self) -> str:
+        kinds = "any" if self.types >= TYPES else "|".join(sorted(self.types - {"null"}))
+        return f"{kinds} {self.said['format']}" if "format" in self.said else kinds
+
+
+def pointed(document: dict, reference: str) -> dict:
+    if not reference.startswith("#/"):
+        raise Refused(f"a reference outside the document, {reference}")
+    node = document
+    for part in reference[2:].split("/"):
+        step = part.replace("~1", "/").replace("~0", "~")
+        node = node[int(step)] if isinstance(node, list) else node[step]
+    return node
+
+
+def http_breaks(old: dict[str, str], new: dict[str, str]) -> list[Break]:
+    """Each host's document, by the suite that records it."""
+    found = []
+    after = {path: parsed(path, json.loads, text) for path, text in new.items()}
+    for path, text in old.items():
+        owner = path.split("/")[1].removesuffix(".Tests")
+        if path not in after:
+            found.append(Break("http", owner, f"{path} removed", "a caller still running uses it", PROTOCOL))
+            continue
+        found += parsed(path, lambda said: Http(owner, json.loads(said), after[path]).breaks(), text)
+    return found
+
+
 # --- the comparison -------------------------------------------------------------------------------------------------
 
 
@@ -738,6 +960,8 @@ def compare(old: Revision, new: Revision) -> tuple[list[Break], list[str]]:
             served.update(parsed(path, proto, text))
         for path, text in old.read(old.paths(PROTO)).items():
             found += proto_breaks(owner_of(path), parsed(path, proto, text), served)
+    if moved(old, new, OPENAPI):
+        found += http_breaks(old.read(old.paths(OPENAPI)), new.read(new.paths(OPENAPI)))
     found += value_breaks(old, new)
     return sorted(set(found)), unread
 

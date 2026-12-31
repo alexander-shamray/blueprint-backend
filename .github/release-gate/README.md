@@ -16,6 +16,7 @@ run the running version, and *What it does not claim* says what only that can fi
 | Stored values | Every enum a column stores by name, `HasConversion<string>()`, and every class of string constants in `Common.Contracts` | A member the running version writes, removed, or its text changed; a member it does not declare, where the change also writes it |
 | Messages | Every `contract-shapes.json` ([§12.6](../../docs/backend-architecture/12-test-strategy.md)) at both revisions | What `ContractShapeTests` calls a break, judged against the running version's record, so replacing the record in the same change hides nothing |
 | gRPC | Every `.proto` under `src/` | An RPC, a message, a field number or an enum number removed, or a field or an RPC changed in type |
+| HTTP | Every `tests/<Host>.Tests/openapi.json`, the document the host's suite records | What a caller sends, narrowed, and what it reads, widened: an operation, a parameter, a member or a success answer removed; a member newly required of it, or no longer always there for it; a type, a format, a null or an enum value the other side does not take |
 
 **The snapshots are compared, not the migrations.** A column the running version's snapshot no longer maps may be
 dropped, which is the last step of an expand and contract, and a column dropped and made again in one change is no
@@ -27,16 +28,25 @@ declares and handles the value and then one that writes it, and both of those pa
 member is assigned, returned, a branch's result, a call's argument or SQL's new value, and as a question in a comparison
 or a pattern. A tuple and a `nameof` are judged by where they stand. A call that only asks is taken for a write.
 
-**Nothing here lists a service.** Snapshots, records and `.proto` files are found by their names, and an owner is the
-directory a path sits in, so a new service is read from its first migration. The suite holds that every folder of
-migrations has a snapshot the gate reads whole. A service removed whole breaks no table and no stored value, since none
-of it is left to roll. Its RPCs and its contracts are refused, since their callers and consumers still run.
+**A document is judged from its caller's side.** A caller of the running version sends what it always did and reads
+what the change answers, so a request may only widen and an answer only narrow. A named schema is judged once for
+each of the two, under its own name, and its break names the first operation that meets it. The document is a record
+because a host has to run to give one: `OpenApiRecord` holds it to the document served, in the suite of every host
+that serves one, and leaves out the server's address and the examples.
+
+**Nothing here lists a service.** Snapshots, records, documents and `.proto` files are found by their names, and an
+owner is the directory a path sits in, so a new service is read from its first migration. The suite holds that every
+folder of migrations has a snapshot the gate reads whole, and that every host that serves a document records it. A
+service removed whole breaks no table and no stored value, since none of it is left to roll. Its RPCs, its contracts and
+its document are refused, since their callers and consumers still run.
 
 ## What it does not claim
 
 - **SQL written by hand in a migration is not read, nor is a check constraint over a new column judged.** `check` names
   each beside its verdict.
-- **OpenAPI is not compared**: no document of it is in the tree.
+- **An HTTP surface with no document is not compared.** The BFF and the gateway serve none. What a document does not say
+  is not read either: a rule a validator holds, a permission, and a member a schema types as plain text.
+- **A keyword of a schema it does not know is compared whole**, so a looser `maxLength` is refused as a tighter one is.
 - **A value that is read and misunderstood is not seen.** A new column an older replica ignores, or an enum stored as a
   number, breaks nothing it can read here.
 - **A cached entry is not read**, nor is a new RPC or a new message type sent to a peer that does not have it yet, which
