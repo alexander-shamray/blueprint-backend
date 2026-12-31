@@ -186,6 +186,17 @@ def point_at(kubeconfig: str, port: str) -> str:
     return pointed
 
 
+def keep_kubeconfig(config: str) -> None:
+    """Cluster-admin on a privileged container, so no other user of the machine may read it."""
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # `mkdir` leaves the mode of a directory already there, and `open` that of a file, so neither is taken as found.
+    STATE.chmod(0o700)
+    path = STATE / "kubeconfig"
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+        file.write(config)
+
+
 def kubectl(*args: str, stdin: str | None = None, timeout: float = 900) -> str:
     return call("kubectl", "--kubeconfig", str(STATE / "kubeconfig"), *args, stdin=stdin, timeout=timeout)
 
@@ -220,8 +231,7 @@ def start_cluster() -> None:
     def written() -> bool:
         with contextlib.suppress(ClusterError):
             config = call("docker", "exec", NAME, "cat", "/etc/rancher/k3s/k3s.yaml")
-            STATE.mkdir(parents=True, exist_ok=True)
-            (STATE / "kubeconfig").write_text(point_at(config, port), encoding="utf-8")
+            keep_kubeconfig(point_at(config, port))
             return True
         return False
 
