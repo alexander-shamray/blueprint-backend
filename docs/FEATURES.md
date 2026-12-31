@@ -334,6 +334,10 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [ADR-439](backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)'s
   ([`tools/new-service/`](../tools/new-service/README.md),
   [`tools/remove-service/`](../tools/remove-service/README.md)).
+- One command that renames the product and the package prefix in a fresh clone,
+  and a check that no old name is left
+  ([`tools/rename-product/`](../tools/rename-product/README.md),
+  [ADR-445](backend-architecture/adr/ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md)).
 - Neutral protocols for the payment provider, the carrier, the SMS provider
   and the pricing service, each with a simulator
   ([`protocols/`](protocols/README.md)).

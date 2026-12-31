@@ -48,6 +48,10 @@ replaced side.
 [ADR-096](ADR-096-a-chapter-names-a-reference-service-only-as-evidence.md):
 what becomes of the chapters that describe the replaced part.
 
+**Extended by**
+[ADR-445](ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md):
+what an adopter keeps is given another name by one command.
+
 **Amended by
 [ADR-092](ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)**,
 which adds Privacy as a seventh service. This record's "six services" was the

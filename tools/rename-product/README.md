@@ -3,7 +3,7 @@
 An adopter keeps the building blocks, the gates and the deployment files
 ([ADR-062](../../docs/backend-architecture/adr/ADR-062-the-domain-is-a-reference-implementation.md)), and all of them
 carry this product's name. One command gives a fresh clone another
-([ADR-444](../../docs/backend-architecture/adr/ADR-444-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md)):
+([ADR-445](../../docs/backend-architecture/adr/ADR-445-a-clone-is-renamed-by-one-command-and-a-list-says-what-keeps-the-old-name-3033.md)):
 
 ```bash
 python tools/rename-product/rename_product.py rename Acme --prefix Contoso
