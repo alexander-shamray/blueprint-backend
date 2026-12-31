@@ -2715,6 +2715,9 @@ gateway_checksum() {
 before="$(gateway_checksum)"
 after="$(gateway_checksum --set cors.enabled=true --set 'cors.origins={https://shop.example.com}')"
 check 'editing an edge-only value rolls the gateway pods' test "$before" != "$after"
+# A rung that replaced the pods the one before it judged would judge cold ones each time (§15.5).
+check 'changing the replica count alone rolls no pod' \
+    test "$before" = "$(gateway_checksum --set replicaCount=7)"
 
 # --------------------------------------------------------------------------
 section 'Service names are routing configuration (§10.2, §9.7)'

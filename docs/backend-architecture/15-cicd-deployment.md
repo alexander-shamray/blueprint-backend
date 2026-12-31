@@ -1082,6 +1082,8 @@ the values rendered into a file a running pod follows
 ([ADR-113](adr/ADR-113-an-operator-switches-a-receive-endpoint-or-a-worker-off-from-a-file-that-reloads-and-no-feature-flag-library-is-adopted-954.md),
 [ADR-119](adr/ADR-119-an-operator-switches-a-gateway-route-from-a-file-that-reloads-and-the-gateway-chart-renders-it-1022.md),
 [ADR-418](adr/ADR-418-how-long-an-orders-price-is-held-follows-rules-from-a-file-that-reloads-3192-amending-adr-113-adr-128-adr-187-and-adr-402.md)),
+and less `replicaCount`, since a count changes no pod and a rung of §15.5's
+ladder would otherwise replace the canary pods the one before it judged,
 the ConfigMap the common template renders, and the body of every entry a chart
 declares in `extraConfigMaps` — and the last two are there because values
 alone miss what the *templates* do. Hashing `.Values` covers what the operator
