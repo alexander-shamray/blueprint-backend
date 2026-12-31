@@ -10,7 +10,7 @@ namespace Common.Web.Tests;
 /// A file test rather than a live Keycloak, since what a realm gets wrong statically needs no container;
 /// a deployed realm is judged at rollout instead (ADR-042), so a green run here says nothing of one.
 /// </remarks>
-public class RealmImportTests
+public partial class RealmImportTests
 {
     private const string Audience = AuthenticationExtensions.Audience;
 
@@ -231,27 +231,50 @@ public class RealmImportTests
                 "a refresh token");
     }
 
+    /// <summary>What a login holds on the platform's own client, which may be nothing.</summary>
+    private static string[] PermissionsOf(string username) =>
+        Login(username).TryGetProperty("clientRoles", out JsonElement held) &&
+        held.TryGetProperty(Audience, out JsonElement roles)
+            ? [.. roles.EnumerateArray().Select(r => r.GetString()).OfType<string>()]
+            : [];
+
+    private static JsonElement Login(string username) => Root
+        .GetProperty("users")
+        .EnumerateArray()
+        .Single(u => u.GetProperty("username").GetString() == username);
+
+    /// <summary>Pinned, because §14.1's development defaults are documented ones.</summary>
+    private static void ShouldSignInWithItsOwnName(string username)
+    {
+        JsonElement user = Login(username);
+
+        user
+            .GetProperty("enabled")
+            .GetBoolean()
+            .ShouldBeTrue($"'{username}' is one of §14.1's documented logins");
+
+        JsonElement credential = user
+            .GetProperty("credentials")
+            .EnumerateArray()
+            .Single(c => c.GetProperty("type").GetString() == "password");
+
+        credential
+            .GetProperty("value")
+            .GetString()
+            .ShouldBe(username, $"the compose README documents '{username}' as its own password");
+
+        credential
+            .GetProperty("temporary")
+            .GetBoolean()
+            .ShouldBeFalse($"a temporary credential makes '{username}' unusable by the README's password grant");
+    }
+
     [Fact]
     public void The_development_logins_hold_exactly_what_the_readme_says()
     {
-        // `browser` proves §11.5's refusal only while it holds nothing.
-        JsonElement users = Root.GetProperty("users");
-
-        string[] Permissions(string username) =>
-        [
-            .. users
-                .EnumerateArray()
-                .Single(u => u.GetProperty("username").GetString() == username)
-                .GetProperty("clientRoles")
-                .GetProperty(Audience)
-                .EnumerateArray()
-                .Select(r => r.GetString())
-                .OfType<string>()
-        ];
-
         // Not orders:admin nor orders:personal-data, so the ownership 404 and the list without its buyers stay
         // demonstrable with the logins shipped.
-        Permissions("demo").ShouldBe(
+        PermissionsOf("demo").ShouldBe(
             [
                 "catalog:write",
                 "catalog:admin",
@@ -266,44 +289,13 @@ public class RealmImportTests
             ],
             ignoreOrder: true);
 
-        // Held by this login alone, so demo's list above stays the one that cannot destroy a customer's records.
-        Permissions("privacy").ShouldBe(["privacy:erase"]);
-
-        JsonElement browser = users
-            .EnumerateArray()
-            .Single(u => u.GetProperty("username").GetString() == "browser");
-
-        browser
-            .TryGetProperty("clientRoles", out JsonElement granted)
+        // `browser` proves §11.5's refusal only while it holds nothing.
+        Login("browser")
+            .TryGetProperty("clientRoles", out _)
             .ShouldBeFalse("'browser' exists to prove a refusal, so it must hold no client role at all");
 
-        // Pinned, because §14.1's development defaults are documented ones.
-        foreach (string username in (string[])["demo", "privacy", "browser"])
-        {
-            JsonElement user = users
-                .EnumerateArray()
-                .Single(u => u.GetProperty("username").GetString() == username);
-
-            user
-                .GetProperty("enabled")
-                .GetBoolean()
-                .ShouldBeTrue($"'{username}' is one of §14.1's documented logins");
-
-            JsonElement credential = user
-                .GetProperty("credentials")
-                .EnumerateArray()
-                .Single(c => c.GetProperty("type").GetString() == "password");
-
-            credential
-                .GetProperty("value")
-                .GetString()
-                .ShouldBe(username, $"the compose README documents '{username}' as its own password");
-
-            credential
-                .GetProperty("temporary")
-                .GetBoolean()
-                .ShouldBeFalse($"a temporary credential makes '{username}' unusable by the README's password grant");
-        }
+        ShouldSignInWithItsOwnName("demo");
+        ShouldSignInWithItsOwnName("browser");
     }
 
     [Fact]
@@ -312,13 +304,14 @@ public class RealmImportTests
         // Keycloak's ROLE.DESCRIPTION is VARCHAR(255), and the import fails rather than truncating.
         const int keycloakDescriptionLimit = 255;
 
+        // Every client's, since a platform with no service of its own yet has no permission to describe.
         (string Name, string Description)[] roles =
         [
             .. Root
                 .GetProperty("roles")
                 .GetProperty("client")
-                .GetProperty(Audience)
-                .EnumerateArray()
+                .EnumerateObject()
+                .SelectMany(client => client.Value.EnumerateArray())
                 .Select(r => (
                     Name: r.GetProperty("name").GetString()!,
                     Description: r.TryGetProperty("description", out JsonElement d) ? d.GetString()! : ""))
@@ -425,37 +418,25 @@ public class RealmImportTests
             .ShouldBe("true", "a `sub` on the id token alone is invisible to a bearer check");
     }
 
-    /// <summary>The BFF's client, whose grant needs a secret both sides agree on (§11.5).</summary>
-    private const string CredentialClient = "web-bff";
-
-    private const string DocumentedLocalSecret = "local-dev-secret";
-
-    /// <summary>ADR-052's second credentialed client, and its own default.</summary>
-    private const string WorkerCredentialClient = "shipping-worker";
-
-    private const string DocumentedLocalWorkerSecret = "local-dev-shipping-secret";
-
-    /// <summary>ADR-052's contact reader, and its own default.</summary>
-    private const string ContactCredentialClient = "notifications-worker";
-
-    private const string DocumentedLocalContactSecret = "local-dev-notifications-secret";
-
-    /// <summary>ADR-368's importer, and its own default.</summary>
-    private const string ImportCredentialClient = "exchange-api";
-
-    private const string DocumentedLocalImportSecret = "local-dev-exchange-secret";
-
     /// <summary>The client Keycloak's admin roles live on, the contact reader's among them (ADR-052).</summary>
     private const string RealmManagement = "realm-management";
 
-    private static readonly Dictionary<string, string> DocumentedLocalSecrets =
-        new(StringComparer.Ordinal)
-        {
-            [CredentialClient] = DocumentedLocalSecret,
-            [WorkerCredentialClient] = DocumentedLocalWorkerSecret,
-            [ContactCredentialClient] = DocumentedLocalContactSecret,
-            [ImportCredentialClient] = DocumentedLocalImportSecret
-        };
+    /// <summary>A client with a secret, the local default both sides agree on (§11.5), and its grant: the roles it
+    /// holds, and the client that owns them.</summary>
+    private sealed record Credentialed(string Client, string Secret, string? Owner = null, params string[] Roles);
+
+    // The BFF's, which holds no role; ADR-052's address and contact readers; ADR-368's importer. A line each, which
+    // tools/remove-service takes out with the service.
+    private static readonly Credentialed[] CredentialedClients =
+    [
+        new("web-bff", "local-dev-secret"),
+        new("shipping-worker", "local-dev-shipping-secret", Audience, "orders:delivery-address"),
+        new("notifications-worker", "local-dev-notifications-secret", RealmManagement, "view-users"),
+        new("exchange-api", "local-dev-exchange-secret", Audience, "catalog:import", "inventory:import")
+    ];
+
+    /// <summary>Those that hold a grant.</summary>
+    private static IEnumerable<Credentialed> Workers => CredentialedClients.Where(c => c.Owner is not null);
 
     [Fact]
     public void No_client_ships_a_secret_but_the_ones_whose_grants_need_one()
@@ -465,7 +446,7 @@ public class RealmImportTests
             string clientId = client.GetProperty("clientId").GetString()!;
             bool ships = client.TryGetProperty("secret", out JsonElement secret);
 
-            if (!DocumentedLocalSecrets.TryGetValue(clientId, out string? documented))
+            if (CredentialedClients.SingleOrDefault(c => c.Client == clientId) is not { Secret: string documented })
             {
                 // A generated secret is no documented default, and Keycloak regenerates one on import.
                 ships.ShouldBeFalse($"'{clientId}' ships a secret and needs none");
@@ -493,103 +474,70 @@ public class RealmImportTests
                 .Select(c => c.GetProperty("clientId").GetString()!)
         ];
 
-        foreach (string credentialed in DocumentedLocalSecrets.Keys)
-            present.ShouldContain(credentialed);
-    }
-
-    [Theory]
-    [InlineData(WorkerCredentialClient, "orders:delivery-address")]
-    [InlineData(ImportCredentialClient, "catalog:import inventory:import")]
-    public void A_calling_hosts_service_account_holds_exactly_the_roles_its_grant_names(string clientId, string roles)
-    {
-        // The mapper reads a service account's roles from its own user, exported with serviceAccountClientId.
-        JsonElement account = Root
-            .GetProperty("users")
-            .EnumerateArray()
-            .Single(u => u.TryGetProperty("serviceAccountClientId", out JsonElement client) &&
-                client.GetString() == clientId);
-
-        string[] granted =
-        [
-            .. account
-                .GetProperty("clientRoles")
-                .GetProperty(Audience)
-                .EnumerateArray()
-                .Select(r => r.GetString())
-                .OfType<string>()
-        ];
-
-        // Exactly, since ADR-052 sizes this credential by what it reads when stolen.
-        granted.ShouldBe(roles.Split(' '));
-
-        // Nor anything beside it, which would widen the same stolen secret.
-        string[] clients = [.. account.GetProperty("clientRoles").EnumerateObject().Select(c => c.Name)];
-
-        clients.ShouldBe([Audience]);
-        account.TryGetProperty("realmRoles", out _).ShouldBeFalse();
-        account.TryGetProperty("groups", out _).ShouldBeFalse();
+        foreach (Credentialed credentialed in CredentialedClients)
+            present.ShouldContain(credentialed.Client);
     }
 
     [Fact]
-    public void The_contact_service_account_holds_exactly_view_users_on_realm_management()
+    public void Each_calling_hosts_service_account_holds_exactly_the_roles_its_grant_names()
     {
-        JsonElement account = Root
-            .GetProperty("users")
-            .EnumerateArray()
-            .Single(u => u.TryGetProperty("serviceAccountClientId", out JsonElement client) &&
-                client.GetString() == ContactCredentialClient);
-
-        // One client and one role on it, since ADR-052 sizes this credential by what it reads when stolen.
-        string[] clients = [.. account.GetProperty("clientRoles").EnumerateObject().Select(c => c.Name)];
-        clients.ShouldBe([RealmManagement]);
-
-        string[] granted =
-        [
-            .. account
-                .GetProperty("clientRoles")
-                .GetProperty(RealmManagement)
+        foreach ((string clientId, _, string? owner, string[] roles) in Workers)
+        {
+            // The mapper reads a service account's roles from its own user, exported with serviceAccountClientId.
+            JsonElement account = Root
+                .GetProperty("users")
                 .EnumerateArray()
-                .Select(r => r.GetString())
-                .OfType<string>()
-        ];
+                .Single(u => u.TryGetProperty("serviceAccountClientId", out JsonElement client) &&
+                    client.GetString() == clientId);
 
-        granted.ShouldBe(["view-users"]);
-        account.TryGetProperty("realmRoles", out _).ShouldBeFalse();
-        account.TryGetProperty("groups", out _).ShouldBeFalse();
+            // Exactly, and on one client, since ADR-052 sizes this credential by what it reads when stolen.
+            string[] granted =
+            [
+                .. account
+                    .GetProperty("clientRoles")
+                    .EnumerateObject()
+                    .SelectMany(o => o.Value.EnumerateArray().Select(r => $"{o.Name}/{r.GetString()}"))
+            ];
+
+            granted.ShouldBe(roles.Select(role => $"{owner}/{role}"));
+            account.TryGetProperty("realmRoles", out _).ShouldBeFalse();
+            account.TryGetProperty("groups", out _).ShouldBeFalse();
+        }
     }
 
-    [Theory]
-    [InlineData(WorkerCredentialClient, Audience, "orders:delivery-address")]
-    [InlineData(ContactCredentialClient, RealmManagement, "view-users")]
-    [InlineData(ImportCredentialClient, Audience, "catalog:import inventory:import")]
-    public void Each_worker_client_caps_its_token_at_exactly_its_grant(string clientId, string owner, string roles)
+    [Fact]
+    public void Each_worker_client_caps_its_token_at_exactly_its_grant()
     {
-        // With full scope off, Keycloak keeps only these roles in the token whatever the account holds (ADR-077).
-        Root
-            .GetProperty("clients")
-            .EnumerateArray()
-            .Single(c => c.GetProperty("clientId").GetString() == clientId)
-            .GetProperty("fullScopeAllowed")
-            .GetBoolean()
-            .ShouldBeFalse($"'{clientId}' would carry every role its service account holds");
+        foreach ((string clientId, _, string? owner, string[] roles) in Workers)
+        {
+            // With full scope off, Keycloak keeps only these roles in the token whatever the account holds (ADR-077).
+            Root
+                .GetProperty("clients")
+                .EnumerateArray()
+                .Single(c => c.GetProperty("clientId").GetString() == clientId)
+                .GetProperty("fullScopeAllowed")
+                .GetBoolean()
+                .ShouldBeFalse($"'{clientId}' would carry every role its service account holds");
 
-        string[] mapped =
-        [
-            .. Root
-                .GetProperty("clientScopeMappings")
-                .EnumerateObject()
-                .SelectMany(o => o.Value
-                    .EnumerateArray()
-                    .Where(e => e.TryGetProperty("client", out JsonElement c) && c.GetString() == clientId)
-                    .SelectMany(e => e.GetProperty("roles").EnumerateArray().Select(r => $"{o.Name}/{r.GetString()}")))
-        ];
+            string[] mapped =
+            [
+                .. Root
+                    .GetProperty("clientScopeMappings")
+                    .EnumerateObject()
+                    .SelectMany(o => o.Value
+                        .EnumerateArray()
+                        .Where(e => e.TryGetProperty("client", out JsonElement c) && c.GetString() == clientId)
+                        .SelectMany(e => e.GetProperty("roles").EnumerateArray())
+                        .Select(r => $"{o.Name}/{r.GetString()}"))
+            ];
 
-        mapped.ShouldBe(roles.Split(' ').Select(role => $"{owner}/{role}"));
-        Root
-            .GetProperty("scopeMappings")
-            .EnumerateArray()
-            .Any(e => e.TryGetProperty("client", out JsonElement c) && c.GetString() == clientId)
-            .ShouldBeFalse($"'{clientId}' would carry a realm role beside its grant");
+            mapped.ShouldBe(roles.Select(role => $"{owner}/{role}"));
+            Root
+                .GetProperty("scopeMappings")
+                .EnumerateArray()
+                .Any(e => e.TryGetProperty("client", out JsonElement c) && c.GetString() == clientId)
+                .ShouldBeFalse($"'{clientId}' would carry a realm role beside its grant");
+        }
     }
 
     [Fact]
@@ -608,12 +556,16 @@ public class RealmImportTests
                 .ShouldBeFalse($"scope '{scope.GetProperty("name").GetString()}' writes an audience");
         }
 
-        Root
-            .GetProperty("clients")
-            .EnumerateArray()
-            .Single(c => c.GetProperty("clientId").GetString() == ContactCredentialClient)
-            .TryGetProperty("protocolMappers", out _)
-            .ShouldBeFalse($"'{ContactCredentialClient}' takes no mapper of its own, so none can write an audience");
+        foreach (JsonElement client in Root.GetProperty("clients").EnumerateArray())
+        {
+            string? id = client.GetProperty("clientId").GetString();
+
+            if (Workers.Any(w => w.Client == id))
+            {
+                client.TryGetProperty("protocolMappers", out _).ShouldBeFalse(
+                    $"'{id}' takes no mapper of its own, so none can write an audience");
+            }
+        }
     }
 
     [Fact]

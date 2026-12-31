@@ -14,14 +14,6 @@ public sealed class KeycloakFixture : IAsyncLifetime
     /// <summary>The realm the platform's tokens come from (§14.1).</summary>
     public const string Realm = "commerce";
 
-    /// <summary>ADR-052's second credentialed client and its local default (§14.1), matching the realm.</summary>
-    public const string WorkerClient = "shipping-worker";
-    public const string WorkerSecret = "local-dev-shipping-secret";
-
-    /// <summary>ADR-368's importer and its local default (§14.1), matching the realm.</summary>
-    public const string ImportClient = "exchange-api";
-    public const string ImportSecret = "local-dev-exchange-secret";
-
     /// <summary>The bootstrap admin, literals the builder also sets, as the module exposes no accessor.</summary>
     private const string AdminUser = "admin";
     private const string AdminPassword = "admin";

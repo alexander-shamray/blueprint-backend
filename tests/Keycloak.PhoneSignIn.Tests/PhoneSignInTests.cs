@@ -233,7 +233,7 @@ public sealed class PhoneSignInTests(PhoneSignInFixture keycloak)
     {
         const string number = "+99970000112";
         string user = await keycloak.CreateUserAsync(number, verified: true);
-        await keycloak.GrantRoleAsync(user, "commerce-api", "catalog:write");
+        await keycloak.GrantRoleAsync(user, "realm-management", "view-users");
         using Browser browser = keycloak.NewBrowser();
 
         Browser.Page page = await AskForCodeAsync(browser, number);
