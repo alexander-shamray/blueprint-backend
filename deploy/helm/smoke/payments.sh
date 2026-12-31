@@ -302,3 +302,9 @@ refuses_own "a permission entry of 'Payments:Admin' fails the render" 'another p
 reaches_by_port payments paymentProvider 443
 
 reaches_by_port payments-worker paymentProvider 443
+
+judge_capability paymentProvider paymentProvider.enabled \
+    --set paymentProvider.enabled=true \
+    --set-string paymentProvider.baseUrl=https://psp.example.invalid/ \
+    --set-string paymentProvider.apiKeySecretRef.name=psp \
+    --set-string paymentProvider.apiKeySecretRef.key=api-key

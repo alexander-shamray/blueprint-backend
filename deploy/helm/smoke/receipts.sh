@@ -109,3 +109,10 @@ for map in byPaymentChannel paymentMeans; do
 done
 
 reaches_by_port receipts fiscal 443
+
+judge_capability fiscal fiscal.enabled \
+    --set fiscal.enabled=true \
+    --set-string fiscal.baseUrl=https://fiscal.example.invalid/ \
+    --set-string fiscal.sellerName=Example --set-string fiscal.sellerTaxId=000000000 \
+    --set-string fiscal.apiKeySecretRef.name=the-fiscal-channel \
+    --set-string fiscal.apiKeySecretRef.key=api-key
