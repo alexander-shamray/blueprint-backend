@@ -202,7 +202,7 @@ class Buying(unittest.TestCase):
         self.watch(None, ClusterError("reset"), "confirmed", "dispatched")
 
     def test_an_order_that_will_not_be_sent_fails_it_at_once(self):
-        with self.assertRaisesRegex(ClusterError, "last status was declined"):
+        with self.assertRaisesRegex(ClusterError, "was not delivered or dispatched .* last status was declined"):
             self.watch("placed", "declined")
 
     def test_the_order_is_the_one_the_compose_walk_places(self):

@@ -220,7 +220,7 @@ class Rollout:
 def sql(batch: str, database: str = "Payments") -> str:
     """One batch in a service's database, as the login the Secrets hold."""
     command = ('/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -I -d "$2" '
-               '-h -1 -W -Q "$1"')
+               '-h -1 -W -w 4000 -Q "$1"')
     shell = ("/bin/sh", "-c", command, "sh", batch, database)
     return kubectl("-n", "stores", "exec", "deployment/sql", "--", *shell).strip()
 
