@@ -21,6 +21,12 @@ MANIFEST = ".harness/manifest.json"
 # One word, so that every form is legal: a Helm template, a Java package, a URL scheme, a variable, a host name.
 NAME = re.compile(r"[A-Z][A-Za-z0-9]{1,19}")
 OLD = (b"commerce", b"blueprint")
+# A Java package name holds none of these; the literals are refused with the keywords.
+JAVA_RESERVED = frozenset(
+    "abstract assert boolean break byte case catch char class const continue default do double else enum extends false "
+    "final finally float for goto if implements import instanceof int interface long native new null package private "
+    "protected public return short static strictfp super switch synchronized this throw throws transient true try void "
+    "volatile while".split())
 
 # Places that keep the old names, whole. A trailing slash is a directory; the harness's own list is added to these.
 ALLOWED_PATHS = (
@@ -205,6 +211,8 @@ def checked_name(root: Path, name: str, what: str) -> str:
         raise RenameError(f"{what} '{name}' is not one PascalCase word of 2 to 20 letters and digits")
     if names_the_old(name.encode()):
         raise RenameError(f"{what} '{name}' holds a name this command removes")
+    if name.lower() in JAVA_RESERVED:
+        raise RenameError(f"{what} '{name}' is a reserved word of Java, and cannot name its package")
     if name.lower() in taken(root):
         raise RenameError(f"{what} '{name}' is already the first word of a project in Platform.slnx")
     return name

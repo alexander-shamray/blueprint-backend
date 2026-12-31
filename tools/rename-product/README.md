@@ -62,7 +62,7 @@ A refusal writes nothing.
 
 - A name that is not one PascalCase word of 2 to 20 letters and digits. It has to serve as a Java package, a variable,
   a URL scheme and a host name at once.
-- A name that holds either old one, or is the first word of a project in `Platform.slnx`.
+- A name that holds either old one, is a reserved word of Java, or is the first word of a project in `Platform.slnx`.
 - A tree with uncommitted changes, so that the rename is one diff to read and one to undo.
 - A clone already renamed.
 
@@ -71,9 +71,10 @@ A refusal writes nothing.
 - **What lives outside the clone**: the mobile and web apps' realm, audience and redirect, the registry, the DNS names,
   and a realm or a volume that already exists under the old name, which nothing here migrates.
 - **The example addresses.** `id.example.com` and the like are placeholders with or without this name.
-- **This directory and CI's `rename-build` job.** Once the rename is merged they have nothing to do. Delete both, and
-  with them the step of the `scaffold` job that runs this suite, one from the count in `test_pipeline_gate.py`'s
-  `test_the_real_workflow_has_every_stage_in_view`, and the entry in `docs/FEATURES.md`.
+- **This directory and CI's `rename-build` job.** Delete both in the rename's own pull request, once `check` has passed:
+  the job renames a tree, and is refused one that has been. With them go the step of the `scaffold` job that runs this suite, one from the count in `test_pipeline_gate.py`'s
+  `test_the_real_workflow_has_every_stage_in_view`, and the mentions of either in `docs/` and
+  `.github/pipeline-gate/README.md`.
 
 ## The suite
 
