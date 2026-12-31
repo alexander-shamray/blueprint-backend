@@ -422,6 +422,11 @@ jobs:
         working-directory: tools/remove-service
         run: python -m unittest
 
+      # Whatever the change is, a document's included: an old name no rule covers fails here.
+      - name: Test the rename-product tool against this repository
+        working-directory: tools/rename-product
+        run: python -m unittest
+
   # The job above renders a service and reads the text of it. It never compiles
   # one, and a whole class of breakage is invisible to a text check: anything
   # the scaffold removes. A Catalog test using a helper the scaffold strips
@@ -708,6 +713,108 @@ jobs:
         with:
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
           name: failed-removal-${{ matrix.removal.name }}
+          path: TestResults
+          if-no-files-found: ignore
+          compression-level: 1
+
+  # What an adopter does to a fresh clone, done to this one: renamed, it holds no
+  # old name, still builds, and its tests pass (ADR-444). Two names, so one put
+  # where the other belongs is seen. It gates nothing, for `scaffold`'s reason.
+  rename-build:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The packages `nuget-cache` last saved from main.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Rename the product and the package prefix
+        run: python tools/rename-product/rename_product.py rename Acme --prefix Contoso
+
+      - name: No old name is left outside the list
+        run: python tools/rename-product/rename_product.py check
+
+      # The files no .NET test reads, where a name crosses from one to another.
+      - name: The charts, the realm and the rollout still agree
+        run: |
+          set -euo pipefail
+          bash deploy/helm/smoke.sh
+          for suite in deploy/keycloak deploy/canary deploy/compose/images tools/cluster; do
+            (cd "$suite" && python -m unittest)
+          done
+          python deploy/observability/check.py
+
+      - run: dotnet restore Platform.slnx
+
+      - run: dotnet build Platform.slnx --no-restore -c Release
+
+      # The build job's limit, for the reason given there.
+      - name: Raise the inotify instance limit
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024
+
+      - name: Every test that starts no container
+        run: >
+          dotnet test --test-modules "artifacts/test-hosts/release/*"
+          --filter "Category!=Integration"
+          --ignore-exit-code 8
+          --report-trx
+          --results-directory ./TestResults/unit
+
+      # A project with no such test exits 8, ignored above, so the floor is here.
+      - name: The run above ran something in most projects
+        env:
+          FLOOR: 20
+        run: |
+          ran=$(grep -lE 'executed="[1-9][0-9]*"' TestResults/unit/*.trx | wc -l)
+          if [ "$ran" -lt "$FLOOR" ]; then
+            echo "::error::only $ran projects ran a test"
+            exit 1
+          fi
+
+      # Pulled first, and checked below, as the integration shards do it.
+      - name: Pull the BFF suite's images
+        run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq keycloak
+
+      # The suite that imports the realm and asks it for the audience the hosts
+      # check. The other container suites are `integration`'s (ADR-444).
+      - name: The BFF's suites against the renamed realm
+        run: >
+          dotnet test --test-modules "artifacts/test-hosts/release/Web.Bff.Tests"
+          --filter "Category=Integration"
+          --report-trx
+          --results-directory ./TestResults/integration
+
+      - name: No suite pulled an image
+        run: bash .github/pipeline-gate/shard_images.sh check
+
+      - name: Keep a failed rename's results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          name: failed-rename-build
           path: TestResults
           if-no-files-found: ignore
           compression-level: 1
