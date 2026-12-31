@@ -45,13 +45,15 @@ ALLOWED_FORMS = (
 )
 
 # "The blueprint" is the specification under docs/backend-architecture/, not the product. Markdown says it freely;
-# anywhere else the bare word could be a setting, so it has to read as that phrase or be the constant for its path.
+# anywhere else the bare word could be a setting, so it has to stand in one of these forms.
 NOT_JOINED = rb"(?![A-Za-z0-9_]|[-./:=@][A-Za-z0-9_{$*])"
 PROSE_IN_MARKDOWN = rb"(?<![\w./:=@$<>-])[Bb]lueprint" + NOT_JOINED
 PROSE_ELSEWHERE = (
     rb"\b[Tt]he(?:[ \t]|\r?\n[ \t]*(?:#|//+|\*|--)?[ \t]*)[Bb]lueprint" + NOT_JOINED,
     rb"(?<![\w./:=@$<>-])blueprint(?= (?:tree|files)\b)",
-    rb"(?<![\w-])BLUEPRINT(?![\w-])",
+    rb"(?m:^BLUEPRINT)(?= = Path\()",
+    rb"(?<=/ )BLUEPRINT\b(?!_)",
+    rb"(?<=\{)BLUEPRINT(?=\})",
 )
 
 # Every use of "blueprint" that is part of the name. All of them follow the package prefix; "commerce" is the product.
