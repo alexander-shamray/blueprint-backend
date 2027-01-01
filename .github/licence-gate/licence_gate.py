@@ -346,7 +346,8 @@ def published_projects(root: Path) -> tuple[list[tuple[str, tuple[str, ...]]], l
     findings: list[str] = []
     for path in sorted(tracked_files(root) or root.rglob("*")):
         lowered = path.name.lower()
-        if "dockerfile" not in lowered or lowered.endswith(".dockerignore") or not path.is_file():
+        # The scaffold's template is published by the service rendered from it, whose own Dockerfile is read.
+        if "dockerfile" not in lowered or lowered.endswith((".dockerignore", ".tmpl")) or not path.is_file():
             continue
         lines = [line for line in path.read_text(encoding="utf-8").splitlines()
                  if not line.lstrip().startswith("#")]
