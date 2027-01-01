@@ -1,10 +1,4 @@
-using Common.Contracts.Catalog.V1;
-using Common.Contracts.Ordering.V1;
-using Common.Contracts.Ordering.V2;
-using Common.Contracts.Payments.V1;
-using Common.Contracts.Receipts.V1;
 using Common.Contracts.Privacy.V1;
-using Common.Contracts.Shipping.V1;
 using Common.Infrastructure.Messaging;
 using MassTransit;
 using MassTransit.Testing;
@@ -19,39 +13,11 @@ using Xunit;
 namespace Web.Bff.Tests;
 
 /// <summary>The production helper composes under the in-memory transport the harness swaps in.</summary>
-public sealed class MessagingRegistrationTests
+public sealed partial class MessagingRegistrationTests
 {
-    /// <summary>ADR-051's events in every version consumed, the BFF's row in §3.2's Consumes column.</summary>
-    public static readonly Type[] Consumed =
-    [
-        typeof(OrderPlaced),
-        typeof(OrderConfirmed),
-        typeof(OrderAmended),
-        typeof(OrderPacked),
-        typeof(OrderAmendmentProposed),
-        typeof(OrderAmendmentAccepted),
-        typeof(OrderAmendmentClosed),
-        typeof(OrderPriceHoldExtended),
-        typeof(OrderPriceProposed),
-        typeof(OrderPriceProposalClosed),
-        typeof(OrderRepriced),
-        typeof(OrderCancelled),
-        typeof(PaymentAuthorised),
-        typeof(PaymentActionRequired),
-        typeof(PaymentCaptured),
-        typeof(PaymentRefunded),
-        typeof(ShipmentDispatched),
-        typeof(ShipmentDelivered),
-        typeof(ReceiptIssued),
-        typeof(ProductPublished)
-    ];
-
     /// <summary>§11.7's erasure request, which every holder consumes (ADR-092), and Privacy's close of it (ADR-139);
     /// neither is a projection event.</summary>
     private static readonly Type[] Erasure = [typeof(PersonalDataDeleteRequested), typeof(PersonalDataDeleteClosed)];
-
-    /// <summary>ADR-305's renames, in the Consumes cell too, on a queue of their own that no replay sends to.</summary>
-    public static readonly Type[] Renames = [typeof(ProductRenamed)];
 
     private static readonly TimeSpan HarnessInactivityTimeout = TimeSpan.FromSeconds(30);
 
@@ -64,9 +30,10 @@ public sealed class MessagingRegistrationTests
                 : [new KeyValuePair<string, string?>("ConnectionStrings:RabbitMq", rabbitConnectionString)])
             .Build();
 
-    /// <summary>The events the production registration adds an <see cref="IntegrationEventConsumer{T}"/> for, less
-    /// the erasure pair and the renames: what the projection's queues consume.</summary>
-    public static Type[] RegisteredProjectionEvents()
+    static partial void AddOrderEvents(List<Type> events);
+
+    /// <summary>The events the production registration adds an <see cref="IntegrationEventConsumer{T}"/> for.</summary>
+    private static Type[] RegisteredEvents()
     {
         ServiceCollection services = new();
 
@@ -80,8 +47,6 @@ public sealed class MessagingRegistrationTests
                 .Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IntegrationEventConsumer<>))
                 .Select(t => t.GenericTypeArguments[0])
                 .Distinct()
-                .Except(Erasure)
-                .Except(Renames)
         ];
     }
 
@@ -131,26 +96,13 @@ public sealed class MessagingRegistrationTests
     public void Every_event_in_the_bff_row_is_registered()
     {
         // Registered only; the binding is a separate claim, provable only against a real queue.
-        ServiceCollection services = new();
+        List<Type> row = [.. Erasure];
+        AddOrderEvents(row);
 
-        services.AddMassTransitMessaging(Configuration());
-
-        IEnumerable<Type> consumers = Consumed
-            .Concat(Erasure)
-            .Concat(Renames)
-            .Select(e => typeof(IntegrationEventConsumer<>).MakeGenericType(e));
-
-        foreach (Type consumer in consumers)
-        {
-            services.ShouldContain(
-                d => d.ImplementationType == consumer || d.ServiceType == consumer,
-                $"{consumer.Name} is in the BFF's Consumes cell and has no AddConsumer");
-        }
-
-        RegisteredProjectionEvents().ShouldBe(
-            Consumed,
+        RegisteredEvents().ShouldBe(
+            row,
             ignoreOrder: true,
-            "a registered projection consumer outside the BFF's Consumes cell is bound by no test");
+            "an event in the BFF's Consumes cell has no AddConsumer, or a consumer is bound by no test");
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>An order deleted for an erased customer, kept as its id alone so a later event cannot revive it.</summary>

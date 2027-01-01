@@ -10,7 +10,8 @@ namespace Web.Bff.Tests;
 [Collection(nameof(BffIntegrationCollection))]
 public sealed class AddressBookMigrationTests(BffServiceFixture fixture)
 {
-    private const string Before = "AddOrderRefunds";
+    // The last before it that is not the order tables', which go with Ordering (ADR-456).
+    private const string Before = "DropInboxHandledAtIndex";
 
     // What the version before sends, which names no address id.
     private const string EarlierInsert =

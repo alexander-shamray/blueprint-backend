@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>A product's name as Catalog published it, joined on read so a line never snapshots one (E.6.10).</summary>

@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>One new price put to an order's customer, filled by whichever of its events arrives (ADR-416).</summary>

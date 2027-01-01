@@ -19,7 +19,6 @@ public static class DependencyInjection
             .AddOptions<AssistantOptions>()
             .BindConfiguration(AssistantOptions.SectionName);
 
-        services.AddCustomerTools<CustomerReadTools>();
         services.AddSingleton<TurnCredential>();
         services.AddSingleton<IAssistantProvider>(sp =>
         {

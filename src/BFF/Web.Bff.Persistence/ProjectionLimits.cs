@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>The projection's column widths, read by the configurations and by the handlers' refusals.</summary>

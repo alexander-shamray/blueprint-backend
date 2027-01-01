@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>The two kinds of payment action, Payments' <c>PaymentAction</c>'s, held by a check constraint.</summary>

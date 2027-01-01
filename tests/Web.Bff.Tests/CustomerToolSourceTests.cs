@@ -8,14 +8,13 @@ namespace Web.Bff.Tests;
 
 /// <summary>The host's sources of tools as the core admits them, whichever services are left (ADR-151, ADR-454).
 /// </summary>
-public sealed class CustomerToolSourceTests(BffFactory factory) : IClassFixture<BffFactory>
+public sealed partial class CustomerToolSourceTests(BffFactory factory) : IClassFixture<BffFactory>
 {
     private CustomerToolSource[] Sources => [.. factory.Services.GetServices<CustomerToolSource>()];
 
     [Fact]
     public void Every_tool_is_one_the_read_only_policy_admits()
     {
-        Sources.ShouldNotBeEmpty();
         Sources.ShouldAllBe(source => source.Tools.Count > 0);
         Sources
             .SelectMany(source => source.Tools)

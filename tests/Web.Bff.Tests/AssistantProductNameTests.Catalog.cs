@@ -15,12 +15,14 @@ public sealed partial class AssistantProductNameTests
 {
     private const string NameField = "name";
 
+    private static readonly Guid Lamp = Guid.Parse("0192f1b0-0000-7000-8000-00000000a1a1");
+
     [Fact]
     public async Task A_hostile_name_reaches_the_provider_inside_each_product_tool_s_result_and_nowhere_else()
     {
         await using StubCatalog catalog = new();
         await catalog.InitializeAsync();
-        catalog.Prices[OrderEvents.Lamp] = (Hostile, 19.99m, OrderEvents.Currency);
+        catalog.Prices[Lamp] = (Hostile, 19.99m, "GBP");
 
         await using AssistantFactory factory = new() { PricingAddress = catalog.Address };
         IReadOnlyList<JsonElement> answers = await AnswersAsync(
@@ -28,19 +30,19 @@ public sealed partial class AssistantProductNameTests
             new ToolCall(
                 "product",
                 ProductTools.GetProduct,
-                new JsonObject { ["product_id"] = OrderEvents.Lamp.ToString(), ["currency"] = OrderEvents.Currency }),
+                new JsonObject { ["product_id"] = Lamp.ToString(), ["currency"] = "GBP" }),
             new ToolCall(
                 "search",
                 ProductTools.SearchProducts,
-                new JsonObject { ["query"] = "Lamp", ["currency"] = OrderEvents.Currency }),
+                new JsonObject { ["query"] = "Lamp", ["currency"] = "GBP" }),
             new ToolCall(
                 "propose",
                 ProductTools.ProposeCart,
                 new JsonObject
                 {
-                    ["currency"] = OrderEvents.Currency,
+                    ["currency"] = "GBP",
                     ["lines"] = new JsonArray(
-                        new JsonObject { ["product_id"] = OrderEvents.Lamp.ToString(), ["quantity"] = 1m })
+                        new JsonObject { ["product_id"] = Lamp.ToString(), ["quantity"] = 1m })
                 }));
 
         // The name sits in the field the guidance names, so renaming it in a tool's output fails here.

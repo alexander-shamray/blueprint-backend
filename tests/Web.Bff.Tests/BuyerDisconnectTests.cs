@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
 using Shouldly;
+using Web.Bff.Observability;
 using Web.Bff.TestSupport;
 using Xunit;
 
@@ -84,13 +85,13 @@ public sealed class BuyerDisconnectTests : IAsyncLifetime
                     line.Category == Hosting && line.Message.StartsWith("Request finished", StringComparison.Ordinal))
                 .Select(line => line.Message);
 
-        // Every category but the projection gauge's, which logs an error each time it is collected here, where the
+        // Every category but this host's gauges', one of which logs an error each time it is collected here, where the
         // database is unreachable, and so whenever a collection falls inside the test.
         public IEnumerable<string> RequestErrors() =>
             _lines
                 .Where(line =>
                     line.Level >= LogLevel.Error &&
-                    line.Category != typeof(Web.Bff.Observability.ProjectionMetrics).FullName)
+                    !line.Category.StartsWith($"{typeof(MetricsInitialiser).Namespace}.", StringComparison.Ordinal))
                 .Select(line => $"{line.Category}: {line.Message}");
 
         public ILogger CreateLogger(string categoryName) => new Recorder(categoryName, _lines);

@@ -11,7 +11,7 @@ using Xunit;
 namespace Common.Infrastructure.Tests;
 
 /// <summary>ADR-079's rule, connection by connection, and the start-up check that applies it.</summary>
-public sealed class TransportSecurityTests
+public sealed partial class TransportSecurityTests
 {
     // Stands in for a credential, so a refusal that echoes the value it read is caught.
     private const string Echo = "echoed-value";
@@ -168,20 +168,21 @@ public sealed class TransportSecurityTests
     {
         // MassTransit turns TLS on for 5671 alone and trusts an untrusted chain there, so every bus must ask.
         string root = RepositoryRoot();
-        string[] buses =
-        [
-            .. Directory.GetFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
-                .Concat(Directory.GetFiles(Path.Combine(root, "tools"), "*.csproj", SearchOption.AllDirectories))
-                .Select(file => Path.GetDirectoryName(file)!)
-                .Where(project => Sources(project).Any(s => s.Contains("UsingRabbitMq(")))
-        ];
+        string[] buses = BusProjects(root);
 
-        buses.Length.ShouldBeGreaterThan(1, "a scan that found no bus would pass every tree");
-        buses.ShouldContain(p => Path.GetFileName(p) == "bff-replay", "an operator's tool dials the broker too");
+        buses.ShouldNotBeEmpty("a scan that found no bus would pass every tree");
         buses.Where(p => !Sources(p).Any(s => s.Contains("TransportSecurity.IsTls(")))
             .Select(p => Path.GetRelativePath(root, p))
             .ShouldBeEmpty();
     }
+
+    private static string[] BusProjects(string root) =>
+    [
+        .. Directory.GetFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
+            .Concat(Directory.GetFiles(Path.Combine(root, "tools"), "*.csproj", SearchOption.AllDirectories))
+            .Select(file => Path.GetDirectoryName(file)!)
+            .Where(project => Sources(project).Any(s => s.Contains("UsingRabbitMq(")))
+    ];
 
     [Fact]
     public void Every_broker_host_a_bus_dials_asks_the_scheme_for_tls()

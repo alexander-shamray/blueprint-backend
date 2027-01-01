@@ -7,12 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Web.Bff.Migrator;
 using Web.Bff.Persistence;
 using Xunit;
-using MessagingRegistration = Web.Bff.Messaging.DependencyInjection;
 
 namespace Web.Bff.Tests;
 
 /// <summary>The BFF's names, migrator and factory over the shared body (ADR-056).</summary>
-public sealed class BffServiceFixture()
+public sealed partial class BffServiceFixture()
     : ServiceFixture<BffFactory, Program, BffDbContext>("Bff")
 {
     /// <summary>How long a staged step may take; a deadline, not a sleep, so a prompt step costs nothing.</summary>
@@ -34,7 +33,7 @@ public sealed class BffServiceFixture()
     /// To the queue, never a contract's exchange: <c>bff-svc</c> writes none (ADR-036), and nothing here widens it,
     /// so what the endpoint binds under this account is what the shipped grant allows.
     /// </remarks>
-    public async Task DeliverAsync<T>(T message, string queue = MessagingRegistration.EventsQueue)
+    public async Task DeliverAsync<T>(T message, string queue)
         where T : class, IIntegrationEvent
     {
         await SendAsync(message, queue);
@@ -44,7 +43,7 @@ public sealed class BffServiceFixture()
     }
 
     /// <summary>Sends as <see cref="DeliverAsync{T}"/> does and returns at once, for a test holding the row.</summary>
-    public async Task SendAsync<T>(T message, string queue = MessagingRegistration.EventsQueue)
+    public async Task SendAsync<T>(T message, string queue)
         where T : class, IIntegrationEvent
     {
         // Bounded, because a send the broker refuses is retried rather than failed.
@@ -83,44 +82,6 @@ public sealed class BffServiceFixture()
         }
 
         throw new TimeoutException($"The staged condition did not hold within {StepDeadline}.");
-    }
-
-    /// <summary>One order's row, untracked, or null.</summary>
-    public async Task<ProjectedOrder?> OrderAsync(Guid orderId)
-    {
-        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-        BffDbContext db = scope.ServiceProvider.GetRequiredService<BffDbContext>();
-
-        return await db.Database
-            .SqlQuery<ProjectedOrder>(
-                $"""
-                SELECT OrderId, CustomerId, Currency, TotalAmount, Breakdown, AuthorisationAmount, Revision, PlacedAt,
-                    ConfirmedAt, PackedAt, DispatchedAt, DeliveredAt, CancelledAt, CancelOutcome, AuthorisedAt,
-                    AuthorisedAmount, RefundedAt, RefundedAmount, PaymentCurrency, TrackingNumber,
-                    PaymentActionKind, PaymentActionExpiresAt, PaymentActionAttempt, CapturedAt, CapturedAmount,
-                    ReceiptIssuedAt, PriceHeldUntil, PricedAttempt, Repricing, FirstSeenAt, AsOf
-                FROM bff.Orders
-                WHERE OrderId = {orderId}
-                """)
-            .SingleOrDefaultAsync(TestContext.Current.CancellationToken);
-    }
-
-    /// <summary>One order's lines, in their numbered order.</summary>
-    public async Task<IReadOnlyList<ProjectedLine>> LinesAsync(Guid orderId)
-    {
-        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-        BffDbContext db = scope.ServiceProvider.GetRequiredService<BffDbContext>();
-
-        return await db.Database
-            .SqlQuery<ProjectedLine>(
-                $"""
-                SELECT LineNumber, LineId, ProductId, Unit, OrderedQuantity, Quantity, UnitPrice, DiscountAmount,
-                    TaxAmount, TaxRate
-                FROM bff.OrderLines
-                WHERE OrderId = {orderId}
-                """)
-            .OrderBy(l => l.LineNumber)
-            .ToListAsync(TestContext.Current.CancellationToken);
     }
 
     protected override Task<int> MigrateAsync(string connectionString) => RunMigratorAsync(connectionString);

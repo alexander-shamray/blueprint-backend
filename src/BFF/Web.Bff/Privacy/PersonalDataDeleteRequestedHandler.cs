@@ -6,13 +6,14 @@ using Web.Bff.Persistence;
 
 namespace Web.Bff.Privacy;
 
-/// <summary>Deletes the subject's orders, lines and saved addresses, audits it, then tells Privacy (ADR-092).</summary>
+/// <summary>Deletes the subject's addresses and what each step holds, and tells Privacy (ADR-092).</summary>
 /// <remarks>
 /// Public, because §6.2's scan is public-only. The report follows the commit, since a send inside the
 /// execution strategy's retry would repeat (ADR-094); a request already seen repeats rather than fails (§11.7).
 /// </remarks>
 public sealed class PersonalDataDeleteRequestedHandler(
     BffDbContext db,
+    IEnumerable<IErasureStep> steps,
     IErasureReporter reporter,
     TimeProvider clock)
     : IIntegrationEventHandler<PersonalDataDeleteRequested>
@@ -29,7 +30,7 @@ public sealed class PersonalDataDeleteRequestedHandler(
         if (closedAt is not null)
             return;
 
-        // As the column's JSON spells a Guid, which is what an order's list is matched against.
+        // As the column's JSON spells a Guid, which is what a row's list is matched against.
         string requestId = integrationEvent.RequestId.ToString();
 
         int erased = await db.Database.CreateExecutionStrategy().ExecuteAsync(
@@ -40,33 +41,13 @@ public sealed class PersonalDataDeleteRequestedHandler(
 
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-                // The ids are kept first, so a shipment or payment event that names no customer cannot give the
-                // deleted order a new row (ADR-098). HOLDLOCK takes a key-range lock even where the subject has no
-                // order, and keeps it to the commit that writes the audit row: a projection write meanwhile waits,
-                // and its erased check then sees that row. An order listing this request was placed after it, so it
-                // stays, as the owner's own store keeps it (ADR-099).
+                // Before the addresses, so every request takes its locks in one order.
                 DateTimeOffset erasedAt = clock.GetUtcNow();
-                await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"""
-                    INSERT INTO bff.ErasedOrders (OrderId, ErasedAt)
-                    SELECT o.OrderId, {erasedAt}
-                    FROM bff.Orders AS o WITH (UPDLOCK, HOLDLOCK)
-                    WHERE o.CustomerId = {integrationEvent.SubjectId}
-                        AND NOT EXISTS (SELECT 1 FROM OPENJSON(o.ErasedUnder) AS u WHERE u.value = {requestId})
-                        AND NOT EXISTS (SELECT 1 FROM bff.ErasedOrders AS e WHERE e.OrderId = o.OrderId)
-                    """,
-                    ct);
+                int deleted = 0;
+                foreach (IErasureStep step in steps)
+                    deleted += await step.EraseAsync(db, integrationEvent.SubjectId, requestId, erasedAt, ct);
 
-                // The lines go with their order, by the foreign key's cascade (ADR-051).
-                int deleted = await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"""
-                    DELETE o FROM bff.Orders AS o
-                    WHERE o.CustomerId = {integrationEvent.SubjectId}
-                        AND NOT EXISTS (SELECT 1 FROM OPENJSON(o.ErasedUnder) AS u WHERE u.value = {requestId})
-                    """,
-                    ct);
-
-                // Each saved address is counted with the orders (ADR-107), and one saved under this request stays.
+                // Each saved address is counted with the steps' rows (ADR-107), and one saved under this request stays.
                 // HOLDLOCK keeps the customer's range to the commit even where it is empty, so a save meanwhile
                 // reads the audit row and stamps it (ADR-135).
                 deleted += await db.Database.ExecuteSqlInterpolatedAsync(

@@ -189,7 +189,7 @@ public sealed class SavedAddressStore(IDbConnectionFactory connections, TimeProv
         // (ADR-139).
         DateTimeOffset savedAt = clock.GetUtcNow();
         IReadOnlyList<Guid> erasedUnder =
-            await SqlErasedSubjects.RequestsNamingAsync(connection, transaction, customerId, savedAt, ct);
+            await ErasureRequests.RequestsNamingAsync(connection, transaction, customerId, savedAt, ct);
 
         await connection.ExecuteAsync(
             new CommandDefinition(
