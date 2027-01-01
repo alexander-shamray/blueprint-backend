@@ -21,6 +21,8 @@ internal sealed partial class HostParts
 
     static partial void AddCatalog(HostParts parts);
 
+    static partial void AddClientCredentials(HostParts parts);
+
     static partial void AddInventory(HostParts parts);
 
     static partial void AddNotifications(HostParts parts);
@@ -31,9 +33,14 @@ internal sealed partial class HostParts
     {
         HostParts parts = new();
         AddCatalog(parts);
+        AddClientCredentials(parts);
         AddInventory(parts);
         AddNotifications(parts);
         AddOrdering(parts);
+
+        // The factory's client, which any hop registers.
+        if (parts.Hops.Count > 0)
+            parts.Clients.Add("HttpClient");
 
         return parts;
     }

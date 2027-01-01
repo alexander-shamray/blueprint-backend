@@ -1,13 +1,9 @@
+// Removed with: Catalog
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Net;
 using Catalog.Pricing.V1;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Web.Bff.TestSupport;
@@ -74,19 +70,7 @@ public sealed class StubCatalog : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        // Listen, as ListenLocalhost refuses port 0; Http2 alone, as a cleartext default refuses gRPC's HTTP/2.
-        builder.WebHost.ConfigureKestrel(o =>
-            o.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
-
-        builder.Services.AddGrpc();
-        builder.Services.AddSingleton(this);
-
-        _app = builder.Build();
-        _app.MapGrpcService<StubPricingService>();
-
-        await _app.StartAsync();
+        _app = await StubServer.StartAsync(this, app => app.MapGrpcService<StubPricingService>());
 
         string url = _app.Urls.Single();
         Address = new Uri(url);

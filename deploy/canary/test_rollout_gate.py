@@ -143,7 +143,7 @@ class SharedValuesTests(unittest.TestCase):
             [("web-bff", key) for key in assistant],
             descriptor_model.shared_values("web-bff-assistant", plan))
         # ADR-153: the two releases of one host are given its accounts and Secrets, so each is held to the other.
-        self.assertIn("identity.clientSecretRef", assistant)
+        self.assertIn("database.runtimeSecretRef", assistant)
         self.assertEqual([], descriptor_model.shared_values("gateway", plan))
 
     def test_both_charts_of_a_pair_ship_every_key_it_shares(self) -> None:
@@ -337,12 +337,12 @@ class SharedValuesTests(unittest.TestCase):
 
     def test_a_key_pinned_quoted_literal_or_after_a_comma_is_refused(self) -> None:
         for flag, key in [
-            ("--set-string 'identity.scope={a,b}'", "identity.scope"),
+            ("--set-string 'database.connectionName={a,b}'", "database.connectionName"),
             ("--set image.pullPolicy=Always,push.apps={a}", "push.apps"),
             ('--set-literal "push.apps=a"', "push.apps"),
             ("--set-json=push.apps='[1, 2]'", "push.apps"),
             ("--set push.apps[0]=a", "push.apps"),
-            ("--set-string identity.scope[1].topic=x", "identity.scope"),
+            ("--set-string database.connectionName[1].topic=x", "database.connectionName"),
         ]:
             with self.subTest(flag=flag):
                 pinned = self.shipped + f"\n          helm upgrade x deploy/helm/x {flag}\n"

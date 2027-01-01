@@ -30,8 +30,9 @@ public sealed class DisposedHostTests
         using HttpResponseMessage response = await client.GetAsync("/health/live", Ct);
         response.EnsureSuccessStatusCode();
 
-        // As a hop does: a handler's expiry timer holds the host too, for longer than the wait's patience.
-        using HttpClient hop = factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+        // As a hop does, where the host has one: a handler's expiry timer holds the host too, for longer than the
+        // wait's patience.
+        using HttpClient? hop = factory.Services.GetService<IHttpClientFactory>()?.CreateClient();
 
         return new WeakReference(factory);
     }

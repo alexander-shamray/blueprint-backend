@@ -79,17 +79,20 @@ ingress:
   # False: the gateway reaches it, as it reaches web-bff (§10.2).
   enabled: false
 
-# web-bff's client, read from web-bff's Secret: two releases of one host are
-# one host to the realm, so this release adds no client (ADR-153). The tools'
-# pricing and stock hops present it (ADR-154).
 identity:
   authority: https://id.example.com/realms/commerce
+  # As web-bff's states it: the two are one host (ADR-153).
   clientCredentials: true
+  # Removed with the last of: Catalog, Inventory
+  # web-bff's client, read from web-bff's Secret: two releases of one host are
+  # one host to the realm, so this release adds no client (ADR-153). The tools'
+  # pricing and stock hops present it (ADR-154).
   clientId: web-bff
   scope: commerce-api
   clientSecretRef:
     name: web-bff-identity
     key: client-secret
+  # /Removed with
 
 # ADR-051's projection, on web-bff's runtime login, which the order tools
 # read. No migrator Secret: the hook that would mount it is web-bff's chart's.

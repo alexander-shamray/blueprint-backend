@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from scaffold import Names, ScaffoldError, read, restore
+from shared_tests import goes, others
 
 HELM = "deploy/helm"
 CANARY = "deploy/canary"
@@ -19,7 +20,7 @@ LIBRARY = f"{HELM}/common/templates"
 PARTS = f"{LIBRARY}/_parts.tpl"
 
 # shared_tests.REMOVED_WITH, in the comment of a shell script or a Python suite, or of a Helm template.
-MARKER = re.compile(r"^(?:# |\{\{- /\* )Removed with: (?P<names>\w+(?:, \w+)*)(?: \*/\}\})?$")
+MARKER = re.compile(r"^(?:# |\{\{- /\* )Removed with(?P<last> the last of)?: (?P<names>\w+(?:, \w+)*)(?: \*/\}\})?$")
 MARKED = (f"{HELM}/smoke/*.sh", f"{CANARY}/*.py", f"{LIBRARY}/_*.tpl")
 DEPENDENCY = re.compile(r"^(?:  #.*\n)*  - name: (?P<name>\S+)\n(?:    .*\n)+", re.MULTILINE)
 WORKLOAD = re.compile(r"^workload:\n(?:  #.*\n)*  name: (?P<name>\S+)$", re.MULTILINE)
@@ -52,11 +53,11 @@ def without_peers(text: str, gone: set[str]) -> str:
 def without_charts(repo_root: Path, names: Names) -> tuple[dict[str, str], list[str]]:
     """The edits, and the files and directories that go."""
     edits: dict[str, str] = {}
+    left = others(repo_root, names.pascal)
     marked = [
         path.relative_to(repo_root).as_posix()
         for pattern in MARKED for path in sorted(repo_root.glob(pattern))
-        if (marker := MARKER.match(path.read_text(encoding="utf-8").split("\n", 1)[0])) is not None
-        and names.pascal in marker["names"].split(", ")
+        if goes(MARKER.match(path.read_text(encoding="utf-8").split("\n", 1)[0]), names.pascal, left)
     ]
     described = releases(repo_root, names)
     if not described:
@@ -67,8 +68,8 @@ def without_charts(repo_root: Path, names: Names) -> tuple[dict[str, str], list[
     listed = {entry["name"] for entry in DEPENDENCY.finditer(text)}
     if charts - listed:
         raise ScaffoldError(f"{UMBRELLA}: no dependency on {', '.join(sorted(charts - listed))}")
-    left = DEPENDENCY.sub(lambda entry: "" if entry["name"] in charts else entry.group(0), text)
-    edits[UMBRELLA] = restore(left, newline)
+    kept = DEPENDENCY.sub(lambda entry: "" if entry["name"] in charts else entry.group(0), text)
+    edits[UMBRELLA] = restore(kept, newline)
 
     if (repo_root / PARTS).is_file():
         text, newline = read(repo_root, PARTS)
@@ -84,6 +85,6 @@ def without_charts(repo_root: Path, names: Names) -> tuple[dict[str, str], list[
     for path in sorted((repo_root / HELM).glob("*/values.yaml")):
         relative = path.relative_to(repo_root).as_posix()
         text, newline = read(repo_root, relative)
-        if path.parent.name not in charts and (left := without_peers(text, gone)) != text:
-            edits[relative] = restore(left, newline)
+        if path.parent.name not in charts and (kept := without_peers(text, gone)) != text:
+            edits[relative] = restore(kept, newline)
     return edits, [*described, *(f"{HELM}/{chart}" for chart in sorted(charts)), *marked]

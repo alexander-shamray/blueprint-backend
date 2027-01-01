@@ -11,17 +11,13 @@ namespace Web.Bff.Tests;
 public sealed partial class KeycloakIdentityTests
 {
     [Fact]
-    public async Task A_service_requiring_the_permission_accepts_the_worker_and_refuses_the_BFF()
+    public async Task A_service_requiring_the_permission_accepts_the_worker()
     {
         (_, string worker) = await keycloak.ClientCredentialsAsync("shipping-worker", "local-dev-shipping-secret");
-        (_, string bff) = await keycloak.ClientCredentialsAsync(BffClient, BffSecret);
 
         await using WebApplication service = await ServiceValidatingTheRealm();
         using HttpClient client = service.GetTestClient();
 
         (await StatusOfAsync(client, "/address", worker)).ShouldBe(HttpStatusCode.OK);
-
-        // The BFF shares issuer, key and audience, so its 403 can only be the permission (ADR-052).
-        (await StatusOfAsync(client, "/address", bff)).ShouldBe(HttpStatusCode.Forbidden);
     }
 }

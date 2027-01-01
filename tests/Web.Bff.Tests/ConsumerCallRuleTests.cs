@@ -50,8 +50,6 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
         // Named, so a client this host gains is seen here before a consumer can reach it.
         Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(
             [
-                "CachingTokenClient",
-                "HttpClient",
                 .. HostParts.All.Clients
             ],
             ignoreOrder: true);

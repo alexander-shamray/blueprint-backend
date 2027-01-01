@@ -14,7 +14,6 @@ src/BuildingBlocks/Common.Contracts/ | contracts
 tests/Common.Web.Tests/RealmImportTests.cs | BFF
 tests/Platform.Composite.Tests/ | BFF
 tests/Platform.IntegrationTests/ | contracts
-tests/Web.Bff.TestSupport/ | BFF
 tests/Web.Bff.Tests/ | BFF
 tools/bff-replay/ | BFF
 tools/cluster/ | cluster run

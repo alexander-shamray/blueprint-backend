@@ -142,6 +142,9 @@ py -3.14 deploy/keycloak/realm_check.py check --kind local
   a platform that removed the service has no use for the client's secret and
   grant, in the local realm or a deployed one. The host's project file says
   which it is, so a moved `GrantCheckedTokenCache.cs` still stops the gate.
+  `web-bff` is owed the same way while `Program.ClientCredentials.cs` is there,
+  since the BFF itself outlives every service
+  ([ADR-455](../../docs/backend-architecture/adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)).
 - **Every other client that reads an address is held to `shipping-worker`'s
   terms**, in both realm kinds: the two bullets above and the token writers
   below. It belongs to a service outside the platform, so no list here names

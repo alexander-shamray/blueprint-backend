@@ -1,4 +1,3 @@
-using Common.Infrastructure.Identity;
 using Common.Web;
 using FluentValidation;
 using Web.Bff;
@@ -36,26 +35,12 @@ public partial class Program
         // §9.7's fallback for this host's outbound calls, so it lives here rather than in Common.Web.
         builder.Services.AddExceptionHandler<UpstreamExceptionHandler>();
 
-        // §9.7, §11.5 — this host's client-credentials registrations (ADR-052); the binding is its own (§15.4).
-        builder.Services.AddTransient<ClientCredentialsHandler>();
-        builder.Services.AddSingleton<ITokenCache, CachingTokenClient>();
-
         builder.Services.AddSingleton(TimeProvider.System);
 
         // ADR-051's projection: its schema, its inbox purge and its readiness check (§7.1, §9.5, §13.5).
         builder.Services.AddBffPersistence(builder.Configuration);
 
-        // Validated at start: IOptions<T> always resolves, so ValidateOnBuild cannot see a forgotten binding (§15.4).
-        builder.Services
-            .AddOptions<ServiceIdentityOptions>()
-            .BindConfiguration(ServiceIdentityOptions.SectionName)
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-
-        builder.Services.AddSingleton(new AuthorityKeyName(AuthenticationExtensions.AuthorityKey));
-
-        // The authority §11.3 validates against; its trailing slash keeps a relative discovery path inside the realm.
-        builder.Services.AddTokenClient(builder.Configuration[AuthenticationExtensions.AuthorityKey]!);
+        AddClientCredentials(builder);
 
         // §10.4's outbound half: the correlation ID crosses the synchronous hop (§9.7).
         builder.Services.AddTransient<CorrelationIdHandler>();
@@ -133,6 +118,9 @@ public partial class Program
     // What this host does over one service is in the file named after it. One marked as the service's own goes with it,
     // by tools/remove-service, and the call above then compiles to nothing (ADR-454).
     static partial void AddCatalog(IServiceCollection services);
+
+    // Two services' hops present this grant, so its file goes with the last of them (ADR-455).
+    static partial void AddClientCredentials(WebApplicationBuilder builder);
 
     static partial void AddInventory(IServiceCollection services);
 

@@ -119,7 +119,7 @@ public partial class BffFactory : WebApplicationFactory<Program>
         });
     }
 
-    // Each in the file named after its service, which goes with it where it is marked (ADR-454).
+    // Each in the file named after its service, which tools/remove-service deletes with it (ADR-454).
     static partial void AddNotificationsSettings(List<KeyValuePair<string, string?>> settings);
 
     partial void PointAtCatalog(IServiceCollection services, ref bool stubbed);

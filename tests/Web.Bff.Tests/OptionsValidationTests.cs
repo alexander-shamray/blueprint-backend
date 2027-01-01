@@ -9,24 +9,10 @@ using Xunit;
 namespace Web.Bff.Tests;
 
 /// <summary>§15.4's <c>ValidateOnStart</c>: the host refuses to boot without each credential.</summary>
-public class OptionsValidationTests
+public partial class OptionsValidationTests
 {
     /// <summary>A field, since CA1861 is an error under ADR-019.</summary>
     private static readonly string[] Members = ["ClientId", "ClientSecret", "Scope"];
-
-    /// <summary>The host's own registration refuses the blank credential, and its failure names the member.</summary>
-    [Theory]
-    [InlineData("ClientId")]
-    [InlineData("ClientSecret")]
-    [InlineData("Scope")]
-    public void The_host_refuses_to_start_without_each_credential_and_names_it(string member)
-    {
-        OptionsValidationException refusal =
-            Refusal(ServiceIdentityOptions.SectionName, member).ShouldBeOfType<OptionsValidationException>();
-
-        refusal.OptionsType.ShouldBe(typeof(ServiceIdentityOptions));
-        refusal.Message.ShouldContain(member);
-    }
 
     /// <summary>ADR-106's store is a start-time requirement too: a host that cannot sign must not boot.</summary>
     [Theory]
@@ -52,7 +38,7 @@ public class OptionsValidationTests
         StartRefusal.Ask(unstartable, factory => factory.CreateClient());
 
     [Fact]
-    public void The_host_starts_when_all_three_are_supplied()
+    public void The_host_starts_when_every_value_is_supplied()
     {
         // So the refusals cannot pass on a host unstartable for some other reason.
         using BffFactory factory = new();

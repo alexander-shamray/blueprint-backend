@@ -85,8 +85,8 @@ covers it.
 
 - **A `.proto` that a remaining project compiles is kept**
   ([ADR-443](../../docs/backend-architecture/adr/ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)).
-  Shipping compiles a contract out of its owner's directory, and so does the BFF for a hop that is not a part of its
-  own yet. The file
+  Shipping compiles a contract out of its owner's directory, and a hop of the BFF's with no part of its own would too.
+  The file
   moves to `src/BuildingBlocks/Common.Contracts/Protos/<Service>/`, beside the
   other contracts that stay, and each project file that links it and each
   Dockerfile that copies it follows. The caller still builds, and calls a host
@@ -96,12 +96,16 @@ covers it.
   ([ADR-454](../../docs/backend-architecture/adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)).
   Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
   `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and
-  maps for the service, behind partial methods that `Program.cs` calls. Notifications and Inventory have such a part,
-  and Ordering has one for the customer's regular purchases, which the assistant and the fridge scan read. Catalog's
-  stands in files of its own and is not marked yet, so it stays: with Inventory's part gone, its hop is the last to
-  present the BFF's own credentials, and the Secret that holds them has to leave the charts, Compose and the realm
-  with it. The order projection and the others' callers stay for now too. In the BFF's Compose unit and in the
+  maps for the service, behind partial methods that `Program.cs` calls. Catalog, Notifications and Inventory have such
+  a part, and Ordering has one for the customer's regular purchases, which the assistant and the fridge scan read. The
+  order projection and the others' callers stay for now. In the BFF's Compose unit and in the
   composite form, the keys only the part reads stand between `# Removed with: Notifications` and `# /Removed with`.
+- **The BFF's own grant goes with the last hop that presents it**
+  ([ADR-455](../../docs/backend-architecture/adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)).
+  Those are Catalog's and Inventory's, so what registers, sets and proves the credentials says
+  `Removed with the last of: Catalog, Inventory`, on its first line or on a block's. Once no file left under `src/BFF`
+  attaches `ClientCredentialsHandler`, the realm loses the `web-bff` client, and the BFF's two releases state
+  `clientCredentials: false` and hold no Secret of it.
 - **A shared test project loses what needs the service**
   ([ADR-439](../../docs/backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
   A shared project is one under `tests/` whose directory carries no service's
@@ -112,7 +116,8 @@ covers it.
   deletions.
 - **A test that needs the service only at run time says so on its first line**:
   `// Removed with: Payments, Shipping` names each service the file goes with, in
-  a shared project or in another service's own.
+  a shared project or in another service's own. A file that opens `// Removed with the last of:` stays until none of
+  them is left, as a block of Compose's README does.
 - **`Common.Infrastructure.Tests` logs in to the broker as the BFF and reads the Redis rules from ADR-288's example**,
   neither of which a removal takes. What logs in as Privacy goes with Privacy: the shared fixture's part that binds its
   queue, and each holder's suite that waits for a completion there. The holders' own handlers stay, and so do their
@@ -235,7 +240,8 @@ the `docker` command, though no daemon. `removal-build` runs it after every remo
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route, and the
 BFF's build, which has to refuse a link to a contract that is not there. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
-a workload no chart renders, and a line for a part of the library chart that is gone. With
+a workload no chart renders, a line for a part of the library chart that is gone, and a release that declares a grant
+its host never presents. With
 `--tools` it runs the scaffold's suite and this tool's `test_remove_service.py`, which have to refuse a composite host
 whose last row ends in a comma. With `--containers` it runs, over
 a real broker and a real Redis, the suites of the accounts §14.1's files declare, which have to refuse a Redis user

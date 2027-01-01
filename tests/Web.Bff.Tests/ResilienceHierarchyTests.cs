@@ -1,3 +1,4 @@
+// Removed with the last of: Catalog, Inventory, Notifications, Ordering
 using Common.Web;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.Extensions.DependencyInjection;

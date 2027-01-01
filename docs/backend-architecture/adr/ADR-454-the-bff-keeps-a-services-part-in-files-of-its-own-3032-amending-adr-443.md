@@ -22,6 +22,8 @@ A file of the BFF that uses a part and carries no marker fails the build after a
 `removal-build` that finds it. The handler that forwards a caller's own token stays with no caller once Notifications
 is gone, for the next hop that acts for the buyer and for the composite host's suite, which proves it. The BFF's charts
 keep `push.apps`, empty, which renders nothing and which no host then reads.
+**Amended by [ADR-455](ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)**: a
+part several services share goes with the last of them, and the BFF's own client credentials are the first such part.
 
 ---
 

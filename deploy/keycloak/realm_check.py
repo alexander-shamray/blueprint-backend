@@ -32,6 +32,10 @@ SHIPPING_HOST = "src/Services/Shipping/Shipping.Worker/Shipping.Worker.csproj"
 NOTIFICATIONS_HOST = "src/Services/Notifications/Notifications.Worker/Notifications.Worker.csproj"
 EXCHANGE_HOST = "src/Services/Exchange/Exchange.Api/Exchange.Api.csproj"
 
+# The part of the BFF that registers its grant. The host itself outlives every
+# service, and the part goes with the last hop that presents the grant (ADR-455).
+BFF_GRANT = "src/BFF/Web.Bff/Program.ClientCredentials.cs"
+
 # The default subject, §14.1's Compose realm. A constant rather than CI's
 # argv, so that the reads-direction self-check below can see
 # it; the deploy path always passes `--realm`, because the realm it checks is
@@ -66,6 +70,7 @@ SOURCE_INPUTS = [
     SHIPPING_HOST,
     NOTIFICATIONS_HOST,
     EXCHANGE_HOST,
+    BFF_GRANT,
     COMPOSE_REALM,
     CHART_VALUES,
     DEPLOY_WORKFLOW,
@@ -125,8 +130,13 @@ BFF_CLIENT = "web-bff"
 # deployment that names no ERP creates none (ADR-368).
 IMPORT_CLIENT = "exchange-api"
 
-# Whose client each worker's is, for `absent_workers`.
-WORKER_HOSTS = {WORKER_CLIENT: SHIPPING_HOST, CONTACT_CLIENT: NOTIFICATIONS_HOST, IMPORT_CLIENT: EXCHANGE_HOST}
+# What holds each service-account client, for `absent_workers`.
+WORKER_HOSTS = {
+    WORKER_CLIENT: SHIPPING_HOST,
+    CONTACT_CLIENT: NOTIFICATIONS_HOST,
+    IMPORT_CLIENT: EXCHANGE_HOST,
+    BFF_CLIENT: BFF_GRANT,
+}
 
 NAMED_CLIENTS = (BROWSER_CLIENT, MOBILE_CLIENT, WORKER_CLIENT, CONTACT_CLIENT, BFF_CLIENT, IMPORT_CLIENT)
 
@@ -422,7 +432,7 @@ def read_audience(root: Path = ROOT) -> str:
 
 
 def absent_workers(root: Path = ROOT) -> frozenset[str]:
-    """The worker clients whose host this tree does not hold, which a realm owes nothing and may not keep."""
+    """The service-account clients whose holder is not in this tree, which a realm owes nothing and may not keep."""
     return frozenset(client for client, host in WORKER_HOSTS.items() if not (root / host).is_file())
 
 
@@ -808,7 +818,7 @@ def check_realm(
             "obligation below is a property of the client object")
 
     bff = [c for c in clients if isinstance(c, dict) and c.get("clientId") == BFF_CLIENT]
-    if len(bff) != 1:
+    if len(bff) != 1 and BFF_CLIENT not in absent:
         problems.append(
             f"the realm declares the BFF client {BFF_CLIENT!r} {len(bff)} "
             "time(s), expected exactly one. Section 11.5's client-credentials "
@@ -825,11 +835,12 @@ def check_realm(
     for client in sorted(absent):
         if any(isinstance(c, dict) and c.get("clientId") == client for c in clients):
             problems.append(
-                f"the realm still declares the client {client!r}, whose host {WORKER_HOSTS[client]} is "
-                "not in this tree. Take the client out with the service")
+                f"the realm still declares the client {client!r}, and {WORKER_HOSTS[client]}, which "
+                "holds it, is not in this tree. Take the client out with the service")
     worker = [] if WORKER_CLIENT in absent else worker
     contact = [] if CONTACT_CLIENT in absent else contact
     importer = [] if IMPORT_CLIENT in absent else importer
+    bff = [] if BFF_CLIENT in absent else bff
 
     problems += check_flags_are_booleans(clients)
     problems += check_attributes_are_objects(clients)
