@@ -419,14 +419,13 @@ BUILT_GATES = (
     # In Debug, so the planted snapshot is in no binary a later step runs.
     Gate(
         (
-            "run",
+            "test",
             "--project",
             "tests/Web.Bff.Tests",
             "-c",
             "Debug",
-            "--",
-            "-class",
-            "Web.Bff.Tests.ProjectionModelTests"),
+            "--filter",
+            "FullyQualifiedName~ProjectionModelTests"),
         a_table_nobody_maps,
         "The_snapshot_holds_the_model_and_nothing_else",
         ("dotnet",)),
