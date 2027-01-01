@@ -58,6 +58,7 @@ services:
       # mapper makes one imply the other.
       Identity__Client__Scope: "commerce-api"
       # /Removed with
+      # Removed with: Catalog
       # §10.8's upload: the store a client PUTs to, so the endpoint is the one the host's browser reaches
       # (loopback, path style) and not the compose-network name a service uses. The pair can write uploads/ and
       # nothing else; object-store/s3.json owns it, and docs/secrets.md lists it as a local default.
@@ -67,6 +68,7 @@ services:
       ProductImages__Store__PathStyle: "true"
       ProductImages__Store__AccessKey: "bff-images-svc"
       ProductImages__Store__SecretKey: "local-dev-bff-images"
+      # /Removed with
       # Removed with: Notifications
       # ADR-117's app list, which a registration's app id and platform must match (§10.10). Placeholder ids: an
       # adopter names its own apps.
@@ -96,8 +98,10 @@ services:
     depends_on:
       bff-migrator: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
+      # Removed with: Catalog
       # The bucket, so the first upload a developer signs has somewhere to land; signing itself dials nothing.
       object-store-init: { condition: service_completed_successfully }
+      # /Removed with
       # Keycloak, whose keys this host judges every token by (§11.3); it would otherwise learn of their absence on
       # the first request.
       keycloak: { condition: service_healthy }

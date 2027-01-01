@@ -10,6 +10,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CI = ".github/workflows/ci.yml"
+LAST_SHARD = re.compile(rb"- shard: \S+\s+selects: (?:>-\s+)?")
 PLANTED = "src/Services/Planted"
 PIPELINE = ".github/pipeline-gate/pipeline_gate.py"
 MESSAGING = ".github/messaging-gate"
@@ -48,7 +50,7 @@ GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
 LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 SIMULATOR = "deploy/compose/planted-simulator"
 HOST_TABLE = "src/Composite/Platform.Composite/HostTable.cs"
-STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
+IMAGE_MIRROR = "deploy/compose/images/Dockerfile"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
 BROKER_ACCOUNTS = f"{BROKER}/definitions.json"
@@ -90,16 +92,24 @@ def a_chapter_that_names_a_service(root: Path) -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def an_exclusion_nobody_selects(root: Path) -> Iterator[None]:
-    """The last shard leaving out a namespace that has no shard, as a cut that forgot one would."""
+def the_last_shard_without(root: Path, name: bytes) -> Iterator[None]:
+    """The last shard leaving out the tests under `name`."""
     workflow = root / CI
     before = workflow.read_bytes()
-    kept, term, rest = before.rpartition(b"FullyQualifiedName!~")
+    opens = list(LAST_SHARD.finditer(before))
+    if not opens:
+        raise ValueError(f"{CI} holds no shard to plant a mistake in")
+    at = opens[-1].end()
     try:
-        workflow.write_bytes(kept + term + b"Planted.&" + term + rest)
+        workflow.write_bytes(before[:at] + b"FullyQualifiedName!~" + name + b"&" + before[at:])
         yield
     finally:
         workflow.write_bytes(before)
+
+
+def an_exclusion_nobody_selects(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The last shard leaving out a namespace that has no shard, as a cut that forgot one would."""
+    return the_last_shard_without(root, b"Planted.")
 
 
 @contextlib.contextmanager
@@ -167,8 +177,8 @@ def a_host_that_is_not_gone(root: Path) -> Iterator[None]:
 
 
 def a_shard_that_leaves_a_project_out(root: Path) -> contextlib.AbstractContextManager[None]:
-    """Every shard leaving out the shared suites, as a cut that took a name too many would."""
-    return rewritten(root, CI, b"FullyQualifiedName!~", b"FullyQualifiedName!~Common.&FullyQualifiedName!~")
+    """The last shard leaving out the shared suites, as a cut that took a name too many would."""
+    return the_last_shard_without(root, b"Common.")
 
 
 def a_load_on_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
@@ -202,10 +212,9 @@ def a_credential_nobody_presents(root: Path) -> contextlib.AbstractContextManage
     return rewritten(root, f"{DESCRIPTORS}/gateway.json", b'"capabilities": []', declared)
 
 
-def an_account_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
-    """An object store account no unit holds the key of, as a cut that forgot the account would leave."""
-    planted = b'\n    { "name": "planted", "credentials": [{ "accessKey": "planted" }] },'
-    return written_after(root, STORE_ACCOUNTS, b'"identities": [', planted)
+def an_image_nobody_runs(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The mirror naming an image no Compose file pins, as a cut that took the service alone would leave."""
+    return written_after(root, IMAGE_MIRROR, b" AS redis", b"\nFROM planted/store:1.0 AS planted")
 
 
 @contextlib.contextmanager
@@ -386,7 +395,10 @@ GATES = (
         ("-m", "unittest", "discover", "-s", "deploy/compose/images"),
         a_simulator_nobody_starts,
         f"{SIMULATOR} is started by no Compose file"),
-    Gate(("deploy/objectstore/store_check.py", "accounts"), an_account_of_nobody, "account planted: no unit"),
+    Gate(
+        ("-m", "unittest", "discover", "-s", "deploy/compose/images"),
+        an_image_nobody_runs,
+        "planted/store"),
     Gate(
         ("compose", "-f", "deploy/compose/docker-compose.yml", "config", "-q"),
         a_wait_on_nothing,

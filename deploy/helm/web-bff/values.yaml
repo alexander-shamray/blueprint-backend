@@ -139,6 +139,7 @@ redis:
 # (ADR-064), so a chart cannot apply the rule and the BFF cannot tell it is set.
 objectStore:
   enabled: true
+  # Removed with: Catalog
   endpoint: https://objects.example.com
   bucket: product-images
   region: us-east-1
@@ -147,6 +148,7 @@ objectStore:
     name: web-bff-object-store
     accessKeyKey: access-key
     secretKeyKey: secret-key
+  # /Removed with
 
 # ADR-117's apps (§10.10): each an app id and the provider its tokens belong
 # to, `fcm` or `apns`. Empty, as the reference deployment ships it, is a

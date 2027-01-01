@@ -1,3 +1,4 @@
+# Removed with: Catalog
 name: Object store
 
 # §10.8's sentence that neither image credential pair can list a bucket or

@@ -96,10 +96,11 @@ covers it.
   ([ADR-454](../../docs/backend-architecture/adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)).
   Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
   `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and
-  maps for the service, behind partial methods that `Program.cs` calls. Catalog, Notifications and Inventory have such
-  a part, and Ordering has two: the customer's regular purchases, which the assistant and the fridge scan read, and the
-  order projection. In the BFF's Compose unit and in the
-  composite form, the keys only the part reads stand between `# Removed with: Notifications` and `# /Removed with`.
+  maps for the service, behind partial methods that `Program.cs` calls. Notifications and Inventory have one such part.
+  Catalog has two, the checkout's quote with the assistant's product tools, and the image upload. Ordering has two, the
+  customer's regular purchases, which the assistant and the fridge scan read, and the order projection. In the BFF's
+  Compose unit and in the composite form, the keys only the part reads stand between `# Removed with: Notifications`
+  and `# /Removed with`.
 - **The order projection goes with Ordering, whichever service publishes the event**
   ([ADR-456](../../docs/backend-architecture/adr/ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md)).
   Its migrations go with it, each with the model beside it, and the snapshot and the models that stay lose its rows.
@@ -207,9 +208,10 @@ covers it.
 
 - **The realm loses the permissions nothing left names**: a role of `commerce-api` that the service's code or its
   client's scope named, once no other C# under `src/` names it in a literal and no client that stays is capped at it.
-  So `catalog:write` stays for the BFF. The service's own clients go, `<name>-api` and `<name>-worker`, with their
-  accounts and scope mappings, and so does a login spelt as the service, `privacy`. `demo` stays, with whatever roles
-  are left. The export is written out again as JSON, which puts its few one-line lists on a line each.
+  So `catalog:write` goes with Catalog, as the BFF's upload route, which also names it, does. The service's own
+  clients go, `<name>-api` and `<name>-worker`, with their accounts and scope mappings, and so does a login spelt as
+  the service, `privacy`. `demo` stays, with whatever roles are left. The export is written out again as JSON, which
+  puts its few one-line lists on a line each.
 - **The lists that repeat the realm follow it**: the table of logins in Compose's README, and the clients, roles and
   grants that `RealmImportTests`, `RealmClientTests` and
   `KeycloakIdentityTests` name a line each.
@@ -219,9 +221,13 @@ covers it.
   last of:` stays until none of them is left, as the table of seeded products does for Catalog's and Inventory's
   seeders. The gateway's recipe loses its line for the service's cluster. Blocks do not nest, and one never closed is
   refused. The README stays one file because chapters, runbooks and the seeders' tests cite it by path and heading.
-- **The object store loses the account named as the service is**, with each policy no other account names, its line of
-  `init.txt`, its pair in `store_check.py` and the secrets the workflow and the check's
-  README name. The store then has the BFF's pair alone.
+- **The object store goes with Catalog**, whose images are all it holds
+  ([ADR-458](../../docs/backend-architecture/adr/ADR-458-the-object-store-goes-with-the-upload-it-is-for-3032-amending-adr-447.md)):
+  Compose's store, its set-up and its edge with their volume and their images in the mirror,
+  `deploy/compose/object-store/`, the check of a deployed store under `deploy/objectstore/` and its workflow. The BFF's
+  upload route goes with them, and its release then states `objectStore.enabled: false`, declares no such capability
+  and is on no list of the library chart. **A deployed bucket is not the tool's to empty**: it holds what sellers
+  uploaded until whoever runs it deletes it, with both credential pairs.
 
 - **What the broker's directory offers a service outside the platform goes with the service that offers it.** A page of
   `deploy/compose/rabbitmq/` that says so on its first line goes, with the grant beside it that has its name and the

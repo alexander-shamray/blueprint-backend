@@ -11,11 +11,11 @@ Directory.Packages.props | StackExchange.Redis, and a comment
 deploy/canary/fixtures/ | what two tools printed of a published image, kept as they printed it
 deploy/canary/test_canary.py | the image those fixtures name
 deploy/canary/test_release_inputs.py | the image those fixtures name
-deploy/compose/README.md | the command that lists the broker's exchanges, and a permission of the BFF's
+deploy/compose/README.md | the command that lists the broker's exchanges
 deploy/compose/infrastructure.yml | the broker's exchange
+deploy/compose/keycloak/ | a comment on the cap a reader's script copies
 deploy/compose/rabbitmq/ | the broker's exchange, comments, an event as the example, and two queues that may be gone
 deploy/keycloak/ | the gate asks for a worker's client while its host is in the tree, and its suite makes up realms
-deploy/objectstore/ | comments, what the README says of Catalog's read, and the suite's own two pairs
 deploy/observability/README.md | a past mistake of the gate, told of the service it was made in
 deploy/observability/alerts/ | comments, cases made up under a sample name, and a matcher of releases that may be absent
 deploy/observability/check.py | comments
@@ -25,10 +25,12 @@ deploy/observability/stress/report.test.js | readings made up under a sample nam
 deploy/workflow_paths/ | the suite's made-up paths
 docs/ | the tool edits no document (ADR-102, ADR-447)
 docs/runbooks/ | a runbook whose alert stays, with a sample service as its example (ADR-448)
+src/BFF/ | an empty hook a service's file would fill, the assistant's catalogue, and comments (ADR-454)
 src/BuildingBlocks/ | the broker's exchange, StackExchange.Redis, the assistant's catalogue, and comments
 src/Composite/ | StackExchange.Redis and Interlocked.CompareExchange
 tests/Common. | fixtures under a sample name, and the broker's exchange
 tests/Keycloak.PhoneSignIn.Tests/ | a token exchange, which is no service
+tests/Web.Bff.Tests/ | an empty hook a service's file would fill, the assistant's catalogue, and comments
 tools/ci-cost/ | the suite's made-up package names
 tools/dead-letters/ | a queue as the example, and the suite's own broker held in memory
 tools/new-service/ | the scaffold renders from Catalog (ADR-446)

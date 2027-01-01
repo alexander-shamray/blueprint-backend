@@ -89,17 +89,17 @@ def without_realm(
         return {role for entry in entries for role in entry["roles"]}
 
     def named_under(directories: list[str], roles: set[str], past: tuple[str, ...] = ()) -> set[str]:
-        paths = [
+        paths = [path for path in directories if path.endswith(".cs")]
+        paths.extend(
             path.relative_to(repo_root).as_posix()
-            for directory in directories for path in files_under(repo_root / directory, ".cs")
-        ]
+            for directory in directories for path in files_under(repo_root / directory, ".cs"))
         kept = [path for path in paths if not path.startswith(past)]
         return named_roles([updated.get(path) or read(repo_root, path)[0] for path in kept], roles) if roles else set()
 
     # The whole of src/ is read only for a service that has a role to lose.
     own = [path for path in gone if path.startswith("src/")]
     lost = (named_under(own, {role["name"] for role in vocabulary}) | mapped(True)) - mapped(False)
-    lost -= named_under(["src"], lost, tuple(f"{path}/" for path in own))
+    lost -= named_under(["src"], lost, tuple(path if path.endswith(".cs") else f"{path}/" for path in own))
 
     realm["roles"]["client"][RESOURCE] = [role for role in vocabulary if role["name"] not in lost]
     realm["clients"] = [client for client in realm["clients"] if client["clientId"] not in clients]

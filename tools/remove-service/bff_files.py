@@ -1,13 +1,14 @@
 """A removed service out of the BFF: its part of the host, each link to its contract, and its keys in Compose (ADR-454).
 
-A part is the files under `src/BFF` whose first line names the service; one with no part yet keeps its callers, and its
-contract (ADR-443). The BFF's own grant, its realm client and its Secret go with the last hop under it (ADR-455).
+A part is the files under `src/BFF` whose first line names the service; one with none keeps its callers and its contract
+(ADR-443). The BFF's own grant goes with the last hop under it (ADR-455), and the store with its upload (ADR-458).
 """
 
 from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from chart_files import DESCRIPTORS, HELM, PARTS
@@ -22,14 +23,37 @@ COMPOSE = (
     "deploy/compose/services/web-bff.yml",
     "deploy/compose/docker-compose.composite.yml",
     "deploy/compose/.env.example",
+    "deploy/compose/infrastructure.yml",
 )
 
 # The client the realm keeps for the BFF, and the line that presents it, as deploy/helm/smoke.sh reads it.
 CLIENT = "web-bff"
 PRESENTS = re.compile(r"(?m)^\s*[A-Za-z_][\w.]*\.AddHttpMessageHandler<(?:\w+\.)*ClientCredentialsHandler>\(")
-GRANT = "clientCredentials"
 CONSUMER = re.compile(r"\bAddConsumer<")
-HOLDERS = re.compile(r'(?P<open>\{\{- define "commerce\.grantHolders" -\}\}\n)(?P<charts>(?:[\w-]+\n)*)')
+# The registration of what signs an upload for the object store (§10.8).
+SIGNS = re.compile(r"\bAddSingleton<ProductImageUploads>\(")
+
+
+@dataclass(frozen=True)
+class Capability:
+    """What a release declares in its descriptor, its values' switch, and the library's list of the charts it is for."""
+
+    name: str
+    values: str
+    switch: re.Pattern[str]
+    charts: str
+
+
+GRANT = Capability(
+    "clientCredentials",
+    "identity",
+    re.compile(r"(?m)^(  clientCredentials: )true$"),
+    "commerce.grantHolders")
+STORE = Capability(
+    "objectStore",
+    "objectStore",
+    re.compile(r"(?m)^(objectStore:\n  enabled: )true$"),
+    "commerce.storeCharts")
 
 
 def bff_part(repo_root: Path, names: Names) -> list[str]:
@@ -40,18 +64,23 @@ def bff_part(repo_root: Path, names: Names) -> list[str]:
     return [path for path in paths if is_marked(read(repo_root, path)[0], names.pascal, left)]
 
 
-def leaves_the_grant_idle(repo_root: Path, part: list[str]) -> bool:
-    """Whether the part holds the last hop under the BFF's own grant."""
-    hops = {
+def holds_the_last(repo_root: Path, part: list[str], pattern: re.Pattern[str]) -> bool:
+    """Whether the part holds every file of the BFF whose code matches, and there is one."""
+    found = {
         path.relative_to(repo_root).as_posix()
         for path in (files_under(repo_root / BFF, ".cs") if part else [])
-        if PRESENTS.search(read(repo_root, path.relative_to(repo_root).as_posix())[0])
+        if pattern.search(code_of(read(repo_root, path.relative_to(repo_root).as_posix())[0]))
     }
-    return bool(hops) and hops <= set(part)
+    return bool(found) and found <= set(part)
 
 
-def without_grant(repo_root: Path, names: Names, updated: dict[str, str]) -> dict[str, str]:
-    """The BFF's releases without the client nothing presents, over the edits already made."""
+def without_capability(
+    repo_root: Path,
+    names: Names,
+    capability: Capability,
+    updated: dict[str, str],
+) -> dict[str, str]:
+    """The BFF's releases without what none of its code uses now, over the edits already made."""
     edits: dict[str, str] = {}
     left = others(repo_root, names.pascal)
 
@@ -63,12 +92,13 @@ def without_grant(repo_root: Path, names: Names, updated: dict[str, str]) -> dic
 
     def values(text: str) -> str:
         # False rather than absent, as every other chart with no grant states it (§15.4).
-        stated = re.sub(rf"(?m)^  {GRANT}: true$", f"  {GRANT}: false", text)
+        stated = capability.switch.sub(r"\g<1>false", text)
         return without_blocks("values.yaml", stated, names.pascal, left)
 
     def descriptor(text: str) -> str:
-        text = re.sub(rf'"{GRANT}", |, "{GRANT}"|"{GRANT}"', "", text)
-        return re.sub(r'(?m)^ +"identity\.[\w.]+",\n', "", text)
+        name = capability.name
+        text = re.sub(rf'"{name}", |, "{name}"|"{name}"', "", text)
+        return re.sub(rf'(?m)^ +"{capability.values}\.[\w.]+",\n', "", text)
 
     charts: set[str] = set()
     for path in sorted((repo_root / DESCRIPTORS).glob("*.json")):
@@ -81,7 +111,8 @@ def without_grant(repo_root: Path, names: Names, updated: dict[str, str]) -> dic
     if (repo_root / PARTS).is_file():
         edit(
             PARTS,
-            lambda text: HOLDERS.sub(
+            lambda text: re.sub(
+                rf'(?P<open>\{{\{{- define "{re.escape(capability.charts)}" -\}}\}}\n)(?P<charts>(?:[\w-]+\n)*)',
                 lambda m: m["open"] + "".join(f"{c}\n" for c in m["charts"].split() if c not in charts),
                 text))
     return edits
@@ -89,13 +120,8 @@ def without_grant(repo_root: Path, names: Names, updated: dict[str, str]) -> dic
 
 def without_consume(repo_root: Path, part: list[str]) -> dict[str, str]:
     """The BFF's releases without the consume signal, where the part held its last consumer (ADR-457)."""
-    consumers = {
-        path.relative_to(repo_root).as_posix()
-        for path in (files_under(repo_root / BFF, ".cs") if part else [])
-        if CONSUMER.search(code_of(read(repo_root, path.relative_to(repo_root).as_posix())[0]))
-    }
     edits: dict[str, str] = {}
-    if not consumers or not consumers <= set(part):
+    if not holds_the_last(repo_root, part, CONSUMER):
         return edits
     for path in sorted((repo_root / DESCRIPTORS).glob("*.json")):
         relative = path.relative_to(repo_root).as_posix()

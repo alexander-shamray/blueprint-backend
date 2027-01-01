@@ -87,8 +87,8 @@ class RecipeFilesTests(unittest.TestCase):
     def test_the_empty_platform_s_names_no_service(self):
         """on-purpose.txt excuses the whole file, so this reads what that line would hide."""
         readme = (emptied().root / recipe_files.README).read_text(encoding="utf-8")
-        # The broker's exchanges, and the permission the BFF's own client is capped at.
-        read = readme.replace("rabbitmqctl list_exchanges", "").replace("`catalog:write`", "")
+        # The broker's exchanges.
+        read = readme.replace("rabbitmqctl list_exchanges", "")
         names = [name for service in emptied().services for name in (service.pascal, service.lower, service.upper)]
 
         self.assertEqual([line for line in read.splitlines() if any(name in line for name in names)], [])

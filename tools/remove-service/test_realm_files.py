@@ -1,4 +1,4 @@
-"""What a removed service takes out of the realm and out of the object store, in a made-up tree (ADR-447).
+"""What a removed service takes out of the realm, in a made-up tree (ADR-447).
 
 Run: cd tools/remove-service && py -3.14 -m unittest
 """
@@ -10,8 +10,7 @@ from pathlib import Path
 
 import remove_service  # noqa: F401  first: it puts tools/new-service on sys.path
 import realm_files
-import store_files
-from new_service import Names, ScaffoldError
+from new_service import Names
 
 GONE = ["src/Services/Zulu"]
 
@@ -89,6 +88,16 @@ class RealmFilesTests(Tree):
         # What an earlier step of the same removal made of the file is what is read.
         self.assertEqual(self.vocabulary(self.left({"src/BFF/P.cs": "Policy();\n"})), ["zulu:read", "yankee:read"])
 
+    def test_a_role_only_a_file_that_goes_too_names_goes_with_it(self):
+        part = "src/BFF/Zulu.cs"
+        self.write(part, 'Policy("zulu:write");\n')
+        self.left()
+
+        edits = realm_files.without_realm(self.root, Names("Zulu"), [*GONE, part], {})
+
+        self.assertIn("zulu:write", self.vocabulary(json.loads(self.edits[realm_files.REALM])))
+        self.assertEqual(self.vocabulary(json.loads(edits[realm_files.REALM])), ["yankee:read"])
+
     def test_a_role_its_owner_left_for_the_client_goes_with_the_client(self):
         """The importer's grant outlives the service that asks for it, until the importer goes as well."""
         (self.root / "src/Services/Yankee/P.cs").unlink()
@@ -121,56 +130,6 @@ class RealmFilesTests(Tree):
         self.assertEqual(realm_files.without_realm(self.root, Names("Xray"), ["src/Services/Xray"], {}), {})
         (self.root / realm_files.REALM).unlink()
         self.assertEqual(realm_files.without_realm(self.root, Names("Zulu"), GONE, {}), {})
-
-
-class StoreFilesTests(Tree):
-    IDENTITY = (
-        '    {{\n      "name": "{0}",\n      "credentials": [{{ "accessKey": "{0}-svc" }}],\n'
-        '      "policyNames": [{1}]\n    }}')
-
-    def identities(self, *blocks: str) -> str:
-        return '{\n  "identities": [\n' + ",\n".join(blocks) + "\n  ]\n}\n"
-
-    def left(self) -> tuple[dict[str, str], list[str]]:
-        return store_files.without_store_account(self.root, Names("Zulu"))
-
-    def test_the_account_goes_with_its_own_policy_its_line_its_pair_and_its_secrets(self):
-        yankee, zulu = self.IDENTITY.format("yankee", '"shared"'), self.IDENTITY.format("zulu", '"shared", "own"')
-        put = "s3.policy -put -name {0} -file /p/{0}.json\r\n"
-        pair = '    "{0}": ("OBJECT_STORE_{1}_ACCESS_KEY", "OBJECT_STORE_{1}_SECRET_KEY"),\n'
-        handed = "          OBJECT_STORE_{0}_ACCESS_KEY: x\n          OBJECT_STORE_{0}_SECRET_KEY: x\n"
-        self.write(store_files.SCRIPT, put.format("shared") + put.format("own"))
-        self.write(store_files.CHECK, pair.format("yankee", "YANKEE") + pair.format("zulu", "ZULU"))
-        self.write(store_files.WORKFLOW, handed.format("YANKEE") + handed.format("ZULU"))
-        needs = "| Secrets | {0}`OBJECT_STORE_HEARTBEAT_URL` |\n"
-        listed = "`OBJECT_STORE_ZULU_ACCESS_KEY`, `OBJECT_STORE_ZULU_SECRET_KEY`, "
-        self.write(store_files.NEEDS, needs.format(listed))
-        for policy in ("shared", "own"):
-            self.write(f"{store_files.STORE}/policies/{policy}.json", "{}")
-
-        for order in ((yankee, zulu), (zulu, yankee)):
-            with self.subTest(last=order[1] is zulu):
-                self.write(store_files.IDENTITIES, self.identities(*order))
-                edits, gone = self.left()
-
-                self.assertEqual(
-                    edits,
-                    {
-                        store_files.IDENTITIES: self.identities(yankee),
-                        store_files.SCRIPT: put.format("shared"),
-                        store_files.CHECK: pair.format("yankee", "YANKEE"),
-                        store_files.WORKFLOW: handed.format("YANKEE"),
-                        store_files.NEEDS: needs.format("")})
-                self.assertEqual(gone, [f"{store_files.STORE}/policies/own.json"])
-
-    def test_an_account_written_another_way_is_refused_and_no_account_is_nothing_to_do(self):
-        self.write(store_files.IDENTITIES, '{"identities": [{"name": "zulu"}]}')
-        with self.assertRaisesRegex(ScaffoldError, "lines of its own"):
-            self.left()
-        self.write(store_files.IDENTITIES, self.identities(self.IDENTITY.format("yankee", "")))
-        self.assertEqual(self.left(), ({}, []))
-        (self.root / store_files.IDENTITIES).unlink()
-        self.assertEqual(self.left(), ({}, []))
 
 
 if __name__ == "__main__":

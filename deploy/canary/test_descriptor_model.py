@@ -46,7 +46,7 @@ class DescriptorTests(unittest.TestCase):
         self.assertEqual(
             out.getvalue().splitlines(),
             workflow_reads.smoke_cases(descriptor_model.load_plan()["workloads"]))
-        self.assertIn("web-bff capability objectStore", out.getvalue().splitlines())
+        self.assertIn("web-bff-assistant capability assistant", out.getvalue().splitlines())
         self.assertIn("web-bff host Web.Bff", out.getvalue().splitlines())
 
     def test_a_host_name_smoke_sh_cannot_find_settings_by_is_refused(self) -> None:

@@ -2,10 +2,8 @@
 
 import datetime
 import http.server
-import json
 import pathlib
 import re
-import tempfile
 import threading
 import unittest
 import urllib.parse
@@ -290,63 +288,11 @@ class ControlTests(unittest.TestCase):
         again, _ = self.run_against(HOLDING)
         self.assertNotEqual(again.seen[0][1], put_path, "a key reused across runs could be found from an earlier one")
 
-    def test_a_platform_with_the_bffs_pair_alone_reads_nothing_back(self):
-        with mock.patch.object(store_check, "PAIRS", {"bff": PAIRS["bff"]}):
-            store, violations = self.run_against(HOLDING)
-
-        self.assertEqual(violations, [])
-        self.assertEqual([method for method, _, _ in store.seen], ["PUT", "DELETE", "DELETE", "GET", "PUT"])
-
     def test_the_readme_names_the_control_and_the_404_rule(self):
         text = " ".join(self.README.read_text(encoding="utf-8").split())
 
         self.assertIn("a wrong `OBJECT_STORE_BUCKET` fails at the write", text)
         self.assertIn("a `404` is not a refusal, and `NoSuchBucket` names no bucket the store holds", text)
-
-
-class AccountTests(unittest.TestCase):
-    """Compose's store holds the pairs the check asks, and nothing left over from a service that went (ADR-447)."""
-
-    def problems(self, *, names=("bff", "catalog"), units=("bff", "catalog"), files=("bff", "catalog"), put=None):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            store = root / store_check.COMPOSE_STORE
-            (store / "policies").mkdir(parents=True)
-            (root / store_check.COMPOSE_UNITS).mkdir(parents=True)
-            identities = [
-                {"name": name, "credentials": [{"accessKey": f"{name}-svc"}], "policyNames": [f"{name}-images"]}
-                for name in names
-            ]
-            (store / "s3.json").write_text(json.dumps({"identities": [*identities, {"name": "anonymous"}]}))
-            (store / "init.txt").write_text("".join(
-                f"s3.policy -put -name {name}-images -file /etc/policies/{name}-images.json\n"
-                for name in (files if put is None else put)))
-            for name in files:
-                (store / "policies" / f"{name}-images.json").write_text("{}")
-            for name in units:
-                (root / store_check.COMPOSE_UNITS / f"{name}.yml").write_text(f'AccessKey: "{name}-svc"\n')
-            return store_check.accounts(root)
-
-    def test_the_two_pairs_with_their_units_and_policies_have_no_problem(self):
-        self.assertEqual(self.problems(), [])
-
-    def test_an_account_whose_unit_is_gone_is_a_problem(self):
-        found = self.problems(units=("bff",))
-        self.assertEqual(len(found), 1, found)
-        self.assertIn("account catalog: no unit", found[0])
-
-    def test_an_account_the_check_does_not_ask_and_a_pair_with_no_account_are_each_a_problem(self):
-        self.assertIn("account zulu: not one of the pairs", self.problems(names=("bff", "catalog", "zulu"))[0])
-        self.assertIn(
-            "account catalog: a pair the check asks, and not in s3.json",
-            self.problems(names=("bff",), files=("bff",)))
-
-    def test_a_policy_with_no_file_no_line_or_no_account_is_a_problem(self):
-        self.assertIn("its policy catalog-images needs", self.problems(files=("bff",))[0])
-        self.assertIn("its policy catalog-images needs", self.problems(put=("bff",))[0])
-        self.assertEqual(
-            self.problems(files=("bff", "catalog", "zulu")),
-            ["policy zulu-images: no account names it"])
 
 
 class RedirectTests(unittest.TestCase):

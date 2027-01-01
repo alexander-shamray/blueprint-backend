@@ -52,11 +52,15 @@ from alert_files import without_alerts  # noqa: E402
 from bff_files import (  # noqa: E402
     CALLERS,
     CLIENT,
+    GRANT,
+    PRESENTS,
+    SIGNS,
+    STORE,
     bff_part,
-    leaves_the_grant_idle,
+    holds_the_last,
     without_bff_part,
+    without_capability,
     without_consume,
-    without_grant,
 )
 from broker_files import without_broker_offer  # noqa: E402
 from chart_files import without_charts  # noqa: E402
@@ -77,7 +81,6 @@ from recipe_files import without_recipes  # noqa: E402
 from route_files import without_routes  # noqa: E402
 from simulator_files import lost_stages, without_simulators  # noqa: E402
 from shared_tests import service_names, without_service  # noqa: E402
-from store_files import without_store_account  # noqa: E402
 
 SLNX = "Platform.slnx"
 COMPOSITE_STRESS = "deploy/compose/docker-compose.composite.stress.yml"
@@ -636,23 +639,18 @@ def plan(repo_root: Path, name: str) -> Plan:
     part = bff_part(repo_root, names)
     part.extend(designers_of(repo_root, part))
     tools = tools_of(repo_root, names)
-    idle = leaves_the_grant_idle(repo_root, part)
+    idle = holds_the_last(repo_root, part, PRESENTS)
     rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted, CALLERS if part else ())
     rendered.updated.update(links)
     for source, to in rendered.moved.items():
         rendered.updated[to] = restore(*read(repo_root, source))
     parties, simulators = without_simulators(repo_root, names, rendered.updated, rendered.deleted)
     rendered.updated.update(parties)
-    rendered.updated.update(without_ci(
-        repo_root,
-        names,
-        [*rendered.deleted, *simulators],
-        lost_stages(repo_root, parties)))
     rendered.updated.update(without_routes(repo_root, names, unit, rendered.updated))
     rendered.updated.update(without_realm(
         repo_root,
         names,
-        rendered.deleted,
+        [*rendered.deleted, *part],
         rendered.updated,
         frozenset({CLIENT} if idle else ())))
     rendered.updated.update(without_recipes(repo_root, names, rendered.updated))
@@ -660,8 +658,6 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_entities(repo_root, part))
     rendered.updated.update(without_heard(repo_root, part, rendered.updated))
     rendered.updated.update(without_tools(repo_root, tools, rendered.updated))
-    accounts, policies = without_store_account(repo_root, names)
-    rendered.updated.update(accounts)
     alerts, procedures = without_alerts(repo_root, names, [*rendered.deleted, *part])
     rendered.updated.update(alerts)
     rendered.updated.update(without_messages(repo_root, names, part))
@@ -672,25 +668,31 @@ def plan(repo_root: Path, name: str) -> Plan:
     deployment, charts = without_charts(repo_root, names)
     rendered.updated.update(deployment)
     rendered.updated.update(without_consume(repo_root, part))
-    if idle:
-        rendered.updated.update(without_grant(repo_root, names, rendered.updated))
+    for capability, gone in ((GRANT, idle), (STORE, holds_the_last(repo_root, part, SIGNS))):
+        if gone:
+            rendered.updated.update(without_capability(repo_root, names, capability, rendered.updated))
     updated, shared = without_service(
         repo_root,
         names,
         [*rendered.deleted, *simulators, *charts, *tools],
         rendered.moved)
     rendered.updated.update(updated)
+    rendered.updated.update(without_ci(
+        repo_root,
+        names,
+        [*rendered.deleted, *simulators, *shared],
+        lost_stages(repo_root, parties)))
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
     rendered.updated.update(without_allowed_entries(
         repo_root,
         names,
-        [*shared, *part, *tools, *simulators, *procedures, *policies, *runs, *charts, *broker]))
+        [*shared, *part, *tools, *simulators, *procedures, *runs, *charts, *broker]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
     rendered.deleted.extend(
-        [*shared, *part, *tools, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
+        [*shared, *part, *tools, *simulators, *unlinked, *procedures, *runs, *charts, *broker])
     return rendered
 
 

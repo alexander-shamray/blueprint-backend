@@ -105,18 +105,16 @@ def without_shard(lines: list[str], name: str) -> None:
             cut(lines, start)
             for i, line in enumerate(lines):
                 if excluded in line:
-                    lines[i] = line.replace(f"&{excluded}", "").replace(f"{excluded}&", "")
+                    left = line.replace(f"&{excluded}", "").replace(f"{excluded}&", "")
+                    # The last shard left excludes nothing, and a filter may not be empty: each name has a dot.
+                    lines[i] = left.replace(excluded, "FullyQualifiedName~.")
 
 
 def without_empty_shards(lines: list[str], repo_root: Path, gone: list[str]) -> None:
     """Each shard that no suite left in the tree answers, such as the API suites' once their services have gone."""
     if not (repo_root / "Platform.slnx").is_file():
         return
-    left = {
-        project: classes
-        for project, classes in leg_projects.integration_classes(repo_root).items()
-        if not any(project.startswith(f"{tree}/") for tree in gone)
-    }
+    left = leg_projects.integration_classes(repo_root, without=gone)
     found = [
         m for i, line in enumerate(lines) if SHARD.match(line)
         for body in lines[i:block_end(lines, i)] if (m := SELECTED.search(body))
