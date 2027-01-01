@@ -1,8 +1,8 @@
 namespace Web.Bff.Tests;
 
 /// <summary>What the host has over each service, by the names the rule suites compare the built host with.</summary>
-/// <remarks>Each service adds its own in the file named after it, which tools/remove-service deletes with it
-/// (ADR-454).</remarks>
+/// <remarks>Each service adds its own in the file named after it, which goes with it where it is marked (ADR-454).
+/// </remarks>
 internal sealed partial class HostParts
 {
     public static HostParts All { get; } = Read();
