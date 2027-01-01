@@ -11,6 +11,7 @@ Directory.Packages.props | StackExchange.Redis, and a comment
 deploy/canary/fixtures/ | what two tools printed of a published image, kept as they printed it
 deploy/canary/test_canary.py | the image those fixtures name
 deploy/canary/test_release_inputs.py | the image those fixtures name
+deploy/compose/infrastructure.yml | the broker's exchange
 deploy/keycloak/ | the gate asks for a worker's client while its host is in the tree, and its suite makes up realms
 deploy/objectstore/ | comments, what the README says of Catalog's read, and the suite's own two pairs
 deploy/observability/README.md | a past mistake of the gate, told of the service it was made in

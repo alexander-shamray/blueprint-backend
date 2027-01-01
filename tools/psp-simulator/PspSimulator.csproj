@@ -1,3 +1,4 @@
+<!-- Removed with: Payments -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The provider side the simulator's mappings cannot be (ADR-249): a console that signs a verdict and sends it

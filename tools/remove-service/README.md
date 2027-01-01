@@ -151,6 +151,12 @@ covers it.
   line go too, and so does what the observability README says of them. A service whose series a run only reads takes
   that reading, and the journey stays.
 
+- **A third party's stand-in goes with the service that speaks to it**: its simulator, with the program behind it and
+  that program's tests, its protocol's document and page under `docs/protocols/`, the Compose override that starts it,
+  and the workflow that builds it. Each says `Removed with` on its first line, and a README or a project file that does
+  speaks for its directory. The protocols' README loses the row of a document that went. The SMS provider's simulator
+  and document stay, since Keycloak sends sign-in codes through them; its page is Notifications' and goes. Dependabot's
+  mirror of the stack's images loses each image that only a removed Compose file pinned.
 - **A gateway cluster that dials the service's hosts and no other goes**, by the address and not by its name, and its
   routes go with it, from the route file and from the composite host's ports. So does what those routes alone named: a
   permission of `GatewayPermissions`, and a rate limiter with its registration, its budget and the budget's stress

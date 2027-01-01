@@ -1,3 +1,4 @@
+<!-- Removed with: Ordering -->
 # Being Ordering's pricing service
 
 Ordering prices what stands beside an order's goods by a rule of its own until a

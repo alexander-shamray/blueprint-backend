@@ -1,3 +1,4 @@
+<!-- Removed with: Ordering -->
 # Pricing simulator
 
 A pricing service, simulated: a WireMock.Net server loaded with the mappings

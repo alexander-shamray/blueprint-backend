@@ -1,3 +1,4 @@
+<!-- Removed with: Receipts -->
 # Receipt simulator
 
 A fiscal channel, simulated: a WireMock.Net server loaded with the mappings

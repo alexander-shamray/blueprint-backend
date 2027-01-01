@@ -1,3 +1,4 @@
+# Removed with: Exchange
 # §14.1's by-hand lever for ADR-368's exchange with an ERP: Exchange reads the
 # simulator below, on the neutral protocol docs/protocols/erp-exchange-v1.yaml
 # is. Not part of `up`: add it to the full-stack command

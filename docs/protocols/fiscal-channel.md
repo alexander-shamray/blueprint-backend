@@ -1,3 +1,4 @@
+<!-- Removed with: Receipts -->
 # Being Receipts' fiscal channel
 
 A deployment names the channel that issues its receipts by

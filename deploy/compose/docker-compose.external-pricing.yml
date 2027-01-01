@@ -1,3 +1,4 @@
+# Removed with: Ordering
 # §14.1's by-hand lever for ADR-347's external pricing service: Ordering asks
 # the simulator below in place of its built-in rule. Not part of `up`: add it
 # to the full-stack command deploy/compose/README.md gives, as

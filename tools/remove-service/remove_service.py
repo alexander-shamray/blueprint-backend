@@ -56,6 +56,7 @@ from load_files import without_load_runs  # noqa: E402
 from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
 from realm_files import without_realm  # noqa: E402
 from route_files import without_routes  # noqa: E402
+from simulator_files import lost_stages, without_simulators  # noqa: E402
 from shared_tests import service_names, without_service  # noqa: E402
 from store_files import without_store_account  # noqa: E402
 
@@ -603,7 +604,13 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(links)
     for source, to in rendered.moved.items():
         rendered.updated[to] = restore(*read(repo_root, source))
-    rendered.updated.update(without_ci(repo_root, names, rendered.deleted))
+    parties, simulators = without_simulators(repo_root, names, rendered.updated, rendered.deleted)
+    rendered.updated.update(parties)
+    rendered.updated.update(without_ci(
+        repo_root,
+        names,
+        [*rendered.deleted, *simulators],
+        lost_stages(repo_root, parties)))
     rendered.updated.update(without_routes(repo_root, names, unit, rendered.updated))
     rendered.updated.update(without_realm(repo_root, names, rendered.deleted, rendered.updated))
     accounts, policies = without_store_account(repo_root, names)
@@ -614,18 +621,22 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(journeys)
     deployment, charts = without_charts(repo_root, names)
     rendered.updated.update(deployment)
-    updated, shared = without_service(repo_root, names, [*rendered.deleted, *charts], rendered.moved)
+    updated, shared = without_service(
+        repo_root,
+        names,
+        [*rendered.deleted, *simulators, *charts],
+        rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
         rendered.updated.update(without_erasure_holder(repo_root, names, rendered.updated))
     rendered.updated.update(without_allowed_entries(
         repo_root,
         names,
-        [*shared, *procedures, *policies, *runs, *charts]))
+        [*shared, *simulators, *procedures, *policies, *runs, *charts]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *unlinked, *procedures, *policies, *runs, *charts])
+    rendered.deleted.extend([*shared, *simulators, *unlinked, *procedures, *policies, *runs, *charts])
     return rendered
 
 

@@ -84,12 +84,12 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       # One issuer, whichever host asks: Keycloak otherwise derives it from
       # each request's Host header, so a token minted through localhost:8080
-      # fails ValidateIssuer against the discovery document catalog-api reads
+      # fails ValidateIssuer against the discovery document a service reads
       # at http://keycloak:8080/.
       KC_HOSTNAME: http://localhost:8080
       # ...which leaves the container-side route to be restored: with a fixed
       # hostname Keycloak would otherwise advertise localhost:8080 for the
-      # backchannel too, and catalog-api cannot reach that. Dynamic backchannel
+      # backchannel too, and no service can reach that. Dynamic backchannel
       # resolves the endpoints from the request host while the issuer stays
       # frontend, which is exactly the split this needs.
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
@@ -119,7 +119,7 @@ services:
       start_period: 20s
 
   # The SMS provider's neutral protocol, scripted by the number's prefix
-  # (sms-simulator/README.md). Here rather than in Notifications' unit since
+  # (sms-simulator/README.md). Here rather than in a service's unit since
   # Keycloak sends sign-in codes through it too (ADR-303). The mappings are the
   # ones the adapters' tests load, the tag is Directory.Packages.props'
   # WireMock.Net pin, which a test holds, and it publishes on loopback alone.

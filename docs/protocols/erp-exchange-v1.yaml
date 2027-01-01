@@ -1,3 +1,4 @@
+# Removed with: Exchange
 openapi: 3.1.0
 info:
   title: Neutral ERP exchange protocol

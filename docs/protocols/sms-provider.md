@@ -1,3 +1,4 @@
+<!-- Removed with: Notifications -->
 # Being Notifications' SMS provider
 
 **Whatever serves the protocol is held to it by the conformance suite**,

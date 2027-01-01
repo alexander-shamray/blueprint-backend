@@ -8,28 +8,24 @@
 .github/pipeline-gate/test_pipeline_gate.py | suites
 .github/secret-scan/allowed/ | with the file each entry is for
 .github/workflows/cluster.yml | cluster run
-.github/workflows/erp-simulator.yml | simulators
-deploy/compose/ | simulators
+deploy/compose/README.md | the README of Compose
 deploy/compose/keycloak/ | BFF
 deploy/compose/rabbitmq/ | contracts
 deploy/compose/services/web-bff.yml | BFF
+deploy/compose/walk-an-order.sh | game days
 docs/personal-data.md | contracts
-docs/protocols/ | simulators
 docs/runbooks/unattributed-order.md | BFF
 src/BFF/ | BFF
 src/BuildingBlocks/Common.Contracts/ | contracts
 src/Composite/Platform.Composite/composite.json | BFF
 tests/Common.Web.Tests/RealmImportTests.cs | BFF
-tests/ErpSimulator.Tests/ | simulators
 tests/Platform.Composite.Tests/ | BFF
 tests/Platform.IntegrationTests/ | contracts
 tests/Web.Bff.TestSupport/ | BFF
 tests/Web.Bff.Tests/ | BFF
 tools/bff-replay/ | BFF
 tools/cluster/ | cluster run
-tools/erp-simulator/ | simulators
 tools/game-day/ | game days
 tools/new-service/test_new_service.py | suites
-tools/psp-simulator/ | simulators
 tools/remove-service/test_remove_service.py | suites
 tools/rename-product/test_rename_product.py | suites

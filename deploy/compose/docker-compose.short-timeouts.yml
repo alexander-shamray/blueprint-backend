@@ -1,8 +1,7 @@
+# Removed with: Ordering
 # §14.1's by-hand lever for §9.6's configured waits, cut to seconds so each expiry
-# branch is reached without the test hook. Not part of `up`: add it to the
-# full-stack command deploy/compose/README.md gives, never to the infra-only
-# one, whose Ordering runs on the host. OrderFulfilmentTimeouts reads these
-# (ADR-128) and refuses a value under a second.
+# branch is reached without the test hook. Not part of `up`: README.md's full-stack command takes it, never the
+# infra-only one, whose Ordering runs on the host. OrderFulfilmentTimeouts refuses a value under a second (ADR-128).
 services:
   ordering-api:
     environment:
