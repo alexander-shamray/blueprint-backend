@@ -183,7 +183,8 @@ covers it.
 
 - **What the broker's directory offers a service outside the platform goes with the service that offers it.** A page of
   `deploy/compose/rabbitmq/` that says so on its first line goes, with the grant beside it that has its name and the
-  README's rows that link either. `outside-service.json` stays and loses the service's events, so it still passes the
+  README's rows that link either. A page that stays keeps the words of a link to one that went.
+  `outside-service.json` stays and loses the service's events, so it still passes the
   permission gate. The gate's suite keeps the cases of the service's account in `test_reference_services.py` and those
   of such a grant in `test_outside_picking.py` and `test_outside_responder.py`, which say so on their first line too.
 - **A chart goes with its descriptor.** Each file of `deploy/canary/deployables/` names the tree its chart deploys, so
