@@ -5,7 +5,7 @@ using System.Text;
 
 namespace PspSimulator;
 
-/// <summary>Signs a notification as a channel would, from <c>docs/protocols/README.md</c>, not the adapter.</summary>
+/// <summary>Signs as a channel would, from <c>docs/protocols/payment-provider.md</c> and not the adapter.</summary>
 /// <remarks>ADR-249: the simulator's provider side and the tests sign with this one copy.</remarks>
 public static class NotificationSigner
 {

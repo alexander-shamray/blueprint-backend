@@ -19,7 +19,7 @@ public sealed record Answer(HttpStatusCode Status, JsonElement? Body)
 /// <summary>One shipment offered for booking, kept so a replay sends the same body.</summary>
 public sealed record Offer(Guid ShipmentId, Guid OrderId, Address Address)
 {
-    // The shapes of Shipping's own keys (docs/protocols/README.md, Changing a key).
+    // The shapes of Shipping's own keys (docs/protocols/carrier.md, Its keys).
     public string BookingKey => $"book:{ShipmentId}";
 
     public string CancellationKey => $"cancel:{ShipmentId}";

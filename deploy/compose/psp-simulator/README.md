@@ -85,7 +85,7 @@ With no reference it takes the newest start the simulator answered
 `action_required`; a reference is the `Reference` column of the order's row
 in `payments.PaymentIntents`. It reads the start's amount and currency from
 the server's request log, signs the notification as
-[`docs/protocols/README.md`](../../../docs/protocols/README.md) describes
+[`docs/protocols/payment-provider.md`](../../../docs/protocols/payment-provider.md) describes
 and posts it to Payments' own port, since the ingress is not the gateway's
 ([ADR-241](../../../docs/backend-architecture/adr/ADR-241-a-payment-notification-is-authenticated-by-its-channel-and-applied-once.md)).
 Once Payments answers `204`, a read of that reference here answers the

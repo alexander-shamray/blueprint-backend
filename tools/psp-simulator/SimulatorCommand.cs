@@ -203,7 +203,7 @@ public static class SimulatorCommand
         return new CommandLine(kind, reference, reason, refund);
     }
 
-    // docs/protocols/README.md's table of answers, as a sender reads them.
+    // docs/protocols/payment-provider.md's table of answers, as a sender reads them.
     private static string Meaning(HttpStatusCode answer) =>
         answer switch
         {

@@ -22,7 +22,7 @@ public sealed class NeutralProtocolTests : IDisposable
 {
     private const string Secret = "not-a-real-secret";
 
-    // docs/protocols/README.md's worked example, byte for byte.
+    // docs/protocols/payment-provider.md's worked example, byte for byte.
     private const string ExampleStamp = "1796378400";
     private const string ExampleSignature = "f3c595387489967d5d5891fc35f5c1e115babb130dc4dc95250d0bdd7f25f3c6";
     private const string ExampleBody =

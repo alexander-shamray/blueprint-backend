@@ -34,8 +34,8 @@ and accepts only `+999` numbers, so a code is read from `/__admin/requests`
 below. A `+9992…` number is refused there as the worker's is, and a `+9995…`
 one is asked twice and then told to try later.
 
-It is held to the protocol by the conformance suite,
-[`tests/Notifications.Conformance.Tests/`](../../../tests/Notifications.Conformance.Tests/README.md),
+It is held to the protocol by the conformance suite, which
+[the protocols' table](../../../docs/protocols/README.md) leads to, and
 whose `simulator.profile.json` names the numbers it asks with and the three
 rules these mappings cannot keep, each with its reason. A mapping that changes
 the answer to one of those numbers is a change to that profile too.

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Neutral SMS provider protocol
   version: "1"
-  summary: What Notifications speaks to an SMS provider (ADR-270).
+  summary: What the platform speaks to an SMS provider (ADR-270).
   description: >
     A provider is anything that serves this route: the simulator in this
     repository, or an adopter's connector in front of a real aggregator. The
@@ -12,7 +12,7 @@ info:
     the same id once the first reads it failed, so a provider says failed
     only of a message it will never deliver (ADR-296).
     README.md beside this file owns the rule for changing a version.
-    x-caller holds the figures Notifications reads a status with.
+    x-caller holds the figures the platform reads a status with.
 servers:
   - url: "{provider}"
     description: The provider's configured base address.
@@ -21,7 +21,7 @@ servers:
         default: http://sms-simulator
 security:
   - providerKey: []
-# Durations are ISO 8601, and each figure is held to the constant Notifications runs on (ADR-294).
+# Durations are ISO 8601, and each figure is held to the constant the platform runs on (ADR-294).
 x-caller:
   # The least time between two reads of one message, the first counted from its acceptance,
   # and after a read that met a fault as well.
@@ -88,11 +88,11 @@ paths:
       operationId: readMessage
       summary: What became of a message the provider accepted.
       description: >
-        Notifications learns whether a handset has a message from this read
+        The platform learns whether a handset has a message from this read
         and from nothing else. An accepted message is due a read an x-caller
         pollInterval after its acceptance, and again an x-caller pollInterval
         after each read, until its status is delivered or failed, or until
-        x-caller readAfterExpiry past its expiresAt. Notifications may stop
+        x-caller readAfterExpiry past its expiresAt. The platform may stop
         sooner once the customer's data is erased. A message whose reads end
         with neither is recorded as sent, with nothing known of the handset.
       responses:

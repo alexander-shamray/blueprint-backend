@@ -93,7 +93,7 @@ the exception is about that order.
 - **`FailingSince` set on every lane and no such line**: the connector answers
   `documents` as `false` in its `GET /v1/capabilities`, so nothing is sent to
   it. It offers stock, and one that does has to take documents
-  ([`docs/protocols/README.md`](../protocols/README.md)).
+  ([`docs/protocols/erp-connector.md`](../protocols/erp-connector.md)).
 
 **Do not clear `erp.baseUrl` to stop the errors.** A release that names no ERP
 discards the sales it hears of, and they are never sent. To pause the exchange,

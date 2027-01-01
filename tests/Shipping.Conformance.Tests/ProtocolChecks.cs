@@ -9,7 +9,7 @@ public sealed record ProtocolCheck(string Name, Func<Target, CancellationToken, 
 
 /// <summary>
 /// The neutral carrier protocol, version 1, as a carrier must serve it (ADR-275): each check is a rule of
-/// <c>docs/protocols/carrier-v1.yaml</c> or of the README beside it, and none is the simulator's habit.
+/// <c>docs/protocols/carrier-v1.yaml</c> or of a page beside it, and none is the simulator's habit.
 /// </summary>
 public static class ProtocolChecks
 {

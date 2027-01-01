@@ -29,7 +29,7 @@ public sealed record Start(string Key, Guid OrderId, Guid PayerId, long AmountMi
     {
         Guid order = Guid.CreateVersion7();
 
-        // The shape of Payments' own key (docs/protocols/README.md, Changing a key).
+        // The shape of Payments' own key (docs/protocols/payment-provider.md, Its keys).
         return new Start($"start:{order}", order, Guid.CreateVersion7(), amountMinor);
     }
 }

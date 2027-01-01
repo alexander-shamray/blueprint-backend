@@ -41,7 +41,7 @@ public enum Fault
 
 /// <summary>
 /// Payments' notification ingress as a channel sees it (ADR-241): the route, the signature check under the
-/// channel's secret and the answers of <c>docs/protocols/README.md</c>, keeping every request for the checks.
+/// channel's secret and the answers of <c>docs/protocols/payment-provider.md</c>, keeping every request for the checks.
 /// </summary>
 public sealed class NotificationListener : IAsyncDisposable
 {
