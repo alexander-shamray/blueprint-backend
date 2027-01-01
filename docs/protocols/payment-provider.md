@@ -87,7 +87,7 @@ consumers call the provider stopped (ADR-070): `payments-events`,
 `payments-commands` and `payments-amendment-events`. Version 2 changed the key
 that opens a payment from `authorise:{OrderId}` to `start:{OrderId}`.
 
-The
-void of a payment authorised after its order's cancellation has one of its
-own, since the cancellation's void spent the order's on the same payment
+The void of a payment authorised after its order's cancellation has a key of
+its own, since the cancellation's void spent the order's on the same payment. It
+is an act the provider was never sent before, so its key is not a changed one
 ([ADR-255](../backend-architecture/adr/ADR-255-a-late-payments-money-is-returned-by-the-reconciliation-loop-amending-adr-241-adr-250-adr-252-and-adr-253.md)).
