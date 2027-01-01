@@ -53,6 +53,12 @@ def problems(root: Path) -> list[str]:
 
 
 class SimulatorTests(unittest.TestCase):
+    def test_the_workflow_that_runs_this_starts_on_a_change_to_either_half(self):
+        text = (ROOT / ".github/workflows/compose-images.yml").read_text(encoding="utf-8")
+
+        for path in ("deploy/compose/**", "docs/protocols/**", "tools/*-simulator/**", "Platform.slnx"):
+            self.assertEqual(text.count(f"      - '{path}'\n"), 2, path)
+
     def test_this_repository_has_no_simulator_nothing_starts_and_no_protocol_nobody_serves(self):
         # The phone sign-in's is always there, so a reader that found none was broken.
         self.assertIn("sms-simulator", {path.name for path in (ROOT / "deploy/compose").glob("*-simulator")})
