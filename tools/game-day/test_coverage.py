@@ -119,7 +119,7 @@ class WorkflowPaths(unittest.TestCase):
     def test_both_triggers_cover_every_read(self):
         reads = self.reads()
         # So that a scan which stops reaching a read is a failure.
-        self.assertLessEqual({"src", "docs/runbooks", "tools/psp-simulator/SimulatorCommand.cs"}, reads)
+        self.assertLessEqual({"docs/runbooks", "src/BuildingBlocks/Common.Contracts/Ordering/V1/Commands.cs"}, reads)
         workflow = coverage.ROOT / ".github" / "workflows" / "game-day.yml"
         self.assertEqual(
             [],

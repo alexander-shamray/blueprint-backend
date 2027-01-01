@@ -26,8 +26,8 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = ROOT / "deploy" / "compose" / "docker-compose.yml"
 
-# walk-an-order.sh's route, as its own defaults give it. test_harness.py reads that script and fails if any
-# of the four stops agreeing, so this is a copy that is checked rather than a second opinion.
+# walk-an-order.sh's route, as its own defaults give it. test_walk.py reads that script and fails if any of
+# the four stops agreeing, so this is a copy that is checked rather than a second opinion.
 GATEWAY = os.environ.get("GATEWAY", "http://localhost:5000")
 KEYCLOAK = os.environ.get("KEYCLOAK", "http://localhost:8080")
 KEYCLOAK_ADMIN = ("admin", "admin")
