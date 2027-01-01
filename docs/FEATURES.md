@@ -119,8 +119,8 @@ is designed and not running, or is off until a deployment turns it on, says so.
   [ADR-270](backend-architecture/adr/ADR-270-sms-is-a-third-channel-sent-over-a-neutral-protocol-to-a-number-the-customer-cannot-edit-2505-amending-adr-052-and-adr-120.md),
   [ADR-364](backend-architecture/adr/ADR-364-a-customer-who-asks-is-reminded-that-something-they-buy-regularly-is-running-out-the-first-notice-about-no-order-2510.md)).
 - An AI assistant for a signed-in customer, whose answers stream back. The
-  host's own tools, each a `CustomerToolSource`, only read: one searches the products
-  on sale, and one shows the customer a priced proposal for their cart, which
+  host's own tools, each from a `CustomerToolSource`, only read: one searches the
+  products on sale, and one shows the customer a priced proposal for their cart, which
   changes only by the customer's own request
   ([ADR-351](backend-architecture/adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)).
   Asked, it also says what the customer buys regularly and is running out of

@@ -24,9 +24,10 @@ shape is held by review and by nothing else: §4.2's architecture tests read
 references, not registrations, so a second method that is not a hop would
 pass them.
 
-**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the BFF's
-`Program.cs` lists each service it calls, and the hop is registered in
-`Program.<Service>.cs` beside it, a part of the same class.
+**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: for a
+service whose part of the BFF is split out, `Program.cs` calls that part and the
+hop is registered in `Program.<Service>.cs` beside it, a file of the same class.
+A hop not split out yet stays in `Program.cs`.
 
 ---
 
