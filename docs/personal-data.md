@@ -32,7 +32,7 @@ that carries it.
   ([ADR-053](backend-architecture/adr/ADR-053-a-jurisdiction-is-a-value-the-deployment-is-given.md)'s
   rule 3).
 
-<!-- Removed with: Privacy -->
+<!-- Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Privacy, Receipts, Shipping -->
 Every *delete* and *anonymise* below runs: a journey test erases a customer
 through Privacy and searches every column of every database for them, and passes
 only for the holdings marked *lifetime only* here.
