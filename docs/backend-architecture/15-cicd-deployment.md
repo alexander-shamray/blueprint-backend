@@ -1297,7 +1297,7 @@ rather than an oversight
 ```yaml
 identity:
   authority: https://id.example.com/realms/commerce
-  # A switch of its own rather than clientId's presence (§15.4).
+  # A switch of its own rather than clientId's presence (§15.3).
   clientCredentials: true
   # ValidateOnStart requires all three (§15.4), since this host calls a peer
   # (§9.7), so a blank one fails the render and not the pod. The secret is a
@@ -1309,8 +1309,10 @@ identity:
     key: client-secret
 ```
 
-The converse fails the render too: a `clientId` without the boolean is
-refused, because without the boolean none of the three values reaches the pod,
+The switch is a key of its own because clearing `clientId` is no way to opt out:
+the host binds its options whatever the chart says, so the release would render
+and its pod would refuse to start. The converse fails the render too: a
+`clientId` without the boolean is refused, because without the boolean none of the three values reaches the pod,
 and a host that binds `ServiceIdentityOptions` refuses to boot without them.
 
 > **A further chart setting `identity.clientCredentials: true` is a design
