@@ -27,9 +27,7 @@ until this tool learns to revert it. The tool holds its own list in code, and
 the table is what that list is checked against.
 
 **It then prints the files it searched that still name the service**, but for
-those that name one on purpose, which it only counts. The contracts under
-`Common.Contracts` are among those it prints, and so is each caller in the BFF
-that is not a part of its own yet: the tool does not cut them yet.
+those that name one on purpose, which it only counts.
 
 The search skips what is not part of the tree or cannot be read as text:
 `.git`, `bin`, `obj`, `node_modules`, `artifacts`, `TestResults` and
@@ -44,8 +42,8 @@ line is read as complete when files went unread. Removing Catalog also leaves ou
 **A file may go on naming a removed sample service only where the name wires nothing.** That is so for
 ([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)):
 
-- a document, but for one that goes with an artefact: a runbook whose alert goes, a protocol, `docs/personal-data.md`,
-  and the README beside what is cut;
+- a document, but for one that goes with an artefact: a runbook whose alert goes, a protocol, the README beside what is
+  cut, and a service's own rows and paragraphs of `docs/personal-data.md`;
 - a record kept as it was written;
 - this tool, the scaffold that renders from Catalog, and the harness;
 - a suite that makes up a tree or a row under the name, and proves the same without the service;
@@ -92,6 +90,15 @@ covers it.
   Dockerfile that copies it follows. The caller still builds, and calls a host
   that is no longer there until you point it at another or delete the hop. A
   kept file goes with the last project that links it.
+- **The service's contracts go with the last code that names them**
+  ([ADR-459](../../docs/backend-architecture/adr/ADR-459-a-removed-services-contracts-go-with-the-last-code-that-names-them-3032-amending-adr-443.md)).
+  A consumer names an event by its type, so `Common.Contracts/<Service>/` stays while any C# under `src`, `tests` or
+  `tools` names a type of it, and so does a contract that one of those is made of. Each removal asks this of every
+  service already gone, so the one that takes the last consumer takes the contracts too, with their samples and their
+  recorded shapes under `tests/Platform.IntegrationTests/Contracts/<Service>/`.
+- **The map of personal data loses the service's rows.** `docs/personal-data.md` loses each row whose owner is the
+  service, whose chart value is one of its chart, or whose last cell ends in `<!-- Removed with: <Service> -->`, and
+  each paragraph marked as a block.
 - **The BFF loses its part of the service**
   ([ADR-454](../../docs/backend-architecture/adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)).
   Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
@@ -116,8 +123,9 @@ covers it.
   ([ADR-457](../../docs/backend-architecture/adr/ADR-457-the-bffs-erasure-goes-with-privacy-and-its-bus-stays-3032-amending-adr-454-and-adr-456.md)):
   the queue, the handlers, the report, and what each part adds to an erasure. `bff-svc` loses the exchange it reported
   to as it loses a context. The audit rows stay, and a save still reads them. **Nothing erases a customer's saved
-  addresses any more**, so what answers an erasure in your platform has to delete from `bff.SavedAddresses`. On a broker
-  that ran the release before, delete the queue `bff-privacy` once none of its replicas is left.
+  addresses any more**, so what answers an erasure in your platform has to delete from `bff.SavedAddresses`, and the row
+  of `docs/personal-data.md` that says it is deleted is yours to correct until then. On a broker that ran the release
+  before, delete the queue `bff-privacy` once none of its replicas is left.
 - **The BFF keeps its bus with nothing on it**, where neither Ordering nor Privacy is left: it logs in as `bff-svc` and
   owns its own names, and the first consumer you add is a file beside it. Its releases then declare no `consume` signal,
   since a rollout has no such series to judge.
@@ -266,8 +274,9 @@ are left, on the tree a removal left. Each has to pass, and then to refuse a mis
 which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route, the
-BFF's build, which has to refuse a link to a contract that is not there, and the BFF's `ProjectionModelTests`, which
-have to refuse a snapshot that is not the model's. With
+BFF's build, which has to refuse a link to a contract that is not there, the BFF's `ProjectionModelTests`, which
+have to refuse a snapshot that is not the model's, its `RetentionMapTests`, which have to refuse a window that the map
+names and its type lacks, and `ContractShapeTests`, which have to refuse the record of a contract that is gone. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
 a workload no chart renders, a line for a part of the library chart that is gone, and a release that declares a grant
 its host never presents. With

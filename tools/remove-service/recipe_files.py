@@ -15,8 +15,14 @@ from shared_tests import goes, others
 README = "deploy/compose/README.md"
 OPENING = re.compile(
     r"^(?:(?P<prose><!--)| *#) Removed with(?P<last> the last of)?: (?P<names>\w+(?:, \w+)*)(?(prose) -->)$")
+MARKED = re.compile(r"<!-- Removed with(?P<last> the last of)?: (?P<names>\w+(?:, \w+)*) -->")
 CLOSING = "<!-- /Removed with -->"
 CLOSINGS = frozenset({CLOSING, "# /Removed with"})
+
+
+def marked_line(line: str, name: str, left: set[str]) -> bool:
+    """Whether a marker inside a line says the line goes with the service, as one in a table's row has to."""
+    return goes(MARKED.search(line), name, left)
 
 
 def without_blocks(where: str, text: str, name: str, left: set[str]) -> str:

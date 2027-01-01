@@ -40,13 +40,18 @@ internal static class ContractShapes
         Of(Contracts().Where(t => ContractContexts.ServiceOf(t) == service));
 
     /// <summary>The services with a record, found from the files rather than from a list.</summary>
-    internal static string[] RecordedServices() =>
-    [
-        .. Directory
-            .GetFiles(Path.Combine(AppContext.BaseDirectory, Folder), FileName, SearchOption.AllDirectories)
-            .Select(f => Path.GetFileName(Path.GetDirectoryName(f))!)
-            .Order(StringComparer.Ordinal)
-    ];
+    internal static string[] RecordedServices()
+    {
+        DirectoryInfo records = new(Path.Combine(AppContext.BaseDirectory, Folder));
+
+        // The build makes no directory where no service has a record.
+        return records.Exists
+            ? [.. records
+                .GetFiles(FileName, SearchOption.AllDirectories)
+                .Select(f => f.Directory!.Name)
+                .Order(StringComparer.Ordinal)]
+            : [];
+    }
 
     /// <summary>One service's record, empty where it has none.</summary>
     internal static Shapes Recorded(string service)

@@ -57,7 +57,10 @@ public class ContractShapeTests
                 .Select(t => t.FullName!)
         ];
 
-        exported.ShouldNotBeEmpty();
+        // A platform with no service left has no contract, and no record of one (ADR-459).
+        if (ContractShapes.RecordedServices().Length > 0)
+            exported.ShouldNotBeEmpty();
+
         ContractShapes.Live().Keys.ShouldBe(exported, ignoreOrder: true);
     }
 

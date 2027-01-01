@@ -65,6 +65,7 @@ from bff_files import (  # noqa: E402
 from broker_files import without_broker_offer  # noqa: E402
 from chart_files import without_charts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
+from contract_files import without_contracts, without_map  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
 from load_files import without_load_runs  # noqa: E402
 from message_files import without_messages  # noqa: E402
@@ -689,10 +690,12 @@ def plan(repo_root: Path, name: str) -> Plan:
         names,
         [*shared, *part, *tools, *simulators, *procedures, *runs, *charts, *broker]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
+    rendered.updated.update(without_map(repo_root, names))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
     rendered.deleted.extend(
         [*shared, *part, *tools, *simulators, *unlinked, *procedures, *runs, *charts, *broker])
+    rendered.deleted.extend(without_contracts(repo_root, names, rendered.deleted, rendered.updated))
     return rendered
 
 

@@ -3,10 +3,6 @@
 # part that lands deletes its lines; the suite refuses a line that no file needs any longer.
 
 .github/workflows/cluster.yml | cluster run
-deploy/compose/rabbitmq/test_check_permissions.py | contracts
 deploy/compose/walk-an-order.sh | game days
-docs/personal-data.md | contracts
-src/BuildingBlocks/Common.Contracts/ | contracts
-tests/Platform.IntegrationTests/ | contracts
 tools/cluster/ | cluster run
 tools/game-day/ | game days

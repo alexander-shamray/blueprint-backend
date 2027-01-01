@@ -51,12 +51,16 @@ LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 SIMULATOR = "deploy/compose/planted-simulator"
 HOST_TABLE = "src/Composite/Platform.Composite/HostTable.cs"
 COMPOSITE_FORM = "deploy/compose/docker-compose.composite.yml"
+LICENCES = ".github/licence-gate"
+BFF_IMAGE = "src/BFF/Web.Bff/Dockerfile"
 IMAGE_MIRROR = "deploy/compose/images/Dockerfile"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
 BROKER_ACCOUNTS = f"{BROKER}/definitions.json"
 PLANTED_CONSUMER = "src/BFF/Web.Bff/Messaging/Planted.cs"
 RECIPES = "deploy/compose/README.md"
+DATA_MAP = "docs/personal-data.md"
+PLANTED_RECORD = "artifacts/bin/Platform.IntegrationTests/release/Contracts/Planted/contract-shapes.json"
 STORE_SNAPSHOT = "src/BFF/Web.Bff.Persistence/Migrations/BffDbContextModelSnapshot.cs"
 SCAN = ".github/secret-scan/secret_scan.py"
 SCAN_ENTRIES = ".github/secret-scan/allowed/deploy.txt"
@@ -318,6 +322,31 @@ def a_table_nobody_maps(root: Path) -> contextlib.AbstractContextManager[None]:
     return rewritten(root, STORE_SNAPSHOT, b'b.ToTable("InboxMessages", "bff")', b'b.ToTable("Planted", "bff")')
 
 
+@contextlib.contextmanager
+def a_record_of_no_contract(root: Path) -> Iterator[None]:
+    """The record of a contract that is gone, as a cut that took the contract alone would leave."""
+    path = root / PLANTED_RECORD
+    made = [parent for parent in (path.parent, path.parent.parent) if not parent.exists()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"Common.Contracts.Planted.V1.PlantedHappened": {}}', encoding="utf-8")
+    try:
+        yield
+    finally:
+        path.unlink()
+        for parent in made:
+            parent.rmdir()
+
+
+def a_window_nobody_keeps(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The map of personal data naming a window its type lacks, as a cut that missed a row would leave."""
+    return written_after(root, DATA_MAP, b"under `RetentionPolicy.InboxWindow`", b", `RetentionPolicy.Planted`")
+
+
+def an_image_of_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A Dockerfile publishing a project that is gone, as the scaffold's template did after Catalog's removal."""
+    return written_after(root, BFF_IMAGE, b"# syntax=", b"planted\nRUN dotnet publish src/Planted.csproj\n#")
+
+
 def a_recipe_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
     """A host-run recipe with no entry in the allow-list, as a cut that took the entry alone would leave."""
     recipe = b"\nexport ConnectionStrings__RabbitMq='amqp://planted-svc:" + b"local-dev-planted@localhost:5672'"
@@ -389,8 +418,12 @@ GATES = (
     Gate(
         (f"{BROKER}/check_permissions.py",),
         a_context_nobody_hears,
-        "in `Common.Contracts.Inventory.V1:`, which its Messaging code never names"),
+        "`Common.Contracts.Inventory.V1:`"),
     Gate((f"{BROKER}/run_suite.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
+    Gate(
+        ("-m", "unittest", "discover", "-s", LICENCES, "-k", "projects_that_exist"),
+        an_image_of_nothing,
+        "src/Planted.csproj"),
     Gate((SCAN,), a_recipe_of_nobody, f"{RECIPES}:"),
     Gate((SCAN,), an_entry_for_nothing, f"`{RECIPES}` no longer matches"),
     Gate((CANARY, "check"), a_release_of_nothing, "workloads.planted-api.chart is 'planted', which is not a chart"),
@@ -463,6 +496,26 @@ BUILT_GATES = (
             "FullyQualifiedName~ProjectionModelTests"),
         a_table_nobody_maps,
         "The_snapshot_holds_the_model_and_nothing_else",
+        ("dotnet",)),
+    Gate(
+        (
+            "test",
+            "--test-modules",
+            "artifacts/test-hosts/release/Platform.IntegrationTests",
+            "--filter",
+            "FullyQualifiedName~ContractShapeTests"),
+        a_record_of_no_contract,
+        "Common.Contracts.Planted.V1.PlantedHappened is gone",
+        ("dotnet",)),
+    Gate(
+        (
+            "test",
+            "--test-modules",
+            "artifacts/test-hosts/release/Web.Bff.Tests",
+            "--filter",
+            "FullyQualifiedName~RetentionMapTests"),
+        a_window_nobody_keeps,
+        "names RetentionPolicy.Planted",
         ("dotnet",)),
 )
 
