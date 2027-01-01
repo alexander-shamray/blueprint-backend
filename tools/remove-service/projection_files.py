@@ -1,6 +1,7 @@
-"""The BFF's order projection out of its store and its broker account, and the tool that rebuilds it (ADR-456).
+"""What a part of the BFF leaves in its store and its broker account, and what rebuilds the projection (ADR-456).
 
-Which files go is their first line's to say (bff_files.py); this is what is left naming them.
+Which files go is their first line's to say (bff_files.py); this is what is left naming them. The order projection has
+both, and the erasure, which goes with Privacy, the account alone (ADR-457).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ ENTITY = re.compile(
     r'^(?P<indent> +)modelBuilder\.Entity\("(?P<type>[\w.]+)", b =>\n(?P=indent)    \{\n.*?^(?P=indent)    \}\);\n\n?',
     re.MULTILINE | re.DOTALL)
 CONTRACTS = re.compile(r"\bCommon\.Contracts\.\w+\.V\d+\b")
+SENT_TO = re.compile(r'"exchange:([\w.-]+)"')
 
 
 def tools_of(repo_root: Path, names: Names) -> list[str]:
@@ -73,23 +75,33 @@ def without_entities(repo_root: Path, gone: list[str]) -> dict[str, str]:
 
 
 def without_heard(repo_root: Path, gone: list[str], updated: dict[str, str]) -> dict[str, str]:
-    """The BFF's broker account less each context that only the files which went consume."""
-    def contexts(paths) -> set[str]:
-        return {name for path in paths for name in CONTRACTS.findall(code_of(read(repo_root, path)[0]))}
+    """The BFF's broker account less each context that only the files which went consume, and each exchange that only
+    they send to."""
+    went: list[str] = []
+    stays: list[str] = []
+    for path in files_under(repo_root / MESSAGING, ".cs"):
+        relative = path.relative_to(repo_root).as_posix()
+        (went if relative in gone else stays).append(read(repo_root, relative)[0])
 
-    messaging = {path.relative_to(repo_root).as_posix() for path in files_under(repo_root / MESSAGING, ".cs")}
-    lost = contexts(messaging & set(gone)) - contexts(messaging - set(gone))
-    if not lost or not (repo_root / DEFINITIONS).is_file():
+    def contexts(texts: list[str]) -> set[str]:
+        return {name for text in texts for name in CONTRACTS.findall(code_of(text))}
+
+    def addresses(texts: list[str]) -> set[str]:
+        return {f"{name}$" for text in texts for name in SENT_TO.findall(text)}
+
+    lost = contexts(went) - contexts(stays)
+    unsent = addresses(went) - addresses(stays)
+    if not lost | unsent or not (repo_root / DEFINITIONS).is_file():
         return {}
     text, newline = read(repo_root, DEFINITIONS)
     definitions = json.loads(updated.get(DEFINITIONS, text))
-    unheard = re.compile(rf"(?:MassTransit:Fault--)?(?:{'|'.join(map(re.escape, sorted(lost)))}):")
+    unheard = re.compile(rf"(?:MassTransit:Fault--)?(?:{'|'.join(map(re.escape, sorted(lost))) or '(?!)'}):")
 
     def left(pattern: str) -> str:
         heard = branches(pattern.removeprefix("^"))
         if heard is None:
             raise ScaffoldError(f"{DEFINITIONS}: {ACCOUNT}'s `{pattern}` is not a list of names")
-        kept = [name for name in heard if not unheard.match(name)]
+        kept = [name for name in heard if not unheard.match(name) and name not in unsent]
         # Its groups opened, since one that lost a name has to be spelled again.
         spelled = "|".join(kept).replace(".", "\\.")
         return pattern if kept == heard else f"^({spelled})"

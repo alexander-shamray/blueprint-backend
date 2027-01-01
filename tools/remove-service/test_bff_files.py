@@ -91,7 +91,6 @@ class BffFilesTests(unittest.TestCase):
         self.assertEqual(remove_service.without_hops(hops(1, 2, 3), {1, 2}), hops(3))
         self.assertEqual(remove_service.without_hops(hops(1), {1}), hops())
 
-
     def test_a_file_of_two_services_goes_with_the_last_of_them(self):
         shared = f"{HOST}/Program.Shared.cs"
         self.write(shared, "// Removed with the last of: Yankee, Zulu\nclass Shared;\n")
@@ -112,6 +111,29 @@ class BffFilesTests(unittest.TestCase):
 
         (self.root / zulu).unlink()
         self.assertTrue(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+
+    def test_the_consume_signal_goes_with_the_last_consumer(self):
+        descriptor = (
+            '{{\n  "source": "{0}",\n  "signals": ["http"{1}]{2}\n}}\n')
+        bff, other = (f"{bff_files.DESCRIPTORS}/{name}.json" for name in ("web-bff", "zulu-api"))
+        alone = f"{bff_files.DESCRIPTORS}/web-bff-alone.json"
+        self.write(bff, descriptor.format(HOST, ', "consume"', ""))
+        self.write(
+            alone,
+            descriptor.format(HOST, "", "").replace(
+                '  "signals"',
+                '  "consumeExemption": "None is registered.",\n  "signals"'))
+        self.write(other, descriptor.format("src/Services/Zulu/Zulu.Api", ', "consume"', ""))
+        yankee, zulu = f"{HOST}/Messaging/Yankee.cs", f"{HOST}/Messaging/Zulu.cs"
+        self.assertEqual(bff_files.without_consume(self.root, [yankee]), {})
+
+        self.write(yankee, "x.AddConsumer<A>();\n")
+        self.write(zulu, "x.AddConsumer<B>();\n")
+        self.assertEqual(bff_files.without_consume(self.root, [yankee]), {})
+
+        self.write(zulu, "// x.AddConsumer<B>();\n")
+        plain = descriptor.format(HOST, "", "").replace("\n", "\r\n")
+        self.assertEqual(bff_files.without_consume(self.root, [yankee]), {bff: plain, alone: plain})
 
 
 class RealBffTests(unittest.TestCase):
@@ -150,6 +172,7 @@ class RealBffTests(unittest.TestCase):
                 self.assertNotIn("clientSecretRef", values)
                 self.assertNotIn("clientCredentials", json.loads(descriptor)["smoke"]["capabilities"])
                 self.assertNotIn("identity.", descriptor)
+                self.assertNotIn("consume", descriptor)
         holders = bff_files.HOLDERS.search((root / bff_files.PARTS).read_text(encoding="utf-8"))
         self.assertEqual(holders["charts"], "")
         realm = json.loads((root / realm_files.REALM).read_text(encoding="utf-8"))

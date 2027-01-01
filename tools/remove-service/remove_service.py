@@ -55,6 +55,7 @@ from bff_files import (  # noqa: E402
     bff_part,
     leaves_the_grant_idle,
     without_bff_part,
+    without_consume,
     without_grant,
 )
 from broker_files import without_broker_offer  # noqa: E402
@@ -670,6 +671,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(journeys)
     deployment, charts = without_charts(repo_root, names)
     rendered.updated.update(deployment)
+    rendered.updated.update(without_consume(repo_root, part))
     if idle:
         rendered.updated.update(without_grant(repo_root, names, rendered.updated))
     updated, shared = without_service(

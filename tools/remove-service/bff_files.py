@@ -13,7 +13,7 @@ from pathlib import Path
 from chart_files import DESCRIPTORS, HELM, PARTS
 from recipe_files import without_blocks
 from scaffold import Names, read, restore
-from shared_tests import files_under, is_marked, others, without_references
+from shared_tests import code_of, files_under, is_marked, others, without_references
 
 BFF = "src/BFF"
 # The BFF's projects and the stubs of what it calls, which link a contract for the part that goes.
@@ -28,6 +28,7 @@ COMPOSE = (
 CLIENT = "web-bff"
 PRESENTS = re.compile(r"(?m)^\s*[A-Za-z_][\w.]*\.AddHttpMessageHandler<(?:\w+\.)*ClientCredentialsHandler>\(")
 GRANT = "clientCredentials"
+CONSUMER = re.compile(r"\bAddConsumer<")
 HOLDERS = re.compile(r'(?P<open>\{\{- define "commerce\.grantHolders" -\}\}\n)(?P<charts>(?:[\w-]+\n)*)')
 
 
@@ -83,6 +84,28 @@ def without_grant(repo_root: Path, names: Names, updated: dict[str, str]) -> dic
             lambda text: HOLDERS.sub(
                 lambda m: m["open"] + "".join(f"{c}\n" for c in m["charts"].split() if c not in charts),
                 text))
+    return edits
+
+
+def without_consume(repo_root: Path, part: list[str]) -> dict[str, str]:
+    """The BFF's releases without the consume signal, where the part held its last consumer (ADR-457)."""
+    consumers = {
+        path.relative_to(repo_root).as_posix()
+        for path in (files_under(repo_root / BFF, ".cs") if part else [])
+        if CONSUMER.search(code_of(read(repo_root, path.relative_to(repo_root).as_posix())[0]))
+    }
+    edits: dict[str, str] = {}
+    if not consumers or not consumers <= set(part):
+        return edits
+    for path in sorted((repo_root / DESCRIPTORS).glob("*.json")):
+        relative = path.relative_to(repo_root).as_posix()
+        text, newline = read(repo_root, relative)
+        if not json.loads(text)["source"].startswith(f"{BFF}/"):
+            continue
+        # A release that argued why it has no such series has nothing left to argue.
+        after = re.sub(r'(?m)^ +"consumeExemption": ".*",\n', "", text.replace(', "consume"', ""))
+        if after != text:
+            edits[relative] = restore(after, newline)
     return edits
 
 

@@ -1,4 +1,4 @@
-"""The BFF's order projection out of its store, its account and the tools, over made-up files and the repository's own.
+"""What a part of the BFF leaves in its store, its account and the tools, over made-up files and the repository's own.
 
 Run: cd tools/remove-service && py -3.14 -m unittest
 """
@@ -29,7 +29,7 @@ YANKEE, ZULU = "Web.Bff.Persistence.YankeeRow", "Web.Bff.Persistence.ZuluRow"
 MODEL = "class M\n{{\n        void Build()\n        {{\n{}#pragma warning restore 612, 618\n        }}\n}}\n"
 GRANT = {
     "configure": r"^(bff-|Common\.Contracts\.(Yankee|Zulu)\.V1:|Common\.Contracts\.Yankee\.V2:|MassTransit:)",
-    "write": r"^(bff-|MassTransit:)",
+    "write": r"^(bff-|yankee-answers$|MassTransit:)",
     "read": r"^(bff-|MassTransit:(ReceiveFault$|Fault--(Common\.Contracts\.(Yankee\.V2:(A|B)|Zulu\.V1:C)--$|Web\.Bff:)))",
 }
 
@@ -71,10 +71,10 @@ class ProjectionFilesTests(unittest.TestCase):
             projection_files.designers_of(self.root, [f"{MIGRATIONS}/1_Add.cs", f"{MIGRATIONS}/0_Made.Yankee.cs", ROW]),
             [f"{MIGRATIONS}/1_Add.Designer.cs"])
 
-    def heard(self, stays: str) -> dict[str, str] | None:
+    def heard(self, stays: str, sends: str = "") -> dict[str, str] | None:
         accounts = [{"user": user, **GRANT} for user in ("bff-svc", "zulu-svc")]
         self.write(projection_files.DEFINITIONS, json.dumps({"permissions": accounts}, indent=2) + "\n")
-        self.write(PART, "using Common.Contracts.Yankee.V1;\nusing Common.Contracts.Yankee.V2;\n")
+        self.write(PART, "using Common.Contracts.Yankee.V1;\nusing Common.Contracts.Yankee.V2;\n" + sends)
         self.write(f"{projection_files.MESSAGING}/DependencyInjection.cs", stays)
         edits = projection_files.without_heard(self.root, [PART], {})
         if not edits:
@@ -93,6 +93,15 @@ class ProjectionFilesTests(unittest.TestCase):
                         r"MassTransit:Fault--Web\.Bff:)",
             })
         self.assertIsNone(self.heard("using Common.Contracts.Yankee.V1;\nusing Common.Contracts.Yankee.V2;\n"))
+
+    def test_the_account_loses_the_exchange_that_only_the_part_sent_to(self):
+        address = 'Uri Answers = new("exchange:yankee-answers");\n'
+        contracts = "using Common.Contracts.Yankee.V1;\nusing Common.Contracts.Yankee.V2;\n"
+
+        self.assertEqual(
+            self.heard(contracts, address),
+            {**GRANT, "write": r"^(bff-|MassTransit:)"})
+        self.assertIsNone(self.heard(contracts + address, address))
 
     def test_a_tool_goes_whole_with_its_line_of_the_solution(self):
         for name in ("Yankee", "Zulu"):
@@ -119,6 +128,13 @@ class RealProjectionTests(unittest.TestCase):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"\bOrder\w*Row\b|\bbff\.Orders\b", path.name)
         self.assertFalse((root / "tools/bff-replay").exists())
         self.assertNotIn("bff-replay", (root / projection_files.SLNX).read_text(encoding="utf-8"))
+
+    def test_the_empty_platform_s_bff_hears_nothing_and_owns_its_names_alone(self):
+        definitions = json.loads((emptied().root / projection_files.DEFINITIONS).read_text(encoding="utf-8"))
+        grant = next(entry for entry in definitions["permissions"] if entry["user"] == projection_files.ACCOUNT)
+
+        self.assertEqual((grant["configure"], grant["write"]), ("^(bff-|MassTransit:)",) * 2)
+        self.assertNotIn("Common", grant["read"])
 
     def test_every_migration_that_stays_keeps_its_model_and_none_is_left_without_one(self):
         directory = emptied().root / MIGRATIONS
