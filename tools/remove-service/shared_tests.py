@@ -45,6 +45,12 @@ def files_under(directory: Path, suffix: str) -> list[Path]:
     return found
 
 
+def is_marked(text: str, names: Names) -> bool:
+    """Whether a C# file's first line names the service."""
+    marker = REMOVED_WITH.match(text.split("\n", 1)[0].removeprefix("\ufeff"))
+    return marker is not None and names.pascal in marker.group("names").split(", ")
+
+
 def service_names(repo_root: Path) -> list[str]:
     services = repo_root / "src" / "Services"
     return sorted(path.name for path in services.iterdir() if path.is_dir())
@@ -112,9 +118,7 @@ def doomed_files(repo_root: Path, project: Path, names: Names, uses: re.Pattern[
         relative = path.relative_to(repo_root).as_posix()
         text, _ = read(repo_root, relative)
         code[relative] = code_of(text)
-        marker = REMOVED_WITH.match(text.split("\n", 1)[0].removeprefix("\ufeff"))
-        marked = marker.group("names").split(", ") if marker else []
-        if names.pascal in marked or uses.search(code[relative]):
+        if is_marked(text, names) or uses.search(code[relative]):
             lost.add(relative)
 
     while lost:

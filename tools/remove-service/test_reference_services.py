@@ -36,7 +36,8 @@ class NamedFileListTests(unittest.TestCase):
     def test_the_run_lists_the_files_owed_and_only_counts_those_on_purpose(self):
         listed = set(re.findall(r"^  (\S+): \d+ line\(s\), at ", emptied().out, re.MULTILINE))
 
-        self.assertIn("src/Composite/Platform.Composite/composite.json", listed)
+        owed = named_files.read_list(named_files.OWED)
+        self.assertEqual({named_files.entry_for(path, owed) for path in listed}, set(owed))
         self.assertNotIn("docs/roadmap.md", listed)
         self.assertRegex(emptied().out, r"\d+ files name one of them on purpose")
 
