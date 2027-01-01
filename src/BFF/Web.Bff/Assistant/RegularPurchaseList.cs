@@ -1,3 +1,4 @@
+// Removed with: Ordering
 using System.Globalization;
 using Common.Assistant.Tools;
 using Grpc.Core;
@@ -111,6 +112,3 @@ internal static class RegularPurchaseList
         DateTimeOffset RunsOutAt,
         string Supply);
 }
-
-/// <summary>A product the customer buys regularly, as a scan looks for it.</summary>
-public sealed record RegularProduct(Guid ProductId, string Name);

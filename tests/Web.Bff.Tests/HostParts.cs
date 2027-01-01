@@ -25,12 +25,15 @@ internal sealed partial class HostParts
 
     static partial void AddNotifications(HostParts parts);
 
+    static partial void AddOrdering(HostParts parts);
+
     private static HostParts Read()
     {
         HostParts parts = new();
         AddCatalog(parts);
         AddInventory(parts);
         AddNotifications(parts);
+        AddOrdering(parts);
 
         return parts;
     }

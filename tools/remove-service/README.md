@@ -95,12 +95,13 @@ covers it.
 - **The BFF loses its part of the service**
   ([ADR-454](../../docs/backend-architecture/adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)).
   Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
-  `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and maps
-  for the service, behind partial methods that `Program.cs` calls. Notifications and Inventory have such a part.
-  Catalog's stands in files of its own and is not marked yet, so it stays: its hop is the last to present the BFF's own
-  credentials, and the Secret that holds them has to leave the charts, Compose and the realm with it. The others'
-  callers stay for now too. In the BFF's Compose unit and in the composite form, the keys only the part reads stand
-  between `# Removed with: Notifications` and `# /Removed with`.
+  `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and
+  maps for the service, behind partial methods that `Program.cs` calls. Notifications and Inventory have such a part,
+  and Ordering has one for the customer's regular purchases, which the assistant and the fridge scan read. Catalog's
+  stands in files of its own and is not marked yet, so it stays: with Inventory's part gone, its hop is the last to
+  present the BFF's own credentials, and the Secret that holds them has to leave the charts, Compose and the realm
+  with it. The order projection and the others' callers stay for now too. In the BFF's Compose unit and in the
+  composite form, the keys only the part reads stand between `# Removed with: Notifications` and `# /Removed with`.
 - **A shared test project loses what needs the service**
   ([ADR-439](../../docs/backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
   A shared project is one under `tests/` whose directory carries no service's

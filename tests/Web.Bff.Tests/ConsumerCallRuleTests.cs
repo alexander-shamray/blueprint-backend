@@ -51,9 +51,7 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
         Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(
             [
                 "CachingTokenClient",
-                "CustomerReadTools",
                 "HttpClient",
-                "RegularPurchasesClient",
                 .. HostParts.All.Clients
             ],
             ignoreOrder: true);

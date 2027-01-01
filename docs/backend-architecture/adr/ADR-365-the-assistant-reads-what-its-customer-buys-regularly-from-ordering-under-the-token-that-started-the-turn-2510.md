@@ -91,6 +91,10 @@ opening a scan of a fridge makes the same call, on the request that opens it,
 and the names of what the customer buys regularly then go to the provider with
 each frame. This record is otherwise unchanged.
 
+**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the tool is
+`RegularPurchasesTool`, and it goes with Ordering, as the hop and the handler
+do. The hop's budget is `AssistantHop`'s, its numbers unchanged.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

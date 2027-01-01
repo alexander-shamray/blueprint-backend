@@ -2,7 +2,6 @@ using Common.Infrastructure.Identity;
 using Common.Infrastructure.Messaging;
 using Common.TestSupport;
 using Common.Web;
-using Grpc.Net.ClientFactory;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Timeouts;
@@ -36,8 +35,6 @@ public partial class BffFactory : WebApplicationFactory<Program>
     public const string StoreEndpoint = "https://store.invalid:9000";
 
     public const string StoreBucket = "product-images";
-
-    public Uri? OrderingAddress { get; set; }
 
     /// <summary>Keeps §9.7's deadlines over a stub, for the test that is about one of them.</summary>
     /// <remarks>Otherwise a stub a loaded machine starves is retried or given up on (§9.7).</remarks>
@@ -110,18 +107,12 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
             services.AddSingleton<RetentionPurgeService>();
 
-            // After the host's AddGrpcClient, so this wins; the address is not configuration (§15.4).
-            if (OrderingAddress is not null)
-            {
-                services.Configure<GrpcClientFactoryOptions>(
-                    RegularPurchasesHop.ClientName,
-                    o => o.Address = OrderingAddress);
-            }
-
-            bool stubbed = OrderingAddress is not null;
+            // After the host's AddGrpcClient, so each address wins; it is not configuration (§15.4).
+            bool stubbed = false;
             PointAtCatalog(services, ref stubbed);
             PointAtInventory(services, ref stubbed);
             PointAtNotifications(services, ref stubbed);
+            PointAtOrdering(services, ref stubbed);
 
             if (!KeepsDeadlines && stubbed)
                 LiftDeadlines(services);
@@ -136,6 +127,8 @@ public partial class BffFactory : WebApplicationFactory<Program>
     partial void PointAtInventory(IServiceCollection services, ref bool stubbed);
 
     partial void PointAtNotifications(IServiceCollection services, ref bool stubbed);
+
+    partial void PointAtOrdering(IServiceCollection services, ref bool stubbed);
 
     /// <summary>Lifts every hop's attempt and total, and the host's own request deadline.</summary>
     /// <remarks>The generators, as <c>Timeout</c> is range-checked and stays readable (§9.7).</remarks>
