@@ -1,4 +1,3 @@
-using Ordering.Purchases.V1;
 using Common.Infrastructure.Identity;
 using Common.Web;
 using FluentValidation;
@@ -63,14 +62,6 @@ public partial class Program
 
         AddCatalog(builder.Services);
 
-        // ADR-365's hop to Ordering, under the customer's own token.
-        builder.Services.AddTransient<TurnCredentialHandler>();
-        IHttpClientBuilder regular = AssistantHop.Budget.AddClient<RegularPurchases.RegularPurchasesClient>(
-            builder.Services,
-            RegularPurchasesHop.ClientName,
-            RegularPurchasesHop.Address);
-        regular.AddHttpMessageHandler<TurnCredentialHandler>();
-
         // ADR-051's projection and the bus that feeds it; the bus's check joins SQL's in readiness (§13.5).
         if (!assistantOnly)
         {
@@ -103,6 +94,7 @@ public partial class Program
         // starts work.
         builder.Services.AddCustomerAssistant();
         AddInventory(builder.Services);
+        AddOrdering(builder.Services);
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -145,6 +137,8 @@ public partial class Program
     static partial void AddInventory(IServiceCollection services);
 
     static partial void AddNotifications(IServiceCollection services);
+
+    static partial void AddOrdering(IServiceCollection services);
 
     static partial void MapCatalog(WebApplication app);
 

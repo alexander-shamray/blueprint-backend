@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff;
 
 /// <summary>The assistant's hop to Ordering for what its customer buys regularly, named in one place (§9.7,

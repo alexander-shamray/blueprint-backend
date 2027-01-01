@@ -6,20 +6,20 @@ using System.Text.Json;
 using Common.Assistant.Protocol;
 using Common.Assistant.Providers;
 using Common.Web;
-using Grpc.Core;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shouldly;
 using Web.Bff.Assistant;
-using Web.Bff.TestSupport;
 using Xunit;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-369's scan through the real host, against a scripted provider and a stub Ordering.</summary>
-public sealed class PhotoScanEndpointTests : IAsyncLifetime
+/// <summary>ADR-369's scan through the real host, against a scripted provider and a list of its own.</summary>
+public sealed partial class PhotoScanEndpointTests : IAsyncLifetime
 {
     private const string Scans = "/v1/assistant/scans";
 
@@ -30,7 +30,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     private static readonly byte[] Photo =
         CleanJpegTests.Jpeg(CleanJpegTests.Segment(0xE1, "Exif GPS 51.5N"), Picture);
 
-    private readonly StubOrdering _ordering = new();
+    private readonly HeldPurchases _regular = new();
 
     private readonly Guid _customer = Guid.CreateVersion7();
 
@@ -38,17 +38,14 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync()
+    public ValueTask InitializeAsync()
     {
-        await _ordering.InitializeAsync();
         _factory = Factory();
+
+        return ValueTask.CompletedTask;
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-        await _ordering.DisposeAsync();
-    }
+    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
 
     [Fact]
     public async Task The_scan_is_off_by_default_with_the_assistant_on()
@@ -102,9 +99,8 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     [Fact]
     public async Task Frames_build_one_list_and_say_which_regular_products_were_not_seen()
     {
-        Guid milk = Holds("Oat milk", "running_out");
-        Guid eggs = Holds("Eggs", "stocked");
-        Holds("Old cheese", "lapsed");
+        Guid milk = Holds("Oat milk");
+        Guid eggs = Holds("Eggs");
         using HttpClient client = As(_factory, _customer);
         string id = await OpenAsync(client);
 
@@ -120,7 +116,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
         first.GetProperty("complete").GetBoolean().ShouldBeFalse();
         first.GetProperty("regularPurchases").GetString().ShouldBe("read");
         Names(second, "found").ShouldBe(["Oat milk", "Butter", "Jam", "Ghost"]);
-        Names(second, "regularNotSeen").ShouldBe(["Eggs"], "a product they stopped buying is not missed");
+        Names(second, "regularNotSeen").ShouldBe(["Eggs"]);
         second.GetProperty("regularNotSeen")[0].GetProperty("productId").GetGuid().ShouldBe(eggs);
         second.GetProperty("partsSeen").EnumerateArray().Select(p => p.GetString())
             .ShouldBe(["upper_shelves", "door"]);
@@ -131,7 +127,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     [Fact]
     public async Task A_product_listed_by_name_gains_its_id_from_a_later_frame()
     {
-        Guid milk = Holds("Oat milk", "stocked");
+        Guid milk = Holds("Oat milk");
         using HttpClient client = As(_factory, _customer);
         string id = await OpenAsync(client);
 
@@ -147,7 +143,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     [Fact]
     public async Task A_regular_product_named_as_the_list_names_it_is_seen_without_its_number()
     {
-        Guid milk = Holds("Oat milk", "stocked");
+        Guid milk = Holds("Oat milk");
         using HttpClient client = As(_factory, _customer);
         string id = await OpenAsync(client);
 
@@ -162,7 +158,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     [Fact]
     public async Task The_provider_is_sent_this_frame_alone_without_its_metadata_and_what_was_found_before()
     {
-        Holds("Молоко", "stocked");
+        Holds("Молоко");
         using HttpClient client = As(_factory, _customer);
         string id = await OpenAsync(client);
 
@@ -186,7 +182,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     [Fact]
     public async Task An_address_in_a_product_s_name_is_redacted_before_and_after_it_is_found()
     {
-        Holds("Jam by ann@example.com", "stocked");
+        Holds("Jam by ann@example.com");
         using HttpClient client = As(_factory, _customer);
         string id = await OpenAsync(client);
 
@@ -200,27 +196,13 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Ordering_is_asked_once_as_the_customer_and_a_switched_off_list_is_said()
+    public async Task A_host_with_no_source_of_regular_purchases_still_finds_products()
     {
-        _ordering.Recorded = false;
-        using HttpClient client = As(_factory, _customer);
+        await using WebApplicationFactory<Program> bare = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.RemoveAll<IRegularPurchases>()));
+        using HttpClient client = As(bare, _customer);
         string id = await OpenAsync(client);
 
-        Reports("done", []);
-        JsonElement view = await ReadAsync(client, id);
-
-        view.GetProperty("regularPurchases").GetString().ShouldBe("switched_off");
-        _ordering.Calls.ShouldHaveSingleItem().Authorization.ShouldBe(CallerHeader);
-    }
-
-    [Fact]
-    public async Task Ordering_failing_leaves_a_scan_that_still_finds_products()
-    {
-        for (int attempt = 0; attempt <= AssistantHop.Budget.MaxRetryAttempts; attempt++)
-            _ordering.FailNextWith.Enqueue(StatusCode.Internal);
-
-        using HttpClient client = As(_factory, _customer);
-        string id = await OpenAsync(client);
         Reports("done", [], ("Butter", 0));
         JsonElement view = await ReadAsync(client, id);
 
@@ -461,10 +443,10 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     private AssistantFactory Factory(params KeyValuePair<string, string?>[] settings) =>
         new([On, Setting(nameof(AssistantOptions.PhotoRetentionDays), "30"), .. settings])
         {
-            OrderingAddress = _ordering.Address
+            Regular = _regular
         };
 
-    private static HttpClient As(AssistantFactory factory, Guid customer)
+    private static HttpClient As(WebApplicationFactory<Program> factory, Guid customer)
     {
         // Following redirects buffers a whole body before it is sent, and no upload is slow then.
         HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -476,19 +458,12 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
         return client;
     }
 
-    private Guid Holds(string name, string supply)
+    private Guid Holds(string name)
     {
-        Guid product = Guid.CreateVersion7();
-        _ordering.Holds(
-            new StubPurchase(
-                product.ToString(),
-                name,
-                supply,
-                "1",
-                DateTimeOffset.UtcNow.AddDays(-9),
-                DateTimeOffset.UtcNow));
+        RegularProduct product = new(Guid.CreateVersion7(), name);
+        _regular.Products.Add(product);
 
-        return product;
+        return product.ProductId;
     }
 
     private void Reports(string hint, string[] parts, params (string Name, int Regular)[] products) =>
@@ -531,4 +506,14 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString();
+
+    private sealed class HeldPurchases : IRegularPurchases
+    {
+        public List<RegularProduct> Products { get; } = [];
+
+        public Task<(RegularPurchasesRead Read, IReadOnlyList<RegularProduct> Products)> ReadAsync(
+            CancellationToken ct) =>
+            Task.FromResult<(RegularPurchasesRead, IReadOnlyList<RegularProduct>)>(
+                (RegularPurchasesRead.Read, Products));
+    }
 }

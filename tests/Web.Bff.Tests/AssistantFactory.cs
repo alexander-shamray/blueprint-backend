@@ -11,6 +11,9 @@ public sealed class AssistantFactory(params KeyValuePair<string, string?>[] sett
 {
     public ScriptedProvider Provider { get; } = new();
 
+    /// <summary>What a scan reads as the customer's regular purchases, in place of the host's own source.</summary>
+    public IRegularPurchases? Regular { get; init; }
+
     protected override IEnumerable<KeyValuePair<string, string?>> Settings =>
     [
         .. base.Settings,
@@ -27,6 +30,12 @@ public sealed class AssistantFactory(params KeyValuePair<string, string?>[] sett
         {
             services.RemoveAll<IAssistantProvider>();
             services.AddSingleton<IAssistantProvider>(Provider);
+
+            if (Regular is { } regular)
+            {
+                services.RemoveAll<IRegularPurchases>();
+                services.AddSingleton(regular);
+            }
         });
     }
 }

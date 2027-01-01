@@ -155,9 +155,8 @@ record is otherwise unchanged.
 
 **Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the tools
 stand in a source for each service, each a `CustomerToolSource`, and
-`CustomerReadTools` keeps those over the order projection and the regular
-purchases. `get_product` is `ProductTools`', whose `Guidance` carries what the
-model is told of products.
+`CustomerReadTools` keeps those over the order projection. `get_product` is
+`ProductTools`', whose `Guidance` carries what the model is told of products.
 
 ---
 

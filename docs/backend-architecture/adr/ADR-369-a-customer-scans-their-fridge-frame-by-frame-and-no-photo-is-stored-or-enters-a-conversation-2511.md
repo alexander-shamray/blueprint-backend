@@ -102,6 +102,10 @@ conversation does.
 a frame's upload holds one of `PhotoScans.MaxUploading` places, and a reading
 place only once it has arrived.
 
+**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the scan asks
+`IRegularPurchases`, which Ordering's part of the host registers. A host without
+it opens a scan with no list and says `unavailable`.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

@@ -1,3 +1,4 @@
+// Removed with: Ordering
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -46,8 +47,8 @@ public sealed class CustomerRegularPurchasesToolTests : IAsyncLifetime
     [Fact]
     public void The_tool_is_one_the_read_only_policy_admits()
     {
-        ToolDescriptor tool = _factory.Services.GetRequiredService<CustomerReadTools>()
-            .Tools.Single(t => t.Name == CustomerReadTools.ListRegularPurchases);
+        ToolDescriptor tool = _factory.Services.GetRequiredService<RegularPurchasesTool>()
+            .Tools.Single(t => t.Name == RegularPurchasesTool.ListRegularPurchases);
 
         ToolPolicy.ReadOnly.Refusal(tool).ShouldBeNull();
         tool.Side.ShouldBe(ToolSide.Server);
@@ -133,8 +134,8 @@ public sealed class CustomerRegularPurchasesToolTests : IAsyncLifetime
     [Fact]
     public async Task Outside_a_turn_there_is_no_credential_and_nothing_is_sent()
     {
-        ToolOutcome outcome = await _factory.Services.GetRequiredService<CustomerReadTools>().InvokeAsync(
-            CustomerReadTools.ListRegularPurchases,
+        ToolOutcome outcome = await _factory.Services.GetRequiredService<RegularPurchasesTool>().InvokeAsync(
+            RegularPurchasesTool.ListRegularPurchases,
             [],
             new ToolContext(new Caller(Guid.CreateVersion7().ToString(), "customer"), "conversation", []),
             Ct);
@@ -183,8 +184,8 @@ public sealed class CustomerRegularPurchasesToolTests : IAsyncLifetime
     private async Task<ToolOutcome> AskAsync() =>
         await _factory.Services.GetRequiredService<TurnCredential>().Under(
             CallerHeader,
-            () => _factory.Services.GetRequiredService<CustomerReadTools>().InvokeAsync(
-                CustomerReadTools.ListRegularPurchases,
+            () => _factory.Services.GetRequiredService<RegularPurchasesTool>().InvokeAsync(
+                RegularPurchasesTool.ListRegularPurchases,
                 [],
                 new ToolContext(new Caller(Guid.CreateVersion7().ToString(), "customer"), "conversation", []),
                 Ct));
@@ -193,7 +194,7 @@ public sealed class CustomerRegularPurchasesToolTests : IAsyncLifetime
     private async Task RunTurnAsync(Guid customer, string authorization)
     {
         _factory.Provider.Then(
-            new ToolCall("regular", CustomerReadTools.ListRegularPurchases, []),
+            new ToolCall("regular", RegularPurchasesTool.ListRegularPurchases, []),
             new RoundEnd(ProviderStop.Done));
 
         using HttpClient client = _factory.CreateClient();

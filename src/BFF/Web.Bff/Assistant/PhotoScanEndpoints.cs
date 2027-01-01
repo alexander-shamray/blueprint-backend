@@ -1,8 +1,5 @@
 using Common.Application;
-using Grpc.Core;
-using Grpc.Net.ClientFactory;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Ordering.Purchases.V1;
 
 namespace Web.Bff.Assistant;
 
@@ -56,7 +53,6 @@ public static class PhotoScanEndpoints
                     ICurrentUser user,
                     PhotoScans scans,
                     TurnCredential credential,
-                    GrpcClientFactory clients,
                     CancellationToken ct) =>
                 {
                     if (request?.Locale is not { } locale || AssistantEndpoints.BadLocale(locale))
@@ -69,10 +65,16 @@ public static class PhotoScanEndpoints
                     if (AssistantEndpoints.Spent(spend, user) is { } spent)
                         return spent;
 
+                    RegularPurchasesRead read = RegularPurchasesRead.Unavailable;
+                    IReadOnlyList<RegularProduct> regular = [];
+
                     // The customer's own token, for this one call, as a turn's read of the same list has it (ADR-365).
-                    (RegularPurchasesRead read, IReadOnlyList<RegularProduct> regular) = await credential.Under(
-                        context.Request.Headers.Authorization.FirstOrDefault(),
-                        () => RegularAsync(clients, ct));
+                    if (context.RequestServices.GetService<IRegularPurchases>() is { } purchases)
+                    {
+                        (read, regular) = await credential.Under(
+                            context.Request.Headers.Authorization.FirstOrDefault(),
+                            () => purchases.ReadAsync(ct));
+                    }
 
                     return scans.Open(customer, locale, read, regular) is { } scan
                         ? TypedResults.Ok(new ScanOpened(scan.Id, read, scan.ExpiresAt))
@@ -154,25 +156,6 @@ public static class PhotoScanEndpoints
                 user.TryGetId(out Guid customer) && scans.Close(customer, id)
                     ? TypedResults.NoContent()
                     : Unknown(id));
-    }
-
-    // A scan without the list still finds products, so Ordering's outage is said and is no refusal.
-    private static async Task<(RegularPurchasesRead, IReadOnlyList<RegularProduct>)> RegularAsync(
-        GrpcClientFactory clients,
-        CancellationToken ct)
-    {
-        try
-        {
-            IReadOnlyList<RegularProduct>? named = await RegularPurchaseList.NamedAsync(
-                clients.CreateClient<RegularPurchases.RegularPurchasesClient>(RegularPurchasesHop.ClientName),
-                ct);
-
-            return named is null ? (RegularPurchasesRead.SwitchedOff, []) : (RegularPurchasesRead.Read, named);
-        }
-        catch (Exception e) when (e is not OperationCanceledException && !ct.IsCancellationRequested)
-        {
-            return (RegularPurchasesRead.Unavailable, []);
-        }
     }
 
     // Null for a body past the limit, which the server's own refuses first where it has one.
