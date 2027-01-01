@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using System.Text.Json.Nodes;
 using Catalog.Pricing.V1;
 using Common.Assistant.Tools;

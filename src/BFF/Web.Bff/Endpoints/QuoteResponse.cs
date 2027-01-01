@@ -1,4 +1,3 @@
-// Removed with: Catalog
 namespace Web.Bff.Endpoints;
 
 /// <summary>What the order form needs to render, in one response (§10.1): the total is computed here because every

@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using Common.Application;
 using Common.Contracts.Ordering.V1;
 using FluentValidation;

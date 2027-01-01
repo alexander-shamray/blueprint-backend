@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using System.Net.Http.Json;
 using Shouldly;
 using Web.Bff.TestSupport;
