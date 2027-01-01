@@ -43,25 +43,16 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     /// <summary>How long the composite host may take to have every host ready, one after another.</summary>
     public static readonly TimeSpan ReadyDeadline = TimeSpan.FromMinutes(3);
 
-    /// <summary>The permission ADR-052's read asks of its caller, as the realm names it.</summary>
-    public const string DeliveryAddress = "orders:delivery-address";
-
     // The hosts that fetch a token to call a peer (§11.5), which Issuer signs in the identity provider's place.
-    private static readonly string[] Callers = ["web-bff", "shipping-worker", "notifications-worker"];
+    private static readonly string[] Callers = UnitConnections.Callers(ComposeImage.RepositoryRoot());
 
     // What the realm grants each calling host's service account (§11.5), which Grant narrows for a case.
-    private static readonly ConcurrentDictionary<string, string[]> Granted = new()
-    {
-        ["shipping-worker"] = [DeliveryAddress]
-    };
+    private static readonly ConcurrentDictionary<string, string[]> Granted = new();
 
     /// <summary>The service a suite runs beside the gateway in a second composite host.</summary>
-    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers. A tree without it
-    /// (ADR-439) has Catalog's, whose one queue is fed by Inventory and awaited by no suite here, or else the
-    /// BFF, whose queues nothing feeds once Catalog is gone.</remarks>
-    public static string Second { get; } =
-        new[] { "notifications-api", "catalog-api", "web-bff" }
-            .First(host => HostTable.All.Any(row => row.Key == host));
+    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers, or else one whose queue
+    /// no suite here awaits. A tree with neither (ADR-439) has the BFF, whose queues nothing feeds there.</remarks>
+    public static string Second { get; } = SecondHost();
 
     /// <summary>The issuer every host's JWT scheme trusts in this suite.</summary>
     public static TestIssuer Issuer { get; } = new();
@@ -133,8 +124,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         // The first account only names the container's default user; every other login is the definitions'.
         _broker = new RabbitMqBuilder(image)
-            .WithUsername("catalog-svc")
-            .WithPassword(LocalPassword("catalog"))
+            .WithUsername("bff-svc")
+            .WithPassword(LocalPassword("bff"))
             .Build();
 
         AddNotificationsPeers(_peers);
@@ -352,11 +343,11 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         ArgumentNullException.ThrowIfNull(edge);
 
         List<Func<HttpClient, string, Task<Guid>>> publishes = [];
-        AddPublish(publishes);
+        AddPublish(publishes, []);
         Guid product = publishes is [{ } publish] ? await publish(edge, currency) : Guid.CreateVersion7();
 
         List<Func<HttpClient, Guid, Task>> follows = [];
-        AddStock(follows);
+        AddStock(follows, []);
         AddPrice(follows);
 
         foreach (Func<HttpClient, Guid, Task> follow in follows)
@@ -372,7 +363,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     {
         const string currency = "EUR";
         Guid buyer = Guid.CreateVersion7();
-        using HttpClient edge = Edge(buyer, "catalog:write inventory:admin orders:write");
+        List<string> permissions = [];
+        AddPublish([], permissions);
+        AddStock([], permissions);
+        using HttpClient edge = Edge(buyer, string.Join(' ', permissions));
 
         return new Seed(buyer, await PublishedAsync(edge, currency), currency);
     }
@@ -417,10 +411,10 @@ public sealed partial class CompositeWorld : IAsyncLifetime
                         ? TestPrincipal.SchemeName
                         : JwtBearerDefaults.AuthenticationScheme);
 
+        AddBareDevices(services);
+
         if (!Callers.Contains(host))
             return;
-
-        AddBareDevices(services);
 
         Guid account = Guid.CreateVersion7();
         services.RemoveAll<ITokenCache>();
@@ -492,6 +486,15 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             Password = LocalPassword(service)
         }.Uri.ToString();
 
+    private static string SecondHost()
+    {
+        string host = "web-bff";
+        SecondIsCatalogs(ref host);
+        SecondIsNotifications(ref host);
+
+        return host;
+    }
+
     private static string LocalPassword(string service) => $"local-dev-{service}";
 
     // Each implemented in the file named after its service, which tools/remove-service deletes with the service: a
@@ -512,11 +515,16 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
     partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers);
 
-    // How a product is published, which only Catalog does.
-    static partial void AddPublish(List<Func<HttpClient, string, Task<Guid>>> publishes);
+    static partial void SecondIsCatalogs(ref string host);
+
+    // After Catalog's, whose host has a queue and Notifications' has none.
+    static partial void SecondIsNotifications(ref string host);
+
+    // How a product is published, which only Catalog does, and the permission it takes.
+    static partial void AddPublish(List<Func<HttpClient, string, Task<Guid>>> publishes, List<string> permissions);
 
     // What follows a published product: its stock in Inventory, and its price reaching Ordering.
-    static partial void AddStock(List<Func<HttpClient, Guid, Task>> follows);
+    static partial void AddStock(List<Func<HttpClient, Guid, Task>> follows, List<string> permissions);
 
     partial void AddPrice(List<Func<HttpClient, Guid, Task>> follows);
 

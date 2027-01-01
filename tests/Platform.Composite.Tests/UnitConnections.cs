@@ -60,6 +60,16 @@ public static partial class UnitConnections
                 entry.Groups["value"].Value))
     ];
 
+    /// <summary>The hosts the file gives §15.4's client credentials, which are those that call a peer.</summary>
+    public static string[] Callers(string root) =>
+    [
+        .. File
+            .ReadLines(Path.Combine(root, ComposeFile))
+            .Select(line => Client().Match(line))
+            .Where(client => client.Success)
+            .Select(client => client.Groups["host"].Value)
+    ];
+
     /// <summary>The §7.4 job of the service that owns <paramref name="database"/>, or null where none is
     /// found.</summary>
     /// <remarks>A service's is its test-support project's, found by the names §4.5's render gives every one,
@@ -86,4 +96,7 @@ public static partial class UnitConnections
 
     [GeneratedRegex("""^\s+Hosts__(?<host>[a-z0-9-]+)__ConnectionStrings__(?<name>\w+): "(?<value>.*)"\s*$""")]
     private static partial Regex Entry();
+
+    [GeneratedRegex(@"^\s+Hosts__(?<host>[a-z0-9-]+)__Identity__Client__ClientId:")]
+    private static partial Regex Client();
 }

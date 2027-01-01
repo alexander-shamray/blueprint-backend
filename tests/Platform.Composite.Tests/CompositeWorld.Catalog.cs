@@ -24,7 +24,11 @@ public sealed partial class CompositeWorld
         (host, "ProductImages:Store:SecretKey", NotASecret)
     ];
 
-    static partial void AddPublish(List<Func<HttpClient, string, Task<Guid>>> publishes) =>
+    static partial void SecondIsCatalogs(ref string host) => host = "catalog-api";
+
+    static partial void AddPublish(List<Func<HttpClient, string, Task<Guid>>> publishes, List<string> permissions)
+    {
+        permissions.Add("catalog:write");
         publishes.Add(async (edge, currency) =>
         {
             CancellationToken ct = TestContext.Current.CancellationToken;
@@ -44,4 +48,5 @@ public sealed partial class CompositeWorld
 
             return await published.Content.ReadFromJsonAsync<Guid>(ct);
         });
+    }
 }

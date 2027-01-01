@@ -56,6 +56,8 @@ public sealed partial class CompositeWorld
                     bare.Address = new Uri(address);
             });
 
+    static partial void SecondIsNotifications(ref string host) => host = "notifications-api";
+
     partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers) =>
         peers.Add((Relay.StartAsync, Relay));
 
