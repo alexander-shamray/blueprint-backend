@@ -25,6 +25,8 @@ data that no erasure reaches any more, so dropping them is a step of the removal
 A removed Payments, Shipping, Receipts or Catalog leaves its events in the projection, which then never arrive; they
 go when the contract types do. The BFF keeps its bus for erasure. `removal-build` runs the model against the snapshot
 after every removal, the broker's gate and the messaging gate, and each has to refuse a mistake planted for it.
+**Amended by [ADR-457](ADR-457-the-bffs-erasure-goes-with-privacy-and-its-bus-stays-3032-amending-adr-454-and-adr-456.md)**: the
+erasure goes with Privacy, and the BFF keeps its bus with nothing on it.
 
 ---
 
