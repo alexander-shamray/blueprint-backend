@@ -513,7 +513,7 @@ public sealed class ProbePair : IAsyncDisposable
         calling.Services.AddTransient<ClientCredentialsHandler>();
 
         // The BFF's own handler, which is internal to it and is the code ADR-231 runs in process.
-        System.Type forwarding = typeof(WebBff::Web.Bff.NotificationsHop).Assembly
+        System.Type forwarding = typeof(WebBff::Program).Assembly
             .GetType("Web.Bff.CallerTokenHandler", throwOnError: true)!;
 
         calling.Services

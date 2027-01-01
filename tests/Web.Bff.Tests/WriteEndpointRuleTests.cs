@@ -28,36 +28,28 @@ public class WriteEndpointRuleTests(BffFactory factory) : IClassFixture<BffFacto
             .ShouldBe(
             [
                 "DeleteAddressBookEntry",
-                "DeleteDevice",
-                "DeleteDevices",
                 "DeleteSavedAddress",
                 "IssueProductImageUpload",
                 "PutAddressBookEntry",
-                "PutDevice",
-                "PutNotificationPreference",
                 "PutSavedAddress",
-                "Quote"
-            ]);
+                "Quote",
+                .. HostParts.All.Writes
+            ],
+            ignoreOrder: true);
 
         // What the selection leaves out by shape, named, so a route this host maps that way is not left out too.
         Names(WriteEndpointRule.Unrestricted(Endpoints)).ShouldBe(["Health checks", "Health checks", "Health checks"]);
     }
 
     [Fact]
-    public void The_order_reads_are_in_the_table_and_outside_the_writes()
+    public void The_reads_are_in_the_table_and_outside_the_writes()
     {
-        string[] mapped = Names(Endpoints);
+        string[] reads =
+            ["ListOrders", "GetOrder", "GetSavedAddress", "ListSavedAddresses", .. HostParts.All.Reads];
 
         // In the table the rule reads, so leaving them out of Writes is the rule's judgement and not a blind spot.
-        mapped.ShouldContain("ListOrders");
-        mapped.ShouldContain("GetOrder");
-        mapped.ShouldContain("GetSavedAddress");
-        mapped.ShouldContain("ListSavedAddresses");
-        mapped.ShouldContain("GetNotificationPreferences");
-        Names(WriteEndpointRule.Writes(Endpoints))
-            .Intersect(
-                ["ListOrders", "GetOrder", "GetSavedAddress", "ListSavedAddresses", "GetNotificationPreferences"])
-            .ShouldBeEmpty();
+        reads.Except(Names(Endpoints)).ShouldBeEmpty();
+        Names(WriteEndpointRule.Writes(Endpoints)).Intersect(reads).ShouldBeEmpty();
     }
 
     private static string[] Names(IEnumerable<Endpoint> endpoints) =>

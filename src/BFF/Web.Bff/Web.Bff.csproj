@@ -56,27 +56,24 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Linked, not copied, so client and server generate from one contract; the Dockerfile copies the same path. -->
+    <!-- Each linked from the host that serves it, not copied, so client and server generate from one contract; the
+         Dockerfile copies the same path. -->
     <Protobuf
       Include="..\..\Services\Catalog\Catalog.Api\Protos\pricing.proto"
       Link="Protos\pricing.proto"
       GrpcServices="Client" />
-    <!-- ADR-117's registration, linked from Notifications.Api, which serves it, on the same terms. -->
     <Protobuf
       Include="..\..\Services\Notifications\Notifications.Api\Protos\devices.proto"
       Link="Protos\devices.proto"
       GrpcServices="Client" />
-    <!-- ADR-120's preferences, linked from the same host on the same terms. -->
     <Protobuf
       Include="..\..\Services\Notifications\Notifications.Api\Protos\preferences.proto"
       Link="Protos\preferences.proto"
       GrpcServices="Client" />
-    <!-- ADR-154's availability read, linked from Inventory.Api, which serves it, on the same terms. -->
     <Protobuf
       Include="..\..\Services\Inventory\Inventory.Api\Protos\stock.proto"
       Link="Protos\stock.proto"
       GrpcServices="Client" />
-    <!-- ADR-365's regular purchases, linked from Ordering.Api, which serves them, on the same terms. -->
     <Protobuf
       Include="..\..\Services\Ordering\Ordering.Api\Protos\regular_purchases.proto"
       Link="Protos\regular_purchases.proto"

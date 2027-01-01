@@ -9,11 +9,9 @@ using Polly;
 using Web.Bff;
 using Web.Bff.Addresses;
 using Web.Bff.Assistant;
-using Web.Bff.Devices;
 using Web.Bff.Endpoints;
 using Web.Bff.Messaging;
 using Web.Bff.Orders;
-using Web.Bff.Preferences;
 using Web.Bff.ProductImages;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
@@ -140,11 +138,7 @@ public partial class Program
         builder.Services.AddSingleton<SavedAddressStore>();
         builder.Services.AddSingleton<IValidator<SavedAddress>, SavedAddressValidator>();
 
-        // E.6.13's registration: ADR-117's hop to Notifications, under the caller's token rather than this host's.
-        builder.Services.AddDeviceRegistration();
-
-        // E.6.14's preferences: ADR-120's journal on the same hop, under the caller's token too.
-        builder.Services.AddNotificationPreferences();
+        AddNotifications(builder.Services);
 
         // E.6.11's upload: the store it signs for, and the permission that gates it (§11.4).
         if (!assistantOnly)
@@ -184,14 +178,19 @@ public partial class Program
             app.MapOrderEndpoints();          // E.6.10 — ADR-051's projection, no hop
             app.MapSavedAddressEndpoints();   // E.6.12 — ADR-272's address book, no hop
             app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
-            app.MapDeviceEndpoints();         // E.6.13 — ADR-117's registration, one hop to Notifications
-            app.MapPreferenceEndpoints();     // E.6.14 — ADR-120's journal, one hop to Notifications
+            MapNotifications(app);
         }
 
         app.MapAssistantEndpoints();      // ADR-151 — the AI assistant, off by default
 
         return app;
     }
+
+    // What this host does over one service is in the file named after it, which tools/remove-service deletes with the
+    // service; the call above then compiles to nothing (ADR-454).
+    static partial void AddNotifications(IServiceCollection services);
+
+    static partial void MapNotifications(WebApplication app);
 
     // The budget of the assistant's own two hops, stock and regular purchases (§9.7).
     private static void ForTheAssistant(HttpStandardResilienceOptions options)

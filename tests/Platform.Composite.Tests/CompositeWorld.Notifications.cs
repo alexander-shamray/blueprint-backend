@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Grpc.Net.ClientFactory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Notifications.TestSupport;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -11,6 +14,9 @@ namespace Platform.Composite.Tests;
 /// <summary>What Notifications reads that no Compose unit gives it here, and the relay its notices leave by.</summary>
 public sealed partial class CompositeWorld
 {
+    /// <summary>A client of the BFF's to Notifications with no credential handler, which sends no token.</summary>
+    public const string BareDevices = "notifications-devices-bare";
+
     private WireMockServer? _contacts;
 
     /// <summary>The relay every notice leaves by.</summary>
@@ -39,6 +45,16 @@ public sealed partial class CompositeWorld
                     .WithHeader("Content-Type", "application/json")
                     .WithBody(user.ToJsonString()));
     }
+
+    // The address the defaults file gives the BFF's device client, under a name no handler was added to.
+    static partial void AddBareDevices(IServiceCollection services) =>
+        services
+            .AddOptions<GrpcClientFactoryOptions>(BareDevices)
+            .Configure<IConfiguration>((bare, own) =>
+            {
+                if (own["GrpcClients:notifications-devices:Address"] is { } address)
+                    bare.Address = new Uri(address);
+            });
 
     partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers) =>
         peers.Add((Relay.StartAsync, Relay));

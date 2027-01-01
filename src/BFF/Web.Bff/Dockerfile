@@ -20,9 +20,8 @@ WORKDIR /src
 # on deploy/compose/** while a reference lands under src/.
 #
 # What that job does NOT close is a filter that never fires. The `bff` filter
-# has to name every path this image copies — including Catalog's,
-# Inventory's, Notifications' and Ordering's protos, which is why it reaches
-# into four other services' trees (§15.1).
+# has to name every path this image copies, the protos of the services it
+# calls included, which is why it reaches into their trees (§15.1).
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/BuildingBlocks/Common.Domain/Common.Domain.csproj src/BuildingBlocks/Common.Domain/
 COPY src/BuildingBlocks/Common.Application/Common.Application.csproj src/BuildingBlocks/Common.Application/
@@ -50,22 +49,15 @@ COPY .editorconfig ./
 COPY src/BuildingBlocks/ src/BuildingBlocks/
 COPY src/BFF/ src/BFF/
 
-# The price of the linked .proto, which Web.Bff's csproj argues. Web.Bff
-# compiles Catalog's contract by relative path, so the file has to be in the
-# build context even though no Catalog project is — and it is a source input
-# rather than a restore one, which is why it sits here and not above.
-#
-# The failure mode is loud and its message is misleading: without this,
-# Grpc.Tools reports the .proto missing and names a path under
-# src/Services/Catalog that the reader will go looking for in a Dockerfile that
-# builds no Catalog project at all. A Catalog *rename* breaks it the same way.
+# The price of each linked .proto, which Web.Bff's csproj argues. Web.Bff
+# compiles a peer's contract by relative path, so the file has to be in the
+# build context even though no project of the peer's is — and it is a source
+# input rather than a restore one, which is why it sits here and not above.
+# Without its line, Grpc.Tools reports the .proto missing, in an image that
+# builds nothing else of that service; a service's rename breaks it the same way.
 COPY src/Services/Catalog/Catalog.Api/Protos/ src/Services/Catalog/Catalog.Api/Protos/
-# Notifications' devices.proto and preferences.proto, on the same terms, for ADR-117's
-# registration and ADR-120's preferences.
 COPY src/Services/Notifications/Notifications.Api/Protos/ src/Services/Notifications/Notifications.Api/Protos/
-# Inventory's stock.proto, on the same terms, for ADR-154's availability hop.
 COPY src/Services/Inventory/Inventory.Api/Protos/ src/Services/Inventory/Inventory.Api/Protos/
-# Ordering's regular_purchases.proto, on the same terms, for ADR-365's hop.
 COPY src/Services/Ordering/Ordering.Api/Protos/ src/Services/Ordering/Ordering.Api/Protos/
 
 RUN dotnet publish src/BFF/Web.Bff/Web.Bff.csproj \

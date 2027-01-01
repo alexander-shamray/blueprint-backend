@@ -11,14 +11,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
-using Web.Bff.Devices;
 using Web.Bff.ProductImages;
 
 namespace Web.Bff.Tests;
 
-/// <summary>The real BFF host (§12.4), with the identity provider, Catalog and Notifications stood in for.</summary>
+/// <summary>The real BFF host (§12.4), with the identity provider and each service it calls stood in for.</summary>
 /// <remarks>Fake <c>Identity:Client</c> values, as <c>ValidateOnStart</c> needs them to boot (§15.4).</remarks>
-public class BffFactory : WebApplicationFactory<Program>
+public partial class BffFactory : WebApplicationFactory<Program>
 {
     /// <summary>The authority every host over this <c>Program</c> must name (§11.3).</summary>
     public const string UnreachableAuthority = "https://identity.invalid/realms/test";
@@ -38,17 +37,9 @@ public class BffFactory : WebApplicationFactory<Program>
 
     public const string StoreBucket = "product-images";
 
-    /// <summary>The app the fixture's deployment pushes to on FCM (ADR-117).</summary>
-    public const string FcmApp = "com.example.shop";
-
-    /// <summary>The app the fixture's deployment pushes to on APNs.</summary>
-    public const string ApnsApp = "com.example.shop.ios";
-
     public Uri? PricingAddress { get; set; }
 
     public Uri? StockAddress { get; set; }
-
-    public Uri? NotificationsAddress { get; set; }
 
     public Uri? OrderingAddress { get; set; }
 
@@ -75,11 +66,19 @@ public class BffFactory : WebApplicationFactory<Program>
         new("ConnectionStrings:Bff", DatabaseConnectionString),
         new("ConnectionStrings:RabbitMq", BrokerConnectionString),
         .. StoreSettings,
-        new($"{PushOptions.SectionName}:Apps:0:AppId", FcmApp),
-        new($"{PushOptions.SectionName}:Apps:0:Platform", "fcm"),
-        new($"{PushOptions.SectionName}:Apps:1:AppId", ApnsApp),
-        new($"{PushOptions.SectionName}:Apps:1:Platform", "apns")
+        .. ServiceSettings
     ];
+
+    private static List<KeyValuePair<string, string?>> ServiceSettings
+    {
+        get
+        {
+            List<KeyValuePair<string, string?>> settings = [];
+            AddNotificationsSettings(settings);
+
+            return settings;
+        }
+    }
 
     /// <summary>ADR-106's store, which the host validates at start (§15.4).</summary>
     protected static IEnumerable<KeyValuePair<string, string?>> StoreSettings =>
@@ -137,23 +136,18 @@ public class BffFactory : WebApplicationFactory<Program>
                     o => o.Address = OrderingAddress);
             }
 
-            if (NotificationsAddress is not null)
-            {
-                services.Configure<GrpcClientFactoryOptions>(
-                    NotificationsHop.ClientName,
-                    o => o.Address = NotificationsAddress);
-                services.Configure<GrpcClientFactoryOptions>(
-                    NotificationsHop.PreferencesClientName,
-                    o => o.Address = NotificationsAddress);
-            }
+            bool stubbed = (PricingAddress ?? StockAddress ?? OrderingAddress) is not null;
+            PointAtNotifications(services, ref stubbed);
 
-            if (!KeepsDeadlines &&
-                (PricingAddress ?? StockAddress ?? NotificationsAddress ?? OrderingAddress) is not null)
-            {
+            if (!KeepsDeadlines && stubbed)
                 LiftDeadlines(services);
-            }
         });
     }
+
+    // Each in the file named after its service, which tools/remove-service deletes with it (ADR-454).
+    static partial void AddNotificationsSettings(List<KeyValuePair<string, string?>> settings);
+
+    partial void PointAtNotifications(IServiceCollection services, ref bool stubbed);
 
     /// <summary>Lifts every hop's attempt and total, and the host's own request deadline.</summary>
     /// <remarks>The generators, as <c>Timeout</c> is range-checked and stays readable (§9.7).</remarks>
