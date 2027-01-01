@@ -462,8 +462,8 @@ tools/remove-service/        the scaffold's inverse: deletes a service and
                              reverts the splices tools/new-service made, cuts
                              the shared test projects, a service's own
                              alerts (ADR-448), its gateway routes, its
-                             charts and its realm and object store accounts,
-                             then lists what
+                             charts and its realm accounts, and with Catalog
+                             the object store (ADR-458), then lists what
                              still names it; its suite renders a service,
                              removes it and compares the tree
 tools/rename-product/        gives a fresh clone another product name and
@@ -557,9 +557,7 @@ deploy/objectstore/          §10.8's permissions asked of a deployed store.
                              prefix and a list of the bucket with each
                              credential pair, and requires AccessDenied; the
                              suite starts a local server that answers as a
-                             store configured to taste. `accounts` holds
-                             Compose's own store, read as files, to the
-                             same pairs
+                             store configured to taste
 deploy/keycloak/             §11's token obligations against a Keycloak realm
                              representation. `realm_check.py` decides,
                              `read_admin.py` is the one file that talks to
