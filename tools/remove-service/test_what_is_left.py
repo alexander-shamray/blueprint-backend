@@ -262,15 +262,16 @@ class CiFilesTests(unittest.TestCase):
         self.assertIn("            zulu:\n              - 'deploy/zulu-simulator/**'\n", left)
         self.assertIn("outputs.zulu }}", left)
 
-    def test_a_shard_pulls_no_image_the_stack_lost(self):
+    def test_no_job_pulls_an_image_the_stack_lost(self):
+        before = "            pulls: sql mail mailpit\n        run: bash .github/pipeline-gate/shard_images.sh pull sql mail\n"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ci_files.CI).parent.mkdir(parents=True)
-            (root / ci_files.CI).write_text("            pulls: sql mail mailpit\n", encoding="utf-8", newline="")
+            (root / ci_files.CI).write_text(before, encoding="utf-8", newline="")
 
             edits = ci_files.without_ci(root, Names("Zulu"), [], {"mail"})
 
-        self.assertEqual(edits, {ci_files.CI: "            pulls: sql mailpit\n"})
+        self.assertEqual(edits, {ci_files.CI: before.replace(" mail ", " ").replace(" mail\n", "\n")})
 
     def test_dependabot_loses_the_removed_directories_alone(self):
         text = "    directories:\n      - /src/**/*\n      - /tests/Zulu.Probe\n      - /tests/Yankee.Probe\n"
