@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -45,6 +46,7 @@ DESCRIPTORS = "deploy/canary/deployables"
 GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
 LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 SIMULATOR = "deploy/compose/planted-simulator"
+HOST_TABLE = "src/Composite/Platform.Composite/HostTable.cs"
 STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
@@ -228,6 +230,11 @@ def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
 
 
+def a_row_after_the_last(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The composite host's last row with a comma after it, as a cut that took the row below it would leave."""
+    return rewritten(root, HOST_TABLE, b"GatewayApi::Program.Build)", b"GatewayApi::Program.Build),")
+
+
 def a_user_granted_everything(root: Path) -> contextlib.AbstractContextManager[None]:
     """A Redis user whose rules are not the platform's, which the suites that prove those rules never try."""
     return written_after(root, REDIS_USERS, b"outside/*.conf", b"\nuser planted-svc on ~Planted.Api:* +@all")
@@ -313,6 +320,15 @@ CHART_GATES = (
     Gate(("deploy/helm/smoke.sh",), a_part_that_is_gone, "< commerce.planted.config", ("bash",)),
 )
 
+# Apart, since each renders services by the dozen: the suites of the two tools that add a service and take one out.
+TOOL_GATES = tuple(
+    Gate(
+        ("-m", "unittest", "discover", "-s", f"tools/{tool}", "-p", f"test_{tool.replace('-', '_')}.py"),
+        a_row_after_the_last,
+        HOST_TABLE)
+    for tool in ("new-service", "remove-service")
+)
+
 # The gateway reads its route file where it stands, so the planted one needs no second build.
 BUILT_GATES = (
     Gate(
@@ -341,9 +357,12 @@ CONTAINER_GATES = (
 
 
 def run(root: Path, gate: Gate) -> tuple[int, str]:
+    # A checkout of CI's has no history, and the scaffold's suite fails there for want of it rather than skip.
+    environment = {name: value for name, value in os.environ.items() if name != "CI"}
     done = subprocess.run(
         [*gate.program, *gate.command],
         cwd=root,
+        env=environment,
         capture_output=True,
         text=True,
         encoding="utf-8")
@@ -380,9 +399,11 @@ def main(argv: list[str] | None = None) -> int:
     apart.add_argument("--charts", action="store_true", help="the smoke run of the charts, which needs Helm 3, alone")
     apart.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
     apart.add_argument("--containers", action="store_true", help="those of them that start containers, and no other")
+    apart.add_argument("--tools", action="store_true", help="the suites of the scaffold and of this tool, and no other")
     args = parser.parse_args(argv)
     gates = (
-        BUILT_GATES if args.built else CHART_GATES if args.charts else CONTAINER_GATES if args.containers else GATES)
+        BUILT_GATES if args.built else CHART_GATES if args.charts else CONTAINER_GATES if args.containers
+        else TOOL_GATES if args.tools else GATES)
     found = problems(args.repo_root, gates)
     for problem in found:
         print(f"gates_after.py: {problem}", file=sys.stderr)

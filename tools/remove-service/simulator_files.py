@@ -23,6 +23,7 @@ FILES = (
     ".github/workflows/*-simulator.yml",
     f"{PROTOCOLS}/*.yaml",
     f"{PROTOCOLS}/*.md",
+    "tools/*/test_*.py",
 )
 
 # shared_tests.REMOVED_WITH, in the comment of YAML, Markdown or XML.

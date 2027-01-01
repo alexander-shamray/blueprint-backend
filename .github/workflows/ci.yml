@@ -685,6 +685,10 @@ jobs:
       - name: The charts that are left
         run: python tools/remove-service/gates_after.py --charts
 
+      # What the adopter adds a service with next, and takes one out with.
+      - name: The suites of the two service tools
+        run: python tools/remove-service/gates_after.py --tools
+
       - run: dotnet restore Platform.slnx
 
       - run: dotnet build Platform.slnx --no-restore -c Release

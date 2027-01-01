@@ -23,5 +23,3 @@ tests/Web.Bff.Tests/ | BFF
 tools/bff-replay/ | BFF
 tools/cluster/ | cluster run
 tools/game-day/ | game days
-tools/new-service/test_new_service.py | suites
-tools/remove-service/test_remove_service.py | suites
