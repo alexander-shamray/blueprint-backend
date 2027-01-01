@@ -40,6 +40,10 @@ public sealed partial class CompositeHostTests
             queue.Distinct().ShouldAllBe(host => host.Contains(queue.Key.Split('-')[0], StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Catalogs_host_maps_a_gRPC_method_so_the_split_is_read() =>
+        world.Composite.Grpc.Methods.Values.ShouldContain(method => method.Host == "catalog-api");
+
     // MassTransit's line for a message a consumer has finished, which names the queue it came from.
     [GeneratedRegex(@"^RECEIVE rabbitmq://[^/]+/(?<queue>\S+) ")]
     private static partial Regex Consumed();

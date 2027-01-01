@@ -14,8 +14,6 @@ namespace Platform.Composite.Tests;
 [Trait("Category", "Integration")]
 public sealed partial class InProcessParityTests(CompositeWorld world)
 {
-    public const string GetDeliveryAddress = "/ordering.delivery.v1.DeliveryAddresses/Get";
-
     private const string NotAGuid = "not-a-guid";
 
     /// <summary>Every case, by the method it calls: the list a gRPC method added to any host has to join.</summary>
@@ -31,6 +29,8 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
     static partial void AddOrdering(List<ParityCase> cases);
 
     static partial void AddShipping(List<ParityCase> cases);
+
+    static partial void AddUncalled(List<string> methods);
 
     private static List<ParityCase> WithOwned(List<ParityCase> cases)
     {
@@ -86,10 +86,8 @@ public sealed partial class InProcessParityTests(CompositeWorld world)
             "because InProcessMethod answers a unary method alone (ADR-227). Teach it the method's shape, with a " +
             "case here that compares it with the wire.");
 
-        // The address read has one caller (ADR-052) and is of an order for a published product, so a tree without
-        // either host has no call to compare.
-        bool read = HostTable.All.Count(row => row.Key is "shipping-worker" or "catalog-api") == 2;
-        string[] uncalled = read ? [] : [GetDeliveryAddress];
+        List<string> uncalled = [];
+        AddUncalled(uncalled);
         string[] uncovered = [.. mapped.Keys.Except(Parity.Select(parity => parity.Method)).Except(uncalled).Order()];
         uncovered.ShouldBeEmpty(
             $"{string.Join(", ", uncovered)}: a gRPC method a host maps with no case in " +

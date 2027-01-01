@@ -46,8 +46,6 @@ public sealed partial class CompositeHostTests(CompositeWorld world)
                 CompositeHost.EndpointsOf(world.Running, host)["Kestrel:Endpoints:Grpc:Url"] is not null),
             ignoreOrder: true,
             "the hosts that map a gRPC method are not those given a port for one");
-        if (HostTable.All.Any(row => row.Key == "catalog-api"))
-            methods.ShouldNotBeEmpty("no host maps a gRPC method, so the split is unread");
 
         foreach (IGrouping<string, string> host in methods)
         {
