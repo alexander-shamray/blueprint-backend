@@ -1,7 +1,7 @@
 """A removed service's third parties out of the tree: the simulator of each, its protocol, and the override that starts it.
 
-ADR-447. So go the object store (ADR-458) and the runs that place an order (ADR-460). Each says so on its first line, as
-a shared suite does, and a README or a project file that says so speaks for its directory.
+ADR-447. So go the object store (ADR-458) and the runs that place an order (ADR-460). Each says so on its first line, or
+under its `#!`, and a README or a project file that says so speaks for its directory.
 """
 
 from __future__ import annotations
