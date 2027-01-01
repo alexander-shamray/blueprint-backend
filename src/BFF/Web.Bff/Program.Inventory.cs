@@ -9,10 +9,10 @@ public partial class Program
 {
     static partial void AddInventory(IServiceCollection services)
     {
-        AssistantHop.Budget.AddClient<Stock.StockClient, ClientCredentialsHandler>(
-            services,
-            StockHop.ClientName,
-            StockHop.Address);
+        IHttpClientBuilder stock =
+            AssistantHop.Budget.AddClient<Stock.StockClient>(services, StockHop.ClientName, StockHop.Address);
+        stock.AddHttpMessageHandler<ClientCredentialsHandler>();
+
         services.AddCustomerTools<StockTool>();
     }
 }

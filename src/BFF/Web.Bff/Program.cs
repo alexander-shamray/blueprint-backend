@@ -65,10 +65,11 @@ public partial class Program
 
         // ADR-365's hop to Ordering, under the customer's own token.
         builder.Services.AddTransient<TurnCredentialHandler>();
-        AssistantHop.Budget.AddClient<RegularPurchases.RegularPurchasesClient, TurnCredentialHandler>(
+        IHttpClientBuilder regular = AssistantHop.Budget.AddClient<RegularPurchases.RegularPurchasesClient>(
             builder.Services,
             RegularPurchasesHop.ClientName,
             RegularPurchasesHop.Address);
+        regular.AddHttpMessageHandler<TurnCredentialHandler>();
 
         // ADR-051's projection and the bus that feeds it; the bus's check joins SQL's in readiness (§13.5).
         if (!assistantOnly)
@@ -137,8 +138,8 @@ public partial class Program
         return app;
     }
 
-    // What this host does over one service is in the file named after it, which tools/remove-service deletes with the
-    // service; each call above then compiles to nothing (ADR-454).
+    // What this host does over one service is in the file named after it. One marked as the service's own goes with it,
+    // by tools/remove-service, and the call above then compiles to nothing (ADR-454).
     static partial void AddCatalog(IServiceCollection services);
 
     static partial void AddInventory(IServiceCollection services);
