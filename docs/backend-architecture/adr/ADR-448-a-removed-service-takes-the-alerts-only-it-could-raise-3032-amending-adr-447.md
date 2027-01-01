@@ -34,6 +34,9 @@ and its Grafana closes the gaps the cut panels leave.
 the part for the SLO and stress runs has landed. A removal takes a run's journey, and the engine that stays refuses to
 start without one.
 
+**Amended by [ADR-460](ADR-460-a-run-that-places-an-order-goes-with-the-services-an-order-needs-3032-amending-adr-448.md)**:
+the game days go whole with Catalog or Ordering, suites and harness included.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
