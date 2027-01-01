@@ -1,8 +1,5 @@
 // Removed with: Notifications
-using Common.Web;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Http.Resilience;
-using Polly;
 
 namespace Web.Bff;
 
@@ -55,34 +52,17 @@ public static class NotificationsHop
     public static IHttpClientBuilder AddNotificationsClient<TClient>(this IServiceCollection services, string name)
         where TClient : class
     {
-        // A local rather than one chain, because AddStandardResilienceHandler returns a different builder (§9.7).
-        IHttpClientBuilder client = services.AddGrpcClient<TClient>(name, o => o.Address = Address);
-
-        // Resilience first, so it sits outermost and the token handler inside runs once per attempt (§9.7).
-        client.AddStandardResilienceHandler(options =>
-        {
-            options.TotalRequestTimeout.Timeout = TotalRequestTimeout;
-
-            options.Retry.MaxRetryAttempts = MaxRetryAttempts;
-            options.Retry.BackoffType = DelayBackoffType.Exponential;
-            options.Retry.UseJitter = true;
-            options.Retry.Delay = RetryDelay;
-            options.Retry.MaxDelay = MaxRetryDelay;
-
-            options.AttemptTimeout.Timeout = AttemptTimeout;
-
-            options.CircuitBreaker.FailureRatio = CircuitBreakerFailureRatio;
-            options.CircuitBreaker.MinimumThroughput = CircuitBreakerMinimumThroughput;
-            options.CircuitBreaker.BreakDuration = CircuitBreakerBreakDuration;
-        });
-
         // The caller's token and no client credentials: Notifications acts for the buyer the token names (ADR-117).
         services.TryAddTransient<CallerTokenHandler>();
-        client.AddHttpMessageHandler<CallerTokenHandler>();
 
-        // §10.4's outbound half, as on the pricing hop; Program.cs registers the handler itself.
-        client.AddHttpMessageHandler<CorrelationIdHandler>();
-
-        return client;
+        return new HopBudget(
+            TotalRequestTimeout,
+            MaxRetryAttempts,
+            RetryDelay,
+            MaxRetryDelay,
+            AttemptTimeout,
+            CircuitBreakerFailureRatio,
+            CircuitBreakerMinimumThroughput,
+            CircuitBreakerBreakDuration).AddClient<TClient, CallerTokenHandler>(services, name, Address);
     }
 }

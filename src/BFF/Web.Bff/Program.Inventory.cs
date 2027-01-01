@@ -9,7 +9,10 @@ public partial class Program
 {
     static partial void AddInventory(IServiceCollection services)
     {
-        services.AddAssistantClient<Stock.StockClient, ClientCredentialsHandler>(StockHop.ClientName, StockHop.Address);
+        AssistantHop.Budget.AddClient<Stock.StockClient, ClientCredentialsHandler>(
+            services,
+            StockHop.ClientName,
+            StockHop.Address);
         services.AddCustomerTools<StockTool>();
     }
 }

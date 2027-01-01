@@ -216,7 +216,7 @@ public sealed class PhotoScanEndpointTests : IAsyncLifetime
     [Fact]
     public async Task Ordering_failing_leaves_a_scan_that_still_finds_products()
     {
-        for (int attempt = 0; attempt <= AssistantHop.MaxRetryAttempts; attempt++)
+        for (int attempt = 0; attempt <= AssistantHop.Budget.MaxRetryAttempts; attempt++)
             _ordering.FailNextWith.Enqueue(StatusCode.Internal);
 
         using HttpClient client = As(_factory, _customer);
