@@ -21,27 +21,24 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The server half of the contract Web.Bff compiles as a client, from the .proto alone (§4.3). -->
+    <!-- The server half of each contract Web.Bff compiles as a client, from the .proto alone (§4.3), for the stub
+         of the host that serves it. -->
     <Protobuf
       Include="..\..\src\Services\Catalog\Catalog.Api\Protos\pricing.proto"
       Link="Protos\pricing.proto"
       GrpcServices="Server" />
-    <!-- StubInventory's half of stock.proto, on the same terms (ADR-154). -->
     <Protobuf
       Include="..\..\src\Services\Inventory\Inventory.Api\Protos\stock.proto"
       Link="Protos\stock.proto"
       GrpcServices="Server" />
-    <!-- StubOrdering's half of regular_purchases.proto, on the same terms (ADR-365). -->
     <Protobuf
       Include="..\..\src\Services\Ordering\Ordering.Api\Protos\regular_purchases.proto"
       Link="Protos\regular_purchases.proto"
       GrpcServices="Server" />
-    <!-- StubNotifications' half of devices.proto, on the same terms. -->
     <Protobuf
       Include="..\..\src\Services\Notifications\Notifications.Api\Protos\devices.proto"
       Link="Protos\devices.proto"
       GrpcServices="Server" />
-    <!-- And of preferences.proto, for ADR-120's routes. -->
     <Protobuf
       Include="..\..\src\Services\Notifications\Notifications.Api\Protos\preferences.proto"
       Link="Protos\preferences.proto"

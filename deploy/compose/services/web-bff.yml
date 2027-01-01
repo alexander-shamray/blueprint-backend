@@ -1,6 +1,5 @@
-# The BFF: POST /v1/checkout/quote (ADR-045), minting its own token (§11.5),
-# ADR-117's device registration under the caller's token, and ADR-051's order
-# projection, migrated by the one-shot beside it.
+# The BFF (§9.7): its hops, under a token it mints (§11.5) or the caller's own
+# (ADR-117), and ADR-051's schema, migrated by the one-shot beside it.
 services:
   # §14.1's pair rule: a migrator one-shot and the host it gates, on
   # `condition: service_completed_successfully`, because no host may migrate
@@ -41,22 +40,18 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       # Runtime identity (DML only) — never the migrator connection. The host
       # refuses to start without it, and SQL and the bus are its readiness
-      # checks: Catalog's hop deliberately is not, since a BFF unready whenever
-      # Catalog is down takes itself out of rotation for a fault it exists to
-      # degrade around (§13.5).
+      # checks: no hop is one, since a BFF unready whenever a service it calls is
+      # down takes itself out of rotation for a fault it exists to degrade
+      # around (§13.5).
       ConnectionStrings__Bff: "${BFF_CONNECTION:-Server=sql;Database=Bff;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       # The bus (§9), under the BFF's own account, which writes no contract (ADR-036, ADR-051).
       # A plain value, §14.1's local default; AddMassTransitMessaging throws without it.
       ConnectionStrings__RabbitMq: "amqp://bff-svc:local-dev-bff@rabbitmq:5672"
       Identity__Authority: "http://keycloak:8080/realms/commerce"
-      # Required by ValidateOnStart (§15.4) — this host refuses to boot without
-      # all three, which is the whole point of the [Required] attributes on
-      # ServiceIdentityOptions. Local values only; production mounts a secret.
-      #
-      # The client id must exist in the realm, and RealmClientTests is what
-      # says so: a name here that Keycloak has never heard of satisfies
-      # ValidateOnStart, boots cleanly, and fails every pricing call at the
-      # token endpoint.
+      # Local values; production mounts a secret. ValidateOnStart refuses a host
+      # without all three (§15.4), and RealmClientTests holds the client id to
+      # the realm: one Keycloak has never heard of boots cleanly and fails at
+      # the token endpoint.
       Identity__Client__ClientId: "web-bff"
       Identity__Client__ClientSecret: "${BFF_CLIENT_SECRET:-local-dev-secret}"
       # The scope that becomes the audience every service validates (§11.5).
@@ -64,7 +59,7 @@ services:
       # mapper makes one imply the other.
       Identity__Client__Scope: "commerce-api"
       # §10.8's upload: the store a client PUTs to, so the endpoint is the one the host's browser reaches
-      # (loopback, path style) and not the compose-network name Catalog uses. The pair can write uploads/ and
+      # (loopback, path style) and not the compose-network name a service uses. The pair can write uploads/ and
       # nothing else; object-store/s3.json owns it, and docs/secrets.md lists it as a local default.
       ProductImages__Store__Endpoint: "http://127.0.0.1:8333"
       ProductImages__Store__Bucket: "product-images"
@@ -72,12 +67,14 @@ services:
       ProductImages__Store__PathStyle: "true"
       ProductImages__Store__AccessKey: "bff-images-svc"
       ProductImages__Store__SecretKey: "local-dev-bff-images"
+      # Removed with: Notifications
       # ADR-117's app list, which a registration's app id and platform must match (§10.10). Placeholder ids: an
       # adopter names its own apps.
       Push__Apps__0__AppId: "com.example.shop"
       Push__Apps__0__Platform: "fcm"
       Push__Apps__1__AppId: "com.example.shop.ios"
       Push__Apps__1__Platform: "apns"
+      # /Removed with
       # ADR-156's keyless provider, so this stack, and the client e2e jobs that start it, reach the assistant with
       # no provider key: it answers every turn with one fixed reply, and the host refuses it outside Development.
       Assistant__Provider: "scripted"
@@ -104,6 +101,5 @@ services:
       # Keycloak, because this host mints its own token and would otherwise
       # discover that on the first request.
       keycloak: { condition: service_healthy }
-      # No catalog-api: the pricing hop is made per request and kept out of
-      # readiness (§13.5), and Catalog's seed waits on this host instead (§14.3).
-      # No notifications-api, on the same terms for the registration hop.
+      # No service this host calls: a hop is made per request and kept out of
+      # readiness (§13.5), and a seed may wait on this host instead (§14.3).

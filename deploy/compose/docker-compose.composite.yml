@@ -97,10 +97,12 @@ services:
       Hosts__web-bff__ProductImages__Store__PathStyle: "true"
       Hosts__web-bff__ProductImages__Store__AccessKey: "bff-images-svc"
       Hosts__web-bff__ProductImages__Store__SecretKey: "local-dev-bff-images"
+      # Removed with: Notifications
       Hosts__web-bff__Push__Apps__0__AppId: "com.example.shop"
       Hosts__web-bff__Push__Apps__0__Platform: "fcm"
       Hosts__web-bff__Push__Apps__1__AppId: "com.example.shop.ios"
       Hosts__web-bff__Push__Apps__1__Platform: "apns"
+      # /Removed with
       Hosts__web-bff__Assistant__Provider: "scripted"
       # Payments, and the provider simulator it calls (§14.1).
       Hosts__payments-api__ConnectionStrings__Payments: "${PAYMENTS_CONNECTION:-Server=sql;Database=Payments;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"

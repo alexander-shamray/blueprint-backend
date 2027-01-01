@@ -18,8 +18,7 @@ public class ResilienceHierarchyTests
         PricingHop.ResilienceOptionsName,
         StockHop.ResilienceOptionsName,
         RegularPurchasesHop.ResilienceOptionsName,
-        NotificationsHop.ResilienceOptionsName,
-        NotificationsHop.PreferencesResilienceOptionsName
+        .. HostParts.All.Hops
     ];
 
     private static HttpStandardResilienceOptions Configured(string hop)

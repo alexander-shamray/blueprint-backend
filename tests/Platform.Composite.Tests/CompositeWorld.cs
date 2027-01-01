@@ -309,9 +309,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         return client;
     }
 
-    /// <summary>A client of the BFF's to Notifications with no credential handler, which sends no token.</summary>
-    public const string BareDevices = "notifications-devices-bare";
-
     // .invalid never resolves (RFC 2606), so a host that asked it would fail and not reach a real one.
     private const string UnreachableAuthority = "https://identity.invalid/realms/test";
 
@@ -423,14 +420,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
         if (!Callers.Contains(host))
             return;
 
-        // The address the defaults file gives the BFF's device client, under a name no handler was added to.
-        services
-            .AddOptions<GrpcClientFactoryOptions>(BareDevices)
-            .Configure<IConfiguration>((bare, own) =>
-            {
-                if (own["GrpcClients:notifications-devices:Address"] is { } address)
-                    bare.Address = new Uri(address);
-            });
+        AddBareDevices(services);
 
         Guid account = Guid.CreateVersion7();
         services.RemoveAll<ITokenCache>();
@@ -527,6 +517,8 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     static partial void AddPrivacy(List<(string Host, string Key, string Value)> settings);
 
     partial void AddNotifications(List<(string Host, string Key, string Value)> settings);
+
+    static partial void AddBareDevices(IServiceCollection services);
 
     partial void AddNotificationsPeers(List<(Func<CancellationToken, Task> Start, IAsyncDisposable Peer)> peers);
 

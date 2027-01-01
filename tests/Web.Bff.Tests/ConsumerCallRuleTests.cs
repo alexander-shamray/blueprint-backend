@@ -52,13 +52,13 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
             [
                 "CachingTokenClient",
                 "CustomerReadTools",
-                "DevicesClient",
                 "HttpClient",
-                "PreferencesClient",
                 "PricingClient",
                 "RegularPurchasesClient",
-                "StockClient"
-            ]);
+                "StockClient",
+                .. HostParts.All.Clients
+            ],
+            ignoreOrder: true);
     }
 
     private static string[] Names(IEnumerable<Type> types) => [.. types.Select(type => type.Name)];
