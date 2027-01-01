@@ -208,7 +208,8 @@ class Grants(unittest.TestCase):
         self.assertEqual(constant(ordering, "CommandsQueue"), error_queue.ENDPOINT)
         self.assertEqual(constant(ordering, "StockEventsQueue"), skipped_queue.ENDPOINT)
         self.assertEqual(constant(ordering, "CatalogEventsQueue"), price_copy_late.ENDPOINT)
-        self.assertEqual(constant("BFF/Web.Bff/Messaging/DependencyInjection.cs", "EventsQueue"), queue_backlog.QUEUE)
+        orders = "BFF/Web.Bff/Messaging/DependencyInjection.Ordering.cs"
+        self.assertEqual(constant(orders, "EventsQueue"), queue_backlog.QUEUE)
 
     def test_the_poison_is_a_cancel_order_whose_reason_is_no_code_the_contract_declares(self):
         commands = (SRC / "BuildingBlocks/Common.Contracts/Ordering/V1/Commands.cs").read_text(encoding="utf-8")
