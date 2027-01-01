@@ -6,6 +6,10 @@ on:
   pull_request:
     paths:
       - 'deploy/compose/**'
+      # The protocols and the projects its simulators are compared with.
+      - 'docs/protocols/**'
+      - 'tools/*-simulator/**'
+      - 'Platform.slnx'
       - '.github/dependabot.yml'
       # Every one, since the suite looks for a stack started in any of them.
       - '.github/workflows/**'
@@ -13,6 +17,10 @@ on:
     branches: [main]
     paths:
       - 'deploy/compose/**'
+      # The protocols and the projects its simulators are compared with.
+      - 'docs/protocols/**'
+      - 'tools/*-simulator/**'
+      - 'Platform.slnx'
       - '.github/dependabot.yml'
       # Every one, since the suite looks for a stack started in any of them.
       - '.github/workflows/**'
@@ -36,5 +44,5 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: The mirror names the stack's images, the broker keeps its hostname and volume, and SQL Server starts first
+      - name: The mirror names the stack's images, the broker keeps its hostname and volume, SQL Server starts first, and no simulator is left over
         run: python -m unittest discover -s deploy/compose/images
