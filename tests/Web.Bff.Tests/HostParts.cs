@@ -19,6 +19,8 @@ internal sealed partial class HostParts
     /// <summary>Each hop by the name its resilience options are registered under.</summary>
     public List<string> Hops { get; } = [];
 
+    static partial void AddCatalog(HostParts parts);
+
     static partial void AddInventory(HostParts parts);
 
     static partial void AddNotifications(HostParts parts);
@@ -26,6 +28,7 @@ internal sealed partial class HostParts
     private static HostParts Read()
     {
         HostParts parts = new();
+        AddCatalog(parts);
         AddInventory(parts);
         AddNotifications(parts);
 

@@ -37,8 +37,6 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
     public const string StoreBucket = "product-images";
 
-    public Uri? PricingAddress { get; set; }
-
     public Uri? OrderingAddress { get; set; }
 
     /// <summary>Keeps §9.7's deadlines over a stub, for the test that is about one of them.</summary>
@@ -113,13 +111,6 @@ public partial class BffFactory : WebApplicationFactory<Program>
             services.AddSingleton<RetentionPurgeService>();
 
             // After the host's AddGrpcClient, so this wins; the address is not configuration (§15.4).
-            if (PricingAddress is not null)
-            {
-                services.Configure<GrpcClientFactoryOptions>(
-                    PricingHop.ClientName,
-                    o => o.Address = PricingAddress);
-            }
-
             if (OrderingAddress is not null)
             {
                 services.Configure<GrpcClientFactoryOptions>(
@@ -127,7 +118,8 @@ public partial class BffFactory : WebApplicationFactory<Program>
                     o => o.Address = OrderingAddress);
             }
 
-            bool stubbed = (PricingAddress ?? OrderingAddress) is not null;
+            bool stubbed = OrderingAddress is not null;
+            PointAtCatalog(services, ref stubbed);
             PointAtInventory(services, ref stubbed);
             PointAtNotifications(services, ref stubbed);
 
@@ -138,6 +130,8 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
     // Each in the file named after its service, which tools/remove-service deletes with it (ADR-454).
     static partial void AddNotificationsSettings(List<KeyValuePair<string, string?>> settings);
+
+    partial void PointAtCatalog(IServiceCollection services, ref bool stubbed);
 
     partial void PointAtInventory(IServiceCollection services, ref bool stubbed);
 

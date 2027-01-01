@@ -8,7 +8,7 @@ namespace Web.Bff;
 
 /// <summary>The hop to Notifications.Api, named in one place (§9.7, ADR-017): devices and preferences.</summary>
 /// <remarks>
-/// Its own numbers, not <see cref="PricingHop"/>'s, so neither budget is a term in the other; one client per service,
+/// Its own numbers, so no other hop's budget is a term in this one (§9.7); one client per service,
 /// each with these numbers and its own breaker, so a fault in one method's rows opens no other's.
 /// </remarks>
 public static class NotificationsHop

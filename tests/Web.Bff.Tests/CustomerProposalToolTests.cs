@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -33,7 +34,7 @@ public sealed class CustomerProposalToolTests : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private CustomerReadTools Tools => _factory.Services.GetRequiredService<CustomerReadTools>();
+    private ProductTools Tools => _factory.Services.GetRequiredService<ProductTools>();
 
     public async ValueTask InitializeAsync()
     {
@@ -84,7 +85,7 @@ public sealed class CustomerProposalToolTests : IAsyncLifetime
         product.GetProperty("unit").GetString().ShouldBe("KGM");
         product.GetProperty("quantityStep").GetDecimal().ShouldBe(0.25m);
         outcome.Shown.ShouldBeNull("a search is the model's to read, and the customer is shown the proposal");
-        _catalog.Searches.ShouldHaveSingleItem().Limit.ShouldBe(CustomerReadTools.SearchLimit);
+        _catalog.Searches.ShouldHaveSingleItem().Limit.ShouldBe(ProductTools.SearchLimit);
     }
 
     [Fact]
@@ -153,7 +154,7 @@ public sealed class CustomerProposalToolTests : IAsyncLifetime
         (await ProposeAsync("GBP", [.. Enumerable.Repeat((Milk, "1"), CartProposal.MaxLines + 1)]))
             .Content.ShouldContain("lines_missing_or_too_many");
         (await Tools.InvokeAsync(
-            CustomerReadTools.ProposeCart,
+            ProductTools.ProposeCart,
             JsonNode.Parse("""{"currency":"GBP","lines":[null]}""")!.AsObject(),
             Context,
             Ct)).Content.ShouldContain("product_id_not_a_uuid");
@@ -190,7 +191,7 @@ public sealed class CustomerProposalToolTests : IAsyncLifetime
         Stock(Milk, "Oat milk", 2.10m);
         await using AssistantFactory factory = new() { PricingAddress = _catalog.Address };
         factory.Provider.Then(
-            new ToolCall("propose", CustomerReadTools.ProposeCart, Proposal("GBP", (Milk, "3"))),
+            new ToolCall("propose", ProductTools.ProposeCart, Proposal("GBP", (Milk, "3"))),
             new RoundEnd(ProviderStop.Done));
         using HttpClient client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
@@ -264,13 +265,13 @@ public sealed class CustomerProposalToolTests : IAsyncLifetime
 
     private async Task<ToolOutcome> SearchAsync(string query, string currency) =>
         await Tools.InvokeAsync(
-            CustomerReadTools.SearchProducts,
+            ProductTools.SearchProducts,
             new JsonObject { ["query"] = query, ["currency"] = currency },
             Context,
             Ct);
 
     private async Task<ToolOutcome> ProposeAsync(string currency, params (Guid Product, string Quantity)[] lines) =>
-        await Tools.InvokeAsync(CustomerReadTools.ProposeCart, Proposal(currency, lines), Context, Ct);
+        await Tools.InvokeAsync(ProductTools.ProposeCart, Proposal(currency, lines), Context, Ct);
 
     // Parsed from text, as the adapter hands a call's input over, so a number is read as it is in a real turn.
     private static JsonObject Proposal(string currency, params (Guid Product, string Quantity)[] lines)

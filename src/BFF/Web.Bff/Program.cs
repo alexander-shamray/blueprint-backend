@@ -1,9 +1,7 @@
-using Catalog.Pricing.V1;
 using Ordering.Purchases.V1;
 using Common.Infrastructure.Identity;
 using Common.Web;
 using FluentValidation;
-using Polly;
 using Web.Bff;
 using Web.Bff.Addresses;
 using Web.Bff.Assistant;
@@ -39,9 +37,6 @@ public partial class Program
         // §9.7's fallback for this host's outbound calls, so it lives here rather than in Common.Web.
         builder.Services.AddExceptionHandler<UpstreamExceptionHandler>();
 
-        // §6.4's validator; with no handler pipeline in this host, the endpoint calls it itself.
-        builder.Services.AddSingleton<IValidator<QuoteRequest>, QuoteRequestValidator>();
-
         // §9.7, §11.5 — this host's client-credentials registrations (ADR-052); the binding is its own (§15.4).
         builder.Services.AddTransient<ClientCredentialsHandler>();
         builder.Services.AddSingleton<ITokenCache, CachingTokenClient>();
@@ -63,39 +58,10 @@ public partial class Program
         // The authority §11.3 validates against; its trailing slash keeps a relative discovery path inside the realm.
         builder.Services.AddTokenClient(builder.Configuration[AuthenticationExtensions.AuthorityKey]!);
 
-        // A local rather than one chain, because AddStandardResilienceHandler returns a different builder (§9.7).
-        IHttpClientBuilder pricing = builder.Services
-            .AddGrpcClient<Pricing.PricingClient>(PricingHop.ClientName, o => o.Address = PricingHop.Address);
-
-        // Resilience first, so it sits outermost and the credential handler inside runs once per attempt (§9.7).
-        pricing
-            .AddStandardResilienceHandler(options =>
-            {
-                options.TotalRequestTimeout.Timeout = PricingHop.TotalRequestTimeout;
-
-                options.Retry.MaxRetryAttempts = PricingHop.MaxRetryAttempts;
-                options.Retry.BackoffType = DelayBackoffType.Exponential;
-                options.Retry.UseJitter = true;
-                options.Retry.Delay = PricingHop.RetryDelay;
-
-                options.Retry.MaxDelay = PricingHop.MaxRetryDelay;
-
-                options.AttemptTimeout.Timeout = PricingHop.AttemptTimeout;
-
-                options.CircuitBreaker.FailureRatio = PricingHop.CircuitBreakerFailureRatio;
-                options.CircuitBreaker.MinimumThroughput = PricingHop.CircuitBreakerMinimumThroughput;
-                options.CircuitBreaker.BreakDuration = PricingHop.CircuitBreakerBreakDuration;
-
-                // SamplingDuration keeps its default, apart from the break: a closing breaker starts a fresh window
-                // (§9.7).
-            });
-
-        // Registered after resilience, so it sits inside it (§11.5).
-        pricing.AddHttpMessageHandler<ClientCredentialsHandler>();
-
         // §10.4's outbound half: the correlation ID crosses the synchronous hop (§9.7).
         builder.Services.AddTransient<CorrelationIdHandler>();
-        pricing.AddHttpMessageHandler<CorrelationIdHandler>();
+
+        AddCatalog(builder.Services);
 
         // ADR-365's hop to Ordering, under the customer's own token.
         builder.Services.AddTransient<TurnCredentialHandler>();
@@ -158,7 +124,7 @@ public partial class Program
         // here.
         if (!assistantOnly)
         {
-            app.MapCheckoutEndpoints();
+            MapCatalog(app);
             app.MapOrderEndpoints();          // E.6.10 — ADR-051's projection, no hop
             app.MapSavedAddressEndpoints();   // E.6.12 — ADR-272's address book, no hop
             app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
@@ -172,9 +138,13 @@ public partial class Program
 
     // What this host does over one service is in the file named after it, which tools/remove-service deletes with the
     // service; each call above then compiles to nothing (ADR-454).
+    static partial void AddCatalog(IServiceCollection services);
+
     static partial void AddInventory(IServiceCollection services);
 
     static partial void AddNotifications(IServiceCollection services);
+
+    static partial void MapCatalog(WebApplication app);
 
     static partial void MapNotifications(WebApplication app);
 }

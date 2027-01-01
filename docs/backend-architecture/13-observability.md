@@ -2435,7 +2435,7 @@ each instrument measures is §13.3's and §13.6's.
 Each row has a worked example in the reference domain
 ([E.8](appendix-e-reference-domain.md#e8-13-and-14-observability-and-local-development)).
 Most are Catalog's: `Program.cs` in `Catalog.Api`, `AddCatalogApplication` and
-`AddCatalogInfrastructure`. The call to a peer is in `Web.Bff`'s `Program.cs`,
+`AddCatalogInfrastructure`. The call to a peer is in `Web.Bff`'s `Program.Catalog.cs`,
 the command row in `Ordering.Infrastructure`'s messaging registration, and the
 process row in its `AddOrderingInfrastructure` and in `OrderEndpoints`.
 

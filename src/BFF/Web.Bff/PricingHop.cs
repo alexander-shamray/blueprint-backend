@@ -1,3 +1,4 @@
+// Removed with: Catalog
 namespace Web.Bff;
 
 /// <summary>This host's pricing hop to Catalog, named in one place (§9.7, ADR-017).</summary>

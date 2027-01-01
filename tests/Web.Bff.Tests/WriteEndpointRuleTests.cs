@@ -32,7 +32,6 @@ public class WriteEndpointRuleTests(BffFactory factory) : IClassFixture<BffFacto
                     "IssueProductImageUpload",
                     "PutAddressBookEntry",
                     "PutSavedAddress",
-                    "Quote",
                     .. HostParts.All.Writes
                 ],
                 ignoreOrder: true);
