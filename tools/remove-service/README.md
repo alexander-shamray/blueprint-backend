@@ -188,8 +188,9 @@ covers it.
   permission gate. The gate's suite keeps the cases of the service's account in `test_reference_services.py` and those
   of such a grant in `test_outside_picking.py` and `test_outside_responder.py`, which say so on their first line too.
 - **Both service tools' own suites stand with any service gone.** A case that asks about the reference services is in
-  `test_reference_services.py`, which says so on its first line and goes with the first of them. Where Catalog is gone,
-  each suite renders from the template its removal left.
+  `test_reference_services.py`, which says so on its first line and goes with the first of them. Two cases that stay,
+  `KeptProtoTests`' last and `ScanTests`', ask about whichever services the tree has, an adopter's own included, and
+  check nothing where it has none. Where Catalog is gone, each suite renders from the template its removal left.
 - **A chart goes with its descriptor.** Each file of `deploy/canary/deployables/` names the tree its chart deploys, so
   the ones under the service's tree go, both of a service with two releases, with their charts and the umbrella's
   dependencies. A chart that stays loses the removed workloads from its `ingressFrom` and `egressTo`, and a list left
