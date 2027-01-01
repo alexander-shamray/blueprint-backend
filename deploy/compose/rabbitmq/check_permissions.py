@@ -117,7 +117,8 @@ OPERATOR_TAGS = ["management"]
 # A service outside the platform has no source here to derive a grant from, so its grant says what it does, and what
 # that takes is stated: an event consumed, a context of its own published, an erasure request answered (ADR-278), an
 # order amended and packed (ADR-338), another outside service's event consumed (ADR-376).
-OUTSIDE_EXAMPLES = [HERE / "outside-responder.json", HERE / "outside-service.json"]
+OUTSIDE_EXAMPLE = HERE / "outside-service.json"
+RESPONDER_EXAMPLE = HERE / "outside-responder.json"
 OUTSIDE_ACCOUNT = re.compile(rf"[a-z][a-z0-9-]*{USER_SUFFIX}")
 # What a grant that hears another outside service is spelled with: no probe knows that service's other events.
 NAMES_ALONE = re.compile(r"(?:[\w:^$|()-]|\\\.)*")
@@ -454,8 +455,9 @@ def main(given: Sequence[Path] = ()) -> int:
         fail("Common.Contracts: found no versioned namespaces — the pattern")
     if not users:
         fail("definitions.json declares no users")
-    if not any(sends for sends, _ in code.values()):
-        fail("no service declares a `queue:` address — the pattern, not the source")
+    # Either scheme, since one pattern reads both and the saga, which alone sends by `queue:`, may be gone (ADR-447).
+    if not any(sends for sends, _ in code.values()) and not any(exchanges.values()):
+        fail("no service declares a `queue:` or `exchange:` address — the pattern, not the source")
     if not any(consumes for _, consumes in code.values()):
         fail("no service declares a receive endpoint — the pattern, not the source")
     if not any(private.values()):
@@ -660,8 +662,10 @@ def main(given: Sequence[Path] = ()) -> int:
     # The derivation's own subject, asserted once rather than per service. If
     # check 4 skipped EVERY service the `*-svc` -> `Common.Contracts.<Name>.V<n>:`
     # rule would be broken and nobody would hear about it; a single service
-    # legitimately skipping it cannot hide that.
-    if not any(owned_contracts(user, prefixes) & prefixes for user in services):
+    # legitimately skipping it cannot hide that. Where no directory has a
+    # context of its name, as on the empty platform, there is none to resolve.
+    declared = any(prefix.startswith(f"Common.Contracts.{name}.V") for name in directories for prefix in prefixes)
+    if declared and not any(owned_contracts(user, prefixes) & prefixes for user in services):
         fail(f"no service's account resolves to a namespace under Common.Contracts. "
              f"The `*{USER_SUFFIX}` naming convention this gate derives ownership "
              f"from is broken, and check 4 has been passing vacuously for all of "
@@ -742,9 +746,9 @@ def main(given: Sequence[Path] = ()) -> int:
     check_operator(definitions, permissions, code, prefixes, private, names)
 
     # Each example apart from the other and from the files given, which may be copies of it under the same name.
-    # Two answer an erasure request, so they go with Privacy, and the third goes with Ordering's picking queue.
-    goes_with = [*((path, COMPLETIONS) for path in OUTSIDE_EXAMPLES), (PICKING_EXAMPLE, PICKING)]
-    examples = [[path] for path, queue in goes_with if queue in every_endpoint or path.exists()]
+    # One answers an erasure request, so it goes with Privacy, and one goes with Ordering's picking queue.
+    goes_with = ((RESPONDER_EXAMPLE, COMPLETIONS), (PICKING_EXAMPLE, PICKING))
+    examples = [[OUTSIDE_EXAMPLE], *([path] for path, queue in goes_with if queue in every_endpoint or path.exists())]
     for paths in filter(None, (*examples, given)):
         check_outside(paths, users, code, prefixes, private, names)
 
