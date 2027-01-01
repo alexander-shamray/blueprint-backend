@@ -203,6 +203,12 @@ def messaging_dirs() -> dict[str, Path]:
     return found
 
 
+def has_service(directories: dict[str, Path]) -> bool:
+    """Whether a service's tree is among them. The empty platform has the BFF's alone, whose bus may hear nothing and
+    send nothing (ADR-457), so the floors on what was read ask only where a service is."""
+    return any(path.is_relative_to(SERVICES) for path in directories.values())
+
+
 def addressed(directory: Path, scheme: str) -> set[str]:
     """Every endpoint a service addresses as `scheme:NAME`, the name a literal or one interpolated constant.
 
@@ -455,15 +461,16 @@ def main(given: Sequence[Path] = ()) -> int:
         fail("Common.Contracts: found no versioned namespaces — the pattern")
     if not users:
         fail("definitions.json declares no users")
+    services_read = has_service(directories)
     # Either scheme, since one pattern reads both and the saga, which alone sends by `queue:`, may be gone (ADR-447).
-    if not any(sends for sends, _ in code.values()) and not any(exchanges.values()):
+    if services_read and not any(sends for sends, _ in code.values()) and not any(exchanges.values()):
         fail("no service declares a `queue:` or `exchange:` address — the pattern, not the source")
-    if not any(consumes for _, consumes in code.values()):
+    if services_read and not any(consumes for _, consumes in code.values()):
         fail("no service declares a receive endpoint — the pattern, not the source")
     if not any(private.values()):
         fail("no service's Messaging namespace could be read — the pattern, not the "
              "source. Every private-vocabulary check below would pass vacuously")
-    if not any(referenced.values()):
+    if services_read and not any(referenced.values()):
         fail("no service's Messaging code names a Common.Contracts context — the pattern, not the "
              "source. Every configure and read bound below would refuse the contexts consumed")
     for prefix in sorted(prefixes | set().union(*private.values())):

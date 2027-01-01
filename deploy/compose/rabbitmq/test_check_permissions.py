@@ -215,7 +215,8 @@ class ASendToAPeerExchangeBindsNothing(unittest.TestCase):
                 written = sum(len(re.findall(rf'"{scheme}:', gate.read(file))) for file in path.rglob("*.cs"))
                 self.assertEqual(written, len(gate.addressed(path, scheme)), f"{name}: {scheme}:")
                 found += written
-        self.assertGreater(found, 0, "no address in the source: the pattern, or the tree")
+        if gate.has_service(gate.messaging_dirs()):
+            self.assertGreater(found, 0, "no address in the source: the pattern, or the tree")
 
 
 class ConfigureAndReadAreBoundedToo(unittest.TestCase):
@@ -346,13 +347,19 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
                 gate.private_namespaces(Path(directory)))
 
     def test_a_pattern_that_finds_no_context_is_refused(self):
-        original = gate.referenced_contexts
-        gate.referenced_contexts = lambda directory, names: set()
-        try:
+        # As where a service is, which the empty platform has none of.
+        with (
+            mock.patch.object(gate, "referenced_contexts", lambda directory, names: set()),
+            mock.patch.object(gate, "has_service", lambda directories: True)
+        ):
             failures = run_against(real())
-        finally:
-            gate.referenced_contexts = original
         self.assertTrue(any("names a Common.Contracts context" in f for f in failures), failures)
+
+    def test_the_floors_ask_where_a_service_is_and_not_of_the_bff_alone(self):
+        host = {"Web.Bff": gate.HOSTS / "Web.Bff/Messaging"}
+        self.assertFalse(gate.has_service(host))
+        planted = gate.SERVICES / "Planted/Planted.Infrastructure/Messaging"
+        self.assertTrue(gate.has_service({**host, "Planted": planted}))
 
 
 class TheFileHoldsOnlyWhatIsJudged(unittest.TestCase):
@@ -879,8 +886,14 @@ class TheDeadLetterOperator(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # An endpoint some source declares, whichever service or host is there.
-        cls.live = min(queue for path in gate.messaging_dirs().values() for queue in gate.sends_and_consumes(path)[1])
+        # An endpoint some source declares, whichever service or host is there. The empty platform declares none, so one
+        # is planted under the prefix the BFF's account covers.
+        declared = {queue for path in gate.messaging_dirs().values() for queue in gate.sends_and_consumes(path)[1]}
+        cls.live = min(declared, default="bff-planted")
+        if not declared:
+            planted = mock.patch.object(gate, "sends_and_consumes", lambda directory: (set(), {cls.live}))
+            planted.start()
+            cls.addClassCleanup(planted.stop)
 
     def operator_failures(self, change) -> list[str]:
         definitions = real()

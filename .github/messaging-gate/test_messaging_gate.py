@@ -424,6 +424,9 @@ class ThisRepository(unittest.TestCase):
         # difference its row states is owed: a reader that failed would owe nothing and still fail here.
         table = messaging_gate.read_table((messaging_gate.ROOT / messaging_gate.TABLE_FILE).read_text(encoding="utf-8"))
         owed, _ = messaging_gate.read_owed(messaging_gate.OWED.read_text(encoding="utf-8"))
+        # So is a host whose every part that heard an event went with a service, each on a line of its own (ADR-457).
+        _, unheard, _ = messaging_gate.read_removed(messaging_gate.REMOVED)
+        owed |= {(name, "consumes", event) for name, event in unheard}
         for name, host in messaging_gate.read_code(messaging_gate.ROOT).items():
             with self.subTest(host=name):
                 if host.publishes | host.consumes | host.accepts:
