@@ -1,4 +1,4 @@
-"""The BFF's order projection out of its store and its broker account, with the operator's tool that rebuilds it (ADR-456).
+"""The BFF's order projection out of its store and its broker account, and the tool that rebuilds it (ADR-456).
 
 Which files go is their first line's to say (bff_files.py); this is what is left naming them.
 """
@@ -13,7 +13,8 @@ from pathlib import Path
 from scaffold import Names, ScaffoldError, read, restore
 from shared_tests import TOP_LEVEL_TYPE, code_of, files_under, is_marked, others
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy/compose/rabbitmq"))
+# Last, since that directory has a test_reference_services.py too.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "deploy/compose/rabbitmq"))
 
 from check_permissions import branches  # noqa: E402
 
