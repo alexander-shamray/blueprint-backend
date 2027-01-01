@@ -1948,7 +1948,7 @@ def _matches(pattern: str, path: str) -> bool:
 
 # A dotted name, trailing dot allowed. Anything else, a pipe-joined pair for one, is a single term to the split on
 # the ampersand below but not a single namespace, so it fails to match here and is reported, not read as one.
-SELECTS_TERM = re.compile(r"FullyQualifiedName(!?)~([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\.?)")
+SELECTS_TERM = re.compile(r"FullyQualifiedName(!?)~([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\.?|\.)")
 
 
 def read_shards(workflow_text: str) -> list[tuple[str, str]]:
@@ -2050,7 +2050,8 @@ def check_shards() -> list[str]:
                 )
 
         if position == len(shards) - 1:
-            if selected:
+            # Alone it has nothing to exclude and no filter may be empty, so it selects the dot in every name (ADR-458).
+            if selected and not (position == 0 and selected == ["."]):
                 problems.append(
                     f"the last shard, {shard}, selects {', '.join(selected)}. It "
                     "has to be the remainder, excluding every shard above it and "
