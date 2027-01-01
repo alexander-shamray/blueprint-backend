@@ -30,7 +30,7 @@ MARKED = {
     "outside-zulu.md": "<!-- Removed with: Yankee, Zulu -->\n# Z\n",
     "outside-zulu.json": "{}",
     "outside-other.json": "{}",
-    "other.md": "# O\n",
+    "other.md": "# O\nFirst take [its `name`](outside-zulu.md), then [that](README.md).\n",
     "test_zulu.py": "# Removed with: Zulu\n",
     "test_gate.py": "# Not removed with: Zulu\n",
     "README.md": README,
@@ -63,6 +63,12 @@ class BrokerFilesTests(unittest.TestCase):
         left = edits[broker_files.README]
         self.assertNotIn("outside-zulu", left)
         self.assertEqual(len(README.splitlines()) - 2, len(left.splitlines()))
+
+    def test_a_page_that_stays_keeps_the_words_of_a_link_to_one_that_went(self):
+        edits, _ = self.removed("Zulu")
+        self.assertEqual(
+            edits[f"{broker_files.BROKER}/other.md"],
+            "# O\nFirst take its `name`, then [that](README.md).\n")
 
     def test_the_example_loses_the_service_s_events_and_their_faults_alone(self):
         faults = "|".join(event.removesuffix("$") + "--$" for event in EVENTS.values())

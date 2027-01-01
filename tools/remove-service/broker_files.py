@@ -36,14 +36,22 @@ def without_broker_offer(repo_root: Path, names: Names) -> tuple[dict[str, str],
     gone = {path.name for path in (*marked, *grants)}
 
     edits: dict[str, str] = {}
-    if gone and (repo_root / README).is_file():
-        text, newline = read(repo_root, README)
-        # A row that links what went is about it, and the page has no other link to it.
+    for path in sorted(broker.glob("*.md")) if gone else []:
+        if path.name in gone:
+            continue
+        relative = f"{BROKER}/{path.name}"
+        text, newline = read(repo_root, relative)
+        # A row of the README that links what went is about it; any other link to it becomes its own words.
         kept = [
             line for line in text.split("\n")
-            if not line.lstrip().startswith("| ") or gone.isdisjoint(found["file"] for found in LINK.finditer(line))
+            if relative != README or not line.lstrip().startswith("| ")
+            or gone.isdisjoint(found["file"] for found in LINK.finditer(line))
         ]
-        edits[README] = restore("\n".join(kept), newline)
+        left = LINK.sub(
+            lambda link: link[0][1:link[0].index("](")] if link["file"] in gone else link[0],
+            "\n".join(kept))
+        if left != text:
+            edits[relative] = restore(left, newline)
     if (repo_root / EXAMPLE).is_file():
         text, newline = read(repo_root, EXAMPLE)
         if (left := without_part(text, names)) != text:
