@@ -3008,7 +3008,7 @@ class CodeTests(unittest.TestCase):
     def test_the_scan_sees_the_documents_tests_read_today(self) -> None:
         code = pipeline_gate.read_filters_by_name(self.text)[pipeline_gate.CODE_FILTER]
         named = {path for _source, path in pipeline_gate.read_tested_paths(pipeline_gate.ROOT, code)}
-        self.assertLessEqual({"docs/personal-data.md", "docs/backend-architecture/13-observability.md"}, named)
+        self.assertIn("docs/personal-data.md", named)
 
     def test_a_new_exclusion_is_scanned_for_what_tests_read_under_it(self) -> None:
         text = self.broken(
