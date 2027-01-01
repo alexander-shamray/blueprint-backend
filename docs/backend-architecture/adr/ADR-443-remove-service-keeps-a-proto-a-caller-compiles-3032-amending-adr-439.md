@@ -28,6 +28,9 @@ but the template together.
 **Amended by [ADR-446](ADR-446-removing-catalog-leaves-the-scaffold-its-template-3032-amending-adr-439-and-adr-443.md)**: the
 tool removes the template too, so CI removes it alone as well, and the last case removes every service.
 
+**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the BFF's part of a
+service goes with the service, its link to the `.proto` included, so the file is kept for a caller with no such part.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
