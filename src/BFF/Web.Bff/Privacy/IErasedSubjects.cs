@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Privacy;
 
 /// <summary>Whether the BFF has erased a subject, read from the audit rows that hold only a hash (ADR-092).</summary>

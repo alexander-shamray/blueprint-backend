@@ -43,8 +43,7 @@ public class WriteEndpointRuleTests(BffFactory factory) : IClassFixture<BffFacto
     [Fact]
     public void The_reads_are_in_the_table_and_outside_the_writes()
     {
-        string[] reads =
-            ["ListOrders", "GetOrder", "GetSavedAddress", "ListSavedAddresses", .. HostParts.All.Reads];
+        string[] reads = ["GetSavedAddress", "ListSavedAddresses", .. HostParts.All.Reads];
 
         // In the table the rule reads, so leaving them out of Writes is the rule's judgement and not a blind spot.
         reads.Except(Names(Endpoints)).ShouldBeEmpty();

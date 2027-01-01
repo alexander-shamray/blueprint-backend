@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Observability;
 
 /// <summary>The question <see cref="ProjectionMetrics"/>' gauge asks of <c>bff.Orders</c>.</summary>

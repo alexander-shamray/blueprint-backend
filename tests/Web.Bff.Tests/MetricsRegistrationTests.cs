@@ -7,7 +7,7 @@ using Xunit;
 namespace Web.Bff.Tests;
 
 /// <summary>§13.6's registration rules over the services <c>Program</c> composes, every extension it calls.</summary>
-public sealed class MetricsRegistrationTests(ConsumerCallRuleTests.ComposedFactory factory)
+public sealed partial class MetricsRegistrationTests(ConsumerCallRuleTests.ComposedFactory factory)
     : IClassFixture<ConsumerCallRuleTests.ComposedFactory>
 {
     // The framework registers meters of its own (Hosting, Kestrel, Routing); §13.6 binds this platform's, by exclusion
@@ -22,11 +22,13 @@ public sealed class MetricsRegistrationTests(ConsumerCallRuleTests.ComposedFacto
     ];
 
     [Fact]
-    public void Every_metrics_type_is_forced_by_the_initialiser()
+    public void Every_metrics_type_is_forced_by_an_initialiser()
     {
         HashSet<Type> forced =
         [
-            .. typeof(MetricsInitialiser).GetConstructors().Single().GetParameters().Select(p => p.ParameterType)
+            .. Initialisers()
+                .SelectMany(t => t.GetConstructors().Single().GetParameters())
+                .Select(p => p.ParameterType)
         ];
 
         // Both directions: unforced is an instrument that may never exist, forced-but-unregistered a host that
@@ -35,16 +37,20 @@ public sealed class MetricsRegistrationTests(ConsumerCallRuleTests.ComposedFacto
     }
 
     [Fact]
-    public void The_metrics_selector_actually_selects_something()
-    {
+    public void The_metrics_selector_actually_selects_something() =>
         Registered().ShouldContain(typeof(MessagingMetrics));
-        Registered().ShouldContain(typeof(ProjectionMetrics));
-    }
 
     [Fact]
     public void The_initialiser_is_registered_as_a_hosted_service() =>
-        factory.Composition
+        Initialisers().ShouldContain(typeof(MetricsInitialiser));
+
+    // Each part that goes with a service has an initialiser of its own (ADR-456).
+    private Type[] Initialisers() =>
+    [
+        .. factory.Composition
             .Where(d => d.ServiceType == typeof(IHostedService))
             .Select(d => d.ImplementationType)
-            .ShouldContain(typeof(MetricsInitialiser));
+            .OfType<Type>()
+            .Where(t => t.Name.EndsWith("MetricsInitialiser", StringComparison.Ordinal))
+    ];
 }

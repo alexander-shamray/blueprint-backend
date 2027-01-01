@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Orders;
 
 /// <summary>One <c>bff.Orders</c> row as the read selects it; the customer is the query's, never read back.</summary>

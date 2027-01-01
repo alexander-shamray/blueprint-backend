@@ -7,8 +7,10 @@ namespace Web.Bff.Tests;
 
 /// <summary>The migrator against a real engine (ADR-010), and the schema it leaves (ADR-051).</summary>
 [Collection(nameof(BffIntegrationCollection))]
-public sealed class DatabaseSmokeTests(BffServiceFixture fixture)
+public sealed partial class DatabaseSmokeTests(BffServiceFixture fixture)
 {
+    static partial void AddOrderMigrations(List<string> names);
+
     [Fact]
     public async Task Migrator_exits_zero_and_creates_the_schema()
     {
@@ -20,31 +22,19 @@ public sealed class DatabaseSmokeTests(BffServiceFixture fixture)
 
         // Named, since a count passes on a different migration of the same length.
         string[] applied = await fixture.AppliedMigrationsAsync();
-        applied.Length.ShouldBe(24);
-        applied[0].ShouldEndWith("_AddOrderProjection");
-        applied[1].ShouldEndWith("_IndexUnattributedOrders");
-        applied[2].ShouldEndWith("_AddPersonalDataErasures");
-        applied[3].ShouldEndWith("_AddErasedOrders");
-        applied[4].ShouldEndWith("_AddSavedAddresses");
-        applied[5].ShouldEndWith("_AddOrderErasedUnder");
-        applied[6].ShouldEndWith("_AddSavedAddressErasedUnder");
-        applied[7].ShouldEndWith("_AddPersonalDataErasureClosedAt");
-        applied[8].ShouldEndWith("_CoverOwnedOrdersIndex");
-        applied[9].ShouldEndWith("_DropInboxHandledAtIndex");
-        applied[10].ShouldEndWith("_AddOrderPaymentAction");
-        applied[11].ShouldEndWith("_AddOrderCapture");
-        applied[12].ShouldEndWith("_AddOrderRefunds");
-        applied[13].ShouldEndWith("_AddAddressBook");
-        applied[14].ShouldEndWith("_WidenQuantitiesToDecimal");
-        applied[15].ShouldEndWith("_AddProductNames");
-        applied[16].ShouldEndWith("_AddOrderRevision");
-        applied[17].ShouldEndWith("_AddOrderAmountsAndPacking");
-        applied[18].ShouldEndWith("_AddOrderProposals");
-        applied[19].ShouldEndWith("_AddOrderBreakdown");
-        applied[20].ShouldEndWith("_AddOrderReceiptIssuedAt");
-        applied[21].ShouldEndWith("_AddProposalPayments");
-        applied[22].ShouldEndWith("_AddOrderLineId");
-        applied[23].ShouldEndWith("_AddOrderPriceHold");
+        List<string> expected =
+        [
+            "AddOrderProjection",
+            "AddPersonalDataErasures",
+            "AddSavedAddresses",
+            "AddSavedAddressErasedUnder",
+            "AddPersonalDataErasureClosedAt",
+            "DropInboxHandledAtIndex",
+            "AddAddressBook"
+        ];
+        AddOrderMigrations(expected);
+
+        applied.Select(id => id[(id.IndexOf('_') + 1)..]).ShouldBe(expected, ignoreOrder: true);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Orders;
 
 /// <summary>E.6.10's rank: the highest step a row has absorbed, which needs no clock and so no ordering.</summary>

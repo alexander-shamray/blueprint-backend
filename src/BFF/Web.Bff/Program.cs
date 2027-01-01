@@ -5,7 +5,6 @@ using Web.Bff.Addresses;
 using Web.Bff.Assistant;
 using Web.Bff.Endpoints;
 using Web.Bff.Messaging;
-using Web.Bff.Orders;
 using Web.Bff.ProductImages;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
@@ -37,7 +36,7 @@ public partial class Program
 
         builder.Services.AddSingleton(TimeProvider.System);
 
-        // ADR-051's projection: its schema, its inbox purge and its readiness check (§7.1, §9.5, §13.5).
+        // This host's own schema, its inbox purge and its readiness check (§7.1, §9.5, §13.5).
         builder.Services.AddBffPersistence(builder.Configuration);
 
         AddClientCredentials(builder);
@@ -47,19 +46,14 @@ public partial class Program
 
         AddCatalog(builder.Services);
 
-        // ADR-051's projection and the bus that feeds it; the bus's check joins SQL's in readiness (§13.5).
+        AddOrders(builder.Services, assistantOnly);
+
+        // The bus that feeds what this host stores; its check joins SQL's in readiness (§13.5).
         if (!assistantOnly)
         {
-            builder.Services.AddOrderProjection();
+            builder.Services.AddIntegrationEventHandlers();
             builder.Services.AddMassTransitMessaging(builder.Configuration);
         }
-
-        // E.6.10's read over the projection; a singleton, as the connection factory it holds is (§6.5).
-        builder.Services.AddSingleton<OrderReader>();
-
-        // ADR-108's stream over that read; it holds no state of its own between polls, so a singleton is safe.
-        builder.Services.AddSingleton<OrderEventStream>();
-        builder.Services.AddRateLimiter(o => o.AddPolicy(OrderStreamPolicy.Name, new OrderStreamPolicy()));   // ADR-222
 
         // E.6.12's saved addresses, in this host's own schema (ADR-107); the endpoint calls the validator (§6.4).
         builder.Services.AddSingleton<SavedAddressStore>();
@@ -104,7 +98,7 @@ public partial class Program
         if (!assistantOnly)
         {
             MapCatalog(app);
-            app.MapOrderEndpoints();          // E.6.10 — ADR-051's projection, no hop
+            MapOrders(app);
             app.MapSavedAddressEndpoints();   // E.6.12 — ADR-272's address book, no hop
             app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
             MapNotifications(app);
@@ -128,7 +122,11 @@ public partial class Program
 
     static partial void AddOrdering(IServiceCollection services);
 
+    static partial void AddOrders(IServiceCollection services, bool assistantOnly);
+
     static partial void MapCatalog(WebApplication app);
 
     static partial void MapNotifications(WebApplication app);
+
+    static partial void MapOrders(WebApplication app);
 }

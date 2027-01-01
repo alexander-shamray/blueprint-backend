@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>E.6.10's three members an <c>OrderCancelled</c> decides between, held by a check constraint.</summary>

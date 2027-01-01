@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Tests;
 
 /// <summary>One <c>bff.Orders</c> row as the engine holds it, read past the model so a test sees the columns.</summary>

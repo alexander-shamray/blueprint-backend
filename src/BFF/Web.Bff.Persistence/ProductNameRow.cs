@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>A product's name in one locale, of the set Catalog last sent whole (ADR-305).</summary>

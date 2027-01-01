@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Persistence;
 
 /// <summary>One order as the projection knows it: a column per fact E.6.10 returns, or one it writes them by.</summary>

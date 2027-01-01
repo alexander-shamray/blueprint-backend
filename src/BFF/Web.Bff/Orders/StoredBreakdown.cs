@@ -1,3 +1,4 @@
+// Removed with: Ordering
 namespace Web.Bff.Orders;
 
 /// <summary>What <c>bff.Orders.Breakdown</c> holds: the parts of the total, as one event gave them (ADR-341).</summary>
