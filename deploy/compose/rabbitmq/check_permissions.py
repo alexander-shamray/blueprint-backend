@@ -209,6 +209,12 @@ def has_service(directories: dict[str, Path]) -> bool:
     return any(path.is_relative_to(SERVICES) for path in directories.values())
 
 
+def has_contracts() -> bool:
+    """Whether a context has a version's directory. The empty platform has none (ADR-459), so the floors on the
+    namespaces and the events read ask only where one is."""
+    return any(CONTRACTS.glob("*/V*/*.cs"))
+
+
 def addressed(directory: Path, scheme: str) -> set[str]:
     """Every endpoint a service addresses as `scheme:NAME`, the name a literal or one interpolated constant.
 
@@ -457,7 +463,7 @@ def main(given: Sequence[Path] = ()) -> int:
     # repository's most-repeated failure pointed at its newest surface.
     if not directories:
         fail("src/Services: found no */*.Infrastructure/Messaging directory — the glob")
-    if not prefixes:
+    if not prefixes and has_contracts():
         fail("Common.Contracts: found no versioned namespaces — the pattern")
     if not users:
         fail("definitions.json declares no users")
@@ -665,6 +671,12 @@ def main(given: Sequence[Path] = ()) -> int:
                     fail(f"{user}: {verb} does not cover `{missing}`, in `{prefix}`, which its "
                          f"Messaging code names. Its consumer cannot declare or bind the exchange, "
                          f"and MassTransit retries the topology for ever, service healthy and silent")
+
+        # 4c. It names no context nobody declares. No probe below is made of one, so the grant a removed service's
+        #     contracts left behind would pass, and cover the first service to take the name (ADR-459).
+        for verb in VERBS:
+            for prefix in sorted(contexts_named(entry[verb]) - prefixes - owned_contracts(user, prefixes)):
+                fail(f"{user}: {verb} names `{prefix}`, a context `Common.Contracts` does not declare")
 
     # The derivation's own subject, asserted once rather than per service. If
     # check 4 skipped EVERY service the `*-svc` -> `Common.Contracts.<Name>.V<n>:`
@@ -910,7 +922,7 @@ def check_outside(
     """Each file's accounts reach what their services take of the platform's, and nothing else of it (ADR-278)."""
     endpoints = set().union(*(sends | consumes for sends, consumes in code.values()))
     events = integration_events()
-    if not events:
+    if not events and has_contracts():
         fail("Common.Contracts: found no integration event — the pattern, not the source")
         return
 
@@ -1070,6 +1082,12 @@ def branches(pattern: str) -> list[str] | None:
         return done + open_, index
 
     return alternation(0)[0] if pattern else []
+
+
+def contexts_named(pattern: str) -> set[str]:
+    """Each `Common.Contracts.<Context>.V<n>:` prefix a pattern of names spells, its faults' included."""
+    return {prefix for name in branches(pattern) or ()
+            for prefix in re.findall(r"\bCommon\.Contracts\.\w+\.V\d+:", name)}
 
 
 def is_owed(branch: str, verb: str, name: str, owed: dict[str, str]) -> bool:
