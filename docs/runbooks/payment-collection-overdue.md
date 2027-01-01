@@ -109,7 +109,7 @@ is no longer in it.
   [`payment-notifications-refused.md`](payment-notifications-refused.md) fixes
   it. `unknown_reference` is a report whose `reference` is not the payment's:
   the order's id in lower case with its hyphens, and for a supplement a hyphen
-  and its `Sequence` after it ([the protocols' page](../protocols/README.md)).
+  and its `Sequence` after it ([the protocol's page](../protocols/payment-provider.md)).
   It is also one sent on another channel than the payment was opened on. A
   supplement reported under the order's id alone is taken as the first
   payment's, where that one is due on the same channel. For requests under the

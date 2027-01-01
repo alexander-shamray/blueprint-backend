@@ -5,7 +5,7 @@ using static Payments.Conformance.Tests.Reading;
 
 namespace Payments.Conformance.Tests;
 
-/// <summary>What a channel sends back: the signed call of <c>docs/protocols/README.md</c> and its redelivery.</summary>
+/// <summary>A channel's signed call, of <c>docs/protocols/payment-provider.md</c>, and its redelivery.</summary>
 public static partial class ProtocolChecks
 {
     private const string Authorised = "authorised";

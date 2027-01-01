@@ -9,7 +9,7 @@ public sealed record ProtocolCheck(string Name, Func<Target, CancellationToken, 
 
 /// <summary>
 /// The neutral payment protocol, version 2, as a channel must serve it (ADR-259): each check is a rule of
-/// <c>docs/protocols/payment-provider-v2.yaml</c> or of the README beside it, and none is the simulator's habit.
+/// <c>docs/protocols/payment-provider-v2.yaml</c> or of a page beside it, and none is the simulator's habit.
 /// </summary>
 public static partial class ProtocolChecks
 {

@@ -6,7 +6,7 @@ using Payments.Application.Provider;
 
 namespace Payments.Infrastructure.Provider;
 
-/// <summary>The neutral protocol's signing rule, which <c>docs/protocols/README.md</c> owns (ADR-234).</summary>
+/// <summary>The neutral protocol's signing rule, <c>docs/protocols/payment-provider.md</c>'s (ADR-234).</summary>
 /// <remarks>ADR-234: HMAC-SHA256 over the timestamp, a full stop and the raw body, in lower-case hex.</remarks>
 internal static class NotificationSignature
 {

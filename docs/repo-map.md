@@ -113,11 +113,11 @@ docs/commands/               the argument for each long command under
                              never while it runs; the runbook wins where the
                              two differ
 docs/protocols/              the wire formats spoken to a third party's
-                             stand-in, one OpenAPI document each, and a
-                             README that owns what they share: the signing
-                             rule and the rules for changing a version or
-                             a key (ADR-234), and what a carrier needs
-                             outside development (ADR-275).
+                             stand-in, one OpenAPI document each with a page
+                             on what its service asks of a deployment, and a
+                             README that owns what they share: the rules for
+                             an address and a key, and for changing a version
+                             or a key (ADR-234).
                              ProtocolDocumentTests,
                              SmsProtocolDocumentTests and
                              CarrierProtocolDocumentTests hold each adapter's
