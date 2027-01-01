@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;

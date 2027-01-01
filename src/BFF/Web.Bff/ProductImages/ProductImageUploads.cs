@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using System.Globalization;
 using Common.Application;
 using Microsoft.Extensions.Options;

@@ -454,7 +454,7 @@ public sealed partial class CompositeWorld : IAsyncLifetime
             yield return (unit.Host, $"ConnectionStrings:{unit.Name}", value);
         }
 
-        List<(string Host, string Key, string Value)> owned = [.. ImageStore("web-bff")];
+        List<(string Host, string Key, string Value)> owned = [];
         AddCatalog(owned);
         AddPayments(owned);
         AddShipping(owned);
@@ -475,16 +475,6 @@ public sealed partial class CompositeWorld : IAsyncLifetime
 
         yield return ("gateway", "Ingress:Enabled", "false");
     }
-
-    // ADR-106's store, which a host that names it validates at start; nothing here stores or signs an image.
-    private static IEnumerable<(string Host, string Key, string Value)> ImageStore(string host) =>
-    [
-        (host, "ProductImages:Store:Endpoint", "https://store.invalid"),
-        (host, "ProductImages:Store:Bucket", "images"),
-        (host, "ProductImages:Store:Region", "us-east-1"),
-        (host, "ProductImages:Store:AccessKey", "not-a-real-key"),
-        (host, "ProductImages:Store:SecretKey", NotASecret)
-    ];
 
     private const string NotASecret = "not-a-real-secret";
 

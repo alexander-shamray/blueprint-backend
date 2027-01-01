@@ -6,13 +6,12 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Web.Bff.Assistant;
-using Web.Bff.ProductImages;
 using Xunit;
 
 namespace Web.Bff.Tests;
 
 /// <summary>ADR-223: the assistant's release holds no broker or store credential and serves the assistant.</summary>
-public sealed class AssistantOnlyHostTests
+public sealed partial class AssistantOnlyHostTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -29,12 +28,11 @@ public sealed class AssistantOnlyHostTests
     }
 
     [Fact]
-    public void The_assistant_release_registers_neither_the_bus_nor_the_upload_signer()
+    public void The_assistant_release_registers_no_bus()
     {
         using AssistantFactory factory = Alone();
 
         factory.Services.GetService<IBusControl>().ShouldBeNull("the projection's consumers are web-bff's alone");
-        factory.Services.GetService<ProductImageUploads>().ShouldBeNull("no route here signs an upload");
     }
 
     [Fact]
@@ -68,11 +66,9 @@ public sealed class AssistantOnlyHostTests
     private static IEnumerable<KeyValuePair<string, string?>> Blanked =>
     [
         new("ConnectionStrings:RabbitMq", ""),
-        new($"{ObjectStoreOptions.SectionName}:Endpoint", ""),
-        new($"{ObjectStoreOptions.SectionName}:Bucket", ""),
-        new($"{ObjectStoreOptions.SectionName}:Region", ""),
-        new($"{ObjectStoreOptions.SectionName}:AccessKey", ""),
-        new($"{ObjectStoreOptions.SectionName}:SecretKey", "")
+        .. BffFactory.StoreSettings
+            .Where(setting => !setting.Key.EndsWith(":PathStyle", StringComparison.Ordinal))
+            .Select(setting => new KeyValuePair<string, string?>(setting.Key, ""))
     ];
 
     private static AssistantFactory Alone() =>

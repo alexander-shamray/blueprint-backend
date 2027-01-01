@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using FluentValidation;
 
 namespace Web.Bff.ProductImages;

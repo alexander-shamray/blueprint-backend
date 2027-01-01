@@ -1,3 +1,4 @@
+// Removed with: Catalog
 namespace Web.Bff.ProductImages;
 
 /// <summary>The permission this host checks itself (§11.4); every other check is a service's.</summary>

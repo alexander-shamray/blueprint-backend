@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using Shouldly;
 using Web.Bff.ProductImages;
 using Xunit;
