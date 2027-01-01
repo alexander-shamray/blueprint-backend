@@ -13,8 +13,10 @@ public sealed partial class CompositeHostTests
     {
         await world.SeededAsync();
 
-        // Beside the BFF, Ordering hears of a product and Catalog of the stock Inventory gives it.
-        int hearing = HostTable.All.Any(row => row.Key is "ordering-api" or "inventory-api") ? 2 : 1;
+        // Ordering hears of a product, and so does the BFF for its orders; Catalog hears of the stock Inventory gives it.
+        int hearing = HostTable.All.Any(row => row.Key == "ordering-api") ? 2
+            : HostTable.All.Any(row => row.Key == "inventory-api") ? 1
+            : 0;
 
         // The same clear, read where a message is consumed, long after any bus was built.
         List<IGrouping<string, string>> queues = [];
