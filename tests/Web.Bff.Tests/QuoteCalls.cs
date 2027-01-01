@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using System.Net.Http.Json;
 using Web.Bff.Endpoints;
 

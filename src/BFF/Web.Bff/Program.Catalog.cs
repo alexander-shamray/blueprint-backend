@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using Catalog.Pricing.V1;
 using Common.Infrastructure.Identity;
 using Common.Web;

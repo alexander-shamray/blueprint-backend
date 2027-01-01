@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using System.Globalization;
 using System.Net;
 using Common.Contracts.Ordering.V1;

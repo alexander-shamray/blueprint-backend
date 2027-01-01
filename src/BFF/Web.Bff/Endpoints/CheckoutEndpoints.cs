@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using System.Globalization;
 using Catalog.Pricing.V1;
 using Common.Domain;

@@ -1,4 +1,3 @@
-// Removed with: Catalog
 using System.Net;
 using Grpc.Core;
 using Shouldly;
