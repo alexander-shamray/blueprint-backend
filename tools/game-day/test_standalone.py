@@ -1,5 +1,5 @@
-"""--cause and --restore against a stack that remembers: every scenario, apart, leaves the stack as it found it.
-No Docker.
+# Removed with: Notifications, Shipping
+"""--cause and --restore against a stack that remembers: every scenario, apart, leaves it as it was.
 
     cd tools/game-day && py -3.14 -m unittest test_standalone
 """
