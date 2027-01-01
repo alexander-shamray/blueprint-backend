@@ -1,4 +1,5 @@
 using Catalog.TestSupport;
+using Common.Contracts;
 using Common.Infrastructure.Outbox;
 using Common.TestSupport;
 using Microsoft.AspNetCore.Hosting;
@@ -28,7 +29,7 @@ public class MessageTypeMapValidatorTests
         await Should.NotThrowAsync(factory.StartAsync);
     }
 
-    // The same assembly twice, the realistic collision: a test host adding one production already named.
+    // One assembly twice. This one, since Common.Contracts holds no event on a platform that has none yet (ADR-459).
     private static Task<Exception> RefusalAsync() =>
         StartRefusal.AskAsync(() => new DuplicateTypeSourceFactory(), factory => factory.StartAsync());
 
@@ -46,9 +47,12 @@ public class MessageTypeMapValidatorTests
                     .Single(d => d.ServiceType == typeof(MessageTypeSource))
                     .ImplementationInstance
                     .ShouldBeOfType<MessageTypeSource>()
-                    .Add(typeof(Common.Contracts.IIntegrationEvent).Assembly));
+                    .Add(typeof(Doubled).Assembly)
+                    .Add(typeof(Doubled).Assembly));
         }
     }
+
+    private sealed record Doubled(Guid MessageId, Guid CorrelationId, DateTimeOffset OccurredAt) : IIntegrationEvent;
 }
 
 file static class FactoryExtensions
