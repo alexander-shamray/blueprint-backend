@@ -261,10 +261,25 @@ class MessageFilesTests(unittest.TestCase):
             (root / message_files.TABLE).write_text(self.TABLE, encoding="utf-8")
             (root / message_files.REMOVED).write_text("Xray\n", encoding="utf-8", newline="")
 
-            self.assertEqual(message_files.without_messages(root, Names("Zulu")), {})
+            self.assertEqual(message_files.without_messages(root, Names("Zulu"), []), {})
             self.assertEqual(
-                message_files.without_messages(root, Names("Yankee")),
+                message_files.without_messages(root, Names("Yankee"), []),
                 {message_files.REMOVED: message_files.HEADING + "Xray\nYankee\n"})
+
+    def test_an_event_only_the_part_heard_gets_a_line_of_its_own(self):
+        bind = "e.ConfigureConsumer<IntegrationEventConsumer<{0}>>(context);\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            messaging = root / message_files.BFF / "Web.Bff"
+            messaging.mkdir(parents=True)
+            part = messaging / "Bus.Yankee.cs"
+            part.write_text(bind.format("Made") + bind.format("Sold") + "// " + bind.format("Lost"), encoding="utf-8")
+            (messaging / "Bus.cs").write_text(bind.format("Sold"), encoding="utf-8")
+
+            self.assertEqual(
+                message_files.unheard(root, [part.relative_to(root).as_posix()]),
+                {"Web.Bff consumes Made"})
+            self.assertEqual(message_files.unheard(root, []), set())
 
 
 class CiFilesTests(unittest.TestCase):

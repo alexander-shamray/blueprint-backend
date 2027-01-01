@@ -39,7 +39,10 @@ takes out whose row is in the table, since it edits no appendix
 ([ADR-452](../../docs/backend-architecture/adr/ADR-452-the-messaging-gate-excuses-the-row-of-a-removed-service-3032-amending-adr-447.md)).
 Every other comparison goes on: a host that is left still has to do what its row says, and an event that only the
 removed service published still has its one row. A line whose host is there, or whose row has gone, fails until it is
-deleted.
+deleted. `<host> consumes <event>` is its other line, for an event that a host which stays heard only by a part that
+went with the service
+([ADR-456](../../docs/backend-architecture/adr/ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md)).
+It fails once the host consumes the event again, or the row no longer says it does.
 
 ## How it runs
 

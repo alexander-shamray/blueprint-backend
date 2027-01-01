@@ -53,6 +53,7 @@ REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
 BROKER_ACCOUNTS = f"{BROKER}/definitions.json"
 RECIPES = "deploy/compose/README.md"
+STORE_SNAPSHOT = "src/BFF/Web.Bff.Persistence/Migrations/BffDbContextModelSnapshot.cs"
 SCAN = ".github/secret-scan/secret_scan.py"
 SCAN_ENTRIES = ".github/secret-scan/allowed/deploy.txt"
 PLANTED_RULE = b"""
@@ -266,6 +267,29 @@ def a_grant_cut_too_far(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-', b"planted-")
 
 
+def a_context_nobody_hears(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The BFF's broker account heard on a context its bus never names, as a cut that forgot the grant would leave."""
+    context = b"Common\\\\.Contracts\\\\.Inventory\\\\.V1:|"
+    return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-|', context)
+
+
+@contextlib.contextmanager
+def an_event_the_bff_still_hears(root: Path) -> Iterator[None]:
+    """A line for an event the host left consumes, as a cut that left its consumer behind would write."""
+    path = root / REMOVED_HOSTS
+    before = path.read_bytes() if path.exists() else None
+    try:
+        path.write_bytes((before or b"") + b"Web.Bff consumes PersonalDataDeleteRequested\n")
+        yield
+    finally:
+        path.write_bytes(before) if before is not None else path.unlink()
+
+
+def a_table_nobody_maps(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The BFF's model snapshot with a table of another name, as a cut that missed one of its entities would leave."""
+    return rewritten(root, STORE_SNAPSHOT, b'b.ToTable("InboxMessages", "bff")', b'b.ToTable("Planted", "bff")')
+
+
 def a_recipe_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
     """A host-run recipe with no entry in the allow-list, as a cut that took the entry alone would leave."""
     recipe = b"\nexport ConnectionStrings__RabbitMq='amqp://planted-svc:" + b"local-dev-planted@localhost:5672'"
@@ -308,6 +332,10 @@ GATES = (
     Gate((PIPELINE, "images"), a_service_nobody_wired, f"{PLANTED}/Planted.Api/Dockerfile is built by no entry"),
     Gate((PIPELINE, "shards"), an_exclusion_nobody_selects, "excludes Planted., which no shard"),
     Gate((f"{MESSAGING}/messaging_gate.py", "check"), a_host_that_is_not_gone, "removed.txt says Planted is gone"),
+    Gate(
+        (f"{MESSAGING}/messaging_gate.py", "check"),
+        an_event_the_bff_still_hears,
+        "Web.Bff consumes PersonalDataDeleteRequested by §3.2 alone"),
     Gate(("-m", "unittest", "discover", "-s", MESSAGING), a_host_that_is_not_gone, "removed.txt says Planted is gone"),
     Gate(
         ("-m", "unittest", "discover", "-s", ".github/pipeline-gate", "-k", "real_shards", "-k", "documents_tests_read"),
@@ -330,6 +358,10 @@ GATES = (
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_grant_of_nobody, "'web-bff'"),
     Gate((f"{BROKER}/check_permissions.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
     Gate((f"{BROKER}/check_permissions.py",), a_grant_cut_too_far, "bff-svc: configure does not cover"),
+    Gate(
+        (f"{BROKER}/check_permissions.py",),
+        a_context_nobody_hears,
+        "in `Common.Contracts.Inventory.V1:`, which its Messaging code never names"),
     Gate((f"{BROKER}/run_suite.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
     Gate((SCAN,), a_recipe_of_nobody, f"{RECIPES}:"),
     Gate((SCAN,), an_entry_for_nothing, f"`{RECIPES}` no longer matches"),
@@ -384,6 +416,20 @@ BUILT_GATES = (
         "planted",
         ("dotnet",)),
     Gate(("build", BFF, "-c", "Release"), a_contract_nobody_serves, "planted.proto", ("dotnet",)),
+    # In Debug, so the planted snapshot is in no binary a later step runs.
+    Gate(
+        (
+            "run",
+            "--project",
+            "tests/Web.Bff.Tests",
+            "-c",
+            "Debug",
+            "--",
+            "-class",
+            "Web.Bff.Tests.ProjectionModelTests"),
+        a_table_nobody_maps,
+        "The_snapshot_holds_the_model_and_nothing_else",
+        ("dotnet",)),
 )
 
 # The suites that log in to a real broker and a real Redis as an account §14.1's files declare.

@@ -64,6 +64,13 @@ from kept_protos import without_owner  # noqa: E402
 from load_files import without_load_runs  # noqa: E402
 from message_files import without_messages  # noqa: E402
 from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
+from projection_files import (  # noqa: E402
+    designers_of,
+    tools_of,
+    without_entities,
+    without_heard,
+    without_tools,
+)
 from realm_files import without_realm  # noqa: E402
 from recipe_files import without_recipes  # noqa: E402
 from route_files import without_routes  # noqa: E402
@@ -626,6 +633,8 @@ def plan(repo_root: Path, name: str) -> Plan:
         # Git keeps no empty directory, and the composite image and several suites read this one.
         rendered.updated["src/Services/.gitkeep"] = ""
     part = bff_part(repo_root, names)
+    part.extend(designers_of(repo_root, part))
+    tools = tools_of(repo_root, names)
     idle = leaves_the_grant_idle(repo_root, part)
     rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted, CALLERS if part else ())
     rendered.updated.update(links)
@@ -647,11 +656,14 @@ def plan(repo_root: Path, name: str) -> Plan:
         frozenset({CLIENT} if idle else ())))
     rendered.updated.update(without_recipes(repo_root, names, rendered.updated))
     rendered.updated.update(without_bff_part(repo_root, names, part, rendered.updated))
+    rendered.updated.update(without_entities(repo_root, part))
+    rendered.updated.update(without_heard(repo_root, part, rendered.updated))
+    rendered.updated.update(without_tools(repo_root, tools, rendered.updated))
     accounts, policies = without_store_account(repo_root, names)
     rendered.updated.update(accounts)
-    alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
+    alerts, procedures = without_alerts(repo_root, names, [*rendered.deleted, *part])
     rendered.updated.update(alerts)
-    rendered.updated.update(without_messages(repo_root, names))
+    rendered.updated.update(without_messages(repo_root, names, part))
     offer, broker = without_broker_offer(repo_root, names)
     rendered.updated.update(offer)
     journeys, runs = without_load_runs(repo_root, names, rendered.updated)
@@ -663,7 +675,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     updated, shared = without_service(
         repo_root,
         names,
-        [*rendered.deleted, *simulators, *charts],
+        [*rendered.deleted, *simulators, *charts, *tools],
         rendered.moved)
     rendered.updated.update(updated)
     if name != "Privacy":
@@ -671,11 +683,12 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_allowed_entries(
         repo_root,
         names,
-        [*shared, *part, *simulators, *procedures, *policies, *runs, *charts, *broker]))
+        [*shared, *part, *tools, *simulators, *procedures, *policies, *runs, *charts, *broker]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *part, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
+    rendered.deleted.extend(
+        [*shared, *part, *tools, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
     return rendered
 
 

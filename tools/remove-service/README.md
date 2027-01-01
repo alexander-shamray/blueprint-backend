@@ -97,9 +97,19 @@ covers it.
   Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
   `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and
   maps for the service, behind partial methods that `Program.cs` calls. Catalog, Notifications and Inventory have such
-  a part, and Ordering has one for the customer's regular purchases, which the assistant and the fridge scan read. The
-  order projection and the others' callers stay for now. In the BFF's Compose unit and in the
+  a part, and Ordering has two: the customer's regular purchases, which the assistant and the fridge scan read, and the
+  order projection. In the BFF's Compose unit and in the
   composite form, the keys only the part reads stand between `# Removed with: Notifications` and `# /Removed with`.
+- **The order projection goes with Ordering, whichever service publishes the event**
+  ([ADR-456](../../docs/backend-architecture/adr/ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md)).
+  Its migrations go with it, each with the model beside it, and the snapshot and the models that stay lose its rows.
+  `bff-svc` loses each contract context the BFF's bus no longer names, with the grant written out as one list of names.
+  A directory under `tools/` whose `EntryPoint.cs` says `Removed with` goes whole, with its line of `Platform.slnx`;
+  `tools/bff-replay` is the one there is. **A database that had the projection keeps its tables**, and they hold
+  customers' orders, which no erasure reaches any more. Before the first deployment without Ordering, drop
+  `bff.OrderLines`, `bff.OrderRefunds`, `bff.OrderProposals`, `bff.OrderPriceProposals`, `bff.Orders`,
+  `bff.ErasedOrders`, `bff.ProductNames` and `bff.Products`, in that order, and delete the five queues beside
+  `bff-privacy`, or whatever the last release left in them.
 - **The BFF's own grant goes with the last hop that presents it**
   ([ADR-455](../../docs/backend-architecture/adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)).
   Those are Catalog's and Inventory's, so what registers, sets and proves the credentials says
@@ -231,14 +241,17 @@ covers it.
 - **The appendix's table of messages keeps the service's row**, since the tool edits no appendix, and
   `.github/messaging-gate/removed.txt` gets a line that excuses it
   ([ADR-452](../../docs/backend-architecture/adr/ADR-452-the-messaging-gate-excuses-the-row-of-a-removed-service-3032-amending-adr-447.md)).
+  An event that only the BFF's files which went consumed gets a line too, `Web.Bff consumes OrderPlaced`, since the
+  BFF's row stays.
   A shard of CI that no suite left in the tree answers goes too, with its exclusion from the other shards.
 
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
 which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
-solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route, and the
-BFF's build, which has to refuse a link to a contract that is not there. With
+solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route, the
+BFF's build, which has to refuse a link to a contract that is not there, and the BFF's `ProjectionModelTests`, which
+have to refuse a snapshot that is not the model's. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
 a workload no chart renders, a line for a part of the library chart that is gone, and a release that declares a grant
 its host never presents. With

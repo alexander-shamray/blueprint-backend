@@ -462,6 +462,7 @@ decision looks wrong.
 | **ADR-453** | [One BFF serves the web and the native shell until a measured payload says otherwise (#3326)](adr/ADR-453-one-bff-serves-the-web-and-the-native-shell-until-a-measured-payload-says-otherwise-3326.md) |
 | **ADR-454** | [The BFF keeps a service's part in files of its own, and a removal takes them (#3032), amending ADR-443](adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md) |
 | **ADR-455** | [The BFF's own grant goes with the last hop that presents it (#3032), amending ADR-454](adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md) |
+| **ADR-456** | [The BFF's order projection goes with Ordering (#3032), amending ADR-452 and ADR-454](adr/ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md) |
 
 ---
 
