@@ -24,6 +24,8 @@ is gone, for the next hop that acts for the buyer and for the composite host's s
 keep `push.apps`, empty, which renders nothing and which no host then reads.
 **Amended by [ADR-455](ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)**: a
 part several services share goes with the last of them, and the BFF's own client credentials are the first such part.
+**Amended by [ADR-456](ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md)**: the
+order projection is Ordering's part whole, with its migrations, its queues and the tool that rebuilds it.
 
 ---
 

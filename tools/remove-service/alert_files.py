@@ -57,13 +57,17 @@ def load_gate(repo_root: Path) -> ModuleType | None:
     return module
 
 
+def is_under(path: str, gone: list[str]) -> bool:
+    """Whether the path is one of those removed, or inside one."""
+    return path in gone or path.startswith(tuple(f"{tree}/" for tree in gone))
+
+
 def gone_series(gate: ModuleType, repo_root: Path, gone: list[str]) -> set[str]:
     """What the sources publish today less what they publish without the removed trees."""
     sources = gate.instrument_sources(repo_root)
-    trees = tuple(f"{tree}/" for tree in gone)
     before = gate.declared_instruments()
     gate.instrument_sources = lambda root: [
-        (path, text) for path, text in sources if not path.relative_to(repo_root).as_posix().startswith(trees)
+        (path, text) for path, text in sources if not is_under(path.relative_to(repo_root).as_posix(), gone)
     ]
     return before - gate.declared_instruments()
 
@@ -190,7 +194,6 @@ def without_alerts(repo_root: Path, names: Names, gone: list[str]) -> tuple[dict
         Path(rule["runbook"]).name for rule in [*loaded, *awaiting] if rule["alert"] not in alerts
     }
     modules = {name.removesuffix(".md").replace("-", "_") for name in runbooks}
-    trees = tuple(f"{tree}/" for tree in gone)
     edits: dict[str, str] = {}
 
     def edit(relative: str, change) -> None:
@@ -212,7 +215,7 @@ def without_alerts(repo_root: Path, names: Names, gone: list[str]) -> tuple[dict
             lines,
             LABEL_ENTRY,
             lambda at: any(
-                f"src/{path}".startswith(trees)
+                is_under(f"src/{path}", gone)
                 for path, _ in gate.LABEL_VALUES.get(LABEL_ENTRY.match(lines[at]).groups(), [])))
 
     edit(GATE, without_label_values)

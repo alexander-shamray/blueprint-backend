@@ -13,6 +13,8 @@ would be gone. Letting any row stand without a host was rejected, since a host r
 **Consequences.** While the row stands, no gate reports a consumer left without its publisher. Once the adopter deletes
 the row, the gate refuses the line, and §3.2's closure names what else is owed: each event a row that is left still
 consumes from it or published to it alone, and the service's lines in `outside.txt`.
+**Amended by [ADR-456](ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md)**:
+`removed.txt` also names an event that a host which stays consumed by a part that went.
 
 ---
 
