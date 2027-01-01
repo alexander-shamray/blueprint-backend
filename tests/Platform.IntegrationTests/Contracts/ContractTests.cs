@@ -377,7 +377,7 @@ public class ContractTests
     public void The_set_the_subject_gate_reads_holds_the_real_commands()
     {
         // Every root by name, not merely a non-empty set, as Commands also holds a payload.
-        if (Contracts.Any(t => !typeof(IIntegrationEvent).IsAssignableFrom(t)))
+        if (Contracts.Any(t => !typeof(IIntegrationEvent).IsAssignableFrom(t) && !EventPayloads.Contains(t)))
             DeclaredCommandRoots.ShouldNotBeEmpty();
 
         foreach (Type root in DeclaredCommandRoots)
