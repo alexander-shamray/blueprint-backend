@@ -51,6 +51,10 @@ as its example, and loses its links to a deleted one. The observability gate pas
 **Amended by [ADR-451](ADR-451-the-library-chart-keeps-a-services-part-in-a-file-of-its-own-3032-amending-adr-447.md)**: the library chart's part of a service
 is a file of its own, and what a chart asks of a deployment stands beside that chart.
 
+**Amended by [ADR-452](ADR-452-the-messaging-gate-excuses-the-row-of-a-removed-service-3032-amending-adr-447.md)**:
+the messaging gate excuses a removed service's row, which the tool lists for it, so that question no longer waits for
+the part that cuts the contracts.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

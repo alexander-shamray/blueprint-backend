@@ -196,6 +196,10 @@ covers it.
   `_parts.tpl` lists the parts and the charts a shared setting is for, a chart a line, and loses those lines. The smoke
   run refuses a part on no list and a line with no part. What a chart asks of a deployment is its own `README.md`'s,
   so `deploy/helm/README.md` names no service.
+- **The appendix's table of messages keeps the service's row**, since the tool edits no appendix, and
+  `.github/messaging-gate/removed.txt` gets a line that excuses it
+  ([ADR-452](../../docs/backend-architecture/adr/ADR-452-the-messaging-gate-excuses-the-row-of-a-removed-service-3032-amending-adr-447.md)).
+  A shard of CI that no suite left in the tree answers goes too, with its exclusion from the other shards.
 
 `gates_after.py` runs the gates that judge what the tool cuts, and the domain-name gate, which reads the services that
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate

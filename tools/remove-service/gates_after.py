@@ -19,6 +19,8 @@ from pathlib import Path
 CI = ".github/workflows/ci.yml"
 PLANTED = "src/Services/Planted"
 PIPELINE = ".github/pipeline-gate/pipeline_gate.py"
+MESSAGING = ".github/messaging-gate"
+REMOVED_HOSTS = f"{MESSAGING}/removed.txt"
 DOMAIN_NAMES = ".github/domain-name-gate/domain_name_gate.py"
 CHAPTER = "docs/backend-architecture/01-planted.md"
 OBSERVABILITY = "deploy/observability/check.py"
@@ -115,6 +117,20 @@ def a_game_day_without_its_runbook(root: Path) -> Iterator[None]:
 
 
 @contextlib.contextmanager
+def rewritten(root: Path, relative: str, old: bytes, new: bytes) -> Iterator[None]:
+    """A file with every `old` in it replaced."""
+    path = root / relative
+    before = path.read_bytes()
+    if old not in before:
+        raise ValueError(f"{relative} holds no {old.decode()!r} to plant a mistake at")
+    try:
+        path.write_bytes(before.replace(old, new))
+        yield
+    finally:
+        path.write_bytes(before)
+
+
+@contextlib.contextmanager
 def written_after(root: Path, relative: str, anchor: bytes, mistake: bytes) -> Iterator[None]:
     """The mistake written into a file, once, straight after the anchor."""
     path = root / relative
@@ -127,6 +143,23 @@ def written_after(root: Path, relative: str, anchor: bytes, mistake: bytes) -> I
         yield
     finally:
         path.write_bytes(before)
+
+
+@contextlib.contextmanager
+def a_host_that_is_not_gone(root: Path) -> Iterator[None]:
+    """A line for a service with no row, as one left behind when the row was deleted would be."""
+    path = root / REMOVED_HOSTS
+    before = path.read_bytes() if path.exists() else None
+    try:
+        path.write_bytes((before or b"") + b"Planted\n")
+        yield
+    finally:
+        path.write_bytes(before) if before is not None else path.unlink()
+
+
+def a_shard_that_leaves_a_project_out(root: Path) -> contextlib.AbstractContextManager[None]:
+    """Every shard leaving out the shared suites, as a cut that took a name too many would."""
+    return rewritten(root, CI, b"FullyQualifiedName!~", b"FullyQualifiedName!~Common.&FullyQualifiedName!~")
 
 
 def a_load_on_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
@@ -218,6 +251,12 @@ GATES = (
     Gate((PIPELINE, "filters"), a_service_nobody_wired, f"{PLANTED} is matched by no filter"),
     Gate((PIPELINE, "images"), a_service_nobody_wired, f"{PLANTED}/Planted.Api/Dockerfile is built by no entry"),
     Gate((PIPELINE, "shards"), an_exclusion_nobody_selects, "excludes Planted., which no shard"),
+    Gate((f"{MESSAGING}/messaging_gate.py", "check"), a_host_that_is_not_gone, "removed.txt says Planted is gone"),
+    Gate(("-m", "unittest", "discover", "-s", MESSAGING), a_host_that_is_not_gone, "removed.txt says Planted is gone"),
+    Gate(
+        ("-m", "unittest", "discover", "-s", ".github/pipeline-gate", "-k", "real_shards", "-k", "documents_tests_read"),
+        a_shard_that_leaves_a_project_out,
+        "Common.Infrastructure.Tests.csproj"),
     Gate((DOMAIN_NAMES, "check"), a_chapter_that_names_a_service, f"{CHAPTER}:3 names Planted"),
     Gate((OBSERVABILITY,), an_alert_nothing_feeds, "Planted: reads `planted_refused_total`, which no C# instrument"),
     Gate((OBSERVABILITY,), a_load_on_nothing, "slo/journey.js asks for /api/v1/planted/things, which no route"),

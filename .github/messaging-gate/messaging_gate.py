@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLE_FILE = Path("docs/backend-architecture/appendix-e-reference-domain.md")
 OWED = Path(__file__).resolve().parent / "owed.txt"
 OUTSIDE = Path(__file__).resolve().parent / "outside.txt"
+REMOVED = Path(__file__).resolve().parent / "removed.txt"
 
 COLUMNS = ("publishes", "consumes", "accepts")
 HEADER = "| Service | Owns | Publishes (events) | Consumes (events) | Accepts (commands) |"
@@ -37,6 +38,7 @@ BOUND_COMMAND = re.compile(r"ConfigureConsumer<\s*CommandConsumer<\s*(?:\w+\.)*(
 NAMED = re.compile(r"`(\w+)`")
 ROW_NAME = re.compile(r"^\*\*([\w.]+)\*\*")
 OWED_LINE = re.compile(r"^([\w.]+) (publishes|consumes|accepts) (\w+) (#\d+)$")
+REMOVED_LINE = re.compile(r"^(\w+)()$")
 OUTSIDE_LINE = re.compile(r"^([\w.]+) (\w+) (ADR-\d{3})$")
 
 
@@ -154,7 +156,19 @@ def read_outside(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
     return read_lines(text, "outside.txt", OUTSIDE_LINE, "<host> <event> ADR-<nnn>")
 
 
-def check(root: Path = ROOT, owed_path: Path = OWED, outside_path: Path = OUTSIDE) -> list[str]:
+def read_removed(path: Path) -> tuple[set[str], list[str]]:
+    """The services tools/remove-service took out, whose rows the appendix still has (ADR-452)."""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    stated, problems = read_lines(text, "removed.txt", REMOVED_LINE, "<service>")
+    return {name for name, in stated}, problems
+
+
+def check(
+    root: Path = ROOT,
+    owed_path: Path = OWED,
+    outside_path: Path = OUTSIDE,
+    removed_path: Path = REMOVED,
+) -> list[str]:
     try:
         table = read_table((root / TABLE_FILE).read_text(encoding="utf-8"))
     except OSError as error:
@@ -171,8 +185,12 @@ def check(root: Path = ROOT, owed_path: Path = OWED, outside_path: Path = OUTSID
 
     for name in sorted(set(code) - set(table)):
         problems.append(f"{name} is a host under src/ and has no row in §3.2's table")
-    for name in sorted(set(table) - set(code)):
+    removed, malformed = read_removed(removed_path)
+    problems += malformed
+    for name in sorted(set(table) - set(code) - removed):
         problems.append(f"§3.2's {name} row names no host under src/Services or src/BFF")
+    for name in sorted(removed - (set(table) - set(code))):
+        problems.append(f"removed.txt says {name} is gone with its row still in §3.2, and it is not so: delete the line")
 
     used: set[tuple[str, str, str]] = set()
     for name in sorted(set(table) & set(code)):

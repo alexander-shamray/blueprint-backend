@@ -15,6 +15,7 @@ from unittest import mock
 import remove_service  # first: it puts tools/new-service on sys.path
 import ci_files
 import gates_after
+import message_files
 import named_files
 import shared_tests
 from new_service import Names, ScaffoldError
@@ -238,6 +239,26 @@ jobs:
 """
 
 
+class MessageFilesTests(unittest.TestCase):
+    TABLE = ("| **Zulu** | another table's row |\n"
+             "### E.1.1 §3.2: the service responsibilities table\n"
+             f"{message_files.messaging_gate.HEADER}\n|---|---|---|---|---|\n"
+             "| **Yankee** | — | — | — | — |\n")
+
+    def test_a_line_is_written_for_a_service_in_the_table_the_gate_reads_and_for_no_other(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / message_files.GATE).mkdir(parents=True)
+            (root / message_files.TABLE).parent.mkdir(parents=True)
+            (root / message_files.TABLE).write_text(self.TABLE, encoding="utf-8")
+            (root / message_files.REMOVED).write_text("Xray\n", encoding="utf-8", newline="")
+
+            self.assertEqual(message_files.without_messages(root, Names("Zulu")), {})
+            self.assertEqual(
+                message_files.without_messages(root, Names("Yankee")),
+                {message_files.REMOVED: message_files.HEADING + "Xray\nYankee\n"})
+
+
 class CiFilesTests(unittest.TestCase):
     GONE = ["src/Services/Zulu", "tests/Zulu.Probe"]
 
@@ -272,6 +293,37 @@ class CiFilesTests(unittest.TestCase):
             edits = ci_files.without_ci(root, Names("Zulu"), [], {"mail"})
 
         self.assertEqual(edits, {ci_files.CI: before.replace(" mail ", " ").replace(" mail\n", "\n")})
+
+    def test_a_shard_no_suite_answers_any_longer_goes_with_its_exclusion(self):
+        kept = ("          - shard: rest\n"
+                "            selects: FullyQualifiedName!~Nobody.\n"
+                "            pulls: sql\n")
+        api = ("          # The API suites.\n"
+               "          - shard: api\n"
+               "            selects: FullyQualifiedName~Api.Tests.&FullyQualifiedName!~Nobody.\n"
+               "            pulls: sql\n")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ci_files.CI).parent.mkdir(parents=True)
+            (root / ci_files.CI).write_text(
+                api + kept.replace("!~Nobody.", "!~Nobody.&FullyQualifiedName!~Api.Tests."),
+                encoding="utf-8",
+                newline="")
+            projects = ["tests/Zulu.Api.Tests", "tests/Shared.Tests"]
+            (root / "Platform.slnx").write_text(
+                "".join(f'<Project Path="{p}/{p.split("/")[1]}.csproj" />\n' for p in projects),
+                encoding="utf-8")
+            for project in projects:
+                (root / project).mkdir(parents=True)
+                (root / project / "Probe.cs").write_text(
+                    f'namespace {project.split("/")[1]};\n[Trait("Category", "Integration")]\npublic class Probe;\n',
+                    encoding="utf-8")
+
+            stays = ci_files.without_ci(root, Names("Yankee"), [])
+            edits = ci_files.without_ci(root, Names("Zulu"), ["tests/Zulu.Api.Tests"])
+
+        self.assertEqual(stays, {})
+        self.assertEqual(edits, {ci_files.CI: kept})
 
     def test_dependabot_loses_the_removed_directories_alone(self):
         text = "    directories:\n      - /src/**/*\n      - /tests/Zulu.Probe\n      - /tests/Yankee.Probe\n"

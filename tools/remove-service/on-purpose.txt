@@ -32,3 +32,4 @@ tools/dead-letters/ | a queue as the example, and the suite's own broker held in
 tools/new-service/ | the scaffold renders from Catalog (ADR-446)
 tools/quality-sets/ | findings and reviews quoted as they were written
 tools/remove-service/ | this tool
+tools/rename-product/test_rename_product.py | the suite's made-up solution, and a name it refuses

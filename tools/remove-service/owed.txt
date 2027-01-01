@@ -2,10 +2,6 @@
 # `<path> | <the part that will>` a line, in the form of on-purpose.txt. ADR-447 and ADR-448 name the parts. The
 # part that lands deletes its lines; the suite refuses a line that no file needs any longer.
 
-.github/messaging-gate/outside.txt | contracts
-.github/messaging-gate/test_messaging_gate.py | contracts
-.github/pipeline-gate/test_leg_projects.py | suites
-.github/pipeline-gate/test_pipeline_gate.py | suites
 .github/secret-scan/allowed/ | with the file each entry is for
 .github/workflows/cluster.yml | cluster run
 deploy/compose/README.md | the README of Compose
@@ -28,4 +24,3 @@ tools/cluster/ | cluster run
 tools/game-day/ | game days
 tools/new-service/test_new_service.py | suites
 tools/remove-service/test_remove_service.py | suites
-tools/rename-product/test_rename_product.py | suites

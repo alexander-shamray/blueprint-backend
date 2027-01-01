@@ -458,6 +458,7 @@ decision looks wrong.
 | **ADR-449** | [The canary's p99 leaves out a warm-up longer than an export interval (#3295, #3297), amending ADR-047](adr/ADR-449-the-canarys-p99-leaves-out-a-warm-up-longer-than-an-export-interval-3297-amending-adr-047.md) |
 | **ADR-450** | [A load run is an engine and a journey, and a removal takes the journey (#3032), amending ADR-448](adr/ADR-450-a-load-run-is-an-engine-and-a-journey-and-a-removal-takes-the-journey-3032-amending-adr-448.md) |
 | **ADR-451** | [The library chart keeps a service's part in a file of its own (#3032), amending ADR-447](adr/ADR-451-the-library-chart-keeps-a-services-part-in-a-file-of-its-own-3032-amending-adr-447.md) |
+| **ADR-452** | [The messaging gate excuses the row of a removed service (#3032), amending ADR-447](adr/ADR-452-the-messaging-gate-excuses-the-row-of-a-removed-service-3032-amending-adr-447.md) |
 
 ---
 

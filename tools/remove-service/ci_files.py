@@ -6,10 +6,15 @@ ADR-447. The pipeline gate's `filters`, `images` and `shards` judge what is left
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Collection
 from pathlib import Path
 
 from scaffold import Names, read, restore
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".github/pipeline-gate"))
+
+import leg_projects  # noqa: E402
 
 CI = ".github/workflows/ci.yml"
 DEPENDABOT = ".github/dependabot.yml"
@@ -17,6 +22,7 @@ DEPENDABOT = ".github/dependabot.yml"
 LEG = re.compile(r"^ *- filter: (?P<filter>[\w-]+)$")
 DOCKERFILE = re.compile(r"^ *dockerfile: (?P<path>\S+)$")
 SHARD = re.compile(r"^ *- shard: \S+$")
+SELECTED = re.compile(r"(?:^|\s)(?P<selects>FullyQualifiedName~(?P<name>[\w.]+)\S*)")
 PULLS = re.compile(r"^ *(?:pulls: |run: bash \.github/pipeline-gate/shard_images\.sh pull )")
 FILTERS = re.compile(r"^ *filters: \|$")
 PATH_ITEM = re.compile(r"^ *- '(?P<path>[^'!*][^']*)'$")
@@ -89,10 +95,10 @@ def without_filters(lines: list[str], dropped: set[str], names: Names, gone: lis
     ]
 
 
-def without_shard(lines: list[str], names: Names) -> None:
-    """The shard that selects the service's suites, and its exclusion from every other shard's filter."""
-    selected = f"FullyQualifiedName~{names.pascal}."
-    excluded = f"FullyQualifiedName!~{names.pascal}."
+def without_shard(lines: list[str], name: str) -> None:
+    """The shard that selects the suites under `name`, and its exclusion from every other shard's filter."""
+    selected = f"FullyQualifiedName~{name}"
+    excluded = f"FullyQualifiedName!~{name}"
     for start in reversed([i for i, line in enumerate(lines) if SHARD.match(line)]):
         body = lines[start:block_end(lines, start)]
         if any(selected in re.split(r"[ &]", line) for line in body):
@@ -100,6 +106,24 @@ def without_shard(lines: list[str], names: Names) -> None:
             for i, line in enumerate(lines):
                 if excluded in line:
                     lines[i] = line.replace(f"&{excluded}", "").replace(f"{excluded}&", "")
+
+
+def without_empty_shards(lines: list[str], repo_root: Path, gone: list[str]) -> None:
+    """Each shard that no suite left in the tree answers, such as the API suites' once their services have gone."""
+    if not (repo_root / "Platform.slnx").is_file():
+        return
+    left = {
+        project: classes
+        for project, classes in leg_projects.integration_classes(repo_root).items()
+        if not any(project.startswith(f"{tree}/") for tree in gone)
+    }
+    found = [
+        m for i, line in enumerate(lines) if SHARD.match(line)
+        for body in lines[i:block_end(lines, i)] if (m := SELECTED.search(body))
+    ]
+    for shard in found:
+        if not leg_projects.projects(shard["selects"], left):
+            without_shard(lines, shard["name"])
 
 
 def without_ci(
@@ -120,7 +144,8 @@ def without_ci(
         lines = text.split("\n")
         if relative == CI:
             without_filters(lines, without_images(lines, names, gone), names, gone)
-            without_shard(lines, names)
+            without_shard(lines, f"{names.pascal}.")
+            without_empty_shards(lines, repo_root, gone)
             lines = [
                 " ".join(word for word in line.split(" ") if word not in lost) if PULLS.match(line) else line
                 for line in lines
