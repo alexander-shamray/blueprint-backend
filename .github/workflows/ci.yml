@@ -718,7 +718,12 @@ jobs:
 
       # Pulled first, and checked below, as the integration shards do it.
       - name: Pull the shared suites' images
-        run: bash .github/pipeline-gate/shard_images.sh pull sql redis rabbitmq seaweedfs nginx mailpit
+        run: |
+          set -euo pipefail
+          names=(sql redis rabbitmq seaweedfs nginx)
+          # Notifications' alone, so the mirror loses it with that service.
+          if grep -q ' AS mailpit$' deploy/compose/images/Dockerfile; then names+=(mailpit); fi
+          bash .github/pipeline-gate/shard_images.sh pull "${names[@]}"
 
       # The accounts a removal takes out of the broker and Redis, by the suites that log in with one that stays.
       - name: The gates that start containers

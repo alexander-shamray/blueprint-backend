@@ -1,3 +1,4 @@
+# Removed with: Payments
 openapi: 3.1.0
 info:
   title: Neutral payment provider protocol

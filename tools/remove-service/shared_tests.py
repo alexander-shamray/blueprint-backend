@@ -150,6 +150,8 @@ def without_service(
     if uses is None:
         return updated, deleted
     for project in projects_without(repo_root, [names.pascal]):
+        if project.parent.relative_to(repo_root).as_posix() in gone:
+            continue
         if (edited := without_references(repo_root, project, gone, moved)) is not None:
             updated[project.relative_to(repo_root).as_posix()] = edited
         deleted.extend(doomed_files(repo_root, project, names, uses))

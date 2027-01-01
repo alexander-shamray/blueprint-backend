@@ -1,6 +1,6 @@
 # ADR-157's stress override, for deploy/observability/README.md's stress run
 # alone, never a deployment: it lifts the edge's rate limits, unpaces the
-# workers, scales Ordering (ADR-158), samples traces (ADR-160), bounds the
+# workers, scales one service (ADR-158), samples traces (ADR-160), bounds the
 # observer (ADR-162) and carries the run's k6 (ADR-170). No other Compose file
 # of this form sets its keys or limits, so `up` without it restores them all.
 

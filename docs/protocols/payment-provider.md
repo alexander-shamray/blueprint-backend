@@ -1,3 +1,4 @@
+<!-- Removed with: Payments -->
 # Being a payment channel
 
 **Whatever serves the protocol is held to it by the conformance suite**,

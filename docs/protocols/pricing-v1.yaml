@@ -1,3 +1,4 @@
+# Removed with: Ordering
 openapi: 3.1.0
 info:
   title: Neutral pricing protocol

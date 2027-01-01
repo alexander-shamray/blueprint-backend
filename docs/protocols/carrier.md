@@ -1,3 +1,4 @@
+<!-- Removed with: Shipping -->
 # Being Shipping's carrier
 
 A deployment names its carrier by an address and a key, `Carrier__BaseUrl` and

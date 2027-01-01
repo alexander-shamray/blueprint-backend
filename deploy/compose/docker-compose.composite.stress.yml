@@ -13,8 +13,8 @@ x-trace-sampling: &trace-sampling
   OTEL_TRACES_SAMPLER_ARG: "0.1"
 
 services:
-  # No replicas: the form runs one of each host, so ADR-158's floor for
-  # Ordering is the default form's alone, and a figure from here is read
+  # No replicas: the form runs one of each host, so ADR-158's floor is
+  # the default form's alone, and a figure from here is read
   # against one dispatcher.
   composite:
     environment:

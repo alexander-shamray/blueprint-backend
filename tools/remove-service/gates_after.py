@@ -42,6 +42,7 @@ CANARY = "deploy/canary/canary.py"
 DESCRIPTORS = "deploy/canary/deployables"
 GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
 LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
+SIMULATOR = "deploy/compose/planted-simulator"
 STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER_ACCOUNTS = "deploy/compose/rabbitmq/definitions.json"
@@ -155,6 +156,17 @@ def an_account_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
 
 
 @contextlib.contextmanager
+def a_simulator_nobody_starts(root: Path) -> Iterator[None]:
+    """A simulator whose unit is gone, as a cut that forgot its directory would leave."""
+    simulator = root / SIMULATOR
+    simulator.mkdir()
+    try:
+        yield
+    finally:
+        simulator.rmdir()
+
+
+@contextlib.contextmanager
 def a_release_of_nothing(root: Path) -> Iterator[None]:
     """A descriptor whose chart and source are gone, as a cut that forgot the descriptor would leave."""
     descriptor = root / DESCRIPTORS / "planted-api.json"
@@ -221,6 +233,10 @@ GATES = (
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
     Gate((CANARY, "check"), a_release_of_nothing, "workloads.planted-api.chart is 'planted', which is not a chart"),
+    Gate(
+        ("-m", "unittest", "discover", "-s", "deploy/compose/images"),
+        a_simulator_nobody_starts,
+        f"{SIMULATOR} is started by no Compose file"),
     Gate(("deploy/objectstore/store_check.py", "accounts"), an_account_of_nobody, "account planted: no unit"),
     Gate(
         ("compose", "-f", "deploy/compose/docker-compose.yml", "config", "-q"),

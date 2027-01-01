@@ -1,3 +1,4 @@
+<!-- Removed with: Exchange -->
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!-- The neutral ERP protocol's simulator (docs/protocols/erp-exchange-v1.yaml). It references nothing of the

@@ -1,3 +1,4 @@
+<!-- Removed with: Payments -->
 # Payment provider simulator
 
 [§3.1](../../../docs/backend-architecture/03-bounded-contexts.md)'s payment

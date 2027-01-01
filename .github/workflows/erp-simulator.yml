@@ -1,3 +1,4 @@
+# Removed with: Exchange
 name: ERP simulator
 
 # Apart from compose.yml, whose smoke would otherwise build every host for an edit here: path filtering is

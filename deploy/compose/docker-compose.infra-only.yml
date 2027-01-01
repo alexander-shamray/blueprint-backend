@@ -1,7 +1,7 @@
 # §14.1's inner-loop override, a profile per application service: §14.1 says
 # why a profile excludes one and why every unit the index includes joins this
 # list. Take the host command from deploy/compose/README.md, whose Kestrel
-# exports move a host-run Catalog off 8080, Keycloak's published port.
+# exports move a host-run service off 8080, Keycloak's published port.
 services:
   catalog-migrator:
     profiles: [ "excluded" ]

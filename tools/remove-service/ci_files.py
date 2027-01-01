@@ -6,6 +6,7 @@ ADR-447. The pipeline gate's `filters`, `images` and `shards` judge what is left
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 from scaffold import Names, read, restore
@@ -16,6 +17,7 @@ DEPENDABOT = ".github/dependabot.yml"
 LEG = re.compile(r"^ *- filter: (?P<filter>[\w-]+)$")
 DOCKERFILE = re.compile(r"^ *dockerfile: (?P<path>\S+)$")
 SHARD = re.compile(r"^ *- shard: \S+$")
+PULLS = re.compile(r"^ *pulls: ")
 FILTERS = re.compile(r"^ *filters: \|$")
 PATH_ITEM = re.compile(r"^ *- '(?P<path>[^'!*][^']*)'$")
 DIRECTORY = re.compile(r"^ *- /(?P<path>\S+)$")
@@ -100,8 +102,16 @@ def without_shard(lines: list[str], names: Names) -> None:
                     lines[i] = line.replace(f"&{excluded}", "").replace(f"{excluded}&", "")
 
 
-def without_ci(repo_root: Path, names: Names, gone: list[str]) -> dict[str, str]:
-    """Both files less the service, where the tree has them; `gone` is what the removal deletes."""
+def without_ci(
+    repo_root: Path,
+    names: Names,
+    gone: list[str],
+    lost: Collection[str] = (),
+) -> dict[str, str]:
+    """Both files less the service, where the tree has them.
+
+    `gone` is what the removal deletes, and `lost` names the images no Compose file pins any longer.
+    """
     edits: dict[str, str] = {}
     for relative in (CI, DEPENDABOT):
         if not (repo_root / relative).is_file():
@@ -111,6 +121,10 @@ def without_ci(repo_root: Path, names: Names, gone: list[str]) -> dict[str, str]
         if relative == CI:
             without_filters(lines, without_images(lines, names, gone), names, gone)
             without_shard(lines, names)
+            lines = [
+                " ".join(word for word in line.split(" ") if word not in lost) if PULLS.match(line) else line
+                for line in lines
+            ]
         else:
             lines = [
                 line for line in lines

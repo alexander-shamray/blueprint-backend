@@ -1,3 +1,4 @@
+<!-- Removed with: Exchange -->
 # Being the platform's ERP connector
 
 A deployment names its connector by `Exchange__Mode` as `Http`, with
