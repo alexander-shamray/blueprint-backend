@@ -423,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
     apart = parser.add_mutually_exclusive_group()
     apart.add_argument("--charts", action="store_true", help="the smoke run of the charts, which needs Helm 3, alone")
-    apart.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
+    apart.add_argument("--built", action="store_true", help="the gates that need the built solution, and no other")
     apart.add_argument("--containers", action="store_true", help="those of them that start containers, and no other")
     apart.add_argument("--tools", action="store_true", help="the suites that render a service, and no other")
     args = parser.parse_args(argv)
