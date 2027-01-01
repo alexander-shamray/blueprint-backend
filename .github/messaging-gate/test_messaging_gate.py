@@ -372,7 +372,19 @@ class Removed(Fixture):
     def test_a_malformed_line_is_refused(self) -> None:
         self.removed.write_text("Inventory ADR-452\n", encoding="utf-8")
 
-        self.assertIn("removed.txt:1 is not `<service>`", self.check()[0])
+        self.assertIn("removed.txt:1 is not `<service>` or `<host> consumes <event>`", self.check()[0])
+
+    def test_an_event_the_bff_s_part_heard_passes_on_a_line_of_its_own_and_no_longer_than_it_is_true(self) -> None:
+        line = "Web.Bff consumes OrderPlaced"
+        self.removed.write_text(f"{line}\n", encoding="utf-8")
+        stale = f"removed.txt says {line} by §3.2 alone, and it is not so: delete the line"
+        self.assertEqual(self.check(), [stale])
+
+        self.write("src/BFF/Web.Bff/Messaging/DependencyInjection.cs", "")
+        self.assertEqual(self.check(), [])
+
+        self.removed.write_text(f"{line}\nWeb.Bff consumes Nothing\nLoyalty consumes OrderPlaced\n", encoding="utf-8")
+        self.assertEqual(len(self.check()), 2)
 
 
 class Parser(Fixture):
@@ -403,7 +415,7 @@ class ThisRepository(unittest.TestCase):
         table = messaging_gate.read_table((messaging_gate.ROOT / messaging_gate.TABLE_FILE).read_text(encoding="utf-8"))
 
         self.assertIn("Web.Bff", hosts)
-        removed, _ = messaging_gate.read_removed(messaging_gate.REMOVED)
+        removed, *_ = messaging_gate.read_removed(messaging_gate.REMOVED)
         self.assertEqual(hosts, set(table) - removed)
 
     def test_every_row_reads_something_from_the_code(self) -> None:
