@@ -12,7 +12,7 @@ namespace Web.Bff.Assistant;
 /// </remarks>
 public abstract partial class CustomerToolSource(ILogger log) : IToolSource
 {
-    protected const string ProductId = "The product's id, as search_products or an order line carries it.";
+    protected const string ProductId = "The product's id, as another tool's result carries it.";
 
     protected static readonly ToolAnnotations Reads = new(
         ReadOnlyHint: true,
