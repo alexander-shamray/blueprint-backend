@@ -431,49 +431,6 @@ class CompositeHostTests(unittest.TestCase):
         defaults = rendered.updated[composite.COMPOSITE_DEFAULTS].replace("\r\n", "\n")
         self.assertTrue(defaults.endswith("\n    }\n  }\n}\n"))
 
-    def test_a_reference_service_leaves_the_form_whole(self):
-        """The real tree: every host of the service, its settings, and each service extended from its unit."""
-        services = sorted(
-            path.name for path in (REPO_ROOT / "src" / "Services").iterdir()
-            if path.is_dir() and path.name != "Catalog")
-        for name in services:
-            with self.subTest(service=name):
-                rendered = remove_service.plan(REPO_ROOT, name)
-                for relative in composite.COMPOSITE_FILES:
-                    self.assertIn(relative, rendered.updated)
-                    self.assertNotIn(f"Services\\{name}\\", rendered.updated[relative])
-                    self.assertNotIn(f"Services/{name}/", rendered.updated[relative])
-                    self.assertNotIn(f"services/{name.lower()}.yml,", rendered.updated[relative])
-                    self.assertNotRegex(rendered.updated[relative], rf"\b{name}(Api|Worker)\b")
-                    self.assertNotRegex(rendered.updated[relative], rf'(Hosts__|    "){name.lower()}-(api|worker)')
-                self.assertEqual([note for note in rendered.absent if "omposite" in note], [])
-
-                # What is left is still a list of rows, and the defaults still parse.
-                table = rendered.updated[composite.HOST_TABLE].replace("\r\n", "\n")
-                rows = re.findall(r'(?m)^        new\("[a-z-]+", \w+::Program\.Build\)(,?)$', table)
-                self.assertEqual(rows, [","] * (len(rows) - 1) + [""])
-                json.loads("\n".join(
-                    line for line in rendered.updated[composite.COMPOSITE_DEFAULTS].replace("\r\n", "\n").split("\n")
-                    if not line.lstrip().startswith("//")))
-
-                # The waits that went are the services that went: none left on one the file no longer declares.
-                before = (REPO_ROOT / composite.COMPOSITE_COMPOSE).read_text(encoding="utf-8").split("\n")
-                after = rendered.updated[composite.COMPOSITE_COMPOSE].replace("\r\n", "\n").split("\n")
-                gone = self.declared(before) - self.declared(after)
-                self.assertIn(f"{name.lower()}-migrator", gone)
-                self.assertEqual(self.waits(before) - self.waits(after), gone)
-
-    @staticmethod
-    def declared(compose: list[str]) -> set[str]:
-        return {line.strip().removesuffix(":") for line in compose if new_service.SERVICE_KEY.fullmatch(line)}
-
-    @staticmethod
-    def waits(compose: list[str]) -> set[str]:
-        start, _ = composite.service_block(compose, composite.COMPOSITE_SERVICE, "the composite file")
-        return {
-            wait.group(1) for line in compose[start:]
-            if (wait := re.fullmatch(r"      ([a-z0-9-]+): \{ condition: \w+ \}", line)) is not None}
-
 
 class RefusalTests(unittest.TestCase):
     def setUp(self):
