@@ -737,12 +737,17 @@ jobs:
 
       # The suites whose files the removal deletes: their containers show what is
       # left still runs. Every other but Privacy's, below, is `integration`'s (ADR-439).
+      # One that lost its last such test is left out, since a run of none fails.
       - name: What is left of the shared suites
-        run: >
-          dotnet test --test-modules "artifacts/test-hosts/release/Platform.*"
-          --filter "Category=Integration"
-          --report-trx
-          --results-directory ./TestResults/integration
+        run: |
+          set -euo pipefail
+          suites=$(grep -rlF 'Trait("Category", "Integration")' tests/Platform.* | cut -d/ -f2 | sort -u)
+          for suite in $suites; do
+            dotnet test --test-modules "artifacts/test-hosts/release/$suite" \
+              --filter "Category=Integration" \
+              --report-trx \
+              --results-directory ./TestResults/integration
+          done
 
       # The one service whose test support the removal edits: ADR-092's holders.
       - name: Privacy's suites over the holders left
