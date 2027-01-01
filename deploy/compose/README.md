@@ -138,23 +138,31 @@ answers 401 to an anonymous request for one: the document enumerates every
 route and every schema its service has, and
 [§11.2](../../docs/backend-architecture/11-identity-authorization.md) assumes
 the network is hostile. The path still exists and still generates — fetch it
-with the token *Getting a token* below shows how to obtain:
+with the token *Getting a token* below shows how to obtain.
+
+<!-- Removed with: Catalog -->
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" http://localhost:5102/openapi/v1.json
+curl -H "Authorization: Bearer $TOKEN" http://localhost:5102/openapi/v1.json   # Catalog's
 ```
+
+<!-- /Removed with -->
 
 The health probes stay anonymous, because the kubelet carries no token
 ([§13.5](../../docs/backend-architecture/13-observability.md)).
 
 The gateway is the single entry point for external clients
-([§10.1](../../docs/backend-architecture/10-api-gateway.md)), so the same
-listing is reachable two ways — and the two are not equivalent:
+([§10.1](../../docs/backend-architecture/10-api-gateway.md)), so a route is
+reachable two ways here — and the two are not equivalent.
+
+<!-- Removed with: Catalog -->
 
 ```bash
 curl http://localhost:5102/v1/catalog/products     # the service, directly
 curl http://localhost:5000/api/v1/catalog/products # through the gateway
 ```
+
+<!-- /Removed with -->
 
 The edge adds `/api`, which the gateway strips before forwarding, and applies
 what the service does not: the rate limit and the CORS policy. A correlation ID
@@ -204,23 +212,39 @@ span the host that started it, and the collector makes that the span's
 resource
 ([ADR-237](../../docs/backend-architecture/adr/ADR-237-in-the-composite-host-a-span-carries-the-host-whose-work-started-it-adding-to-adr-230.md)).
 
+<!-- Removed with the last of: Catalog, Inventory -->
+
 ## Seeded products
 
-`catalog-migrator` and `inventory-migrator` set `Seed__Enabled` and
+A migrator that seeds sets `Seed__Enabled` and
 `DOTNET_ENVIRONMENT: Development`, the two halves of
 [§14.3](../../docs/backend-architecture/14-local-development.md)'s gate, so a
-fresh stack starts with the catalogue below and its stock. `CatalogSeeder`
-writes each product with the `ProductPublished` outbox row a publish stages,
-and `InventorySeeder` each count with the `StockLevelChanged` row a stock-take
-stages, so Ordering's prices, the BFF's names and Catalog's stock levels fill
-from the same deliveries an admin's calls would cause — a seeded id is one the
-order recipe below can name. The units' start order is what makes those
+fresh stack starts with the rows below. Each is written with the outbox row an
+admin's call would stage, so what other services and the BFF keep of it fills
+from the same deliveries. The units' start order is what makes those
 deliveries arrive, and §14.3 says why.
 
-`catalog-migrator` passes neither `Seed__Currency` nor `Seed__PriceFactor`,
+<!-- /Removed with -->
+
+<!-- Removed with: Catalog -->
+
+`catalog-migrator` seeds the products: `CatalogSeeder` writes each with the
+`ProductPublished` row a publish stages, so a seeded id is one an order can
+name. It passes neither `Seed__Currency` nor `Seed__PriceFactor`,
 the two keys `SeedPricing` reads, so the prices below are the ones it writes.
 A local stack that wants another currency or a factor on the amounts sets them
 on that unit; `SeedPricing` owns their defaults and what it refuses.
+
+<!-- /Removed with -->
+
+<!-- Removed with: Inventory -->
+
+`inventory-migrator` seeds the stock: `InventorySeeder` writes each count with
+the `StockLevelChanged` row a stock-take stages.
+
+<!-- /Removed with -->
+
+<!-- Removed with the last of: Catalog, Inventory -->
 
 A seeder skips an id that already has a row, so a second `up` changes
 nothing and an edit to a seeded row survives it;
@@ -260,7 +284,11 @@ The table runs past one page of the listing's default size, so a cursor is
 exercised from the first request, and its last row is out of stock, so a
 reservation that fails is one order away.
 
+<!-- /Removed with -->
+
 ## Getting a token
+
+<!-- Removed with: Catalog -->
 
 PR-16 closed the gap this file used to name: publishing a product now needs a
 bearer token carrying `catalog:write`. **Listing products does not, and that is
@@ -272,6 +300,8 @@ fallback is what ended that, because a route saying nothing now inherits the
 fallback and answers 401. The route says what it means instead — which is the
 same reason the OpenAPI documents above changed and this one did not.
 
+<!-- /Removed with -->
+
 The realm ships these logins, all development defaults in the sense §14.1
 already uses for `admin/admin` and the broker's service accounts:
 
@@ -281,24 +311,48 @@ already uses for `admin/admin` and the broker's service accounts:
 | `privacy` | `privacy` | `privacy:erase` and nothing else |
 | `browser` | `browser` | nothing — the account that proves a refusal |
 
+<!-- Removed with: Ordering -->
+
 `orders:admin` is grantable and held by **nobody**, deliberately: it overrides
 §11.4's ownership check, and the 404 that hides another customer's order stays
-demonstrable only while no shipped login can bypass it. `receipts:admin` is held
-by nobody for the same reason: it opens any order's receipts, where a customer's
-token opens their own. `orders:personal-data`
+demonstrable only while no shipped login can bypass it. `orders:personal-data`
 is grantable and held by nobody too, so the staff order list below names no
-buyer until somebody is granted it. `catalog:import` and `inventory:import` are
-grantable and held by nobody because each is a service's and not a person's.
+buyer until somebody is granted it.
+
+<!-- /Removed with -->
+
+<!-- Removed with: Receipts -->
+
+`receipts:admin` is grantable and held by nobody: it opens any order's
+receipts, where a customer's token opens their own.
+
+<!-- /Removed with -->
+
+<!-- Removed with the last of: Catalog, Inventory -->
+
+An import permission, `catalog:import` or `inventory:import`, is grantable and
+held by nobody because it is a service's and not a person's.
+
+<!-- /Removed with -->
+
+<!-- Removed with: Privacy -->
+
 `privacy:erase` is held by `privacy` alone and not by `demo`, because it
 destroys a customer's records and a login that can do it is a decision and not
 a default.
+
+<!-- /Removed with -->
 
 ```bash
 TOKEN=$(curl -s http://localhost:8080/realms/commerce/protocol/openid-connect/token \
     -d grant_type=password -d client_id=web-app \
     -d username=demo -d password=demo |
     python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+```
 
+<!-- Removed with: Catalog -->
+
+```bash
 curl -X POST http://localhost:5102/v1/catalog/products \
     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
     -d '{"commandId":"'"$(uuidgen)"'","name":"Walnut desk","amount":19.99,"currency":"EUR"}'
@@ -307,6 +361,10 @@ curl -X POST http://localhost:5102/v1/catalog/products \
 The same call as `browser` is a 403 and the same call with no header is a 401.
 Both are worth running once: they are the difference between a token being
 *checked* and a token being *carried*.
+
+<!-- /Removed with -->
+
+<!-- Removed with: Privacy -->
 
 Raising an erasure request about any subject takes `privacy`, because the
 gateway's `/api/v1/privacy/` route guards it with `privacy:erase` and `demo`
@@ -340,6 +398,10 @@ curl -X POST http://localhost:5000/api/v1/privacy/erasure-requests/mine \
     -H "Authorization: Bearer $TOKEN"
 ```
 
+<!-- /Removed with -->
+
+<!-- Removed with: Ordering -->
+
 Ordering takes the same token, and **every** one of its routes needs one —
 there is no anonymous half, because an order belongs to somebody where a
 product listing does not:
@@ -362,12 +424,20 @@ what makes a retried order one order. A fresh one per *intent* — reusing it is
 how a retry is recognised, so `uuidgen` belongs on the line that means "place
 this order", not on the retry.
 
+<!-- /Removed with -->
+
+<!-- Removed with: Catalog, Ordering -->
+
 **The product id is a seeded one**, from the table above, so the order is
 placed once Ordering has consumed that product's events: §6.6's projection
 fills `ordering.ProductPrices` from Catalog's events, and an id no Catalog
 event names answers 422 `order.products_unavailable`. That is the broker path
 working end to end, with Ordering consuming an event Catalog published under
 its own account (ADR-036).
+
+<!-- /Removed with -->
+
+<!-- Removed with: Ordering -->
 
 **No cancel call here.** A placed order answers `Results.Ok(guid)`, whose body
 is a JSON *string* with the quotes still on it, which `{id:guid}` cannot bind,
@@ -391,6 +461,10 @@ finalising. [§9.6](../../docs/backend-architecture/09-messaging.md)'s *Reading
 the saga's state* maps each state to the buyer status the BFF should be
 showing, so a difference of vocabulary is told from a difference of fact.
 
+<!-- /Removed with -->
+
+<!-- Removed with: Catalog -->
+
 **The category tree** takes `catalog:admin` to grow, which `demo` holds, and
 nothing to read; a seller places a product in it, and the listing narrows to
 it, as [ADR-298](../../docs/backend-architecture/adr/ADR-298-the-catalogue-has-one-category-tree-the-operator-keeps-and-the-listing-narrows-to-a-category-and-prices-a-kilogram-2498.md)
@@ -402,6 +476,10 @@ curl -X POST http://localhost:5000/api/v1/catalog/categories \
     -d '{"commandId":"'"$(uuidgen)"'","name":"Lighting"}'
 curl "http://localhost:5000/api/v1/catalog/products?category=<categoryId>"
 ```
+
+<!-- /Removed with -->
+
+<!-- Removed with: Ordering -->
 
 **Staff's list of every customer's orders** takes `orders:list`, which `demo`
 holds. [E.6.15](../../docs/backend-architecture/appendix-e-reference-domain.md#e615-the-staff-order-list)
@@ -421,6 +499,8 @@ packed as it is confirmed:
 ```bash
 curl http://localhost:5000/api/v1/packing/orders -H "Authorization: Bearer $TOKEN"
 ```
+
+<!-- /Removed with -->
 
 ## Walking an order
 
@@ -464,6 +544,8 @@ apply the override (§14.1):
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.infra-only.yml up -d --wait
 ```
 
+<!-- Removed with: Ordering -->
+
 To watch the saga's expiry branches by hand, add the override that cuts its
 configured waits to seconds (§14.1, ADR-128); never to a deployed release. The
 wait for a new price still ends when the order says:
@@ -471,6 +553,8 @@ wait for a new price still ends when the order says:
 ```bash
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.short-timeouts.yml up -d --wait
 ```
+
+<!-- /Removed with -->
 
 For a client suite that has to meet an expired token, add the override that
 shortens `web-app`'s access tokens to the seconds it names (§14.1); never to
@@ -482,6 +566,8 @@ lifetime. No host refuses a revoked session's token before it expires
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.short-access-token.yml up -d --wait
 ```
 
+<!-- Removed with: Ordering -->
+
 To price orders through a pricing service instead of Ordering's built-in rule,
 add the override that starts its simulator and points Ordering at it (§14.1,
 ADR-347); never to a deployed release. `up` without it goes back to the rule.
@@ -491,6 +577,10 @@ postal codes that script an answer:
 ```bash
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-pricing.yml up -d --wait
 ```
+
+<!-- /Removed with -->
+
+<!-- Removed with: Exchange -->
 
 To have Exchange read products, prices and stock from a simulated ERP and send
 it the sales, add the override that names it and starts it (§14.1, ADR-368,
@@ -502,6 +592,8 @@ how a location is handed over to it:
 ```bash
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.external-erp.yml up -d --build --wait
 ```
+
+<!-- /Removed with -->
 
 For the stress run in
 [`deploy/observability/README.md`](../observability/README.md#the-stress-run),
@@ -527,10 +619,23 @@ keys under each host's prefix, and `StressOverrideTests` in
 docker compose -f deploy/compose/docker-compose.composite.yml -f deploy/compose/docker-compose.composite.stress.yml up -d --build --wait
 ```
 
-The host process reads none of the `environment:` blocks above, so every key
-Catalog and Ordering refuse to start without, which §14.1 names, has to reach
-them another way. Same values, host names in place of service names, and the
-coordination Redis on its published port (§14.1):
+A host process reads none of the `environment:` blocks above, so every key a
+host refuses to start without, which §14.1 names, has to reach it another way.
+Same values, host names in place of service names, and the coordination Redis
+on its published port (§14.1).
+
+**`ASPNETCORE_ENVIRONMENT` opens every block that names an authority**, and
+each block stands alone rather than as a delta on another shell. No project
+here ships a `launchSettings.json`, so `dotnet run` is Production unless
+something says otherwise, and `AddJwtAuthentication` refuses a plain-HTTP
+authority outside Development (§11.3), so the host does not start. The
+container sets the same variable, which is why the Compose path never shows
+this. A migrator's block needs no authority, because its job never sees a
+token.
+
+<!-- Removed with: Catalog -->
+
+Catalog's, for one:
 
 ```bash
 export ASPNETCORE_ENVIRONMENT=Development
@@ -560,6 +665,10 @@ clash between two things that both want a port. It is named here anyway,
 because the address it names is Keycloak's and the project it names is the
 one being run, and nothing in that message says the two are related.
 
+<!-- /Removed with -->
+
+<!-- Removed with: Ordering -->
+
 Ordering is the same shape with its own key — `ConnectionStrings__Ordering`,
 never Catalog's, because `AddOrderingInfrastructure` reads its own name and
 `AddSqlServer` throws without it:
@@ -580,11 +689,7 @@ export Kestrel__Endpoints__Grpc__Url='http://localhost:8082'
 dotnet run --project src/Services/Ordering/Ordering.Api
 ```
 
-`ASPNETCORE_ENVIRONMENT` is the first line for a reason: no project here ships
-a `launchSettings.json`, so `dotnet run` is Production unless something says
-otherwise, and `AddJwtAuthentication` refuses a plain-HTTP authority outside
-Development (§11.3), so the host does not start. The container sets the same
-variable, which is why the Compose path never shows this.
+<!-- /Removed with -->
 
 The override excludes the `gateway` too, and running that one on the host takes
 one more variable: §10.2's destinations are container names, which resolve on
@@ -608,18 +713,17 @@ env 'ReverseProxy__Clusters__web-bff__Destinations__d1__Address=http://localhost
 ```
 
 **Each host-run block that has no `Kestrel:Endpoints` of its own names its
-address in `ASPNETCORE_URLS`.** None ships a `launchSettings.json`, so without
-it the gateway, Payments, the BFF and Shipping's worker all bind Kestrel's
-default `http://localhost:5000`, and the second to start fails to bind. The
-gateway keeps 5000, the port Compose publishes it on; Payments and the BFF
-take 5104 and 5200, the addresses its clusters above name; and Shipping's
-worker, which no host-run peer calls, takes 5106, which nothing else here
-publishes.
+address in `ASPNETCORE_URLS`.** Without it each of them binds Kestrel's default
+`http://localhost:5000`, and the second to start fails to bind. The gateway
+keeps 5000, the port Compose publishes it on; each host it forwards to takes
+the address its cluster above names; and a worker that no host-run peer calls
+takes a port nothing else here publishes.
 
 **A destination joins this block with the PR that builds its service**, the
-same rule the Compose file's `depends_on` follows. Ordering's line arrived with
-PR-18 and the BFF's with PR-19; without one a host-run gateway 502s the exact
-path the PR exists to stop answering 502.
+same rule the Compose file's `depends_on` follows: without one a host-run
+gateway 502s the exact path the PR exists to stop answering 502.
+
+<!-- Removed with: Privacy -->
 
 **Privacy has no line here, because it has no host-run recipe.** The
 infra-only override excludes `privacy-api`, and a host-run gateway still
@@ -627,15 +731,16 @@ forwards `/api/v1/privacy/*` to that container name, so the erasure request
 above fails at the gateway under this block: raise it against the full Compose
 stack.
 
+<!-- /Removed with -->
+
 The BFF is excluded too, and it needs more than an authority — its
 projection's database (ADR-051), which the override leaves running and the
 excluded `bff-migrator` would have migrated, so run the migrator first with
 `ConnectionStrings__BffMigrator` set to the same value and
-`DOTNET_ENVIRONMENT=Development`, as the Catalog migrator below is; the
-broker that feeds it, under the BFF's own account (ADR-036); §15.4's three
-`Identity__Client__*` rows are required of a host that calls a peer,
-`ValidateOnStart` refuses to boot without all three, and its own hop needs
-Catalog's **gRPC** port rather than its REST one:
+`DOTNET_ENVIRONMENT=Development`; the
+broker that feeds it, under the BFF's own account (ADR-036); and §15.4's three
+`Identity__Client__*` rows, which are required of a host that calls a peer and
+without all of which `ValidateOnStart` refuses to boot:
 
 ```bash
 export ASPNETCORE_ENVIRONMENT=Development
@@ -649,8 +754,11 @@ export Identity__Client__Scope='commerce-api'
 dotnet run --project src/BFF/Web.Bff
 ```
 
-**That block leaves the hop pointed at `catalog-api:8081`, which resolves on
-the Compose network and nowhere else**, so a host-run BFF answers 503 on
+<!-- Removed with: Catalog -->
+
+**That block leaves the BFF's hop pointed at `catalog-api:8081`**, Catalog's
+gRPC port rather than its REST one. The name resolves on the Compose network
+and nowhere else, so a host-run BFF answers 503 on
 `/v1/checkout/quote` until Catalog is reachable under that name. The address is
 a literal rather than a configuration key on purpose (§9.7): it is the same
 string in Compose and in Kubernetes, and §15.4's rule is that a value which
@@ -658,6 +766,10 @@ does not vary is not configuration. A `hosts` entry mapping `catalog-api` to
 `127.0.0.1` is the honest local workaround — and note that a host-run
 `Catalog.Api` does listen on 8081, because its `appsettings.json` declares both
 endpoints and that file overrides `ASPNETCORE_HTTP_PORTS`.
+
+<!-- /Removed with -->
+
+<!-- Removed with: Payments -->
 
 Payments refuses to start without its provider too, read as eagerly as the
 authority (§15.4). The override leaves `psp-simulator` running, so a host-run
@@ -676,16 +788,9 @@ export Payments__Channels__default__ApiKey='local-dev-psp'
 dotnet run --project src/Services/Payments/Payments.Api
 ```
 
-`ASPNETCORE_ENVIRONMENT` leads this block for the same reason it leads the one
-above, and the block is written to stand alone rather than as a delta on that
-shell: without it the authority on the next line is plain HTTP outside
-Development, `AddJwtAuthentication` refuses it at startup, and the host does
-not run at all. Every host here validates tokens (§11.2), so every host-run
-block that names an authority needs this line — and the migrator below does
-not, because its job never sees a token. **That is the rule and deliberately
-not a count**: this sentence said "both of them" until Ordering's block made
-three, which is the same way the compose smoke's image count went stale, one
-file over.
+<!-- /Removed with -->
+
+<!-- Removed with: Shipping -->
 
 Shipping's worker refuses to start without `Carrier__BaseUrl`,
 `Carrier__ApiKey` and `AddressSource__BaseUrl`, read as eagerly as the
@@ -725,6 +830,10 @@ at a host-run Ordering and needs no `hosts` entry. `AddressSource__BaseUrl` is
 the h2c endpoint Ordering's block above moves off Catalog's, because two host
 processes cannot hold one port.
 
+<!-- /Removed with -->
+
+<!-- Removed with: Receipts -->
+
 Receipts refuses to start without its fiscal channel, the seller its receipts
 name and how long it keeps them (§15.4, ADR-053, ADR-357). The override leaves
 `receipt-simulator` running, whose scripted answers are in
@@ -745,6 +854,10 @@ export Jurisdiction__ReceiptRetention='1021.00:00:00'
 dotnet run --project src/Services/Receipts/Receipts.Api
 ```
 
+<!-- /Removed with -->
+
+<!-- Removed with: Exchange -->
+
 Exchange needs nothing beyond the lines every host does, and calls no ERP
 until `Exchange__Mode` names one:
 
@@ -757,21 +870,27 @@ export Identity__Authority='http://localhost:8080/realms/commerce'
 dotnet run --project src/Services/Exchange/Exchange.Api
 ```
 
+<!-- /Removed with -->
+
 `Cors__Enabled` and `Ingress__Enabled` are both absent above and both default
 to off, which is the shape the flags are written for — off is a valid
 topology, on-but-unconfigured is not, and the host refuses to start in the
 second state rather than starting into it.
 
-The override excludes `catalog-migrator` as well as `catalog-api`, so the
-schema is nobody's job until it is run — on the host, under the *other*
-connection string, because §7.1 keeps the two identities apart even where the
-local login is one:
+The override excludes each migrator as well as its host, so a schema is
+nobody's job until it is run — on the host, under the *other* connection
+string, because §7.1 keeps the two identities apart even where the local login
+is one.
+
+<!-- Removed with: Catalog -->
 
 ```bash
 export ConnectionStrings__CatalogMigrator='Server=localhost;Database=Catalog;User Id=sa;Password=Local_Dev_Pa55w0rd!;TrustServerCertificate=True'
 export DOTNET_ENVIRONMENT=Development   # the job host's default is Production, where ADR-079 refuses that string
 dotnet run --project src/Services/Catalog/Catalog.Migrator
 ```
+
+<!-- /Removed with -->
 
 ## Keeping the third-party images current
 
