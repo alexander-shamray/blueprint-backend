@@ -85,7 +85,7 @@ ingress:
 
 identity:
   authority: https://id.example.com/realms/commerce
-  # A switch of its own rather than clientId's presence (§15.4).
+  # A switch of its own rather than clientId's presence (§15.3).
   clientCredentials: true
   # Removed with the last of: Catalog, Inventory
   # ValidateOnStart requires all three (§15.4), since this host calls a peer
