@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 README = "docs/protocols/README.md"
+# A mount of its mappings or the build of its Dockerfile, which a caller's address and a comment are not.
+STARTED = re.compile(r"^ +(?:- \.{1,2}/|dockerfile: deploy/compose/)([\w-]+-simulator)/", re.MULTILINE)
 PROJECT = re.compile(r'<Project Path="(tools/[\w-]+-simulator)/')
 ROW = re.compile(r"^\| .*?\]\((?P<document>[\w.-]+\.yaml)\).*\]\(\.\./\.\./(?P<simulator>deploy/compose/[\w-]+)/README\.md\)")
 
@@ -26,10 +28,9 @@ def problems(root: Path) -> list[str]:
     compose = root / "deploy" / "compose"
     started = "\n".join(path.read_text(encoding="utf-8") for path in compose_files(root))
     simulators = {path.name for path in compose.glob("*-simulator") if path.is_dir()}
-    # A mount of its mappings or a build of its Dockerfile, either of which ends the name with a slash.
     found = [
         f"deploy/compose/{name} is started by no Compose file"
-        for name in sorted(simulators) if f"/{name}/" not in started
+        for name in sorted(simulators - set(STARTED.findall(started)))
     ]
     services = set(re.findall(r"^  ([\w-]+-simulator):$", started, re.MULTILINE))
     found += [f"Compose starts {name}, and deploy/compose/{name} is not there" for name in sorted(services - simulators)]
@@ -82,6 +83,10 @@ class RefusalTests(unittest.TestCase):
     def test_each_half_left_without_the_other_is_named(self):
         for path, text, said in (
             ("deploy/compose/b-simulator/README.md", "", "b-simulator is started by no Compose file"),
+            (
+                "deploy/compose/services/a.yml",
+                "  # ../a-simulator/README.md\n      Url: http://a-simulator/\n",
+                "a-simulator is started by no Compose file"),
             ("deploy/compose/b.yml", "  c-simulator:\n", "Compose starts c-simulator"),
             ("docs/protocols/b-v1.yaml", "", "no row for b-v1.yaml"),
             (README, self.row + self.row.replace("a-v1", "d-v1"), "lists d-v1.yaml, which is not there"),
