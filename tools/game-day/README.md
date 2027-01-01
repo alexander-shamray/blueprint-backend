@@ -1,3 +1,4 @@
+<!-- Removed with: Catalog, Ordering -->
 # The game day
 
 A runbook nobody has executed is fiction. This directory **causes** a runbook's
@@ -44,7 +45,7 @@ not a failure.
 | `game_day.py` | The runner: quiet start, cause, wait, first step, restore, in that order, then the scenario's `NEXT` if it has one; `--cause` and `--restore`, the two halves apart; `--list --json`, the console's catalogue; and `--matrix`, the CI dispatch's plan |
 | `scenarios/<runbook>.py` | One runbook, named for it with `-` as `_` |
 | `runbook_coverage.py` | `NOT_ON_COMPOSE`, and the rules that hold every runbook to a script or a reason and every loaded rule to a script that causes it |
-| `test_harness.py`, `test_refused_reads.py`, `test_sustained_traffic.py`, `test_broker_queues.py`, `test_payments.py`, `test_stuck_saga.py`, `test_standalone.py`, `test_coverage.py` | The suite, run in CI by `.github/workflows/game-day.yml` |
+| `test_*.py` | The suite, run in CI by `.github/workflows/game-day.yml` |
 
 ## The shape of a script
 

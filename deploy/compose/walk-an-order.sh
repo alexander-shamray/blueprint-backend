@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# One order through a running stack as `demo`, through the gateway, watched on
-# the buyer's read until the goods have left (§14.1); README.md says when to run it.
-# Exits 0 once the BFF reports dispatched or delivered, 1 on any other end or
+# Removed with: Catalog, Inventory, Ordering, Payments, Shipping
+# One order through a running stack as `demo`, watched on the buyer's read until the goods have left (§14.1);
+# README.md says when to run it. Exits 0 once the BFF reports dispatched or delivered, 1 on any other end or
 # when the deadline passes. Needs curl and jq.
 set -euo pipefail
 

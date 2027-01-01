@@ -27,6 +27,12 @@ TREE = {
     "docs/protocols/README.md": "\n".join(["# P", "", ROW.format("zulu"), ROW.format("shared"), "", "End.", ""]),
     "tools/zulu-simulator/Zulu.csproj": "<!-- Removed with: Zulu -->\r\n<Project />\r\n",
     ".github/workflows/zulu-simulator.yml": "# Removed with: Zulu\nname: Zulu simulator\n",
+    ".github/workflows/compose.yml": "  up\n  # Removed with: Walker\n  walk\n  # /Removed with\n  down\n",
+    ".github/release-gate/two.py": "#!/usr/bin/env python3\n# Removed with: Walker\nrun()\n",
+    "deploy/compose/walk.sh": "#!/usr/bin/env bash\n# Removed with: Walker\nwalk\n",
+    "deploy/compose/stay.sh": "#!/usr/bin/env bash\necho 1\n# Removed with: Walker\n",
+    "tools/game-day/README.md": "<!-- Removed with: Walker -->\n# G\n",
+    "tools/game-day/scenarios/a.py": "",
     ".github/workflows/main-red.yml": "    workflows:\n      - CI\n      - Zulu simulator\n      - Zulu simulator 2\n",
     "Platform.slnx": '    <Project Path="tools/zulu-simulator/Zulu.csproj" />\n    <Project Path="tools/other/O.csproj" />\n',
 }
@@ -80,6 +86,12 @@ class SimulatorFilesTests(unittest.TestCase):
 
         self.assertEqual(self.lost, {"unit", "over", "block"})
         self.assertEqual(edits["deploy/compose/images/Dockerfile"], "# M\nFROM both:1 AS both\nFROM x:1\n")
+
+    def test_a_run_goes_by_the_line_under_its_shebang_and_leaves_its_step_out_of_the_workflow(self):
+        edits, gone = self.removed("Walker")
+
+        self.assertEqual(gone, ["tools/game-day", ".github/release-gate/two.py", "deploy/compose/walk.sh"])
+        self.assertEqual(edits[".github/workflows/compose.yml"], "  up\n  down\n")
 
     def test_a_service_nothing_here_belongs_to_changes_nothing(self):
         self.assertEqual(self.removed("Xray"), ({}, []))

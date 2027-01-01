@@ -524,9 +524,8 @@ the last row of the table above, the door mat, is the walk that ends
 `out_of_stock`.
 
 **Run it after `up` on a stack you mean to trust.** The Compose workflow
-checks the model, the start order and the health probes, and it places no
-order: it runs only when this tree or a host's start-up files change, so it
-would miss the service changes a walk is for. The CI half is the journey
+walks an order too, but it runs only when this tree or a host's start-up files
+change, so it misses the service changes a walk is for. The CI half is the journey
 test of `Platform.IntegrationTests`
 ([§12.1](../../docs/backend-architecture/12-test-strategy.md)): it runs in
 the integration stage's `platform` shard, which no service name selects, over

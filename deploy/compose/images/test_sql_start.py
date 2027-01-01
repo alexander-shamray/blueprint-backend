@@ -68,10 +68,11 @@ class SqlStartTests(unittest.TestCase):
                 with self.subTest(workflow=path.name, job=name):
                     self.assertEqual(problems(job), [])
 
-        # So that a search which stops reaching a job is a failure.
-        self.assertLessEqual(
-            {("compose.yml", "smoke"), ("compose.yml", "published"), ("game-day.yml", "run")},
-            starting)
+        # So that a search which stops reaching a job is a failure. The game days may be gone (ADR-460).
+        known = {("compose.yml", "smoke"), ("compose.yml", "published")}
+        if (WORKFLOWS / "game-day.yml").exists():
+            known.add(("game-day.yml", "run"))
+        self.assertLessEqual(known, starting)
 
     def test_the_workflow_that_runs_this_starts_on_a_change_to_any_workflow(self):
         text = (WORKFLOWS / "compose-images.yml").read_text(encoding="utf-8")

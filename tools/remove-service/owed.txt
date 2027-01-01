@@ -3,6 +3,4 @@
 # part that lands deletes its lines; the suite refuses a line that no file needs any longer.
 
 .github/workflows/cluster.yml | cluster run
-deploy/compose/walk-an-order.sh | game days
 tools/cluster/ | cluster run
-tools/game-day/ | game days

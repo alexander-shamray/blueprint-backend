@@ -1,3 +1,4 @@
+# Removed with: Catalog, Inventory, Ordering, Payments, Shipping
 name: Release gate
 
 # The two versions on real servers (ADR-440). pipeline-gate, in ci.yml, compares their definitions on every pull request;

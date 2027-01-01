@@ -6,8 +6,12 @@ how many back must work and who approves an exception are
 A refusal names what breaks, whose it is, and the versions to roll instead, in order.
 
 `release_gate.py` reads definitions as text, from two revisions of git, so it needs no build, no database and no
-broker. `two_versions.py` runs the two versions themselves, for what a definition does not say: *The two versions on
-real servers*, below.
+broker.
+
+<!-- Removed with: Catalog, Inventory, Ordering, Payments, Shipping -->
+`two_versions.py` runs the two versions themselves, for what a definition does not say: *The two versions on real
+servers*, below.
+<!-- /Removed with -->
 
 ## What it reads and refuses
 
@@ -85,6 +89,8 @@ releases of different services are compared in the contracts, the `.proto` files
 - **SQL written by hand is not named here.** `check` named it on the pull request that brought it.
 - **No exception counts.** Rolling across one is an operator's change outside `deploy.yml`.
 
+<!-- Removed with: Catalog, Inventory, Ordering, Payments, Shipping -->
+
 ## The two versions on real servers
 
 `two_versions.py` starts one Compose stack and walks orders through it, from the gateway to the despatch
@@ -115,6 +121,8 @@ What it does not claim:
 - **`main`'s images lag its newest push** until that push has published them. Until then an image that push named first
   cannot be pulled, which fails the run rather than passing it.
 
+<!-- /Removed with -->
+
 ## What the comparison does not claim
 
 - **SQL written by hand in a migration is not read, nor is a check constraint over a new column judged.** `check` names
@@ -139,8 +147,10 @@ What it does not claim:
 against `main` under it, and on a push against `main` before it. `deploy.yml`'s `rollout` job runs `rollout` before its
 first change to the cluster. That job has never been dispatched, since no cluster exists for it.
 
+<!-- Removed with: Catalog, Inventory, Ordering, Payments, Shipping -->
 `release-gate.yml` runs `two_versions.py` on a pull request whose paths its filter names, and it is no required check.
 It does not run on a push, since `main`'s images are by then the change's own.
+<!-- /Removed with -->
 
 - `check --base <revision>` compares `--head`, `HEAD` unless named, with the running version. It exits 1 on a refusal
   and 2 on anything it could not read, which is never a pass.
@@ -149,6 +159,9 @@ It does not run on a push, since `main`'s images are by then the change's own.
   shares the range between processes.
 - `rollout --workload <descriptor> --head <commit>` takes one `--served <descriptor>=<commit>` for each installed
   release, the one being rolled included, and a canary goes by its workload's descriptor. It exits as `check` does.
-- `two_versions.py --base <revision> --old <images>` runs the two versions. `--base` is the commit whose Compose units
-  name the running version's images, and `--old` is where they are pulled from, `{}` standing for the name. It exits 1
-  on a break, or on a stack that does not start, and 2 on a record it could not read. It leaves the stack up.
+
+<!-- Removed with: Catalog, Inventory, Ordering, Payments, Shipping -->
+`two_versions.py --base <revision> --old <images>` runs the two versions. `--base` is the commit whose Compose units
+name the running version's images, and `--old` is where they are pulled from, `{}` standing for the name. It exits 1
+on a break, or on a stack that does not start, and 2 on a record it could not read. It leaves the stack up.
+<!-- /Removed with -->
