@@ -10,6 +10,7 @@ import copy
 import importlib.util
 import json
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,28 @@ HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("check_permissions", HERE / "check_permissions.py")
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
+
+
+# A context of no service's, so the cases about a contract stand whichever services are left (ADR-459).
+PROBE = "Common.Contracts.Probe.V1:"
+PROBE_CONTRACTS = """namespace Common.Contracts.Probe.V1;
+
+public sealed record ProbePlaced : IIntegrationEvent;
+
+public sealed record ProbeDeclined : IIntegrationEvent;
+
+public sealed record ProbeRefunded : IIntegrationEvent;
+"""
+
+
+def setUpModule() -> None:
+    """Every case reads the real contracts and the probe's beside them."""
+    directory = Path(unittest.enterModuleContext(tempfile.TemporaryDirectory()))
+    contracts = directory / "Common.Contracts"
+    shutil.copytree(gate.CONTRACTS, contracts, ignore=shutil.ignore_patterns("bin", "obj"))
+    (contracts / "Probe" / "V1").mkdir(parents=True)
+    (contracts / "Probe" / "V1" / "Probes.cs").write_text(PROBE_CONTRACTS, encoding="utf-8")
+    unittest.enterModuleContext(mock.patch.object(gate, "CONTRACTS", contracts))
 
 
 def run_against(definitions: dict) -> list[str]:
@@ -145,10 +168,10 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
     def test_the_operator_on_one_peer_event_exchange(self):
         definitions = real()
         entry = permission(definitions, gate.OPERATOR)
-        entry["write"] = entry["write"] + r"|^Common\.Contracts\.Ordering\.V2:OrderPlaced$"
+        entry["write"] = entry["write"] + r"|^Common\.Contracts\.Probe\.V1:ProbePlaced$"
         failures = run_against(definitions)
         self.assertTrue(
-            any(f"{gate.OPERATOR}: write COVERS `Common.Contracts.Ordering.V2:OrderPlaced`" in f
+            any(f"{gate.OPERATOR}: write COVERS `{PROBE}ProbePlaced`" in f
                 for f in failures),
             failures)
 
@@ -185,7 +208,7 @@ class AForbiddenGrantNamedExactly(unittest.TestCase):
         finally:
             gate.TYPE_DECLARATION = original
         self.assertTrue(
-            any("`Common.Contracts.Ordering.V1:` declares no type the pattern can read" in f
+            any(f"`{PROBE}` declares no type the pattern can read" in f
                 for f in failures),
             failures)
 
@@ -237,6 +260,24 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
                     failures = self.failures_with(user, verb, lambda _: ".*")
                     self.assertTrue(any(f.startswith(f"{user}: {verb} COVERS") for f in failures), failures)
 
+    def test_a_context_nobody_declares_is_refused_in_a_group_and_a_fault_too(self):
+        user = next(name for name in (u["name"] for u in real()["users"]) if name.endswith(gate.USER_SUFFIX))
+        for verb in ("configure", "write", "read"):
+            for added in (r"Common\.Contracts\.(Gone|Probe)\.V1:", r"MassTransit:Fault--Common\.Contracts\.Gone\.V1:A--$"):
+                with self.subTest(verb=verb, added=added):
+                    failures = self.failures_with(user, verb, lambda before: f"{before}|^({added})")
+                    self.assertIn(
+                        f"{user}: {verb} names `Common.Contracts.Gone.V1:`, a context `Common.Contracts` does not "
+                        f"declare",
+                        failures)
+
+    def test_every_real_grant_is_spelled_in_names_the_check_above_reads(self):
+        for entry in real()["permissions"]:
+            if entry["user"].endswith(gate.USER_SUFFIX):
+                for verb in ("configure", "write", "read"):
+                    with self.subTest(user=entry["user"], verb=verb):
+                        self.assertIsNotNone(gate.branches(entry[verb]))
+
     def test_a_service_with_no_contracts_still_owns_its_first_version(self):
         self.assertEqual({"Common.Contracts.Notifications.V1:"}, gate.owned_contracts("notifications-svc", set()))
         self.assertEqual(
@@ -251,27 +292,27 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
         # A namespace imported by a global using leaves the type alone in the file.
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
-                "x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();\n",
+                "x.AddConsumer<IntegrationEventConsumer<ProbeDeclined>>();\n",
                 encoding="utf-8")
-            self.assertEqual({"Common.Contracts.Payments.V1:"}, gate.referenced_contexts(Path(directory), self.names()))
+            self.assertEqual({PROBE}, gate.referenced_contexts(Path(directory), self.names()))
 
     def test_a_type_argument_beside_a_nested_generic_is_read(self):
         self.assertEqual(
-            {"PaymentDeclined", "List", "int", "TState"},
-            gate.type_arguments("Consume<PaymentDeclined, List<int>>(); Saga<TState> s; if (a < b) { }"))
+            {"ProbeDeclined", "List", "int", "TState"},
+            gate.type_arguments("Consume<ProbeDeclined, List<int>>(); Saga<TState> s; if (a < b) { }"))
 
     def test_a_comparison_does_not_pair_with_a_later_generic_s_close(self):
         # Once `Event<Started>` is removed, nothing may join the `<` before it to the `>` after it.
         code = ("bool Late => Attempts < Max;\nEvent<Started> S { get; private set; }\n"
-                "enum Reason { Late, PaymentDeclined, Other }\nbool Due => D > 0;\n")
+                "enum Reason { Late, ProbeDeclined, Other }\nbool Due => D > 0;\n")
         self.assertEqual({"Started"}, gate.type_arguments(code))
 
     def test_a_name_outside_a_type_argument_is_not_a_consumer(self):
         # Saga state carrying a flag spelt like an event is not a subscription to that event's context.
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "State.cs").write_text(
-                "public bool PaymentDeclined { get; set; }\n"
-                "CompositeEvent(() => Ready, x => x.Flags, PaymentDeclined, PaymentRefunded);\n",
+                "public bool ProbeDeclined { get; set; }\n"
+                "CompositeEvent(() => Ready, x => x.Flags, ProbeDeclined, ProbeRefunded);\n",
                 encoding="utf-8")
             self.assertEqual(set(), gate.referenced_contexts(Path(directory), self.names()))
 
@@ -286,11 +327,11 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
     def test_the_types_consumed_are_the_type_arguments_one_context_declares(self):
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "Consumers.cs").write_text(
-                "x.AddConsumer<IntegrationEventConsumer<PaymentDeclined>>();\n"
-                "// IntegrationEventConsumer<PaymentRefunded> is not consumed here.\n",
+                "x.AddConsumer<IntegrationEventConsumer<ProbeDeclined>>();\n"
+                "// IntegrationEventConsumer<ProbeRefunded> is not consumed here.\n",
                 encoding="utf-8")
             self.assertEqual(
-                {("Common.Contracts.Payments.V1:", "PaymentDeclined")},
+                {(PROBE, "ProbeDeclined")},
                 gate.consumed_types(Path(directory), self.names(), set()))
 
     def test_a_type_named_through_an_alias_is_consumed(self):
@@ -940,8 +981,8 @@ class TheDeadLetterOperator(unittest.TestCase):
         self.assertTrue(any(f"read COVERS `{self.live}`, a live queue" in f for f in failures), failures)
 
     def test_a_write_on_a_context_s_contracts_is_refused(self):
-        failures = self.operator_failures(self.widen("write", "^Common\\.Contracts\\.Ordering"))
-        self.assertTrue(any("write COVERS `Common.Contracts.Ordering.V1:Anything`" in f for f in failures), failures)
+        failures = self.operator_failures(self.widen("write", "^Common\\.Contracts\\.Probe"))
+        self.assertTrue(any(f"write COVERS `{PROBE}Anything`" in f for f in failures), failures)
 
     def test_a_write_on_the_default_exchange_is_refused(self):
         failures = self.operator_failures(self.widen("write", "^amq\\."))
@@ -1029,9 +1070,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
 
     EXAMPLE = "outside-service.json"
     HELD_AS = "OUTSIDE_EXAMPLE"
-    ORDERING = r"Common\.Contracts\.Ordering\.V1:"
-    EVENTS = r"Common\.Contracts\.Ordering\.V2:"
-    CONFIRMED = "Common.Contracts.Ordering.V2:OrderConfirmed"
+    EVENTS = r"Common\.Contracts\.Probe\.V1:"
 
     def grant(self, configure: str, write: str, read: str) -> dict:
         """The example under a grant of its own, each verb the alternatives beside the queues and the faults."""
@@ -1061,7 +1100,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         own = r"|Loyalty\."
         interface = "|Common\\.Contracts:IIntegrationEvent$"
         cases = {
-            "consumes one event": self.consumer(f"{self.EVENTS}OrderPlaced"),
+            "consumes one event": self.consumer(f"{self.EVENTS}ProbePlaced"),
             "publishes its own": self.grant(own + interface, own + interface, own + r"|MassTransit:Fault--Loyalty\."),
             "only its queues": self.grant("", "", ""),
         }
@@ -1070,7 +1109,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
                 self.assertEqual([], self.judge(definitions))
 
     def test_no_platform_event_is_its_to_publish(self):
-        for event in (self.CONFIRMED, "Common.Contracts.Ordering.V2:OrderPlaced"):
+        for event in (f"{PROBE}ProbePlaced", f"{PROBE}ProbeDeclined"):
             with self.subTest(event):
                 self.assertEqual(
                     [f"{self.USER}: write COVERS `{event}`, which nothing the grant is for takes"],
@@ -1079,8 +1118,8 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
     def test_a_name_no_probe_reaches(self):
         # A misspelt event, one the platform no longer declares, and another outside service's message named exactly.
         cases = [
-            ("read", f"^{self.ORDERING}OrderConfirmd$", "OrderConfirmd"),
-            ("configure", r"^Common\.Contracts\.Ordering\.V9:OrderConfirmed$", "V9"),
+            ("read", f"^{self.EVENTS}ProbePlacd$", "ProbePlacd"),
+            ("configure", r"^Common\.Contracts\.Probe\.V9:ProbePlaced$", "V9"),
             ("write", r"^Rewards\.Contracts\.V1:PointsEarned$", "Rewards"),
         ]
         for verb, alternative, word in cases:
@@ -1219,7 +1258,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
 
     def test_a_grant_that_writes_nothing_of_its_own_is_asked_to_publish_nothing(self):
         interface = "|Common\\.Contracts:IIntegrationEvent$"
-        reader = self.consumer(f"{self.EVENTS}OrderPlaced")
+        reader = self.consumer(f"{self.EVENTS}ProbePlaced")
         entry = permission(reader, self.USER)
         entry["configure"] = entry["configure"][:-1] + interface + ")"
         self.assertEqual(
@@ -1236,7 +1275,7 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         self.assertTrue(any("are both under `Field1.`" in f for f in failures), failures)
 
     def test_a_consumer_is_judged_without_privacy(self):
-        consumer = self.consumer(f"{self.EVENTS}OrderPlaced")
+        consumer = self.consumer(f"{self.EVENTS}ProbePlaced")
         with tempfile.TemporaryDirectory() as directory:
             left = Path(directory) / self.EXAMPLE
             left.write_text(json.dumps(consumer), encoding="utf-8")
@@ -1257,6 +1296,17 @@ class AServiceOutsideThePlatform(OutsideThePlatform):
         with mock.patch.object(gate, "INTERFACE_EXCHANGE", "Common.Contracts:INothingImplementsThis"):
             failures = self.judge()
         self.assertTrue(any("found no integration event" in f for f in failures), failures)
+
+    def test_a_platform_with_no_context_is_asked_for_none(self):
+        # The namespaces' floor and the events' both, which a pattern that reads nothing still meets above and below.
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(gate, "CONTRACTS", Path(directory)):
+            failures = self.judge()
+        self.assertFalse(any("Common.Contracts: found no" in f for f in failures), failures)
+
+    def test_namespaces_that_could_not_be_read_are_refused(self):
+        with mock.patch.object(gate, "contract_prefixes", lambda: set()):
+            failures = self.judge()
+        self.assertTrue(any("found no versioned namespaces" in f for f in failures), failures)
 
 
 if __name__ == "__main__":
