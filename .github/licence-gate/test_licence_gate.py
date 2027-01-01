@@ -140,7 +140,8 @@ class ScanProjects(unittest.TestCase):
         self.assertIn(
             (licence_gate.REPO_ROOT / "src" / "BFF" / "Web.Bff" / "Web.Bff.csproj").as_posix(),
             found)
-        self.assertGreater(len(found), 30)
+        # With every service removed it is still 28.
+        self.assertGreater(len(found), 20)
 
     def test_the_scan_reaches_the_files_that_import_into_every_project(self):
         """The other half of the subject, and the one a csproj glob misses. A
@@ -774,6 +775,14 @@ class RealRepository(unittest.TestCase):
         published, findings = licence_gate.published_projects(licence_gate.REPO_ROOT)
         self.assertEqual(findings, [])
         self.assertEqual([project for project, _ in published if not (licence_gate.REPO_ROOT / project).is_file()], [])
+
+    def test_a_dockerfile_the_scaffold_renders_from_publishes_nothing_here(self):
+        # Its projects are the rendered service's, and the one it is a copy of may have been removed (ADR-446).
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, project in (("Dockerfile.tmpl", "src/Gone.csproj"), ("Dockerfile", "src/Here.csproj")):
+                (root / name).write_text(f"RUN dotnet publish {project} -c Release\n", encoding="utf-8")
+            self.assertEqual(licence_gate.published_projects(root), ([("src/Here.csproj", ())], []))
 
     def test_the_repository_passes_its_own_gate(self):
         self.assertEqual(licence_gate.main([]), 0)

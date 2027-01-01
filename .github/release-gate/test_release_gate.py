@@ -971,11 +971,15 @@ class CoverageTests(unittest.TestCase):
         for unit in units:
             with self.subTest(unit):
                 self.assertTrue(any(path.startswith(f"{unit}/") for path in self.head.blobs))
+        # What a removed service left for the peers that still compile it is in no unit (ADR-443, ADR-459).
+        contracts = "src/BuildingBlocks/Common.Contracts"
         for path in (*self.head.paths(gate.SNAPSHOT), *self.head.paths(gate.PROTO)):
             with self.subTest(path):
-                self.assertTrue(any(path.startswith(f"{unit}/") for unit in units))
+                self.assertTrue(any(path.startswith(f"{unit}/") for unit in (*units, f"{contracts}/Protos")))
         names = {unit.rpartition("/")[2] for unit in units}
-        self.assertLessEqual({path.split("/")[-2] for path in self.head.paths(gate.SHAPES)}, names)
+        kept = {found[1] for path in self.head.blobs if (found := re.match(rf"{contracts}/(\w+)/V\d", path))} - {
+            path.split("/")[2] for path in self.head.blobs if path.startswith("src/Services/")}
+        self.assertLessEqual({path.split("/")[-2] for path in self.head.paths(gate.SHAPES)}, names | kept)
         self.assertLessEqual({path.split("/")[1].partition(".")[0] for path in self.head.paths(gate.OPENAPI)}, names)
 
     def test_every_proto_a_project_compiles_and_every_contract_is_found_in_an_image(self) -> None:
@@ -1024,22 +1028,25 @@ class CoverageTests(unittest.TestCase):
                 self.assertEqual(told, len(gate.STORED.findall(gate.without_comments(source))))
 
     def test_every_proto_and_every_contract_record_yields_names(self) -> None:
+        # A platform with every service removed has neither (ADR-459), so each is compared with what the tree holds.
         protos = self.head.read(self.head.paths(gate.PROTO))
-        self.assertTrue(protos)
+        records = self.head.read(self.head.paths(gate.SHAPES))
+        self.assertEqual(set(protos), {path for path in self.head.blobs if path.endswith(".proto")})
+        self.assertEqual(set(records), {path for path in self.head.blobs if path.endswith("/contract-shapes.json")})
         for path, source in protos.items():
             with self.subTest(path):
                 self.assertEqual(
                     len(re.findall(r"^\s*rpc ", source, re.MULTILINE)),
                     sum(" -> " in what for what in gate.proto(source).values()))
-        self.assertTrue(gate.shapes(self.head.read(self.head.paths(gate.SHAPES))))
+        self.assertEqual(bool(gate.shapes(records)), bool(records))
 
     def test_every_host_that_serves_a_document_records_it_and_every_record_is_read_whole(self) -> None:
         serving = {path.split("/")[-2] for path, source in self.head.read(self.head.paths(gate.SOURCE)).items()
                    if ".MapOpenApi()" in gate.without_comments(source)}
         records = self.head.read(self.head.paths(gate.OPENAPI))
-        self.assertTrue(serving)
+        self.assertEqual(set(records), {path for path in self.head.blobs if path.endswith("/openapi.json")})
         self.assertEqual({f"tests/{host}.Tests/openapi.json" for host in serving}, set(records))
-        self.assertTrue(any(gate.Http.operations(json.loads(text)) for text in records.values()))
+        self.assertEqual(any(gate.Http.operations(json.loads(text)) for text in records.values()), bool(records))
         for path, text in records.items():
             with self.subTest(path):
                 document = json.loads(text)

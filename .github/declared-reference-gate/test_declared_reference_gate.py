@@ -270,7 +270,9 @@ class ThisRepository(unittest.TestCase):
             path for path in (element.get("Path", "").replace("\\", "/") for element in solution.iter("Project"))
             if path.startswith(f"{gate.SERVICES}/"))
 
-        self.assertTrue(listed, "Platform.slnx lists no service project")
+        # `.gitkeep` alone says every service was removed (ADR-447), and then there is none to list.
+        emptied = [path.name for path in (gate.REPO_ROOT / gate.SERVICES).iterdir()] == [".gitkeep"]
+        self.assertEqual(bool(listed), not emptied, "Platform.slnx and src/Services disagree on whether one is left")
         self.assertEqual(gate.find_projects(gate.REPO_ROOT), listed)
         self.assertEqual([path for path in listed if gate.layer_of(path) is None], [])
 

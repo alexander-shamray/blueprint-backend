@@ -18,7 +18,8 @@ class TheShippedCSharp(unittest.TestCase):
             capture_output=True,
             check=True).stdout
         paths = [p for p in listed.decode("utf-8").split("\0") if p]
-        self.assertGreater(len(paths), 1000)
+        # The listing read the tree: with every service removed it still holds some six hundred.
+        self.assertGreater(len(paths), 400)
         wide = []
         for path in paths:
             text = (ROOT / path).read_text(encoding="utf-8-sig")

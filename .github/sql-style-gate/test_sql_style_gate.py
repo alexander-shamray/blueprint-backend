@@ -212,7 +212,8 @@ class TheRealTree(unittest.TestCase):
             data = b"" if skipped else (gate.REPO_ROOT / path).read_bytes()
             if b"JOIN" in data and b"\0" not in data:
                 holding.append(path)
-        self.assertGreater(len(holding), 20)
+        # With every service removed it is still 19.
+        self.assertGreater(len(holding), 10)
         self.assertEqual(sorted(set(holding) - set(self.result.read)), [])
 
     def test_raw_string_literals_and_sql_fences_are_judged(self) -> None:
@@ -222,7 +223,7 @@ class TheRealTree(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         sites = (
             *found,
-            "tests/Platform.IntegrationTests/Journey/PersonalDataScan.cs",
+            "tests/Common.TestSupport/ServiceFixture.cs",
             "docs/backend-architecture/09-messaging.md",
             "docs/backend-architecture/06-cqrs.md")
         for site in sites:
