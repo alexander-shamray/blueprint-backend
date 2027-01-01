@@ -30,6 +30,7 @@ src/BuildingBlocks/ | the broker's exchange, StackExchange.Redis, the assistant'
 src/Composite/ | StackExchange.Redis and Interlocked.CompareExchange
 tests/Common. | fixtures under a sample name, and the broker's exchange
 tests/Keycloak.PhoneSignIn.Tests/ | a token exchange, which is no service
+tests/Platform.Composite.Tests/ | an empty hook a service's file would fill, SQL's own word, and comments
 tests/Web.Bff.Tests/ | an empty hook a service's file would fill, the assistant's catalogue, and comments
 tools/ci-cost/ | the suite's made-up package names
 tools/dead-letters/ | a queue as the example, and the suite's own broker held in memory

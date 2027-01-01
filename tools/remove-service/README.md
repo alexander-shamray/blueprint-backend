@@ -274,7 +274,8 @@ its host never presents. With
 `--tools` it runs the scaffold's suite and this tool's `test_remove_service.py`, which have to refuse a composite host
 whose last row ends in a comma. With `--containers` it runs, over
 a real broker and a real Redis, the suites of the accounts §14.1's files declare, which have to refuse a Redis user
-granted everything and a broker grant cut too far.
+granted everything and a broker grant cut too far, and the composite host's `CompositeHostTests`, which have to refuse a
+database that the Compose form gives a host and nothing migrates.
 
 `cases.py` prints what CI's `removal-build` job removes, one case a job: each
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
