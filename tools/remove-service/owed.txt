@@ -2,9 +2,7 @@
 # `<path> | <the part that will>` a line, in the form of on-purpose.txt. ADR-447 and ADR-448 name the parts. The
 # part that lands deletes its lines; the suite refuses a line that no file needs any longer.
 
-.github/secret-scan/allowed/ | with the file each entry is for
 .github/workflows/cluster.yml | cluster run
-deploy/compose/README.md | the README of Compose
 deploy/compose/keycloak/ | BFF
 deploy/compose/rabbitmq/definitions.json | BFF
 deploy/compose/rabbitmq/test_check_permissions.py | contracts

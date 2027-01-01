@@ -176,7 +176,13 @@ covers it.
   are left. The export is written out again as JSON, which puts its few one-line lists on a line each.
 - **The lists that repeat the realm follow it**: the table of logins in Compose's README, and the clients, roles and
   grants that `RealmImportTests`, `RealmClientTests` and
-  `KeycloakIdentityTests` name a line each. The README's prose about a role stays.
+  `KeycloakIdentityTests` name a line each.
+- **Compose's README loses the blocks that are the service's**: its recipe for a run on the host, its calls and what
+  is said of its permissions. A block opens with `<!-- Removed with: Payments -->` on a line of its own, which names
+  services as a file's first line does, and closes with `<!-- /Removed with -->`. One that opens with `Removed with the
+  last of:` stays until none of them is left, as the table of seeded products does for Catalog's and Inventory's
+  seeders. The gateway's recipe loses its line for the service's cluster. Blocks do not nest, and one never closed is
+  refused. The README stays one file because chapters, runbooks and the seeders' tests cite it by path and heading.
 - **The object store loses the account named as the service is**, with each policy no other account names, its line of
   `init.txt`, its pair in `store_check.py` and the secrets the workflow and the check's
   README name. The store then has the BFF's pair alone.

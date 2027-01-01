@@ -5,12 +5,13 @@
 
 .claude/ | the harness's commands and suites use a service as an example
 .gitattributes | a comment on the template that Catalog leaves
-.github/ | a gate's comments, and the trees its suite makes up under a sample name
+.github/ | a gate's comments, its suite's made-up trees, and the secret scan's entries for a document that stays
 CLAUDE.md | the example of a migration command
 Directory.Packages.props | StackExchange.Redis, and a comment
 deploy/canary/fixtures/ | what two tools printed of a published image, kept as they printed it
 deploy/canary/test_canary.py | the image those fixtures name
 deploy/canary/test_release_inputs.py | the image those fixtures name
+deploy/compose/README.md | the command that lists the broker's exchanges, and a permission of the BFF's
 deploy/compose/infrastructure.yml | the broker's exchange
 deploy/compose/rabbitmq/ | the broker's exchange, comments, an event as the example, and two queues that may be gone
 deploy/keycloak/ | the gate asks for a worker's client while its host is in the tree, and its suite makes up realms

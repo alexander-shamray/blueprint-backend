@@ -51,6 +51,9 @@ STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
 BROKER_ACCOUNTS = f"{BROKER}/definitions.json"
+RECIPES = "deploy/compose/README.md"
+SCAN = ".github/secret-scan/secret_scan.py"
+SCAN_ENTRIES = ".github/secret-scan/allowed/deploy.txt"
 PLANTED_RULE = b"""
       - alert: Planted
         expr: planted_refused_total > 0
@@ -245,6 +248,18 @@ def a_grant_cut_too_far(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-', b"planted-")
 
 
+def a_recipe_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A host-run recipe with no entry in the allow-list, as a cut that took the entry alone would leave."""
+    recipe = b"\nexport ConnectionStrings__RabbitMq='amqp://planted-svc:" + b"local-dev-planted@localhost:5672'"
+    return written_after(root, RECIPES, b"```bash", recipe)
+
+
+def an_entry_for_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
+    """An entry whose literal is gone, as a cut that took the recipe alone would leave."""
+    entry = f"{RECIPES} | credential-assignment | 000000000000 | A recipe that is gone, kept by nobody.\n".encode()
+    return written_after(root, SCAN_ENTRIES, b"# covers: deploy/\n", entry)
+
+
 @contextlib.contextmanager
 def a_broker_account_of_nobody(root: Path) -> Iterator[None]:
     """A broker account whose service is gone, as a cut that forgot the account would leave."""
@@ -297,6 +312,8 @@ GATES = (
     Gate((f"{BROKER}/check_permissions.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
     Gate((f"{BROKER}/check_permissions.py",), a_grant_cut_too_far, "bff-svc: configure does not cover"),
     Gate((f"{BROKER}/run_suite.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
+    Gate((SCAN,), a_recipe_of_nobody, f"{RECIPES}:"),
+    Gate((SCAN,), an_entry_for_nothing, f"`{RECIPES}` no longer matches"),
     Gate((CANARY, "check"), a_release_of_nothing, "workloads.planted-api.chart is 'planted', which is not a chart"),
     Gate(
         ("-m", "unittest", "discover", "-s", "deploy/compose/images"),
