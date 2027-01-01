@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -63,6 +64,7 @@ class Fixture(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.owed = self.root / "owed.txt"
         self.outside = self.root / "outside.txt"
+        self.removed = self.root / "removed.txt"
         self.write(str(messaging_gate.TABLE_FILE), TABLE_TEXT)
         for path, text in FILES.items():
             self.write(path, text)
@@ -79,7 +81,7 @@ class Fixture(unittest.TestCase):
         target.write_text(text.replace(old, new), encoding="utf-8")
 
     def check(self) -> list[str]:
-        return messaging_gate.check(self.root, self.owed, self.outside)
+        return messaging_gate.check(self.root, self.owed, self.outside, self.removed)
 
 
 class TableAgainstCode(Fixture):
@@ -338,6 +340,41 @@ class Closure(Fixture):
             self.write(path, "")
 
 
+class Removed(Fixture):
+    """ADR-452: a service tools/remove-service took out keeps its row, and a line says so."""
+
+    def remove(self, service: str) -> None:
+        shutil.rmtree(self.root / "src/Services" / service)
+
+    def test_a_row_without_its_host_passes_on_a_line_and_on_no_other(self) -> None:
+        self.remove("Inventory")
+        said = "§3.2's Inventory row names no host under src/Services or src/BFF"
+        self.assertEqual(self.check(), [said])
+
+        self.removed.write_text("# a comment\nInventory\n", encoding="utf-8")
+        self.assertEqual(self.check(), [])
+
+    def test_a_line_for_a_host_that_is_there_or_for_a_row_that_is_not_is_refused(self) -> None:
+        self.removed.write_text("Catalog\nLoyalty\n", encoding="utf-8")
+
+        self.assertEqual(
+            self.check(),
+            [f"removed.txt says {name} is gone with its row still in §3.2, and it is not so: delete the line"
+             for name in ("Catalog", "Loyalty")])
+
+    def test_what_the_services_left_say_is_still_compared(self) -> None:
+        self.remove("Inventory")
+        self.removed.write_text("Inventory\n", encoding="utf-8")
+        self.write("src/BFF/Web.Bff/Messaging/DependencyInjection.cs", "")
+
+        self.assertEqual(self.check(), ["§3.2's Web.Bff row consumes OrderPlaced and the code does not"])
+
+    def test_a_malformed_line_is_refused(self) -> None:
+        self.removed.write_text("Inventory ADR-452\n", encoding="utf-8")
+
+        self.assertIn("removed.txt:1 is not `<service>`", self.check()[0])
+
+
 class Parser(Fixture):
     def test_no_table_fails_rather_than_passing_empty(self) -> None:
         self.write(str(messaging_gate.TABLE_FILE), "### E.1.1 §3.2: the service responsibilities table\n\nNo table.\n")
@@ -366,7 +403,8 @@ class ThisRepository(unittest.TestCase):
         table = messaging_gate.read_table((messaging_gate.ROOT / messaging_gate.TABLE_FILE).read_text(encoding="utf-8"))
 
         self.assertIn("Web.Bff", hosts)
-        self.assertEqual(hosts, set(table))
+        removed, _ = messaging_gate.read_removed(messaging_gate.REMOVED)
+        self.assertEqual(hosts, set(table) - removed)
 
     def test_every_row_reads_something_from_the_code(self) -> None:
         # A reader that silently found nothing would pass every comparison over a row that states nothing.

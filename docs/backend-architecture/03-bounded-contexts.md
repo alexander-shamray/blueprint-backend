@@ -76,6 +76,8 @@ what its host's code publishes, consumes and accepts, bar a name the gate's
 `owed.txt` lists as owed: stated in the table and not built yet, and an event
 its `outside.txt` lists as consumed by an adopter's service and no row
 ([ADR-276](adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)).
+The row of a service that `tools/remove-service` took out is held to no code while the gate's `removed.txt` lists it
+([ADR-452](adr/ADR-452-the-messaging-gate-excuses-the-row-of-a-removed-service-3032-amending-adr-447.md)).
 
 Concretely, in the reference domain ([E.1.1](appendix-e-reference-domain.md#e11-32-the-service-responsibilities-table)), every command
 Ordering's `OrderFulfilmentSaga` sends lands on the queue of the service that
