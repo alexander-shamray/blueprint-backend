@@ -29,7 +29,6 @@ public class WriteEndpointRuleTests(BffFactory factory) : IClassFixture<BffFacto
                 [
                     "DeleteAddressBookEntry",
                     "DeleteSavedAddress",
-                    "IssueProductImageUpload",
                     "PutAddressBookEntry",
                     "PutSavedAddress",
                     .. HostParts.All.Writes

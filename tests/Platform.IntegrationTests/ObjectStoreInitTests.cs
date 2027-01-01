@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using Common.TestSupport;
 using DotNet.Testcontainers.Containers;
 using Shouldly;

@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
-using Web.Bff.ProductImages;
 
 namespace Web.Bff.Tests;
 
@@ -30,11 +29,6 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
     /// <summary>A broker that does not resolve and carries no credential; the bus's start does not wait.</summary>
     public const string UnreachableBroker = "amqp://bff-rabbit.invalid:5672";
-
-    /// <summary>The store a client would be told to <c>PUT</c> to; <c>.invalid</c> never resolves.</summary>
-    public const string StoreEndpoint = "https://store.invalid:9000";
-
-    public const string StoreBucket = "product-images";
 
     /// <summary>Keeps §9.7's deadlines over a stub, for the test that is about one of them.</summary>
     /// <remarks>Otherwise a stub a loaded machine starves is retried or given up on (§9.7).</remarks>
@@ -73,16 +67,17 @@ public partial class BffFactory : WebApplicationFactory<Program>
         }
     }
 
-    /// <summary>ADR-106's store, which the host validates at start (§15.4).</summary>
-    protected static IEnumerable<KeyValuePair<string, string?>> StoreSettings =>
-    [
-        new($"{ObjectStoreOptions.SectionName}:Endpoint", StoreEndpoint),
-        new($"{ObjectStoreOptions.SectionName}:Bucket", StoreBucket),
-        new($"{ObjectStoreOptions.SectionName}:Region", "us-east-1"),
-        new($"{ObjectStoreOptions.SectionName}:AccessKey", "not-a-real-key"),
-        new($"{ObjectStoreOptions.SectionName}:SecretKey", "not-a-real-secret"),
-        new($"{ObjectStoreOptions.SectionName}:PathStyle", "true")
-    ];
+    /// <summary>ADR-106's store, which the host validates at start (§15.4) where it signs an upload.</summary>
+    internal static List<KeyValuePair<string, string?>> StoreSettings
+    {
+        get
+        {
+            List<KeyValuePair<string, string?>> settings = [];
+            AddStoreSettings(settings);
+
+            return settings;
+        }
+    }
 
     /// <summary>Held, so a host that refuses to start says why.</summary>
     protected override IHost CreateHost(IHostBuilder builder) => HeldStart.Create(builder);
@@ -121,6 +116,8 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
     // Each in the file named after its service, which tools/remove-service deletes with it (ADR-454).
     static partial void AddNotificationsSettings(List<KeyValuePair<string, string?>> settings);
+
+    static partial void AddStoreSettings(List<KeyValuePair<string, string?>> settings);
 
     partial void PointAtCatalog(IServiceCollection services, ref bool stubbed);
 

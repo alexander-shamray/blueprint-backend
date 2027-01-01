@@ -5,7 +5,6 @@ using Web.Bff.Addresses;
 using Web.Bff.Assistant;
 using Web.Bff.Endpoints;
 using Web.Bff.Messaging;
-using Web.Bff.ProductImages;
 
 if (args is [HealthProbe.Argument]) Environment.Exit(await HealthProbe.RunAsync());   // §14.1's healthcheck
 
@@ -61,13 +60,7 @@ public partial class Program
 
         AddNotifications(builder.Services);
 
-        // E.6.11's upload: the store it signs for, and the permission that gates it (§11.4).
-        if (!assistantOnly)
-            builder.Services.AddProductImageUploads();
-
-        builder.Services
-            .AddAuthorizationBuilder()
-            .AddPolicy(BffPermissions.CatalogWrite, p => p.RequirePermission(BffPermissions.CatalogWrite));
+        AddUploads(builder.Services, assistantOnly);
 
         // ADR-151's assistant: off unless Assistant:Provider names one, then a per-customer limit on what
         // starts work.
@@ -100,7 +93,7 @@ public partial class Program
             MapCatalog(app);
             MapOrders(app);
             app.MapSavedAddressEndpoints();   // E.6.12 — ADR-272's address book, no hop
-            app.MapProductImageEndpoints();   // E.6.11 — signs a URL locally, no hop
+            MapUploads(app);
             MapNotifications(app);
         }
 
@@ -124,9 +117,13 @@ public partial class Program
 
     static partial void AddOrders(IServiceCollection services, bool assistantOnly);
 
+    static partial void AddUploads(IServiceCollection services, bool assistantOnly);
+
     static partial void MapCatalog(WebApplication app);
 
     static partial void MapNotifications(WebApplication app);
 
     static partial void MapOrders(WebApplication app);
+
+    static partial void MapUploads(WebApplication app);
 }

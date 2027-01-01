@@ -3,7 +3,6 @@ using Common.TestSupport;
 using Common.Web;
 using Microsoft.Extensions.Options;
 using Shouldly;
-using Web.Bff.ProductImages;
 using Xunit;
 
 namespace Web.Bff.Tests;
@@ -13,22 +12,6 @@ public partial class OptionsValidationTests
 {
     /// <summary>A field, since CA1861 is an error under ADR-019.</summary>
     private static readonly string[] Members = ["ClientId", "ClientSecret", "Scope"];
-
-    /// <summary>ADR-106's store is a start-time requirement too: a host that cannot sign must not boot.</summary>
-    [Theory]
-    [InlineData("Endpoint")]
-    [InlineData("Bucket")]
-    [InlineData("Region")]
-    [InlineData("AccessKey")]
-    [InlineData("SecretKey")]
-    public void The_host_refuses_to_start_without_each_store_value_and_names_it(string member)
-    {
-        OptionsValidationException refusal =
-            Refusal(ObjectStoreOptions.SectionName, member).ShouldBeOfType<OptionsValidationException>();
-
-        refusal.OptionsType.ShouldBe(typeof(ObjectStoreOptions));
-        refusal.Message.ShouldContain(member);
-    }
 
     private static Exception Refusal(string section, string member) =>
         Refusal(() => new MissingSettingFactory($"{section}:{member}"));

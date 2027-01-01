@@ -5,7 +5,7 @@ internal sealed partial class HostParts
 {
     static partial void AddCatalog(HostParts parts)
     {
-        parts.Writes.Add("Quote");
+        parts.Writes.AddRange(["Quote", "IssueProductImageUpload"]);
         parts.Clients.AddRange(["PricingClient", "ProductTools"]);
         parts.Hops.Add(PricingHop.ResilienceOptionsName);
     }

@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using System.ComponentModel.DataAnnotations;
 
 namespace Web.Bff.ProductImages;
