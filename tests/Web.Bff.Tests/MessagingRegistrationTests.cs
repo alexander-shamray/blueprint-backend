@@ -1,4 +1,3 @@
-using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Messaging;
 using MassTransit;
 using MassTransit.Testing;
@@ -15,10 +14,6 @@ namespace Web.Bff.Tests;
 /// <summary>The production helper composes under the in-memory transport the harness swaps in.</summary>
 public sealed partial class MessagingRegistrationTests
 {
-    /// <summary>§11.7's erasure request, which every holder consumes (ADR-092), and Privacy's close of it (ADR-139);
-    /// neither is a projection event.</summary>
-    private static readonly Type[] Erasure = [typeof(PersonalDataDeleteRequested), typeof(PersonalDataDeleteClosed)];
-
     private static readonly TimeSpan HarnessInactivityTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan HarnessTestTimeout = TimeSpan.FromSeconds(60);
@@ -29,6 +24,18 @@ public sealed partial class MessagingRegistrationTests
                 ? []
                 : [new KeyValuePair<string, string?>("ConnectionStrings:RabbitMq", rabbitConnectionString)])
             .Build();
+
+    /// <summary>The BFF's row in §3.2's Consumes column, as each part of the host adds to it.</summary>
+    internal static List<Type> Row()
+    {
+        List<Type> row = [];
+        AddErasureEvents(row);
+        AddOrderEvents(row);
+
+        return row;
+    }
+
+    static partial void AddErasureEvents(List<Type> events);
 
     static partial void AddOrderEvents(List<Type> events);
 
@@ -96,11 +103,8 @@ public sealed partial class MessagingRegistrationTests
     public void Every_event_in_the_bff_row_is_registered()
     {
         // Registered only; the binding is a separate claim, provable only against a real queue.
-        List<Type> row = [.. Erasure];
-        AddOrderEvents(row);
-
         RegisteredEvents().ShouldBe(
-            row,
+            Row(),
             ignoreOrder: true,
             "an event in the BFF's Consumes cell has no AddConsumer, or a consumer is bound by no test");
     }

@@ -44,8 +44,11 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
     [Fact]
     public void The_rule_above_is_looking_at_this_hosts_consumers_and_clients()
     {
-        // The floor: an offender list is as green over an empty composition.
-        ConsumerCallRule.Consumers(factory.Composition, Host).ShouldNotBeEmpty();
+        // The floor: an offender list is as green over an empty composition. Each event by its type, since a tree
+        // without Ordering and Privacy consumes none.
+        ConsumerCallRule.Consumers(factory.Composition, Host)
+            .Select(consumer => consumer.GenericTypeArguments.Single())
+            .ShouldBe(MessagingRegistrationTests.Row(), ignoreOrder: true);
 
         // Named, so a client this host gains is seen here before a consumer can reach it.
         Names(ConsumerCallRule.Clients(factory.Composition, Host)).ShouldBe(
