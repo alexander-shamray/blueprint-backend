@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant;
@@ -41,7 +42,7 @@ public sealed class CustomerProductToolTests : IAsyncLifetime
         await _catalog.DisposeAsync();
     }
 
-    private CustomerReadTools Tools => _factory.Services.GetRequiredService<CustomerReadTools>();
+    private ProductTools Tools => _factory.Services.GetRequiredService<ProductTools>();
 
     [Fact]
     public async Task A_product_sold_in_the_currency_answers_its_name_and_price()
@@ -109,7 +110,7 @@ public sealed class CustomerProductToolTests : IAsyncLifetime
     public async Task An_input_that_is_not_an_id_and_a_code_is_refused_before_any_call()
     {
         ToolOutcome noId = await Tools.InvokeAsync(
-            CustomerReadTools.GetProduct,
+            ProductTools.GetProduct,
             new JsonObject { ["product_id"] = "chair", ["currency"] = "GBP" },
             Context,
             Ct);
@@ -122,7 +123,7 @@ public sealed class CustomerProductToolTests : IAsyncLifetime
 
     private async Task<ToolOutcome> GetProductAsync(Guid product, string currency) =>
         await Tools.InvokeAsync(
-            CustomerReadTools.GetProduct,
+            ProductTools.GetProduct,
             new JsonObject { ["product_id"] = product.ToString(), ["currency"] = currency },
             Context,
             Ct);

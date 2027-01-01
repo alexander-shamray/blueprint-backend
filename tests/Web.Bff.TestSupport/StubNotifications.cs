@@ -17,7 +17,7 @@ using PreferencesGrpc = Notifications.Preferences.V1.Preferences;
 namespace Web.Bff.TestSupport;
 
 /// <summary>A real gRPC server on a loopback port, standing in for Notifications.Api on the BFF's hop.</summary>
-/// <remarks>Driven through its own surface, as <see cref="StubCatalog"/> is: a test sees no generated type.</remarks>
+/// <remarks>Driven through its own surface, as a test sees no generated type (§4.3).</remarks>
 public sealed class StubNotifications : IAsyncLifetime
 {
     private readonly ConcurrentQueue<Call> _calls = new();

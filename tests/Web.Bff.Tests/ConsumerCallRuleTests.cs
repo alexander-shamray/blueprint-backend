@@ -53,7 +53,6 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
                 "CachingTokenClient",
                 "CustomerReadTools",
                 "HttpClient",
-                "PricingClient",
                 "RegularPurchasesClient",
                 .. HostParts.All.Clients
             ],
