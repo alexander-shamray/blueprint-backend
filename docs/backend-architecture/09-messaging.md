@@ -3990,7 +3990,7 @@ budget is worked out including the waiting:
 // AddHttpMessageHandler on its result does not compile (CS1929). Holding the
 // IHttpClientBuilder in a local keeps both calls on the same receiver and
 // keeps the order, which is the part that carries meaning.
-IHttpClientBuilder pricing = builder.Services
+IHttpClientBuilder pricing = services
     .AddGrpcClient<Pricing.PricingClient>(PricingHop.ClientName, o => o.Address = PricingHop.Address);
 
 // Resilience is registered FIRST so it sits outermost, and the credential
