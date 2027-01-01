@@ -55,6 +55,9 @@ is a file of its own, and what a chart asks of a deployment stands beside that c
 the messaging gate excuses a removed service's row, which the tool lists for it, so that question no longer waits for
 the part that cuts the contracts.
 
+**Amended by [ADR-458](ADR-458-the-object-store-goes-with-the-upload-it-is-for-3032-amending-adr-447.md)**: the object store goes
+whole with Catalog's upload, so no account of it is left to cut.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
