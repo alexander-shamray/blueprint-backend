@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 
 from scaffold import ScaffoldError
 from scaffold.render import COMPOSE_DIR, COMPOSE_TEMPLATE_UNIT, COPY_ROOTS
+from scaffold.template import FROZEN
 from scaffold.verify import SCAN_GATE, TOOL_ROOT
 
 KNOWN_DIFFERENCES = Path(__file__).resolve().parents[1] / "known-differences.txt"
@@ -26,7 +27,7 @@ KNOWN_DIFFERENCES = Path(__file__).resolve().parents[1] / "known-differences.txt
 # it that `sys.path` resolves first, and the secret scan its verify module loads.
 SCAFFOLD = "tools/new-service"
 # What it copies: a render of a template nobody reviewed is no proof of the scaffold's output.
-TEMPLATE_FILES = (*COPY_ROOTS, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}")
+TEMPLATE_FILES = (*COPY_ROOTS, f"{COMPOSE_DIR}/{COMPOSE_TEMPLATE_UNIT}", FROZEN)
 LANDED = "refs/remotes/origin/main"
 # The only caller variables the child keeps: Windows' interpreter does not start without SYSTEMROOT.
 KEPT_ENVIRONMENT = ("SYSTEMROOT",)

@@ -24,6 +24,7 @@ import scaffold.composite
 import scaffold.patch
 import scaffold.render
 import scaffold.reproduce
+import scaffold.template
 from new_service import (
     COPY_ROOTS,
     MIGRATIONS as MIGRATIONS_DIR,
@@ -40,6 +41,7 @@ from new_service import (
     main,
     plan,
 )
+from scaffold.template import FROZEN, SUFFIX, frozen, kept_as
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -111,7 +113,7 @@ def template_copy(destination: Path) -> Path:
     Only tests that break the template copy it; the secret scan is added by
     `template_copy_with_gate`, so the degraded path is tested both ways.
     """
-    for root in COPY_ROOTS:
+    for root in (FROZEN,) if frozen(REPO_ROOT) else COPY_ROOTS:
         shutil.copytree(
             REPO_ROOT / root,
             destination / root,
@@ -140,6 +142,11 @@ def template_copy(destination: Path) -> Path:
         shutil.copy2(REPO_ROOT / included, destination / included)
 
     return destination
+
+
+def held(root: Path, relative: str) -> Path:
+    """Where this copy has a template file, by the path it has in Catalog: there, or as Catalog's removal kept it."""
+    return root / (kept_as(relative) if frozen(root) else relative)
 
 
 def template_copy_with_gate(destination: Path) -> Path:
@@ -952,8 +959,9 @@ class EditsTheSharedFiles(unittest.TestCase):
         self.assertIn('test: [ "CMD", "dotnet", "Zulu.Api.dll", "--probe" ]', unit)
         self.assertNotIn("ordering-api:", unit)
         self.assertNotIn("web-bff:", unit)
-        template = (REPO_ROOT / TEMPLATE_UNIT).read_text(encoding="utf-8")
-        self.assertIn(scaffold.render.TEMPLATE_START_ORDER, template)
+        # A removal of Ordering takes its line of the order, so the BFF's is the one every template has.
+        template, _ = scaffold.template.read_template(REPO_ROOT, TEMPLATE_UNIT)
+        self.assertIn(scaffold.render.TEMPLATE_START_ORDER.splitlines()[-1], template)
         program = self.rendered.created["src/Services/Zulu/Zulu.Api/Program.cs"]
         self.assertIn("Environment.Exit(await HealthProbe.RunAsync());", program)
 
@@ -1041,7 +1049,10 @@ class EditsTheSharedFiles(unittest.TestCase):
         # The key pattern is the host's ApplicationName, which RedisKeys prefixes (§8.3).
         self.assertIn(" ~Zulu.Api:* ", mine[0])
         self.assertNotIn("Catalog", mine[0])
-        self.assertEqual(1, sum(line.startswith("user catalog-svc ") for line in users.split("\n")))
+        before = (REPO_ROOT / "deploy/compose/redis/users.conf").read_text(encoding="utf-8").split("\n")
+        self.assertEqual(
+            [line for line in before if line],
+            [line for line in users.split("\n") if line and line not in mine])
 
     def test_both_halves_of_the_pair_join_the_excluded_profile(self):
         # §14.1's own rule: every unit the index includes joins this list in
@@ -1386,14 +1397,16 @@ class JoinsTheCompositeHost(unittest.TestCase):
                     (root / relative).write_bytes(original)
 
     def test_a_port_another_host_listens_on_is_refused(self):
-        # A gRPC port is in the defaults and in no unit, so the unit check alone would pass it.
-        text = (REPO_ROOT / scaffold.composite.COMPOSITE_DEFAULTS).read_bytes().decode("utf-8")
-        unpublished = sorted(
-            {int(port) for port in scaffold.composite.ENDPOINT_PORT.findall(text)}
-            - scaffold.composite.published_ports(REPO_ROOT))
-        self.assertTrue(unpublished, "every endpoint's port is published, so this proves nothing")
-        with self.assertRaises(ScaffoldError) as raised:
-            render(port=unpublished[0])
+        # A worker's port is in the defaults and in no unit, so the unit check alone would pass it.
+        with tempfile.TemporaryDirectory() as directory:
+            root = template_copy_with_composite(Path(directory))
+            apply(root, worker(SECOND_PROBE, repo_root=root))
+            defaults = composite_defaults((root / scaffold.composite.COMPOSITE_DEFAULTS).read_text(encoding="utf-8"))
+            (endpoint,) = defaults["Hosts"][f"{SECOND_PROBE.lower()}-worker"]["Kestrel"]["Endpoints"].values()
+            port = int(endpoint["Url"].rsplit(":", 1)[1])
+            self.assertNotIn(port, scaffold.composite.published_ports(root), "a unit publishes it: proves nothing")
+            with self.assertRaises(ScaffoldError) as raised:
+                render(port=port, repo_root=root)
         self.assertIn(scaffold.composite.COMPOSITE_DEFAULTS, str(raised.exception))
 
     def test_a_tree_without_the_composite_host_renders_without_it(self):
@@ -1412,24 +1425,30 @@ class JoinsTheCompositeHost(unittest.TestCase):
 
     def test_a_moved_anchor_is_refused_naming_its_file(self):
         composite = scaffold.composite
-        moved = (
+        # The template's own lines, which Catalog's removal takes and a render then does not read.
+        template = () if frozen(REPO_ROOT) else (
             (composite.COMPOSITE_PROJECT, 'Aliases="CatalogApi"', 'Aliases="Catalogue"'),
             (composite.HOST_TABLE, "extern alias CatalogApi;", "extern alias Catalogue;"),
             (composite.HOST_TABLE, 'new("catalog-api", CatalogApi::', 'new("catalogue", CatalogApi::'),
+            (composite.COMPOSITE_DOCKERFILE, "COPY src/Services/Catalog/Catalog.Infrastructure/", "COPY src/Catalog/"),
+            (composite.COMPOSITE_COMPOSE, "service: catalog-migrator }", "service: catalogue-migrator }"),
+            (composite.COMPOSITE_COMPOSE, "      catalog-migrator: { condition:", "      catalogue: { condition:"),
+        )
+        moved = (
+            *template,
             (composite.HOST_TABLE, "GatewayApi::Program.Build)", "GatewayApi::Program.Build),"),
             # Appended, since the anchor is the file's end: the last host's subtree closing `Hosts`.
             (composite.COMPOSITE_DEFAULTS, None, "// A line after the last brace.\n"),
             (composite.COMPOSITE_DEFAULTS, '"Health"', '"Probe"'),
-            (composite.COMPOSITE_DOCKERFILE, "COPY src/Services/Catalog/Catalog.Infrastructure/", "COPY src/Catalog/"),
             (composite.COMPOSITE_DOCKERFILE, "EXPOSE ", "# EXPOSE "),
             (composite.COMPOSITE_COMPOSE, "  composite:", "  everything:"),
-            (composite.COMPOSITE_COMPOSE, "service: catalog-migrator }", "service: catalogue-migrator }"),
-            (composite.COMPOSITE_COMPOSE, "      catalog-migrator: { condition:", "      catalogue: { condition:"),
             (composite.COMPOSITE_COMPOSE, "Hosts__gateway__", "Hosts__edge__"),
             (composite.COMPOSITE_COMPOSE, "    ports:", "    expose:"),
         )
         with tempfile.TemporaryDirectory() as directory:
             base = template_copy_with_composite(Path(directory) / "base")
+            # So a worker's endpoint is there whatever service the tree has.
+            apply(base, worker(SECOND_PROBE, base))
             for number, (relative, old, new) in enumerate(moved):
                 with self.subTest(file=relative, anchor=old):
                     root = Path(directory) / str(number)
@@ -1466,7 +1485,7 @@ class RendersOnEitherCheckout(unittest.TestCase):
     @staticmethod
     def rewrite(root: Path, newline: str, only: str | None = None) -> None:
         for path in root.rglob("*"):
-            if not path.is_file() or (only and path.suffix != only):
+            if not path.is_file() or (only and Path(path.name.removesuffix(SUFFIX)).suffix != only):
                 continue
             raw = path.read_bytes()
             path.write_bytes(raw.replace(b"\r\n", b"\n").replace(b"\n", newline.encode()))
@@ -1550,12 +1569,12 @@ class RendersASecondServiceBesideTheFirst(unittest.TestCase):
             for key in re.findall(r"^  ([a-z0-9][a-z0-9-]*):$", body.replace("\r\n", "\n"), re.M)
         ]
         self.assertEqual(sorted(set(keys)), sorted(keys), keys)
-        for expected in ("catalog-api", "zulu-api", "yankee-api"):
+        for expected in ("web-bff", "zulu-api", "yankee-api"):
             self.assertIn(expected, keys)
 
     def test_each_service_declares_its_connection_variables_once(self):
         env = self.second.updated["deploy/compose/.env.example"].replace("\r\n", "\n")
-        for service in ("CATALOG", "ZULU", "YANKEE"):
+        for service in ("BFF", "ZULU", "YANKEE"):
             self.assertEqual(1, env.count(f"# {service}_CONNECTION="), service)
             self.assertEqual(1, env.count(f"# {service}_MIGRATOR_CONNECTION="), service)
 
@@ -2184,7 +2203,7 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
             [f"{PROBE}.Migrator", f"{PROBE}.{new_service.WORKER_HOST}"])
 
     def test_the_observability_gate_owes_it_nothing_and_owes_a_domain_one_a_dispatcher(self):
-        # check.py's check 8 over a tree holding the template and this render: the
+        # check.py's check 8 over a tree holding a service with a Domain and this render: the
         # selector is the Domain project, so adding one is what makes a dispatcher owed.
         check = importlib.util.spec_from_file_location(
             "observability_check",
@@ -2194,6 +2213,7 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
             apply(root, pure_consumer(repo_root=root))
+            apply(root, render(SECOND_PROBE, repo_root=root))
             gate.ROOT, gate.failures = root, []
             gate.check_outbox_metrics_per_service()
             self.assertEqual([], gate.failures)
@@ -2231,9 +2251,10 @@ class EveryGateSeesThePureConsumerRender(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
             apply(root, pure_consumer(repo_root=root))
+            apply(root, render(SECOND_PROBE, repo_root=root))
             gate.SERVICES = root / "src" / "Services"
             self.assertFalse(gate.publishes(PROBE))
-            self.assertTrue(gate.publishes(new_service.TEMPLATE))
+            self.assertTrue(gate.publishes(SECOND_PROBE))
 
 
 class RefusesToRun(unittest.TestCase):
@@ -2249,7 +2270,8 @@ class RefusesToRun(unittest.TestCase):
         # The render cuts the template's Inventory grant by its spelling; a respelt one must stop it, not pass through.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            definitions = root / "deploy/compose/rabbitmq/definitions.json"
+            definitions = root / (
+                scaffold.template.SHARED if frozen(root) else "deploy/compose/rabbitmq/definitions.json")
             text = definitions.read_text(encoding="utf-8")
             respelt = text.replace("\\\\.Inventory\\\\.V2:|", "\\\\.Inventory\\\\.V3:|", 1)
             self.assertNotEqual(text, respelt, "the case, not the render")
@@ -2332,7 +2354,7 @@ class RefusesToRun(unittest.TestCase):
         # where a `Product` means only itself.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            program = root / "src/Services/Catalog/Catalog.Api/Program.cs"
+            program = held(root, "src/Services/Catalog/Catalog.Api/Program.cs")
             text = program.read_bytes().decode("utf-8")
             program.write_bytes((text + "// leftover: ProductEndpoints\n").encode("utf-8"))
 
@@ -2347,7 +2369,7 @@ class RefusesToRun(unittest.TestCase):
         for leftover in ("ProductEndpoints", "PRODUCT_ENDPOINT", "product_id"):
             with tempfile.TemporaryDirectory() as directory:
                 root = template_copy(Path(directory))
-                program = root / "src/Services/Catalog/Catalog.Api/Program.cs"
+                program = held(root, "src/Services/Catalog/Catalog.Api/Program.cs")
                 text = program.read_bytes().decode("utf-8")
                 program.write_bytes((text + f"// leftover: {leftover}\n").encode("utf-8"))
 
@@ -2472,7 +2494,7 @@ class RefusesToRun(unittest.TestCase):
 
     def test_a_port_another_service_already_publishes(self):
         with self.assertRaises(ScaffoldError):
-            render(port=5102)
+            render(port=5200)
 
     def test_a_compose_unit_that_already_exists(self):
         # `apply` opens every created path with `w`, and the unit is the one
@@ -2495,12 +2517,12 @@ class RefusesToRun(unittest.TestCase):
     def test_an_include_line_the_scaffold_cannot_read_stops_it_rather_than_hiding_a_unit(self):
         # A unit whose include line was dropped silently is invisible to the port check and to the guard against
         # including it twice, so the render succeeds with two units on one host port.
-        plain = "  - services/payments.yml"
+        plain = "  - services/web-bff.yml"
         for case, line in (
-            ("a trailing comment", plain + "  # the payments unit"),
+            ("a trailing comment", plain + "  # the BFF's unit"),
             ("trailing whitespace", plain + " "),
-            ("the long form", "  - path: services/payments.yml"),
-            ("a quoted path", '  - "services/payments.yml"'),
+            ("the long form", "  - path: services/web-bff.yml"),
+            ("a quoted path", '  - "services/web-bff.yml"'),
         ):
             with self.subTest(case), tempfile.TemporaryDirectory() as directory:
                 root = template_copy(Path(directory))
@@ -2510,16 +2532,16 @@ class RefusesToRun(unittest.TestCase):
                 index.write_bytes(text.replace(plain, line, 1).encode("utf-8"))
 
                 with self.assertRaises(ScaffoldError) as raised:
-                    render(repo_root=root, port=5104)
+                    render(repo_root=root, port=5200)
                 self.assertIn(COMPOSE_INDEX, str(raised.exception))
                 self.assertIn("is not an entry", str(raised.exception))
 
     def test_a_comment_at_the_left_margin_or_beside_the_key_leaves_every_unit_visible(self):
         # Both are legal YAML, and Compose still includes every entry after them, so the port check must still see
-        # the payments unit: it refuses its port rather than rendering past it.
-        plain = "  - services/payments.yml"
+        # the BFF's unit: it refuses its port rather than rendering past it.
+        plain = "  - services/web-bff.yml"
         for case, old, new in (
-            ("a comment at column 0", plain, "# the payments unit\n" + plain),
+            ("a comment at column 0", plain, "# the BFF's unit\n" + plain),
             ("a comment beside the key", "\ninclude:\n", "\ninclude:  # the units\n"),
         ):
             with self.subTest(case), tempfile.TemporaryDirectory() as directory:
@@ -2530,16 +2552,19 @@ class RefusesToRun(unittest.TestCase):
                 index.write_bytes(text.replace(old, new, 1).encode("utf-8"))
 
                 with self.assertRaises(ScaffoldError) as raised:
-                    render(repo_root=root, port=5104)
-                self.assertIn("port 5104 is already published", str(raised.exception))
+                    render(repo_root=root, port=5200)
+                self.assertIn("port 5200 is already published", str(raised.exception))
 
     def test_a_port_an_optional_compose_file_publishes_is_taken(self):
-        for entry, port in (("docker-compose.external-erp.yml", 5196), ("docker-compose.external-pricing.yml", 5197)):
-            with self.subTest(entry), self.assertRaisesRegex(
+        with tempfile.TemporaryDirectory() as directory:
+            root = template_copy(Path(directory))
+            optional = root / "deploy/compose/docker-compose.planted.yml"
+            optional.write_text('services:\n  planted:\n    ports: [ "127.0.0.1:5196:8080" ]\n', encoding="utf-8")
+            with self.assertRaisesRegex(
                 ScaffoldError,
-                f"port {port} is already published in {re.escape("deploy/compose/" + entry)}"
+                f"port 5196 is already published in {re.escape('deploy/compose/docker-compose.planted.yml')}"
             ):
-                render(port=port)
+                render(repo_root=root, port=5196)
 
     def test_the_templates_env_block_ends_at_any_services_marker(self):
         # Ordering's block removed, the BFF's follows Catalog's, and "The BFF" is no service name.
@@ -2547,8 +2572,9 @@ class RefusesToRun(unittest.TestCase):
             root = template_copy(Path(directory))
             example = root / "deploy/compose/.env.example"
             text = example.read_bytes().decode("utf-8").replace("\r\n", "\n")
-            start, stop = text.index("# Ordering's two §7.1 keys"), text.index("# The BFF's two §7.1 keys")
-            example.write_bytes((text[:start] + text[stop:]).encode("utf-8"))
+            stop = text.index("# The BFF's two §7.1 keys")
+            if (start := text.find("# Ordering's two §7.1 keys")) >= 0:
+                example.write_bytes((text[:start] + text[stop:]).encode("utf-8"))
 
             env = render(repo_root=root).updated["deploy/compose/.env.example"]
 
@@ -2562,7 +2588,7 @@ class RefusesToRun(unittest.TestCase):
         # this substitution must not change them.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            compose = root / TEMPLATE_UNIT
+            compose = held(root, TEMPLATE_UNIT)
             unbound = compose.read_bytes().replace(b'ports: [ "127.0.0.1:5102:8080" ]', b'ports: [ "5102:8080" ]')
             self.assertIn(b'ports: [ "5102:8080" ]', unbound, "the substitution missed")
             compose.write_bytes(unbound)
@@ -2666,7 +2692,7 @@ class RefusesToRun(unittest.TestCase):
         # being dropped in silence: the scaffold does not guess.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            stray = root / MIGRATIONS_DIR / "README.md"
+            stray = held(root, f"{MIGRATIONS_DIR}/README.md")
             stray.write_bytes(b"# how these migrations were written\n")
 
             with self.assertRaises(ScaffoldError) as raised:
@@ -2681,7 +2707,7 @@ class RefusesToRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
             policy = "src/Services/Catalog/Catalog.Infrastructure/Messaging/RetryPolicy.cs"
-            (root / policy).unlink()
+            held(root, policy).unlink()
 
             with self.assertRaises(ScaffoldError) as raised:
                 render(repo_root=root)
@@ -2694,7 +2720,7 @@ class RefusesToRun(unittest.TestCase):
         # forces the decision.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            unclassified = root / "src/Services/Catalog/Catalog.Domain/Wishlists/Wishlist.cs"
+            unclassified = held(root, "src/Services/Catalog/Catalog.Domain/Wishlists/Wishlist.cs")
             unclassified.parent.mkdir(parents=True)
             unclassified.write_bytes(b"namespace Catalog.Domain.Wishlists;\r\n")
 
@@ -2704,7 +2730,9 @@ class RefusesToRun(unittest.TestCase):
 
     def test_either_half_of_the_infra_only_pair_going_missing(self):
         # The anchor is the contiguous pair, so a change to either half is
-        # caught. Both directions.
+        # caught. Both directions. Catalog's removal takes the pair, and the render then reads none.
+        if frozen(REPO_ROOT):
+            self.skipTest("the override holds no pair of the template's")
         halves = (
             '  catalog-migrator:\n    profiles: [ "excluded" ]\n',
             '  catalog-api:\n    profiles: [ "excluded" ]\n',
@@ -2727,7 +2755,7 @@ class RefusesToRun(unittest.TestCase):
         # silently producing a service that still names Catalog's slice.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy(Path(directory))
-            program = root / "src/Services/Catalog/Catalog.Api/Program.cs"
+            program = held(root, "src/Services/Catalog/Catalog.Api/Program.cs")
             program.write_bytes(
                 program.read_bytes().replace(b"using Catalog.Api.Endpoints;", b"")
             )
@@ -2756,7 +2784,7 @@ class RefusesToRun(unittest.TestCase):
         # inventing a suppression nobody wrote.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy_with_gate(Path(directory))
-            smoke = root / "tests/Catalog.Api.Tests/HostSmokeTests.cs"
+            smoke = held(root, "tests/Catalog.Api.Tests/HostSmokeTests.cs")
             # A shape the scanner recognises, in a file the render copies, under
             # a rule no row in SCAN_REASONS pairs with that path; the value is
             # invented. Assembled from two pieces, because the scanner walks
@@ -2777,7 +2805,7 @@ class RefusesToRun(unittest.TestCase):
         # explained. Assembled from two pieces for the neighbour's reason.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy_with_gate(Path(directory))
-            smoke = root / "tests/Catalog.Api.Tests/HostSmokeTests.cs"
+            smoke = held(root, "tests/Catalog.Api.Tests/HostSmokeTests.cs")
             shape = (b'// var other = "Server=x;User Id=sa;Password'
                      + b'=a-different-unusable-value;";')
             smoke.write_bytes(smoke.read_bytes() + b"\r\n" + shape + b"\r\n")
@@ -2808,7 +2836,7 @@ class RefusesToRun(unittest.TestCase):
         # what the table selected rather than how it was spelled.
         with tempfile.TemporaryDirectory() as directory:
             root = template_copy_with_gate(Path(directory))
-            smoke = root / "tests/Catalog.Api.Tests/HostSmokeTests.cs"
+            smoke = held(root, "tests/Catalog.Api.Tests/HostSmokeTests.cs")
             shape = (b'// var other = "Server=x;User Id=sa;Password'
                      + b'=a-different-unusable-value;";')
             smoke.write_bytes(smoke.read_bytes() + b"\r\n" + shape + b"\r\n")
@@ -2956,7 +2984,7 @@ class RefusesToRun(unittest.TestCase):
             before = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
 
             with self.assertRaises(ScaffoldError):
-                plan(root, "Zulu", 5102, MIGRATION_ID)
+                plan(root, "Zulu", 5200, MIGRATION_ID)
 
             after = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
             self.assertEqual(before, after)
@@ -3445,10 +3473,11 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
     def shipped_copy(self, directory: Path) -> None:
         source = REPO_ROOT / scaffold.reproduce.SCAFFOLD
         shutil.copytree(source, directory / scaffold.reproduce.SCAFFOLD, ignore=shutil.ignore_patterns("__pycache__"))
-        for relative in (SCAN_GATE, TEMPLATE_UNIT):
+        # The kept template is under the scaffold, so it is there already.
+        for relative in (SCAN_GATE,) if frozen(REPO_ROOT) else (SCAN_GATE, TEMPLATE_UNIT):
             (directory / relative).parent.mkdir(parents=True)
             shutil.copyfile(REPO_ROOT / relative, directory / relative)
-        for root in COPY_ROOTS:
+        for root in () if frozen(REPO_ROOT) else COPY_ROOTS:
             shutil.copytree(REPO_ROOT / root, directory / root, ignore=shutil.ignore_patterns("bin", "obj"))
 
     def test_a_parent_scaffold_that_neither_landed_nor_shipped_is_not_run(self):
@@ -3546,9 +3575,12 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
                     scaffold.reproduce.vouch("p" * 40, Path(directory), REPO_ROOT)
 
     def test_a_template_that_is_not_the_shipped_one_is_refused(self):
-        marker = "src/Services/Catalog/Catalog.Domain/Catalog.Domain.csproj"
-        added = "src/Services/Catalog/Catalog.Domain/Unreviewed.cs"
-        for relative, content in ((marker, "changed"), (added, "added"), (marker, None), (TEMPLATE_UNIT, "changed")):
+        marker, added, unit = (
+            held(REPO_ROOT, path).relative_to(REPO_ROOT).as_posix() for path in (
+                "src/Services/Catalog/Catalog.Domain/Catalog.Domain.csproj",
+                "src/Services/Catalog/Catalog.Domain/Unreviewed.cs",
+                TEMPLATE_UNIT))
+        for relative, content in ((marker, "changed"), (added, "added"), (marker, None), (unit, "changed")):
             with self.subTest(relative, content=content), tempfile.TemporaryDirectory() as directory:
                 self.shipped_copy(Path(directory))
                 path = Path(directory) / relative
@@ -3561,8 +3593,9 @@ class RunsOnlyAParentScaffoldItCanVouchFor(unittest.TestCase):
                     scaffold.reproduce.vouch("p" * 40, Path(directory), REPO_ROOT)
 
     def test_a_link_on_the_way_to_the_scaffold_is_refused_though_every_file_matches(self):
+        template = FROZEN if frozen(REPO_ROOT) else "src/Services/Catalog"
         # Patched rather than created: Windows grants a symlink only to an elevated or developer account.
-        for linked in ("tools", "tools/new-service/scaffold", ".github/secret-scan", "src/Services/Catalog"):
+        for linked in ("tools", "tools/new-service/scaffold", ".github/secret-scan", template):
             with self.subTest(linked), tempfile.TemporaryDirectory() as directory:
                 self.shipped_copy(Path(directory))
                 link = Path(directory) / linked
