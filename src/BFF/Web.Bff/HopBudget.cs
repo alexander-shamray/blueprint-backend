@@ -17,15 +17,15 @@ public sealed record HopBudget(
     int CircuitBreakerMinimumThroughput,
     TimeSpan CircuitBreakerBreakDuration)
 {
-    /// <summary>One client on this budget, its credential in <typeparamref name="TCredential"/> (§11.5).</summary>
-    public IHttpClientBuilder AddClient<TClient, TCredential>(IServiceCollection services, string name, Uri address)
+    /// <summary>One client on this budget; its caller attaches the credential, where the charts' smoke run reads it
+    /// (§11.5).</summary>
+    public IHttpClientBuilder AddClient<TClient>(IServiceCollection services, string name, Uri address)
         where TClient : class
-        where TCredential : DelegatingHandler
     {
         // A local rather than one chain, because AddStandardResilienceHandler returns a different builder (§9.7).
         IHttpClientBuilder client = services.AddGrpcClient<TClient>(name, o => o.Address = address);
 
-        // Resilience first, so it sits outermost and the credential handler inside runs once per attempt (§9.7).
+        // Resilience first, so it sits outermost and every handler attached after it runs once per attempt (§9.7).
         client.AddStandardResilienceHandler(options =>
         {
             options.TotalRequestTimeout.Timeout = TotalRequestTimeout;
@@ -42,8 +42,6 @@ public sealed record HopBudget(
             options.CircuitBreaker.MinimumThroughput = CircuitBreakerMinimumThroughput;
             options.CircuitBreaker.BreakDuration = CircuitBreakerBreakDuration;
         });
-
-        client.AddHttpMessageHandler<TCredential>();
 
         // §10.4's outbound half, as on the pricing hop; Program.cs registers the handler itself.
         client.AddHttpMessageHandler<CorrelationIdHandler>();

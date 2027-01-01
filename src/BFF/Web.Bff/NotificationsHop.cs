@@ -55,7 +55,7 @@ public static class NotificationsHop
         // The caller's token and no client credentials: Notifications acts for the buyer the token names (ADR-117).
         services.TryAddTransient<CallerTokenHandler>();
 
-        return new HopBudget(
+        IHttpClientBuilder client = new HopBudget(
             TotalRequestTimeout,
             MaxRetryAttempts,
             RetryDelay,
@@ -63,6 +63,9 @@ public static class NotificationsHop
             AttemptTimeout,
             CircuitBreakerFailureRatio,
             CircuitBreakerMinimumThroughput,
-            CircuitBreakerBreakDuration).AddClient<TClient, CallerTokenHandler>(services, name, Address);
+            CircuitBreakerBreakDuration).AddClient<TClient>(services, name, Address);
+        client.AddHttpMessageHandler<CallerTokenHandler>();
+
+        return client;
     }
 }
