@@ -19,11 +19,14 @@ internal sealed partial class HostParts
     /// <summary>Each hop by the name its resilience options are registered under.</summary>
     public List<string> Hops { get; } = [];
 
+    static partial void AddInventory(HostParts parts);
+
     static partial void AddNotifications(HostParts parts);
 
     private static HostParts Read()
     {
         HostParts parts = new();
+        AddInventory(parts);
         AddNotifications(parts);
 
         return parts;

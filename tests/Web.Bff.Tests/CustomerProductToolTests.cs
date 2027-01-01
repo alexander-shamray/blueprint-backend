@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Web.Bff.Tests;
 
-/// <summary>ADR-151's tools as the core admits them, and <c>get_product</c> over a real gRPC server (§9.7).</summary>
+/// <summary>ADR-151's <c>get_product</c> over a real gRPC server (§9.7).</summary>
 public sealed class CustomerProductToolTests : IAsyncLifetime
 {
     private static readonly Guid Chair = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -42,13 +42,6 @@ public sealed class CustomerProductToolTests : IAsyncLifetime
     }
 
     private CustomerReadTools Tools => _factory.Services.GetRequiredService<CustomerReadTools>();
-
-    [Fact]
-    public void Every_tool_is_one_the_read_only_policy_admits()
-    {
-        Tools.Tools.ShouldNotBeEmpty();
-        Tools.Tools.ShouldAllBe(tool => ToolPolicy.ReadOnly.Refusal(tool) == null && tool.Side == ToolSide.Server);
-    }
 
     [Fact]
     public async Task A_product_sold_in_the_currency_answers_its_name_and_price()

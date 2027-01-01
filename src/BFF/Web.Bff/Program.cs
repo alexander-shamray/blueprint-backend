@@ -1,10 +1,8 @@
 using Catalog.Pricing.V1;
-using Inventory.Stock.V1;
 using Ordering.Purchases.V1;
 using Common.Infrastructure.Identity;
 using Common.Web;
 using FluentValidation;
-using Microsoft.Extensions.Http.Resilience;
 using Polly;
 using Web.Bff;
 using Web.Bff.Addresses;
@@ -99,26 +97,11 @@ public partial class Program
         builder.Services.AddTransient<CorrelationIdHandler>();
         pricing.AddHttpMessageHandler<CorrelationIdHandler>();
 
-        // ADR-154's availability hop to Inventory, on the pricing hop's terms and in the same order (§9.7, §11.5).
-        IHttpClientBuilder stock = builder.Services
-            .AddGrpcClient<Stock.StockClient>(StockHop.ClientName, o => o.Address = StockHop.Address);
-
-        stock.AddStandardResilienceHandler(ForTheAssistant);
-
-        stock.AddHttpMessageHandler<ClientCredentialsHandler>();
-        stock.AddHttpMessageHandler<CorrelationIdHandler>();
-
-        // ADR-365's hop to Ordering, on the same terms but for the credential: the customer's own.
-        IHttpClientBuilder regular = builder.Services
-            .AddGrpcClient<RegularPurchases.RegularPurchasesClient>(
-                RegularPurchasesHop.ClientName,
-                o => o.Address = RegularPurchasesHop.Address);
-
-        regular.AddStandardResilienceHandler(ForTheAssistant);
-
+        // ADR-365's hop to Ordering, under the customer's own token.
         builder.Services.AddTransient<TurnCredentialHandler>();
-        regular.AddHttpMessageHandler<TurnCredentialHandler>();
-        regular.AddHttpMessageHandler<CorrelationIdHandler>();
+        builder.Services.AddAssistantClient<RegularPurchases.RegularPurchasesClient, TurnCredentialHandler>(
+            RegularPurchasesHop.ClientName,
+            RegularPurchasesHop.Address);
 
         // ADR-051's projection and the bus that feeds it; the bus's check joins SQL's in readiness (§13.5).
         if (!assistantOnly)
@@ -151,6 +134,7 @@ public partial class Program
         // ADR-151's assistant: off unless Assistant:Provider names one, then a per-customer limit on what
         // starts work.
         builder.Services.AddCustomerAssistant();
+        AddInventory(builder.Services);
 
         WebApplication app = HostPlacement.Build(builder, placement);
 
@@ -187,27 +171,10 @@ public partial class Program
     }
 
     // What this host does over one service is in the file named after it, which tools/remove-service deletes with the
-    // service; the call above then compiles to nothing (ADR-454).
+    // service; each call above then compiles to nothing (ADR-454).
+    static partial void AddInventory(IServiceCollection services);
+
     static partial void AddNotifications(IServiceCollection services);
 
     static partial void MapNotifications(WebApplication app);
-
-    // The budget of the assistant's own two hops, stock and regular purchases (§9.7).
-    private static void ForTheAssistant(HttpStandardResilienceOptions options)
-    {
-        options.TotalRequestTimeout.Timeout = StockHop.TotalRequestTimeout;
-
-        options.Retry.MaxRetryAttempts = StockHop.MaxRetryAttempts;
-        options.Retry.BackoffType = DelayBackoffType.Exponential;
-        options.Retry.UseJitter = true;
-        options.Retry.Delay = StockHop.RetryDelay;
-
-        options.Retry.MaxDelay = StockHop.MaxRetryDelay;
-
-        options.AttemptTimeout.Timeout = StockHop.AttemptTimeout;
-
-        options.CircuitBreaker.FailureRatio = StockHop.CircuitBreakerFailureRatio;
-        options.CircuitBreaker.MinimumThroughput = StockHop.CircuitBreakerMinimumThroughput;
-        options.CircuitBreaker.BreakDuration = StockHop.CircuitBreakerBreakDuration;
-    }
 }

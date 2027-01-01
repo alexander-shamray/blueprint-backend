@@ -1,3 +1,4 @@
+// Removed with: Inventory
 using Inventory.Stock.V1;
 
 namespace Web.Bff.TestSupport;

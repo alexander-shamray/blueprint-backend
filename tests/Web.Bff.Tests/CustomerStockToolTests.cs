@@ -1,3 +1,4 @@
+// Removed with: Inventory
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant;
@@ -45,12 +46,12 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
         await _inventory.DisposeAsync();
     }
 
-    private CustomerReadTools Tools => _factory.Services.GetRequiredService<CustomerReadTools>();
+    private StockTool Tools => _factory.Services.GetRequiredService<StockTool>();
 
     [Fact]
     public void The_stock_tool_is_one_the_read_only_policy_admits()
     {
-        ToolDescriptor tool = Tools.Tools.Single(t => t.Name == CustomerReadTools.GetStock);
+        ToolDescriptor tool = Tools.Tools.Single(t => t.Name == StockTool.GetStock);
 
         ToolPolicy.ReadOnly.Refusal(tool).ShouldBeNull();
         tool.Side.ShouldBe(ToolSide.Server);
@@ -130,10 +131,10 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
     {
         _inventory.FailNextWith.Enqueue(StatusCode.Internal);
         RecordedLines lines = new();
-        CustomerReadTools tools = ActivatorUtilities.CreateInstance<CustomerReadTools>(_factory.Services, lines);
+        StockTool tools = ActivatorUtilities.CreateInstance<StockTool>(_factory.Services, lines);
 
         await tools.InvokeAsync(
-            CustomerReadTools.GetStock,
+            StockTool.GetStock,
             new JsonObject { ["product_id"] = Chair.ToString() },
             Context,
             Ct);
@@ -142,7 +143,7 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
             [(LogLevel.Warning, "The assistant's tool get_stock answered a refusal after a RpcException (Internal).")]);
     }
 
-    private sealed class RecordedLines : ILogger<CustomerReadTools>
+    private sealed class RecordedLines : ILogger<StockTool>
     {
         public List<(LogLevel Level, string Message)> Written { get; } = [];
 
@@ -172,7 +173,7 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
         using CancellationTokenSource turn = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
         Task<ToolOutcome> call = Tools.InvokeAsync(
-            CustomerReadTools.GetStock,
+            StockTool.GetStock,
             new JsonObject { ["product_id"] = Chair.ToString() },
             Context,
             turn.Token).AsTask();
@@ -189,7 +190,7 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
     public async Task An_input_that_is_not_an_id_is_refused_before_any_call()
     {
         ToolOutcome outcome = await Tools.InvokeAsync(
-            CustomerReadTools.GetStock,
+            StockTool.GetStock,
             new JsonObject { ["product_id"] = "chair" },
             Context,
             Ct);
@@ -211,7 +212,7 @@ public sealed class CustomerStockToolTests : IAsyncLifetime
 
     private async Task<ToolOutcome> GetStockAsync(Guid product) =>
         await Tools.InvokeAsync(
-            CustomerReadTools.GetStock,
+            StockTool.GetStock,
             new JsonObject { ["product_id"] = product.ToString() },
             Context,
             Ct);

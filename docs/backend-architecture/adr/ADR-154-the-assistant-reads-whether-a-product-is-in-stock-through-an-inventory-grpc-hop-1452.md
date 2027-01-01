@@ -70,6 +70,11 @@ under which a turn does hold the token it was started with, for one call to
 Ordering. The stock hop stays on this host's own credentials, since its answer
 is about no customer. This record is otherwise unchanged.
 
+**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**:
+the budget, its numbers unchanged, is `AssistantHop`'s and no longer
+`PricingHop`'s, and the sentence on stock stands with the tool, in
+`StockTool.Guidance`, which goes when Inventory does.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

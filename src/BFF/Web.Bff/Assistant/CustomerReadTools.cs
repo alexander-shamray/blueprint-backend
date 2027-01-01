@@ -4,7 +4,6 @@ using Common.Application;
 using Common.Assistant.Tools;
 using Grpc.Core;
 using Grpc.Net.ClientFactory;
-using Inventory.Stock.V1;
 using Ordering.Purchases.V1;
 using Web.Bff.Orders;
 using static Web.Bff.Assistant.ToolAnswer;
@@ -14,20 +13,18 @@ namespace Web.Bff.Assistant;
 /// <summary>The customer assistant's read tools, each scoped to the caller the core passes (ADR-151).</summary>
 /// <remarks>
 /// The order tools read ADR-051's projection by subject and the others use §9.7's hops, the regular purchases alone
-/// under the customer's own token (ADR-365). A refusal is a result, never an exception.
+/// under the customer's own token (ADR-365).
 /// </remarks>
-public sealed partial class CustomerReadTools(
+public sealed class CustomerReadTools(
     OrderReader orders,
     GrpcClientFactory clients,
-    ILogger<CustomerReadTools> log) : IToolSource
+    ILogger<CustomerReadTools> log) : CustomerToolSource(log)
 {
     public const string ListOrders = "list_orders";
 
     public const string GetOrder = "get_order";
 
     public const string GetProduct = "get_product";
-
-    public const string GetStock = "get_stock";
 
     public const string SearchProducts = "search_products";
 
@@ -41,22 +38,7 @@ public sealed partial class CustomerReadTools(
     /// <summary>The most products <c>search_products</c> answers, enough to choose from in one reply.</summary>
     public const int SearchLimit = 10;
 
-    private const string ProductId = "The product's id, as search_products or an order line carries it.";
-
-    private static readonly ToolAnnotations Reads = new(
-        ReadOnlyHint: true,
-        DestructiveHint: false,
-        IdempotentHint: true,
-        OpenWorldHint: false);
-
-    // CA1848 (ADR-019). The type and not the exception: its message can carry the customer's data (§13.4).
-    [LoggerMessage(
-        EventId = 1,
-        Level = LogLevel.Warning,
-        Message = "The assistant's tool {Tool} answered a refusal after a {Fault}.")]
-    private static partial void ToolFailed(ILogger logger, string tool, string fault);
-
-    public IReadOnlyList<ToolDescriptor> Tools { get; } =
+    public override IReadOnlyList<ToolDescriptor> Tools { get; } =
     [
         new(
             ListOrders,
@@ -87,16 +69,6 @@ public sealed partial class CustomerReadTools(
                 },
                 "product_id",
                 "currency"),
-            Reads,
-            ToolSide.Server),
-        new(
-            GetStock,
-            "Is a product in stock",
-            "Whether a product can be bought now: in stock or not, never how many. Nothing comes back for a " +
-            "product Inventory holds no stock for, which is not the same as out of stock.",
-            Schema(
-                new JsonObject { ["product_id"] = Uuid(ProductId) },
-                "product_id"),
             Reads,
             ToolSide.Server),
         new(
@@ -165,84 +137,32 @@ public sealed partial class CustomerReadTools(
             ToolSide.Server)
     ];
 
-    public async ValueTask<ToolOutcome> InvokeAsync(
+    protected override async Task<ToolOutcome> AnswerAsync(
         string name,
         JsonObject input,
-        ToolContext context,
-        CancellationToken cancellationToken)
-    {
-        // The core's caller is this host's subject, so a tool never reads another customer's rows (§10.7).
-        if (!Guid.TryParse(context.Caller.Id, out Guid customer))
-            return Refused("no_customer");
-
-        try
+        Guid customer,
+        CancellationToken cancellationToken) =>
+        name switch
         {
-            return name switch
-            {
-                ListOrders => Found(
-                    await orders.ListAsync(customer, cursor: null, ListLimit, locale: null, cancellationToken)),
-                GetOrder => await OrderAsync(customer, input, cancellationToken),
-                GetProduct => await ProductAsync(input, cancellationToken),
-                GetStock => await StockAsync(input, cancellationToken),
-                SearchProducts => await SearchAsync(input, cancellationToken),
-                ProposeCart => await CartProposal.AnswerAsync(PricingClient(), input, cancellationToken),
-                ListRegularPurchases => await RegularPurchaseList.AnswerAsync(
-                    clients.CreateClient<RegularPurchases.RegularPurchasesClient>(RegularPurchasesHop.ClientName),
-                    cancellationToken),
-                _ => Refused("unknown_tool")
-            };
-        }
-        catch (RpcException e) when (e.StatusCode == StatusCode.Cancelled &&
-                                     cancellationToken.IsCancellationRequested)
+            ListOrders => Found(
+                await orders.ListAsync(customer, cursor: null, ListLimit, locale: null, cancellationToken)),
+            GetOrder => await OrderAsync(customer, input, cancellationToken),
+            GetProduct => await ProductAsync(input, cancellationToken),
+            SearchProducts => await SearchAsync(input, cancellationToken),
+            ProposeCart => await CartProposal.AnswerAsync(PricingClient(), input, cancellationToken),
+            ListRegularPurchases => await RegularPurchaseList.AnswerAsync(
+                clients.CreateClient<RegularPurchases.RegularPurchasesClient>(RegularPurchasesHop.ClientName),
+                cancellationToken),
+            _ => Refused("unknown_tool")
+        };
+
+    protected override string Unavailable(string name, Exception failure) =>
+        (name, failure) switch
         {
-            // gRPC reports a cancelled call as an RpcException, so the core's timeout and cancel branches see it as
-            // the cancellation it is, not as a hop that is down.
-            throw new OperationCanceledException(e.Message, e, cancellationToken);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            ToolFailed(log, name, Fault(e));
-
-            // A code, not the message the core would pass on: a database's text is no customer's to send (ADR-151).
-            return Refused(
-                (name, e) switch
-                {
-                    (ListRegularPurchases, _) => "ordering_unavailable",
-                    (GetStock, RpcException) => "inventory_unavailable",
-                    (_, RpcException) => "catalog_unavailable",
-                    _ => "orders_unavailable"
-                });
-        }
-    }
-
-    // The status too, since every hop's failure is the one type.
-    private static string Fault(Exception e) =>
-        e is RpcException rpc ? $"{nameof(RpcException)} ({rpc.StatusCode})" : e.GetType().Name;
-
-    private async Task<ToolOutcome> StockAsync(JsonObject input, CancellationToken cancellationToken)
-    {
-        if (!TryGuid(input, "product_id", out Guid product))
-            return Refused("product_id_not_a_uuid");
-
-        Stock.StockClient stock = clients.CreateClient<Stock.StockClient>(StockHop.ClientName);
-        GetAvailabilityRequest request = new();
-        request.ProductId.Add(product.ToString());
-
-        GetAvailabilityReply reply = await stock.GetAvailabilityAsync(request, cancellationToken: cancellationToken);
-
-        // An empty reply is the one answer that is no fault: Inventory holds no stock row for this product.
-        if (reply.Availability.Count == 0)
-            return Refused("stock_not_known");
-
-        // §9.7's rule 6, as the price is checked: a reply that breaks stock.proto is Inventory's fault, not an answer.
-        if (reply.Availability is not [{ } availability] ||
-            !Guid.TryParse(availability.ProductId, out Guid answered) || answered != product)
-        {
-            return Refused("inventory_unavailable");
-        }
-
-        return Found(new { ProductId = product, availability.InStock });
-    }
+            (ListRegularPurchases, _) => "ordering_unavailable",
+            (_, RpcException) => "catalog_unavailable",
+            _ => "orders_unavailable"
+        };
 
     private async Task<ToolOutcome> OrderAsync(Guid customer, JsonObject input, CancellationToken cancellationToken)
     {
@@ -312,24 +232,4 @@ public sealed partial class CustomerReadTools(
 
     private Pricing.PricingClient PricingClient() =>
         clients.CreateClient<Pricing.PricingClient>(PricingHop.ClientName);
-
-    private static JsonObject Schema(JsonObject properties, params string[] required) =>
-        new()
-        {
-            ["type"] = "object",
-            ["properties"] = properties,
-            ["required"] = new JsonArray([.. required.Select(r => (JsonNode)r)]),
-            ["additionalProperties"] = false
-        };
-
-    private static JsonObject Currency() =>
-        new()
-        {
-            ["type"] = "string",
-            ["pattern"] = "^[A-Za-z]{3}$",
-            ["description"] = "An ISO 4217 code, such as the currency of the customer's orders."
-        };
-
-    private static JsonObject Uuid(string description) =>
-        new() { ["type"] = "string", ["format"] = "uuid", ["description"] = description };
 }

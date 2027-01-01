@@ -96,9 +96,9 @@ covers it.
   ([ADR-454](../../docs/backend-architecture/adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)).
   Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
   `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and maps
-  for the service, behind partial methods that `Program.cs` calls. Notifications has such a part; the others' callers
-  stay for now. In the BFF's Compose unit and in the composite form, the keys only the part reads stand between
-  `# Removed with: Notifications` and `# /Removed with`.
+  for the service, behind partial methods that `Program.cs` calls. Notifications and Inventory have such a part; the
+  others' callers stay for now. In the BFF's Compose unit and in the composite form, the keys only the part reads stand
+  between `# Removed with: Notifications` and `# /Removed with`.
 - **A shared test project loses what needs the service**
   ([ADR-439](../../docs/backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
   A shared project is one under `tests/` whose directory carries no service's

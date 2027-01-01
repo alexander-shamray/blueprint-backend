@@ -19,7 +19,7 @@ public static class DependencyInjection
             .AddOptions<AssistantOptions>()
             .BindConfiguration(AssistantOptions.SectionName);
 
-        services.AddSingleton<CustomerReadTools>();
+        services.AddCustomerTools<CustomerReadTools>();
         services.AddSingleton<TurnCredential>();
         services.AddSingleton<IAssistantProvider>(sp =>
         {
@@ -115,4 +115,11 @@ public static class DependencyInjection
 
         return services;
     }
+
+    /// <summary>One more source of the assistant's tools.</summary>
+    public static IServiceCollection AddCustomerTools<TSource>(this IServiceCollection services)
+        where TSource : CustomerToolSource =>
+        services
+            .AddSingleton<TSource>()
+            .AddSingleton<CustomerToolSource>(sp => sp.GetRequiredService<TSource>());
 }
