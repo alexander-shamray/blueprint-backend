@@ -19,14 +19,14 @@ Whatever serves a protocol is held to it by a conformance suite, where the
 protocol's page names one: the simulator in CI, and a connector from its own
 repository by the image built from that project. A rule added to such a
 document is a check added to its suite. A protocol without one has its
-simulator held to it by its adapter's own tests, and a connector by nothing
-here.
+simulator held to it by this repository's own tests, and a connector by
+nothing here.
 
 ## The address and the key
 
 A deployment names a third party by an address and a key. Outside the
-Development environment both are held to the same rules, whichever protocol is
-spoken:
+Development environment each service holds both to the same rules, whichever
+protocol it speaks:
 
 - **The address is `https`**, because every request carries the key, and a host
   does not start on an `http` one. The certificate has to chain to an authority

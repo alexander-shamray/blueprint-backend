@@ -42,7 +42,7 @@ here (ADR-357).
 
 ## Its key
 
-Receipts' one, `receipt:{ReceiptId}`, is repeated from its table too, and a
-changed one issues a second fiscal receipt for one sale. A release that changes
-it is made with the host stopped once no receipt that has been asked for is
-still `Pending`.
+Receipts' one, `receipt:{ReceiptId}`, is repeated from its table and not from a
+queue, and a changed one issues a second fiscal receipt for one sale. A release
+that changes it is made with the host stopped once no receipt that has been
+asked for is still `Pending`.
