@@ -31,6 +31,9 @@ tool removes the template too, so CI removes it alone as well, and the last case
 **Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the BFF's part of a
 service goes with the service, its link to the `.proto` included, so the file is kept for a caller with no such part.
 
+**Amended by [ADR-459](ADR-459-a-removed-services-contracts-go-with-the-last-code-that-names-them-3032-amending-adr-443.md)**: the
+events of a removed service stay only while code that is left names them.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

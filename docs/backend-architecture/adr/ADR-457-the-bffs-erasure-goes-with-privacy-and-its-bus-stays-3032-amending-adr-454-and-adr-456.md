@@ -21,6 +21,9 @@ that ran the release before keeps `bff-privacy` until an operator deletes it. Th
 and go when the contract types do. `removal-build` plants a consumer left behind in the BFF, a grant on a context it
 never names and one without the framework's exchanges, and each gate has to refuse its own.
 
+**Amended by [ADR-459](ADR-459-a-removed-services-contracts-go-with-the-last-code-that-names-them-3032-amending-adr-443.md)**:
+an erasure handler goes with its own service, and Privacy's contracts go with the last of the handlers.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)

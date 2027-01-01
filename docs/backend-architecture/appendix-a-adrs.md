@@ -465,6 +465,7 @@ decision looks wrong.
 | **ADR-456** | [The BFF's order projection goes with Ordering (#3032), amending ADR-452 and ADR-454](adr/ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md) |
 | **ADR-457** | [The BFF's erasure goes with Privacy, and its bus stays (#3032), amending ADR-454 and ADR-456](adr/ADR-457-the-bffs-erasure-goes-with-privacy-and-its-bus-stays-3032-amending-adr-454-and-adr-456.md) |
 | **ADR-458** | [The object store goes with the upload it is for (#3032), amending ADR-447](adr/ADR-458-the-object-store-goes-with-the-upload-it-is-for-3032-amending-adr-447.md) |
+| **ADR-459** | [A removed service's contracts go with the last code that names them (#3032), amending ADR-443](adr/ADR-459-a-removed-services-contracts-go-with-the-last-code-that-names-them-3032-amending-adr-443.md) |
 
 ---
 
