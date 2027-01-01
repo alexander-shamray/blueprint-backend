@@ -10,7 +10,7 @@ from pathlib import Path
 import remove_service  # noqa: F401  first: it puts tools/new-service on sys.path
 import contract_files
 from new_service import Names
-from test_what_is_left import REPO_ROOT
+from test_what_is_left import REPO_ROOT, emptied
 
 CONTRACTS, SAMPLES = contract_files.CONTRACTS, contract_files.SAMPLES
 
@@ -106,6 +106,17 @@ class ContractFilesTests(unittest.TestCase):
         self.assertEqual(
             {o for o in owners - services - others if not o.startswith(("Each ", "Every "))},
             set())
+
+    def test_the_empty_platform_holds_no_contract_no_sample_and_no_row_of_a_service(self):
+        # on-purpose.txt admits the directories these lie in, so nothing else would refuse one.
+        root, services = emptied().root, emptied().services
+        for directory in (CONTRACTS, SAMPLES):
+            self.assertEqual([path.name for path in (root / directory).iterdir() if path.is_dir()], [])
+        text = (root / contract_files.MAP).read_text(encoding="utf-8")
+        self.assertNotIn("Removed with", text)
+        owners = {line.split(" | ")[1] for line in text.splitlines() if line.startswith("| ")}
+        self.assertEqual(owners & {service.pascal for service in services}, set())
+        self.assertEqual([s.lower for s in services if f"`deploy/helm/{s.lower}/" in text], [])
 
 
 if __name__ == "__main__":
