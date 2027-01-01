@@ -119,7 +119,10 @@ that opens a fridge scan where a deployment turns that on
 [E.1](appendix-e-reference-domain.md#e1-2-and-3-the-service-roster-and-the-context-map)
 is the roster and
 [E.6.1](appendix-e-reference-domain.md#e61-the-gateway-routes) names the
-calls) — the diagram is the ceiling, not the inventory.
+calls) — the diagram is the ceiling, not the inventory. Its `Mobile BFF` box is
+not a plan either: one BFF serves the web and the native shell until a
+measurement says otherwise
+([ADR-453](adr/ADR-453-one-bff-serves-the-web-and-the-native-shell-until-a-measured-payload-says-otherwise-3326.md)).
 
 **Aggregation is shaped for the screen, and the screen's question is the whole
 of the request.** A BFF that computes a figure the client cannot render has
