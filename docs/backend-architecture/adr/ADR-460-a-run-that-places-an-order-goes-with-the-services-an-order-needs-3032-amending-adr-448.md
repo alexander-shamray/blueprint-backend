@@ -22,10 +22,12 @@ because that engine knows nothing of what it drives. The walk ends when the buye
 needs all five services, as Compose's README already says of it.
 **Consequences.** On the empty platform the Compose smoke still proves that every host is healthy, and not that two
 hosts talk. An adopter writes a walk of their own and adds its step. With Payments goes the suite of the harness's
-broker, and with Notifications or Shipping the one that restores a stack left half caused. The release gate's comparison
-of the definitions stays, and nothing runs the two versions on real servers until someone writes that check again. The
-runbooks that stay are fiction until they are drilled, and nothing in the tree says which were. `removal-build` plants a
-workflow watched on `main` that no workflow is named for, and the alert check of the pipeline gate has to refuse it.
+broker, and with Notifications or Shipping the one that restores a stack left half caused. A scenario that stays may
+still act on a host that went, as `queue-backlog`'s lost consumer is Shipping's worker, and that phase cannot be caused
+then. The release gate's comparison of the definitions stays, and nothing runs the two versions on real servers until
+someone writes that check again. The runbooks that stay are fiction until they are drilled, and nothing in the tree says
+which were. `removal-build` plants a workflow watched on `main` that no workflow is named for, and the alert check of
+the pipeline gate has to refuse it.
 
 ---
 
