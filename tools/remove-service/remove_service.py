@@ -49,6 +49,7 @@ from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from alert_files import without_alerts  # noqa: E402
+from broker_files import without_broker_offer  # noqa: E402
 from chart_files import without_charts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
 from kept_protos import without_owner  # noqa: E402
@@ -619,6 +620,8 @@ def plan(repo_root: Path, name: str) -> Plan:
     alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
     rendered.updated.update(alerts)
     rendered.updated.update(without_messages(repo_root, names))
+    offer, broker = without_broker_offer(repo_root, names)
+    rendered.updated.update(offer)
     journeys, runs = without_load_runs(repo_root, names, rendered.updated)
     rendered.updated.update(journeys)
     deployment, charts = without_charts(repo_root, names)
@@ -634,11 +637,11 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_allowed_entries(
         repo_root,
         names,
-        [*shared, *simulators, *procedures, *policies, *runs, *charts]))
+        [*shared, *simulators, *procedures, *policies, *runs, *charts, *broker]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *simulators, *unlinked, *procedures, *policies, *runs, *charts])
+    rendered.deleted.extend([*shared, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
     return rendered
 
 
