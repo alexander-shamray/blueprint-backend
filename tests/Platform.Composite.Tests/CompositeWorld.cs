@@ -50,8 +50,9 @@ public sealed partial class CompositeWorld : IAsyncLifetime
     private static readonly ConcurrentDictionary<string, string[]> Granted = new();
 
     /// <summary>The service a suite runs beside the gateway in a second composite host.</summary>
-    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers, or else one whose queue
-    /// no suite here awaits. A tree with neither (ADR-439) has the BFF, whose queues nothing feeds there.</remarks>
+    /// <remarks>One that holds no queue, so the world's own hosts are the only consumers, or else Catalog's,
+    /// whose one queue only Inventory feeds. A tree with neither (ADR-439) has the BFF, whose queues nothing feeds
+    /// there.</remarks>
     public static string Second { get; } = SecondHost();
 
     /// <summary>The issuer every host's JWT scheme trusts in this suite.</summary>
