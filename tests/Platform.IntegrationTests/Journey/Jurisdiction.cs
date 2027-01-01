@@ -1,3 +1,4 @@
+// Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Privacy, Receipts, Shipping
 namespace Platform.IntegrationTests.Journey;
 
 /// <summary>One deployment's answers (ADR-053) and its customer's address, so a journey can run twice.</summary>

@@ -28,12 +28,15 @@ that carries it.
 - **Kept for** — the option that bounds it, or what ends it where no option
   does.
 - **Erasure** — *delete*, *anonymise* or *lifetime only*, as §11.7 sorts them.
-  Every *delete* and *anonymise* below runs: a journey test erases a customer
-  through Privacy and searches every column of every database for them, and
-  passes only for the holdings marked *lifetime only* here.
 - **Runs in** — the store, or for a third party the chart value naming it
   ([ADR-053](backend-architecture/adr/ADR-053-a-jurisdiction-is-a-value-the-deployment-is-given.md)'s
   rule 3).
+
+<!-- Removed with: Privacy -->
+Every *delete* and *anonymise* below runs: a journey test erases a customer
+through Privacy and searches every column of every database for them, and passes
+only for the holdings marked *lifetime only* here.
+<!-- /Removed with -->
 
 ## The services' own stores
 
@@ -63,8 +66,8 @@ that carries it.
 | `notifications.NotificationLog` | Notifications | The customer's id, the languages the message was sent in and its parameters — the order or the reminder, an amount and the one before it, the time an answer is due by, a tracking number, a cancellation reason — and never the mailbox, the number or the body (ADR-053 rule 4) | `NotificationsJurisdictionOptions.LogRetention` after the row ends, or for a dispatched push notice after its last delivery does, its parameters going earlier if no customer was assigned, when its order record does; a `Pending` row until `DeliveryOptions.GiveUpAge`, or the time its answer is due where that is sooner (ADR-419), an `Accepted` text until the same instant plus `readAfterExpiry`, where its status reads stop and it ends `Sent` (ADR-294) | Anonymise the ended row (ADR-053 rule 4), and an `Accepted` text as one, kept for the reads to end (ADR-294), which a price proposal's do at the next pass (ADR-419); delete the waiting one (ADR-052); keep either for an order placed under the request (ADR-138) | Notifications' database |
 | `notifications.OrderRecords` | Notifications | The customer's id per order, and per reminder they asked for under the reminder's own id (ADR-364), and the ids of the erasure requests it was placed under, which name the buyer while a request is open ([ADR-101](backend-architecture/adr/ADR-101-an-order-record-keeps-the-requests-its-order-was-placed-under-and-the-send-pass-asks-them-before-the-owner.md)) | `NotificationsJurisdictionOptions.OrderRetention` once no pending notice names its order | Delete, with the subject's waiting notices (ADR-092), bar the record of an order placed under the request (ADR-138); an order event that names a customer is recorded, then checked against Notifications' own `PersonalDataErasures` less the requests the order was placed under (ADR-099), and the order's own record, notices and deliveries are deleted again for an erased customer, with the customer's contact and not their other orders ([ADR-097](backend-architecture/adr/ADR-097-a-holder-that-writes-from-a-feed-asks-its-own-erasure-rows-after-it-writes.md)) | Notifications' database |
 | `notifications.PushDeliveries` | Notifications | The customer's id and the languages a push was sent in, one row per push notice and device, with the installation's id; never the token, which the send reads from the device row, nor the values, which stay on the notice ([ADR-117](backend-architecture/adr/ADR-117-a-devices-push-token-is-a-contact-notifications-owns-registered-through-the-bff-and-erased-with-its-subject-474.md)) | With its notice: `NotificationsJurisdictionOptions.LogRetention` after the last delivery of that notice ends, and never while one is pending; a `Pending` row until its notice's `DeliveryOptions.GiveUpAge`, or the time its answer is due where that is sooner (ADR-419) | Anonymise the ended row, its id and languages cleared; delete the pending one, so nothing is sent after the erasure; keep either for an order placed under the request (ADR-138) | Notifications' database |
-| `bff.Orders` | The BFF | The customer's id, as the buyer an order is shown to, the ids of the erasure requests the order was placed under, which name the buyer while a request is open, and a tracking number ([ADR-051](backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)) | No window | Delete (ADR-092), leaving an order whose request ids list the request being run ([ADR-099](backend-architecture/adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)), the ids going with the row; ADR-051's rebuild re-reads what the publishers' outboxes still hold, so each write that names a customer asks the BFF's own `PersonalDataErasures` afterwards, leaving out the requests the event says the order was placed under ([ADR-099](backend-architecture/adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)), and deletes the row for an erased one ([ADR-097](backend-architecture/adr/ADR-097-a-holder-that-writes-from-a-feed-asks-its-own-erasure-rows-after-it-writes.md)); the id of each order so deleted is kept in `bff.ErasedOrders`, which a shipment or payment event that names no customer is checked against ([ADR-098](backend-architecture/adr/ADR-098-the-bff-remembers-the-id-of-an-order-it-erased.md)) | The BFF's database |
-| `bff.ErasedOrders` | The BFF | An order's id, kept when the BFF deletes that order for an erased customer; it names a buyer only to whoever can join it to Ordering's row before Ordering anonymises it ([ADR-098](backend-architecture/adr/ADR-098-the-bff-remembers-the-id-of-an-order-it-erased.md)) | No window: the check it serves has no age to bound it | None: the row is the evidence, and `tools/bff-replay` leaves it alone | The BFF's database |
+| `bff.Orders` | The BFF | The customer's id, as the buyer an order is shown to, the ids of the erasure requests the order was placed under, which name the buyer while a request is open, and a tracking number ([ADR-051](backend-architecture/adr/ADR-051-the-buyers-order-read-is-a-projection-in-the-bff.md)) | No window | Delete (ADR-092), leaving an order whose request ids list the request being run ([ADR-099](backend-architecture/adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)), the ids going with the row; ADR-051's rebuild re-reads what the publishers' outboxes still hold, so each write that names a customer asks the BFF's own `PersonalDataErasures` afterwards, leaving out the requests the event says the order was placed under ([ADR-099](backend-architecture/adr/ADR-099-an-order-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-placed.md)), and deletes the row for an erased one ([ADR-097](backend-architecture/adr/ADR-097-a-holder-that-writes-from-a-feed-asks-its-own-erasure-rows-after-it-writes.md)); the id of each order so deleted is kept in `bff.ErasedOrders`, which a shipment or payment event that names no customer is checked against ([ADR-098](backend-architecture/adr/ADR-098-the-bff-remembers-the-id-of-an-order-it-erased.md)) | The BFF's database <!-- Removed with: Ordering --> |
+| `bff.ErasedOrders` | The BFF | An order's id, kept when the BFF deletes that order for an erased customer; it names a buyer only to whoever can join it to Ordering's row before Ordering anonymises it ([ADR-098](backend-architecture/adr/ADR-098-the-bff-remembers-the-id-of-an-order-it-erased.md)) | No window: the check it serves has no age to bound it | None: the row is the evidence, and `tools/bff-replay` leaves it alone | The BFF's database <!-- Removed with: Ordering --> |
 | `bff.SavedAddresses` | The BFF | The customer's id and the addresses they saved as the checkout's prefill, each two street lines, a city, a postal code and a country ([ADR-107](backend-architecture/adr/ADR-107-the-bff-keeps-a-customers-saved-delivery-address-and-an-erasure-deletes-it-473.md)), and optionally an apartment, an entrance, a floor, the door's entry code, a comment for the courier, whether to leave the parcel at the door, and coordinates ([ADR-272](backend-architecture/adr/ADR-272-a-customer-keeps-several-saved-addresses-each-with-its-delivery-details-2504-amending-adr-107.md)), and the request ids the customer was already under when they saved it as `ErasedUnder` ([ADR-135](backend-architecture/adr/ADR-135-a-saved-address-carries-the-erasure-requests-its-customer-was-already-under-when-it-was-saved-1172-amending-adr-107.md)) | No window: until the customer replaces or deletes it, or an erasure does | Delete (ADR-092), in the transaction that deletes the subject's orders and counted in its audit row, unless it was saved under that request (ADR-135); no check after a write, since no feed writes it (ADR-107) | The BFF's database |
 | The assistant's conversations | The BFF | The customer's id, as the key a conversation is kept under, the messages they typed, as typed, and the redacted copy the provider is shown, the replies, and what the tools read for them: their own orders' facts and tracking numbers, products' names and prices, and, where the model reads it, what they buy regularly ([ADR-365](backend-architecture/adr/ADR-365-the-assistant-reads-what-its-customer-buys-regularly-from-ordering-under-the-token-that-started-the-turn-2510.md)), with the products and quantities it proposed for their cart ([ADR-351](backend-architecture/adr/ADR-351-the-assistant-proposes-a-cart-the-host-prices-it-and-only-the-customers-own-request-changes-one-2509.md)), and the cart's lines where a client sends them as a turn's context ([ADR-151](backend-architecture/adr/ADR-151-the-web-bff-hosts-the-ai-assistant-for-signed-in-customers-1347.md)) | `AssistantOptions.IdleTimeout` since the conversation was last touched, and then a quarter of it more (a second where that is longer), until the core's timer sweeps it ([ADR-152](backend-architecture/adr/ADR-152-the-assistant-core-sweeps-idle-conversations-on-a-timer-so-idletimeout-plus-a-quarter-bounds-retention-1457-amending-adr-151.md)), or until the customer deletes it or the replica restarts; none exists while `Assistant:Provider` is off, which it is everywhere but the `web-bff-assistant` release, whose chart value `assistant.provider` turns it on ([ADR-153](backend-architecture/adr/ADR-153-the-deployed-bff-runs-the-assistant-on-a-single-replica-release-behind-its-own-gateway-route-1451-amending-adr-151-and-adr-065.md)), and Compose's BFF, which runs the keyless `scripted` provider in Development alone ([ADR-156](backend-architecture/adr/ADR-156-the-bffs-assistant-gains-a-keyless-scripted-provider-for-development-1484-1485.md)) | Lifetime only: the conversation is in one replica's memory, which no erasure reaches | The memory of the `web-bff-assistant` release's one replica, and locally of Compose's one BFF |
 | The assistant's daily spend | The BFF | The customer's id, as the key the token count of their turns and their fridge scans' frames is kept under, and that count, with nothing of what either said or showed ([ADR-369](backend-architecture/adr/ADR-369-a-customer-scans-their-fridge-frame-by-frame-and-no-photo-is-stored-or-enters-a-conversation-2511.md), [ADR-204](backend-architecture/adr/ADR-204-the-bffs-assistant-caps-daily-tokens-bounds-event-streams-and-sizes-its-caller-limit-1970-1972.md)) | Until `AssistantSpend.SweepPeriod` past the end of the UTC day it was counted in, when the spend's timer forgets every count, or until the replica restarts | Lifetime only: the count is in one replica's memory, which no erasure reaches, and is gone within a sweep of the day's end | The memory of the `web-bff-assistant` release's one replica, and locally of Compose's one BFF |
@@ -72,36 +75,54 @@ that carries it.
 | `privacy.ErasureRequests` | Privacy | The subject's id on a request that has not closed, and whether they are a customer or a worker ([ADR-092](backend-architecture/adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md)) | Until the request closes, which replaces the id with the hash its holders' audit rows carry; an overdue request keeps the id, because a reissue needs it. A closed row holds the hash and is kept for ever, with its `ErasureCompletions` ([ADR-095](backend-architecture/adr/ADR-095-a-closed-erasure-request-is-kept-as-the-evidence-and-has-no-retention-window.md)) | The id is replaced by the hash when the request closes | Privacy's database |
 | `privacy.ErasureAmendments` | Privacy | The id of the staff user who amended a request's responder set, the authenticated caller, beside the names, the reason and the time ([ADR-136](backend-architecture/adr/ADR-136-an-operator-may-amend-an-unclosed-erasure-requests-responder-set-recorded-with-who-when-and-why-1177-amending-adr-092.md)) | For ever (ADR-136): the record of who changed the set is the control on the change, and it stays with its request, which ADR-095 keeps | None: no erasure reaches it, one about a worker included, and it names the operator, not the subject | Privacy's database |
 | `privacy.OutboxMessages` | Privacy | The subject's id in the payload of the `PersonalDataDeleteRequested` it broadcasts (ADR-092), or the `WorkerPersonalDataDeleteRequested` ([ADR-276](backend-architecture/adr/ADR-276-an-erasure-request-names-a-subject-kind-and-a-workers-holder-may-keep-records-past-it-2512-amending-adr-092.md)); the `PersonalDataDeleteClosed` it broadcasts on a close, or its migrator's republish stages ([ADR-143](backend-architecture/adr/ADR-143-privacys-migrator-republishes-the-close-of-each-request-it-may-announce-on-adr-090s-gate-1300-amending-adr-090-and-adr-139.md)), carries the request's id and the close time and nothing about the subject ([ADR-139](backend-architecture/adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)) | `RetentionPolicy.OutboxWindow` after dispatch; an abandoned row until an operator acts on it ([§9.4](backend-architecture/09-messaging.md)) | Lifetime only | Privacy's database |
-| Each service's `IdempotencyMarkers`, and the coordination Redis's claim keys | Every service with a keyed command | The authenticated caller's id, as the key's first segment (`IdempotencyBehavior`): a customer's for Ordering's `PlaceOrder`, a staff user's for Catalog's | A marker for `RetentionPolicy.IdempotencyWindow`; a claim key for `IdempotencyRetention.ClaimLease` while in flight and `IdempotencyRetention.Window` from its claim once completed (ADR-219), or until its release | Lifetime only | Each service's database; the coordination Redis |
+| Each service's `IdempotencyMarkers`, and the coordination Redis's claim keys | Every service with a keyed command | The authenticated caller's id, as the key's first segment (`IdempotencyBehavior`): a customer's for a command a buyer sends, a staff user's for one staff send | A marker for `RetentionPolicy.IdempotencyWindow`; a claim key for `IdempotencyRetention.ClaimLease` while in flight and `IdempotencyRetention.Window` from its claim once completed (ADR-219), or until its release | Lifetime only | Each service's database; the coordination Redis |
 
-**Checked and holding none**: each holder's `PersonalDataErasures`, an audit
-row of a request id, a salted hash, a count, when it erased and, once Privacy's
-close reaches the holder, when its request closed
+**Checked and holding none**: every service's inbox — §9.5's `InboxMessage`
+keeps no payload, under `RetentionPolicy.InboxWindow` — Redis's locks, and its
+cache, which no read fills ([§8.2](backend-architecture/08-caching-redis.md)).
+Every service's outbox keeps a dispatched row for
+`RetentionPolicy.OutboxWindow`, and has a row above only where its payloads name
+somebody.
+
+Each holder's `PersonalDataErasures` holds none: it is an audit row of a request
+id, a salted hash, a count, when it erased and, once Privacy's close reaches the
+holder, when its request closed
 ([ADR-092](backend-architecture/adr/ADR-092-privacy-is-a-seventh-service-and-its-responder-set-is-fixed-when-a-request-is-raised.md),
-[ADR-139](backend-architecture/adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)),
-Notifications' and Ordering's `ErasedSubjectKeys`, one salted hash per erased
-subject, with no request and no time, under a salt of each one's own, kept for
-ever as the audit rows are, which say there whether their subject has one
-([ADR-390](backend-architecture/adr/ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md)),
-Privacy's `ErasureCompletions`, a holder's name, a count, a time and the date a
-worker's holder keeps its last record until, per request, kept for ever with its
-closed request
-([ADR-095](backend-architecture/adr/ADR-095-a-closed-erasure-request-is-kept-as-the-evidence-and-has-no-retention-window.md)),
-Catalog's and Inventory's other tables, every
-service's inbox — §9.5's `InboxMessage` keeps no payload, under
-`RetentionPolicy.InboxWindow` — Redis's locks, and its cache, which no read
-fills ([§8.2](backend-architecture/08-caching-redis.md)).
-Ordering's
-`OrderFulfilmentStates` keeps a `CustomerId` column only for §7.4's expand and
-contract: the saga cannot read it, and it is left at the empty GUID, which
-names nobody
+[ADR-139](backend-architecture/adr/ADR-139-an-erasure-check-asks-no-request-that-closed-before-its-data-left-the-owner-882.md)).
+
+<!-- Removed with the last of: Notifications, Ordering -->
+Nor do Notifications' and Ordering's `ErasedSubjectKeys`, one salted hash per
+erased subject, with no request and no time, under a salt of each one's own, kept
+for ever as the audit rows are, which say there whether their subject has one
+([ADR-390](backend-architecture/adr/ADR-390-notifications-keeps-one-key-per-erased-subject-so-a-check-need-not-try-every-request-3024-amending-adr-092-and-adr-139.md)).
+<!-- /Removed with -->
+
+<!-- Removed with: Privacy -->
+Nor does Privacy's `ErasureCompletions`, a holder's name, a count, a time and the
+date a worker's holder keeps its last record until, per request, kept for ever
+with its closed request
+([ADR-095](backend-architecture/adr/ADR-095-a-closed-erasure-request-is-kept-as-the-evidence-and-has-no-retention-window.md)).
+<!-- /Removed with -->
+
+<!-- Removed with the last of: Catalog, Inventory -->
+Nor do Catalog's and Inventory's other tables.
+<!-- /Removed with -->
+
+<!-- Removed with: Ordering -->
+Ordering's `OrderFulfilmentStates` keeps a `CustomerId` column only for §7.4's
+expand and contract: the saga cannot read it, and it is left at the empty GUID,
+which names nobody
 ([ADR-028](backend-architecture/adr/ADR-028-a-money-movement-command-carries-no-subject.md)).
+Its `PricingReservations` keeps an order's id, a state and times, and no
+customer's id
+([ADR-352](backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+<!-- /Removed with -->
+
+<!-- Removed with: Exchange -->
 Exchange's `SaleOrders` and `SaleDocuments` keep an order's id, its goods, its
 amounts and times, and never whose it is
 ([ADR-370](backend-architecture/adr/ADR-370-exchange-sends-each-packed-sale-to-the-erp-in-its-locations-lane-and-settles-what-the-figures-count-2499.md)).
-Ordering's `PricingReservations` keeps an order's id, a state and times, and no
-customer's id
-([ADR-352](backend-architecture/adr/ADR-352-a-pricing-service-holds-what-an-order-consumes-until-the-order-is-confirmed-or-cancelled-2494.md)).
+<!-- /Removed with -->
 
 **A worker's records.** No service here keeps any. A holder an adopter adds for
 them is a row of its own above, and may keep what employment law has it keep
@@ -109,11 +130,13 @@ past the erasure, for no longer than `PrivacyOptions.WorkerRetentionLimit` after
 the request (ADR-276). A staff user's id in the rows above is not one of those
 records, and a request about a worker does not reach it.
 
+<!-- Removed with: Ordering -->
 **A fulfilment service outside the platform** that reads addresses from
 Ordering keeps a copy of what `shipping.DeliveryAddresses` holds. An adopter
 that runs one adds it as a row of its own above, with its window, and names it
 in `Privacy:Responders`
 ([ADR-344](backend-architecture/adr/ADR-344-a-fulfilment-service-outside-the-platform-reads-an-orders-address-under-a-client-of-its-own-and-erases-its-copy-2520.md)).
+<!-- /Removed with -->
 
 ## Stores the platform writes to and does not run
 
@@ -121,7 +144,7 @@ in `Privacy:Responders`
 |---|---|---|---|---|---|
 | The broker's queues | Each consuming service | The customer's id in the order events, and in the reminders that something is running out (ADR-364), not yet consumed, and in any parked in an `_error` or `_skipped` queue | Until consumed; a parked message until an operator acts on it. No chapter bounds it (§11.7) | Lifetime only | The broker the deployment runs ([§15.3](backend-architecture/15-cicd-deployment.md)) |
 | The log and trace stores | The deployment | The customer's id and order ids, in log attributes and span attributes, and in log attributes the id of the staff user who asked for a refund ([§13.4](backend-architecture/13-observability.md)) | The lifetime §13.4 has the deployment state | Lifetime only (§11.7) | The stores the deployment runs |
-| Keycloak | The realm's operator | Each customer's name, mailbox, phone number with the date its proof lapses ([ADR-408](backend-architecture/adr/ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)), credentials and `locale` attribute — the owner of the contact Notifications reads; and, during a telephone sign-in, the number and a salted hash of its code in the authentication session, with the counters and lock it takes keyed by an HMAC of the number or of the client's network address, never either value itself ([ADR-303](backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)); and, left by a completed one in the customer's own browser, a cookie with an HMAC of the number ([ADR-421](backend-architecture/adr/ADR-421-a-telephone-code-signs-in-no-holder-of-a-role-and-a-number-has-a-days-allowance-of-typed-codes-3014-amending-adr-303.md)) | The realm's; a sign-in's notes for the session's few minutes, and each counted send for `Limits.SLOT_LIFESPAN`, which outlives the hour it counts in, and each typed code for `Limits.ATTEMPT_SLOT_LIFESPAN`, which outlives its day; the cookie for the authenticator's `proof-lifespan`, from that browser's last telephone sign-in | Deleting or disabling the user, which is the deployment's act: Keycloak is no participant in §11.7's choreography (ADR-052) | The realm the deployment runs (§11) |
+| Keycloak | The realm's operator | Each customer's name, mailbox, phone number with the date its proof lapses ([ADR-408](backend-architecture/adr/ADR-408-a-proved-telephone-number-lapses-unless-it-signs-in-again-3096-amending-adr-052-adr-270-adr-285-adr-303-and-adr-313.md)), credentials and `locale` attribute — the owner of each contact a service reads; and, during a telephone sign-in, the number and a salted hash of its code in the authentication session, with the counters and lock it takes keyed by an HMAC of the number or of the client's network address, never either value itself ([ADR-303](backend-architecture/adr/ADR-303-a-customer-signs-in-by-telephone-and-a-one-time-code-through-the-platforms-own-keycloak-authenticator-2506.md)); and, left by a completed one in the customer's own browser, a cookie with an HMAC of the number ([ADR-421](backend-architecture/adr/ADR-421-a-telephone-code-signs-in-no-holder-of-a-role-and-a-number-has-a-days-allowance-of-typed-codes-3014-amending-adr-303.md)) | The realm's; a sign-in's notes for the session's few minutes, and each counted send for `Limits.SLOT_LIFESPAN`, which outlives the hour it counts in, and each typed code for `Limits.ATTEMPT_SLOT_LIFESPAN`, which outlives its day; the cookie for the authenticator's `proof-lifespan`, from that browser's last telephone sign-in | Deleting or disabling the user, which is the deployment's act: Keycloak is no participant in §11.7's choreography (ADR-052) | The realm the deployment runs (§11) |
 
 ## Third parties shown personal data
 

@@ -23,13 +23,14 @@ deploy/observability/dashboards/ | the description of a panel that stays
 deploy/observability/removed-runbooks.txt | the deleted runbooks the chapter still names (ADR-448)
 deploy/observability/stress/report.test.js | readings made up under a sample name
 deploy/workflow_paths/ | the suite's made-up paths
-docs/ | the tool edits no document (ADR-102, ADR-447)
+docs/ | the tool edits no document but what goes with an artefact (ADR-447), and ADRs are linked by name
 docs/runbooks/ | a runbook whose alert stays, with a sample service as its example (ADR-448)
 src/BFF/ | an empty hook a service's file would fill, the assistant's catalogue, and comments (ADR-454)
 src/BuildingBlocks/ | the broker's exchange, StackExchange.Redis, the assistant's catalogue, and comments
 src/Composite/ | StackExchange.Redis and Interlocked.CompareExchange
 tests/Common. | fixtures under a sample name, and the broker's exchange
 tests/Keycloak.PhoneSignIn.Tests/ | a token exchange, which is no service
+tests/Platform.IntegrationTests/ | comments of the project file
 tests/Platform.Composite.Tests/ | an empty hook a service's file would fill, SQL's own word, and comments
 tests/Web.Bff.Tests/ | an empty hook a service's file would fill, the assistant's catalogue, and comments
 tools/ci-cost/ | the suite's made-up package names
