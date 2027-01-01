@@ -194,8 +194,8 @@ docker compose -f deploy/compose/docker-compose.composite.yml up -d --build --wa
 docker compose -f deploy/compose/docker-compose.yml up -d --build --wait --remove-orphans
 ```
 
-Everything below reads the same against either: the gateway is on 5000, each
-service on the port its unit publishes, and `walk-an-order.sh` is unchanged.
+Everything below reads the same against either: the gateway is on 5000, and each
+service on the port its unit publishes.
 A host's keys are its unit's, each under `Hosts__<service name>__`, and
 `Composite__Run__0`, `__1` and so on name the hosts to run when it is not all
 of them. `CompositeHost` in `src/Composite/Platform.Composite` owns how a
