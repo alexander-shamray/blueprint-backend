@@ -106,10 +106,11 @@ covers it.
   `bff-svc` loses each contract context the BFF's bus no longer names, with the grant written out as one list of names.
   A directory under `tools/` whose `EntryPoint.cs` says `Removed with` goes whole, with its line of `Platform.slnx`;
   `tools/bff-replay` is the one there is. **A database that had the projection keeps its tables**, and they hold
-  customers' orders, which no erasure reaches any more. Before the first deployment without Ordering, drop
-  `bff.OrderLines`, `bff.OrderRefunds`, `bff.OrderProposals`, `bff.OrderPriceProposals`, `bff.Orders`,
-  `bff.ErasedOrders`, `bff.ProductNames` and `bff.Products`, in that order, and delete the five queues beside
-  `bff-privacy`, or whatever the last release left in them.
+  customers' orders. The release before still reads and erases them, so drop them only once none of its replicas is
+  left, and then at once, since an erasure the new release answers does not reach them: `bff.OrderLines`,
+  `bff.OrderRefunds`, `bff.OrderProposals`, `bff.OrderPriceProposals`, `bff.Orders`, `bff.ErasedOrders`,
+  `bff.ProductNames` and `bff.Products`, in that order. Delete the five queues beside `bff-privacy` then too, with
+  whatever is left in them.
 - **The BFF's own grant goes with the last hop that presents it**
   ([ADR-455](../../docs/backend-architecture/adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)).
   Those are Catalog's and Inventory's, so what registers, sets and proves the credentials says
