@@ -66,8 +66,6 @@ public class ObservabilityTests
         // editing this test; the host is named as the service's Api is, which §13.2 reads the service from.
         Dictionary<string, List<string>> byService = ServiceMeterNames();
 
-        byService.ShouldNotBeEmpty("no service source was found, so nothing below was checked");
-
         foreach ((string service, List<string> names) in byService)
         {
             List<Metric> exported = [];
@@ -406,6 +404,7 @@ public class ObservabilityTests
             """\w*[Ff]actory\.Create\("([^"]+)"\)|new (?:Outbox)?Meter\("([^"]+)"|MeterName\s*=\s*"([^"]+)[\x22]""");
         Regex meterConstant = new("""\bconst string Name = "([^"]+)";""");
         Dictionary<string, List<string>> byService = [];
+        int read = 0;
 
         foreach (string area in new[] { "src/Services", "src/BFF" })
         {
@@ -422,6 +421,7 @@ public class ObservabilityTests
                 if (segments.Contains("obj") || segments.Contains("bin"))
                     continue;
 
+                read++;
                 string service = project.Split('.')[0];
                 string text = File.ReadAllText(file);
 
@@ -450,6 +450,9 @@ public class ObservabilityTests
                 }
             }
         }
+
+        // The files, not the meters: with every service removed, no host left creates one of its own.
+        read.ShouldBeGreaterThan(0, "no service source was found, so nothing was checked");
 
         return byService;
     }
