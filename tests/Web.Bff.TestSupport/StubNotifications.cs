@@ -1,13 +1,8 @@
 // Removed with: Notifications
 using System.Collections.Concurrent;
-using System.Net;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.Extensions.DependencyInjection;
 using Google.Protobuf.WellKnownTypes;
-using Microsoft.Extensions.Logging;
 using Notifications.Devices.V1;
 using Notifications.Preferences.V1;
 using Xunit;
@@ -52,20 +47,13 @@ public sealed class StubNotifications : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        // Listen, as ListenLocalhost refuses port 0; Http2 alone, as a cleartext default refuses gRPC's HTTP/2.
-        builder.WebHost.ConfigureKestrel(o =>
-            o.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
-
-        builder.Services.AddGrpc();
-        builder.Services.AddSingleton(this);
-
-        _app = builder.Build();
-        _app.MapGrpcService<StubDevicesService>();
-        _app.MapGrpcService<StubPreferencesService>();
-
-        await _app.StartAsync();
+        _app = await StubServer.StartAsync(
+            this,
+            app =>
+            {
+                app.MapGrpcService<StubDevicesService>();
+                app.MapGrpcService<StubPreferencesService>();
+            });
 
         Address = new Uri(_app.Urls.Single());
     }
