@@ -47,15 +47,24 @@ def repointed(project: str, text: str, moved: dict[str, str]) -> str:
     return INCLUDE.sub(link, text)
 
 
-def without_owner(repo_root: Path, names: Names, gone: list[str]) -> tuple[dict[str, str], dict[str, str], list[str]]:
-    """Each .proto to move by its new path, the files to rewrite for it, and the kept ones nothing links any longer."""
+def without_owner(
+    repo_root: Path,
+    names: Names,
+    gone: list[str],
+    cut: tuple[str, ...] = (),
+) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """Each .proto to move by its new path, the files to rewrite for it, and the kept ones nothing links any longer.
+
+    A project under `cut` loses its links to the service with what called it, so they keep nothing.
+    """
     projects, images = tree_files(repo_root, gone)
     doomed = tuple(f"{path}/" for path in gone)
     texts = {project: read(repo_root, project) for project in projects}
     linked = {
-        target(project, match["path"])
+        path
         for project, (text, _) in texts.items()
         for match in INCLUDE.finditer(text)
+        if not ((path := target(project, match["path"])).startswith(doomed) and project.startswith(cut))
     }
     moved = {
         path: f"{KEPT}/{names.pascal}/{path.rsplit('/', 1)[1]}"

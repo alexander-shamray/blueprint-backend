@@ -28,8 +28,8 @@ the table is what that list is checked against.
 
 **It then prints the files it searched that still name the service**, but for
 those that name one on purpose, which it only counts. The contracts under
-`Common.Contracts` and the BFF are among
-those it prints: the tool does not cut them yet, as the next section says.
+`Common.Contracts` are among those it prints, and so is each caller in the BFF
+that is not a part of its own yet: the tool does not cut them yet.
 
 The search skips what is not part of the tree or cannot be read as text:
 `.git`, `bin`, `obj`, `node_modules`, `artifacts`, `TestResults` and
@@ -79,18 +79,26 @@ covers it.
   them**, a simulator as well as the migrator, and the `composite` service's
   wait on each, because the unit they are read from is deleted. A tree
   without `src/Composite/Platform.Composite` has no such form and nothing is
-  looked for; a tree with it and without one of its files is refused. What a
-  peer still holds for the removed host, a caller's hop in `composite.json`,
-  stays and is in the list of mentions.
+  looked for; a tree with it and without one of its files is refused. `composite.json`
+  loses each client of a caller's that dials a port of the service, and keeps
+  Shipping's `AddressSource`, which is Shipping's own setting.
 
 - **A `.proto` that a remaining project compiles is kept**
   ([ADR-443](../../docs/backend-architecture/adr/ADR-443-remove-service-keeps-a-proto-a-caller-compiles-3032-amending-adr-439.md)).
-  The BFF and Shipping compile a contract out of its owner's directory. The file
+  Shipping compiles a contract out of its owner's directory, and so does the BFF for a hop that is not a part of its
+  own yet. The file
   moves to `src/BuildingBlocks/Common.Contracts/Protos/<Service>/`, beside the
   other contracts that stay, and each project file that links it and each
   Dockerfile that copies it follows. The caller still builds, and calls a host
   that is no longer there until you point it at another or delete the hop. A
   kept file goes with the last project that links it.
+- **The BFF loses its part of the service**
+  ([ADR-454](../../docs/backend-architecture/adr/ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)).
+  Each file under `src/BFF` that says `Removed with` on its first line goes, and so do the BFF's link to the service's
+  `.proto` and the line of its Dockerfile that copies it. `Program.<Service>.cs` holds what the host registers and maps
+  for the service, behind partial methods that `Program.cs` calls. Notifications has such a part; the others' callers
+  stay for now. In the BFF's Compose unit and in the composite form, the keys only the part reads stand between
+  `# Removed with: Notifications` and `# /Removed with`.
 - **A shared test project loses what needs the service**
   ([ADR-439](../../docs/backend-architecture/adr/ADR-439-remove-service-cuts-the-shared-test-projects-and-ci-removes-each-service-3032-amending-adr-102.md)).
   A shared project is one under `tests/` whose directory carries no service's
@@ -221,7 +229,8 @@ covers it.
 are left, on the tree a removal left. Each has to pass, and then to refuse a mistake planted for it, so that a gate
 which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
-solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route. With
+solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route, and the
+BFF's build, which has to refuse a link to a contract that is not there. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
 a workload no chart renders, and a line for a part of the library chart that is gone. With
 `--tools` it runs the scaffold's suite and this tool's `test_remove_service.py`, which have to refuse a composite host

@@ -39,6 +39,7 @@ PLANTED_ROUTE = b"""
         "RateLimiterPolicy": "authenticated",
         "Transforms": [ { "PathRemovePrefix": "/api" } ]
       },"""
+BFF = "src/BFF/Web.Bff/Web.Bff.csproj"
 REALM_GATE = "deploy/keycloak"
 REALM = "deploy/compose/keycloak/realm-export.json"
 CANARY = "deploy/canary/canary.py"
@@ -233,6 +234,12 @@ def a_route_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, ROUTE_FILE, b'"Routes": {', PLANTED_ROUTE)
 
 
+def a_contract_nobody_serves(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The BFF linking a .proto that is not there, as a cut that forgot the link would leave."""
+    link = b'\n    <Protobuf Include="..\\..\\Services\\Planted\\planted.proto" GrpcServices="Client" />'
+    return written_after(root, BFF, b"<ItemGroup>", link)
+
+
 def a_row_after_the_last(root: Path) -> contextlib.AbstractContextManager[None]:
     """The composite host's last row with a comma after it, as a cut that took the row below it would leave."""
     return rewritten(root, HOST_TABLE, b"GatewayApi::Program.Build)", b"GatewayApi::Program.Build),")
@@ -359,6 +366,7 @@ BUILT_GATES = (
         a_route_to_nothing,
         "planted",
         ("dotnet",)),
+    Gate(("build", BFF, "-c", "Release"), a_contract_nobody_serves, "planted.proto", ("dotnet",)),
 )
 
 # The suites that log in to a real broker and a real Redis as an account §14.1's files declare.

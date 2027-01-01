@@ -49,6 +49,7 @@ from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from alert_files import without_alerts  # noqa: E402
+from bff_files import CALLERS, bff_part, without_bff_part  # noqa: E402
 from broker_files import without_broker_offer  # noqa: E402
 from chart_files import without_charts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
@@ -72,6 +73,7 @@ HOLDER_LISTS = (
     "tests/Privacy.TestSupport/PrivacyApiFactory.cs",
 )
 HOLDER = re.compile(r'(?P<key>Privacy(?:__|:)Responders(?:__|:))(?P<index>\d+)(?P<rest>[^"\n]*(?:"\] = )?"(?P<holder>[a-z-]+)")')
+HOP = re.compile(r'        "[\w-]+": \{ "Address": "http://127\.0\.0\.1:(?P<port>\d+)" \}(?P<comma>,?)$')
 HELM_SMOKE = "deploy/helm/smoke/privacy.sh"
 HELM_HOLDERS = re.compile(r"^(PRIVACY_HOLDERS=')([^'\n]+)(')$", re.MULTILINE)
 INFRA_ONLY = "deploy/compose/docker-compose.infra-only.yml"
@@ -370,7 +372,19 @@ def without_host_defaults(
                     f"another, so this script cannot tell which comma goes with it")
             lines[at[0] - 1] = HOST_CLOSE
         del lines[at[0]:end + 1]
-    return restore("\n".join(lines), newline) if found else None
+    return restore("\n".join(without_hops(lines, ports)), newline) if found else None
+
+
+def without_hops(lines: list[str], ports: set[int]) -> list[str]:
+    """The defaults less each client of a caller's that dials one of these ports (§9.7)."""
+    kept: list[str] = []
+    for line in lines:
+        if (hop := HOP.match(line)) is None or int(hop["port"]) not in ports:
+            kept.append(line)
+        elif not hop["comma"]:
+            # The last client carries no comma, so the one above it gives its own up.
+            kept[-1] = kept[-1].removesuffix(",")
+    return kept
 
 
 def without_host_closure(repo_root: Path, names: Names, plan: Plan, ports: set[int]) -> str | None:
@@ -604,7 +618,8 @@ def plan(repo_root: Path, name: str) -> Plan:
     if [path.name for path in services.iterdir() if path.is_dir()] == [name]:
         # Git keeps no empty directory, and the composite image and several suites read this one.
         rendered.updated["src/Services/.gitkeep"] = ""
-    rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted)
+    part = bff_part(repo_root, names)
+    rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted, CALLERS if part else ())
     rendered.updated.update(links)
     for source, to in rendered.moved.items():
         rendered.updated[to] = restore(*read(repo_root, source))
@@ -618,6 +633,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_routes(repo_root, names, unit, rendered.updated))
     rendered.updated.update(without_realm(repo_root, names, rendered.deleted, rendered.updated))
     rendered.updated.update(without_recipes(repo_root, names, rendered.updated))
+    rendered.updated.update(without_bff_part(repo_root, names, part, rendered.updated))
     accounts, policies = without_store_account(repo_root, names)
     rendered.updated.update(accounts)
     alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
@@ -640,11 +656,12 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_allowed_entries(
         repo_root,
         names,
-        [*shared, *simulators, *procedures, *policies, *runs, *charts, *broker]))
+        [*shared, *part, *simulators, *procedures, *policies, *runs, *charts, *broker]))
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([*shared, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
+    rendered.deleted.extend([
+        *shared, *part, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
     return rendered
 
 
