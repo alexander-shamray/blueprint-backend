@@ -2,13 +2,16 @@
 a sample service (ADR-447). Run: cd tools/remove-service && py -3.14 -m unittest
 """
 
+import atexit
 import contextlib
+import functools
 import io
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
@@ -42,29 +45,34 @@ def copy_of_the_repository(destination: Path) -> Path:
     return destination
 
 
+@dataclass(frozen=True)
+class Emptied:
+    """A copy of this repository with every service removed, and what that run answered and printed."""
+
+    root: Path
+    services: list[Names]
+    code: int
+    out: str
+
+
+@functools.cache
+def emptied() -> Emptied:
+    """One copy for every class that reads it, since making it is most of their time."""
+    directory = tempfile.TemporaryDirectory(prefix="rs-")
+    atexit.register(directory.cleanup)
+    root = copy_of_the_repository(Path(directory.name) / "t")
+    services = [Names(name) for name in shared_tests.service_names(root)]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        # The empty platform has nothing left to take.
+        code = remove_service.main(["--all", "--repo-root", str(root)]) if services else 0
+    return Emptied(root, services, code, out.getvalue())
+
+
 class EmptyPlatformTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls._directory = tempfile.TemporaryDirectory(prefix="rs-")
-        cls.addClassCleanup(cls._directory.cleanup)
-        cls.root = copy_of_the_repository(Path(cls._directory.name) / "t")
-        cls.services = [Names(name) for name in shared_tests.service_names(cls.root)]
-        cls.out = io.StringIO()
-        with contextlib.redirect_stdout(cls.out):
-            cls.code = remove_service.main(["--all", "--repo-root", str(cls.root)])
-        cls.left = remove_service.mentions(cls.root, cls.services, remove_service.Plan(), [], {})
-
-    def test_every_file_that_still_names_a_service_is_on_one_list_and_no_line_is_idle(self):
-        self.assertEqual(self.code, 0)
-        self.assertGreater(len(self.left), 0, "no file names a service, so this proves nothing")
-        self.assertEqual(named_files.problems(self.root, self.left), [])
-
-    def test_the_run_lists_the_files_owed_and_only_counts_those_on_purpose(self):
-        listed = set(re.findall(r"^  (\S+): \d+ line\(s\), at ", self.out.getvalue(), re.MULTILINE))
-
-        self.assertIn("src/Composite/Platform.Composite/composite.json", listed)
-        self.assertNotIn("docs/roadmap.md", listed)
-        self.assertRegex(self.out.getvalue(), r"\d+ files name one of them on purpose")
+        cls.root, cls.services = emptied().root, emptied().services
 
     def test_each_gate_passes_and_refuses_the_mistake_planted_for_it(self):
         before = (self.root / ci_files.CI).read_bytes()

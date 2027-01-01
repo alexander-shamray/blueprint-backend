@@ -294,7 +294,8 @@ def without_redis_user(repo_root: Path, names: Names, plan: Plan) -> str | None:
     if not once(at, f"Redis user {names.lower}-svc", REDIS_USERS, required=False, plan=plan):
         return None
     del lines[at[0]]
-    return restore("\n".join(lines), newline)
+    # The blank line above the first user is left at the end once the last one goes.
+    return restore("\n".join(lines).rstrip("\n") + "\n", newline)
 
 
 def service_hosts(repo_root: Path, names: Names) -> list[str]:

@@ -187,6 +187,9 @@ covers it.
   `outside-service.json` stays and loses the service's events, so it still passes the
   permission gate. The gate's suite keeps the cases of the service's account in `test_reference_services.py` and those
   of such a grant in `test_outside_picking.py` and `test_outside_responder.py`, which say so on their first line too.
+- **Both service tools' own suites stand with any service gone.** A case that asks about the reference services is in
+  `test_reference_services.py`, which says so on its first line and goes with the first of them. Where Catalog is gone,
+  each suite renders from the template its removal left.
 - **A chart goes with its descriptor.** Each file of `deploy/canary/deployables/` names the tree its chart deploys, so
   the ones under the service's tree go, both of a service with two releases, with their charts and the umbrella's
   dependencies. A chart that stays loses the removed workloads from its `ingressFrom` and `egressTo`, and a list left
@@ -213,7 +216,9 @@ which reads nothing there is not taken for a green one. One of them is Compose's
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
-a workload no chart renders, and a line for a part of the library chart that is gone. With `--containers` it runs, over
+a workload no chart renders, and a line for a part of the library chart that is gone. With
+`--tools` it runs the suites of the scaffold and of this tool, which have to refuse a composite host whose last row ends
+in a comma. With `--containers` it runs, over
 a real broker and a real Redis, the suites of the accounts §14.1's files declare, which have to refuse a Redis user
 granted everything and a broker grant cut too far.
 
