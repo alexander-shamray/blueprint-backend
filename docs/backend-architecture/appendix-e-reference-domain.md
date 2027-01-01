@@ -1294,9 +1294,9 @@ price, name and barcode projections, all on `ProductPublished`
 
 Each queue name is held once, as a constant, in the owning service's
 `DependencyInjection.cs` under `*.Infrastructure/Messaging`, Catalog's being
-`StockLevelConsumer.Queue` in that folder and the BFF's in
-`Web.Bff/Messaging/DependencyInjection.cs`, or beside it in
-`DependencyInjection.Ordering.cs` for the order projection's; the saga's addresses for them are
+`StockLevelConsumer.Queue` in that folder and the BFF's under `Web.Bff/Messaging`, in
+`DependencyInjection.Ordering.cs` for the order projection's and in
+`DependencyInjection.Privacy.cs` for the erasure's; the saga's addresses for them are
 `Endpoints` in `Ordering.Infrastructure/Messaging`.
 
 | Service | Command queue | Event queues it declares |
