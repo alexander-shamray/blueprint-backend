@@ -52,6 +52,7 @@ STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
 BROKER_ACCOUNTS = f"{BROKER}/definitions.json"
+PLANTED_CONSUMER = "src/BFF/Web.Bff/Messaging/Planted.cs"
 RECIPES = "deploy/compose/README.md"
 STORE_SNAPSHOT = "src/BFF/Web.Bff.Persistence/Migrations/BffDbContextModelSnapshot.cs"
 SCAN = ".github/secret-scan/secret_scan.py"
@@ -273,16 +274,27 @@ def a_context_nobody_hears(root: Path) -> contextlib.AbstractContextManager[None
     return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-|', context)
 
 
+def a_grant_without_the_framework(root: Path) -> contextlib.AbstractContextManager[None]:
+    """Every broker account without MassTransit's own exchanges, as a cut that took part of a grant would leave."""
+    return rewritten(root, BROKER_ACCOUNTS, b"|MassTransit:)", b"|planted:)")
+
+
 @contextlib.contextmanager
 def an_event_the_bff_still_hears(root: Path) -> Iterator[None]:
-    """A line for an event the host left consumes, as a cut that left its consumer behind would write."""
-    path = root / REMOVED_HOSTS
+    """A consumer left behind in the BFF, of an event whose line says that none is (ADR-456)."""
+    path, consumer = root / REMOVED_HOSTS, root / PLANTED_CONSUMER
     before = path.read_bytes() if path.exists() else None
+    line = b"Web.Bff consumes PersonalDataDeleteRequested\n"
     try:
-        path.write_bytes((before or b"") + b"Web.Bff consumes PersonalDataDeleteRequested\n")
+        consumer.write_text(
+            "e.ConfigureConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>(context);\n",
+            encoding="utf-8")
+        if line not in (before or b""):
+            path.write_bytes((before or b"") + line)
         yield
     finally:
-        path.write_bytes(before) if before is not None else path.unlink()
+        consumer.unlink(missing_ok=True)
+        path.write_bytes(before) if before is not None else path.unlink(missing_ok=True)
 
 
 def a_table_nobody_maps(root: Path) -> contextlib.AbstractContextManager[None]:
@@ -357,7 +369,7 @@ GATES = (
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_grant_of_nobody, "'web-bff'"),
     Gate((f"{BROKER}/check_permissions.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
-    Gate((f"{BROKER}/check_permissions.py",), a_grant_cut_too_far, "bff-svc: configure does not cover"),
+    Gate((f"{BROKER}/check_permissions.py",), a_grant_without_the_framework, "bff-svc: configure does not cover"),
     Gate(
         (f"{BROKER}/check_permissions.py",),
         a_context_nobody_hears,

@@ -4,7 +4,6 @@
 
 .github/workflows/cluster.yml | cluster run
 deploy/compose/keycloak/ | BFF
-deploy/compose/rabbitmq/definitions.json | BFF
 deploy/compose/rabbitmq/test_check_permissions.py | contracts
 deploy/compose/walk-an-order.sh | game days
 docs/personal-data.md | contracts

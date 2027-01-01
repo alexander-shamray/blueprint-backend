@@ -111,6 +111,15 @@ covers it.
   `bff.OrderRefunds`, `bff.OrderProposals`, `bff.OrderPriceProposals`, `bff.Orders`, `bff.ErasedOrders`,
   `bff.ProductNames` and `bff.Products`, in that order. Delete the five queues beside `bff-privacy` then too, with
   whatever is left in them.
+- **The BFF's erasure goes with Privacy**
+  ([ADR-457](../../docs/backend-architecture/adr/ADR-457-the-bffs-erasure-goes-with-privacy-and-its-bus-stays-3032-amending-adr-454-and-adr-456.md)):
+  the queue, the handlers, the report, and what each part adds to an erasure. `bff-svc` loses the exchange it reported
+  to as it loses a context. The audit rows stay, and a save still reads them. **Nothing erases a customer's saved
+  addresses any more**, so what answers an erasure in your platform has to delete from `bff.SavedAddresses`. On a broker
+  that ran the release before, delete the queue `bff-privacy` once none of its replicas is left.
+- **The BFF keeps its bus with nothing on it**, where neither Ordering nor Privacy is left: it logs in as `bff-svc` and
+  owns its own names, and the first consumer you add is a file beside it. Its releases then declare no `consume` signal,
+  since a rollout has no such series to judge.
 - **The BFF's own grant goes with the last hop that presents it**
   ([ADR-455](../../docs/backend-architecture/adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md)).
   Those are Catalog's and Inventory's, so what registers, sets and proves the credentials says
@@ -131,8 +140,8 @@ covers it.
   them is left, as a block of Compose's README does.
 - **`Common.Infrastructure.Tests` logs in to the broker as the BFF and reads the Redis rules from ADR-288's example**,
   neither of which a removal takes. What logs in as Privacy goes with Privacy: the shared fixture's part that binds its
-  queue, and each holder's suite that waits for a completion there. The holders' own handlers stay, and so do their
-  other tests.
+  queue, and each holder's suite that waits for a completion there. The other services' own handlers stay, and so
+  do their other tests.
 - **A fixture several services share keeps the part of each service
   in a file of its own**, behind a partial method (`CompositeWorld.Shipping.cs`), so the part
   goes and the call to it compiles to nothing.
