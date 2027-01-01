@@ -3923,7 +3923,7 @@ assert in a configuration-validation test at startup.
    contract violation between two services is nobody's caller's fault.
 
 For a synchronous call under a grant of its own, the caller's own `Program.cs`
-(§4.1) registers it and §4.2's helper deliberately registers none of it, so a
+(§4.1), or a file that holds a part of it, registers it and §4.2's helper deliberately registers none of it, so a
 host that holds client credentials is a host that makes one (§11.5);
 in the reference domain
 ([E.5.4](appendix-e-reference-domain.md#e54-the-synchronous-hops)) `Web.Bff`
