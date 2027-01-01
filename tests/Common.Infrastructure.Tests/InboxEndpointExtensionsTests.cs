@@ -18,16 +18,17 @@ public sealed class InboxEndpointExtensionsTests
         "src/BuildingBlocks/Common.Infrastructure.Messaging/Switching/ReceiveEndpointSwitch.cs"
     ];
 
-    // Each service that registers a consumer, so one added later is read and one a fork removed is not asked for.
-    // A service the scaffold has just rendered registers none and has no endpoint yet.
+    // Each service that registers a consumer, and the BFF, so one added later is read and one a fork removed is not
+    // asked for. A service the scaffold has just rendered registers none and has no endpoint yet, and neither has a BFF
+    // that no service is left to send an event to (ADR-457).
     private static readonly string[] Hosts =
     [
         .. Directory
             .GetDirectories(Path.Combine(RepositoryRoot(), "src", "Services"))
             .Select(service => $"Services/{Path.GetFileName(service)}")
+            .Append("BFF/Web.Bff")
             .Where(host => Callers(RepositoryRoot(), ".AddConsumer<").Any(
-                c => c.Contains($"/{host}/", StringComparison.Ordinal))),
-        "BFF/Web.Bff"
+                c => c.Contains($"/{host}/", StringComparison.Ordinal)))
     ];
 
     [Fact]
@@ -44,6 +45,8 @@ public sealed class InboxEndpointExtensionsTests
         // Its subject is the scan: one that read no service would still pass the test above.
         string root = RepositoryRoot();
         string[] callers = Callers(root, ".UseInboxAndInMemoryOutbox(");
+        if (Hosts.Length == 0)
+            Callers(root, ".ConfigureConsumer<").ShouldBeEmpty("a consumer is bound, and no host was read as having one");
 
         foreach (string host in Hosts)
         {
