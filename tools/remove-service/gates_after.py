@@ -50,6 +50,7 @@ GATEWAY_CHART = "deploy/helm/gateway/values.yaml"
 LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 SIMULATOR = "deploy/compose/planted-simulator"
 HOST_TABLE = "src/Composite/Platform.Composite/HostTable.cs"
+COMPOSITE_FORM = "deploy/compose/docker-compose.composite.yml"
 IMAGE_MIRROR = "deploy/compose/images/Dockerfile"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
@@ -277,6 +278,12 @@ def a_grant_cut_too_far(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-', b"planted-")
 
 
+def a_connection_to_nothing(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The composite form giving a host a database nothing migrates, as a cut that forgot the line would leave."""
+    line = b"\n      Hosts__planted-api__ConnectionStrings__" + b'Planted: "Server=sql;Database=Planted"'
+    return written_after(root, COMPOSITE_FORM, b"    environment:", line)
+
+
 def a_context_nobody_hears(root: Path) -> contextlib.AbstractContextManager[None]:
     """The BFF's broker account heard on a context its bus never names, as a cut that forgot the grant would leave."""
     context = b"Common\\\\.Contracts\\\\.Inventory\\\\.V1:|"
@@ -466,9 +473,17 @@ ACCOUNT_SUITES = (
     "artifacts/test-hosts/release/Common.Infrastructure.Tests",
     "--filter",
     "FullyQualifiedName~RedisAclTests|FullyQualifiedName~SourceExchangeFilterBrokerTests")
+# The composite host's world, which boots every host the Compose file names over the connections it gives them.
+COMPOSITE_SUITE = (
+    "test",
+    "--test-modules",
+    "artifacts/test-hosts/release/Platform.Composite.Tests",
+    "--filter",
+    "FullyQualifiedName~CompositeHostTests")
 CONTAINER_GATES = (
     Gate(ACCOUNT_SUITES, a_user_granted_everything, "user planted-svc", ("dotnet",)),
     Gate(ACCOUNT_SUITES, a_grant_cut_too_far, "ACCESS_REFUSED", ("dotnet",)),
+    Gate(COMPOSITE_SUITE, a_connection_to_nothing, "job is known for 'Planted'", ("dotnet",)),
 )
 
 
