@@ -31,10 +31,14 @@ class BffFilesTests(unittest.TestCase):
             self.write(PROTOS.format(name) + f"{name.lower()}.proto", 'syntax = "proto3";\n')
         self.write(f"{HOST}/Program.cs", "class Program;\n")
         self.write(f"{HOST}/Program.Yankee.cs", "// Removed with: Yankee\nclass Part;\n")
-        self.write(f"{HOST}/Web.Bff.csproj", PROJECT.format(
-            LINK.format("Yankee", "yankee") + LINK.format("Zulu", "zulu")))
-        self.write(f"{HOST}/Dockerfile", "# Protos.\n" + "".join(
-            "COPY {0} {0}\n".format(PROTOS.format(name)) for name in ("Yankee", "Zulu")))
+        self.write(
+            f"{HOST}/Web.Bff.csproj",
+            PROJECT.format(
+                LINK.format("Yankee", "yankee") + LINK.format("Zulu", "zulu")))
+        self.write(
+            f"{HOST}/Dockerfile",
+            "# Protos.\n" + "".join(
+                "COPY {0} {0}\n".format(PROTOS.format(name)) for name in ("Yankee", "Zulu")))
         for relative in bff_files.COMPOSE:
             self.write(relative, "a:\n  # Removed with: Yankee\n  y: 1\n  # /Removed with\n  z: 2\n")
 
@@ -52,10 +56,12 @@ class BffFilesTests(unittest.TestCase):
         part, edits = self.removed("Yankee")
 
         self.assertEqual(part, [f"{HOST}/Program.Yankee.cs"])
-        self.assertEqual({relative: text.replace("\r\n", "\n") for relative, text in edits.items()}, {
-            f"{HOST}/Web.Bff.csproj": PROJECT.format(LINK.format("Zulu", "zulu")),
-            f"{HOST}/Dockerfile": "# Protos.\nCOPY {0} {0}\n".format(PROTOS.format("Zulu")),
-            **dict.fromkeys(bff_files.COMPOSE, "a:\n  z: 2\n")})
+        self.assertEqual(
+            {relative: text.replace("\r\n", "\n") for relative, text in edits.items()},
+            {
+                f"{HOST}/Web.Bff.csproj": PROJECT.format(LINK.format("Zulu", "zulu")),
+                f"{HOST}/Dockerfile": "# Protos.\nCOPY {0} {0}\n".format(PROTOS.format("Zulu")),
+                **dict.fromkeys(bff_files.COMPOSE, "a:\n  z: 2\n")})
         for text in edits.values():
             self.assertEqual(text.count("\n"), text.count("\r\n"))
 
@@ -68,8 +74,10 @@ class BffFilesTests(unittest.TestCase):
 
         self.assertEqual(kept(()), [PROTOS.format("Yankee") + "yankee.proto"])
         self.assertEqual(kept(bff_files.CALLERS), [])
-        self.write("src/Services/Zulu/Zulu.Api/Zulu.Api.csproj", PROJECT.format(
-            LINK.format("Yankee", "yankee").replace("..\\..\\Services", "..\\..")))
+        self.write(
+            "src/Services/Zulu/Zulu.Api/Zulu.Api.csproj",
+            PROJECT.format(
+                LINK.format("Yankee", "yankee").replace("..\\..\\Services", "..\\..")))
         self.assertEqual(kept(bff_files.CALLERS), [PROTOS.format("Yankee") + "yankee.proto"])
 
     def test_a_caller_loses_its_clients_of_the_removed_ports_and_the_last_one_its_comma(self):

@@ -660,8 +660,7 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(without_stale_entries(repo_root, rendered.updated))
     if name == TEMPLATE:
         keep_template(repo_root, rendered)
-    rendered.deleted.extend([
-        *shared, *part, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
+    rendered.deleted.extend([*shared, *part, *simulators, *unlinked, *procedures, *policies, *runs, *charts, *broker])
     return rendered
 
 
