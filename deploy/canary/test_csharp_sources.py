@@ -22,13 +22,11 @@ class ConsumerScanTests(unittest.TestCase):
     def test_the_scan_finds_the_services_it_judges(self) -> None:
         """The subject before the assertion. A scan that found no consumer
         would let every workload off, which is the state this closes."""
-        found = {
-            name: csharp_sources.has_consumers(entry["serviceName"])
-            for name, entry in descriptor_model.entries(self.document["workloads"]).items()
-        }
+        tree = service_tree({"Svc.Infrastructure/Bus.cs": "x.AddConsumer<C>();\n"})
 
-        self.assertIn("web-bff", found)
-        self.assertFalse(found["gateway"])
+        self.assertTrue(csharp_sources.has_consumers("Svc.Api", tree))
+        self.assertFalse(csharp_sources.has_consumers("Svc.Api", service_tree({})))
+        self.assertFalse(csharp_sources.has_consumers("Gateway.Api"))
 
     def test_an_empty_exemption_does_not_count_as_an_argument(self) -> None:
         document = json.loads(json.dumps(self.document))
