@@ -13,7 +13,7 @@ public sealed partial class CompositeHostTests
     {
         await world.SeededAsync();
 
-        // Ordering hears of a product, and so does the BFF for its orders; Catalog hears of the stock Inventory gives it.
+        // Ordering hears of a product, and the BFF with it; Catalog hears of the stock Inventory gives it.
         int hearing = HostTable.All.Any(row => row.Key == "ordering-api") ? 2
             : HostTable.All.Any(row => row.Key == "inventory-api") ? 1
             : 0;
