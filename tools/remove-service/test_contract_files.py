@@ -108,7 +108,7 @@ class ContractFilesTests(unittest.TestCase):
             set())
 
     def test_the_empty_platform_holds_no_contract_no_sample_and_no_row_of_a_service(self):
-        # on-purpose.txt admits the directories these lie in, so nothing else would refuse one.
+        # on-purpose.txt admits src/BuildingBlocks/ and docs/, so nothing else would refuse a contract or a row.
         root, services = emptied().root, emptied().services
         for directory in (CONTRACTS, SAMPLES):
             self.assertEqual([path.name for path in (root / directory).iterdir() if path.is_dir()], [])
