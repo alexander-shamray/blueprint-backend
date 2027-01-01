@@ -1,14 +1,9 @@
 // Removed with: Ordering
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Net;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Ordering.Purchases.V1;
 using Xunit;
 
@@ -36,19 +31,7 @@ public sealed class StubOrdering : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        // Listen, as ListenLocalhost refuses port 0; Http2 alone, as a cleartext default refuses gRPC's HTTP/2.
-        builder.WebHost.ConfigureKestrel(o =>
-            o.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2));
-
-        builder.Services.AddGrpc();
-        builder.Services.AddSingleton(this);
-
-        _app = builder.Build();
-        _app.MapGrpcService<StubRegularPurchaseService>();
-
-        await _app.StartAsync();
+        _app = await StubServer.StartAsync(this, app => app.MapGrpcService<StubRegularPurchaseService>());
 
         Address = new Uri(_app.Urls.Single());
     }
