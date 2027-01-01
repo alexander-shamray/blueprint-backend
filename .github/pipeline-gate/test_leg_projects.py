@@ -89,7 +89,8 @@ class LegProjectsTests(unittest.TestCase):
         shards = pipeline_gate.read_shards(pipeline_gate.WORKFLOW.read_text(encoding="utf-8"))
         chosen = {shard: leg_projects.projects(selects, classes) for shard, selects in shards}
 
-        self.assertGreater(len(classes), 10)
+        # No removal takes this project, so a reader that missed it saw nothing.
+        self.assertIn("tests/Common.Infrastructure.Tests/Common.Infrastructure.Tests.csproj", classes)
         self.assertEqual({project for found in chosen.values() for project in found}, set(classes))
         self.assertEqual([shard for shard, found in chosen.items() if not found], [])
 

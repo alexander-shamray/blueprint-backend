@@ -63,7 +63,7 @@ class ThisRepositoryTests(unittest.TestCase):
             ".github/workflows/ci.yml": "artifacts/package/release/Contoso.$project",
             ".github/workflows/compose.yml": "CONTOSO_REGISTRY: ",
             "deploy/compose/docker-compose.yml": "\nname: acme",
-            "deploy/compose/services/catalog.yml": "${CONTOSO_REGISTRY:-contoso.local}/catalog-api:${CONTOSO_TAG:-",
+            "deploy/compose/services/web-bff.yml": "${CONTOSO_REGISTRY:-contoso.local}/web-bff:${CONTOSO_TAG:-",
             "deploy/compose/keycloak/realm-export.json": '"contoso://auth/callback"',
             "deploy/helm/common/Chart.yaml": "name: acme-common",
             "deploy/keycloak/phone-sign-in/pom.xml": "<groupId>contoso</groupId>",
