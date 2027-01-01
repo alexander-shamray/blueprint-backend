@@ -15,6 +15,7 @@ import bff_files
 import kept_protos
 import realm_files
 import shared_tests
+import simulator_files
 from new_service import Names
 from test_what_is_left import REPO_ROOT, emptied
 
@@ -103,14 +104,14 @@ class BffFilesTests(unittest.TestCase):
     def test_the_grant_is_idle_once_the_part_holds_every_hop_that_presents_it(self):
         hop = "class {0}\n{{\n    client.AddHttpMessageHandler<ClientCredentialsHandler>();\n}}\n"
         yankee, zulu = f"{HOST}/Program.Yankee.cs", f"{HOST}/Program.Zulu.cs"
-        self.assertFalse(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+        self.assertFalse(bff_files.holds_the_last(self.root, [yankee], bff_files.PRESENTS))
 
         self.write(yankee, "// Removed with: Yankee\n" + hop.format("Y"))
         self.write(zulu, "// Removed with: Zulu\n" + hop.format("Z"))
-        self.assertFalse(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+        self.assertFalse(bff_files.holds_the_last(self.root, [yankee], bff_files.PRESENTS))
 
         (self.root / zulu).unlink()
-        self.assertTrue(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+        self.assertTrue(bff_files.holds_the_last(self.root, [yankee], bff_files.PRESENTS))
 
     def test_the_consume_signal_goes_with_the_last_consumer(self):
         descriptor = (
@@ -159,7 +160,7 @@ class RealBffTests(unittest.TestCase):
             other = ({"Catalog", "Inventory"} - {name}).pop()
             with self.subTest(service=name):
                 self.assertEqual(
-                    bff_files.leaves_the_grant_idle(REPO_ROOT, part),
+                    bff_files.holds_the_last(REPO_ROOT, part, bff_files.PRESENTS),
                     not (REPO_ROOT / "src/Services" / other).is_dir())
 
     def test_no_release_of_the_bff_holds_a_grant_on_the_empty_platform(self):
@@ -173,10 +174,34 @@ class RealBffTests(unittest.TestCase):
                 self.assertNotIn("clientCredentials", json.loads(descriptor)["smoke"]["capabilities"])
                 self.assertNotIn("identity.", descriptor)
                 self.assertNotIn("consume", descriptor)
-        holders = bff_files.HOLDERS.search((root / bff_files.PARTS).read_text(encoding="utf-8"))
-        self.assertEqual(holders["charts"], "")
+        self.assertEqual(self.charts_of(bff_files.GRANT), "")
         realm = json.loads((root / realm_files.REALM).read_text(encoding="utf-8"))
         self.assertNotIn(bff_files.CLIENT, [client["clientId"] for client in realm["clients"]])
+
+    def test_no_release_of_the_bff_holds_a_store_once_what_signs_for_it_is_gone(self):
+        root = emptied().root
+        for chart in ("web-bff", "web-bff-assistant"):
+            values = (root / bff_files.HELM / chart / "values.yaml").read_text(encoding="utf-8")
+            descriptor = (root / bff_files.DESCRIPTORS / f"{chart}.json").read_text(encoding="utf-8")
+            with self.subTest(chart=chart):
+                self.assertIn("\nobjectStore:\n  enabled: false\n", values)
+                self.assertNotIn("objects.example.com", values)
+                self.assertNotIn("objectStore", descriptor)
+        self.assertEqual(self.charts_of(bff_files.STORE), "")
+
+    def test_the_empty_platform_runs_no_object_store_and_mirrors_no_image_of_one(self):
+        root = emptied().root
+        for gone in ("deploy/compose/object-store", "deploy/objectstore", ".github/workflows/object-store.yml"):
+            self.assertFalse((root / gone).exists(), gone)
+        for relative in (*bff_files.COMPOSE, simulator_files.MIRROR, simulator_files.MAIN_RED):
+            text = (root / relative).read_text(encoding="utf-8")
+            for name in ("object-store", "image-edge", "seaweedfs", "nginx", "ProductImages", "Object store"):
+                self.assertNotIn(name, text, relative)
+
+    def charts_of(self, capability: bff_files.Capability) -> str:
+        """The charts the library lists for it on the empty platform."""
+        listed = (emptied().root / bff_files.PARTS).read_text(encoding="utf-8")
+        return listed.split(f'{{{{- define "{capability.charts}" -}}}}\n')[1].split("{{-")[0]
 
     def test_the_empty_platform_has_no_client_in_the_defaults_and_no_open_block(self):
         defaults = (emptied().root / remove_service.COMPOSITE_DEFAULTS).read_text(encoding="utf-8")

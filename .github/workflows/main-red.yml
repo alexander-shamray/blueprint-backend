@@ -110,7 +110,7 @@ jobs:
 
   file:
     needs: [read-cancelled, rerun]
-    # Push runs alone: realm.yml and object-store.yml file their own issue for
+    # Push runs alone: a workflow with a deployed job files its own issue for
     # a red scheduled run. `always()` because a skipped need skips this job
     # otherwise, and a read that did not finish files rather than stays silent.
     # A first attempt files unless `rerun` saw it pass, replaced or stood in

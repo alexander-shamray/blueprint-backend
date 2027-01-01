@@ -345,8 +345,18 @@ class CiFilesTests(unittest.TestCase):
             stays = ci_files.without_ci(root, Names("Yankee"), [])
             edits = ci_files.without_ci(root, Names("Zulu"), ["tests/Zulu.Api.Tests"])
 
+            (root / ci_files.CI).write_text(
+                (api + kept).replace("&FullyQualifiedName!~Nobody.", "").replace("Nobody.", "Api.Tests."),
+                encoding="utf-8",
+                newline="")
+            alone = ci_files.without_ci(root, Names("Zulu"), ["tests/Zulu.Api.Tests"])
+            # A shared suite stays and loses the one file that carried the category.
+            by_file = ci_files.without_ci(root, Names("Zulu"), ["tests/Zulu.Api.Tests/Probe.cs"])
+
         self.assertEqual(stays, {})
         self.assertEqual(edits, {ci_files.CI: kept})
+        self.assertEqual(alone, {ci_files.CI: kept.replace("!~Nobody.", "~.")})
+        self.assertEqual(by_file, alone)
 
     def test_dependabot_loses_the_removed_directories_alone(self):
         text = "    directories:\n      - /src/**/*\n      - /tests/Zulu.Probe\n      - /tests/Yankee.Probe\n"

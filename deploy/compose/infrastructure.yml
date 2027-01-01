@@ -130,6 +130,7 @@ services:
       - ./sms-simulator/mappings:/app/__admin/mappings:ro
     ports: [ "127.0.0.1:5193:80" ]
 
+  # Removed with: Catalog
   # ADR-106's local object store: SeaweedFS, because its S3 API takes a pre-signed PUT, scopes a credential pair to
   # a bucket prefix and serves an anonymous read from one prefix alone, which is the §10.8 permission model. Two
   # credential pairs, neither able to list or delete; object-store/s3.json holds them and object-store/policies/
@@ -172,6 +173,7 @@ services:
       retries: 10
     depends_on:
       object-store: { condition: service_healthy }
+  # /Removed with
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.167.0
@@ -210,4 +212,6 @@ volumes:
   sql-data:
   redis-coordination-data:
   rabbit-data:
+  # Removed with: Catalog
   object-store-data:
+  # /Removed with

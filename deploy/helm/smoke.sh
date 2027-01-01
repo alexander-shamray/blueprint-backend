@@ -1064,7 +1064,7 @@ check 'web-bff: no ConfigMap carries ProductImages__Store__PublicBaseUrl' \
     awk '/^kind: ConfigMap$/ { in_cm = 1 }
          /^---$/ { in_cm = 0 }
          in_cm && /ProductImages__Store__PublicBaseUrl/ { found = 1 }
-         END { exit found ? 1 : 0 }' "$OUT/web-bff-object-store.yaml"
+         END { exit found ? 1 : 0 }' "$OUT/web-bff.yaml"
 
 # ADR-117's app list (§10.10), which the BFF binds as PushOptions: each app is a pair of keys, the chart ships
 # none, and a missing app id or a platform outside the pair fails the render; the host refuses the rest at start.
@@ -1078,7 +1078,7 @@ check 'web-bff: a push app is its AppId and Platform in the ConfigMap' \
          in_cm && /^ *Push__Apps__0__Platform: "fcm"$/ { p = 1 }
          END { exit a && p ? 0 : 1 }' "$PUSH_RENDER"
 check 'web-bff: the chart as shipped renders no push app' \
-    outside_configmap "$OUT/web-bff-object-store.yaml" '^ *Push__'
+    outside_configmap "$OUT/web-bff.yaml" '^ *Push__'
 refuses_chart web-bff 'a push platform outside fcm and apns fails the render' \
     'and a token belongs to fcm or apns' \
     --set-string 'push.apps[0].appId=com.example.shop' --set-string 'push.apps[0].platform=gcm'

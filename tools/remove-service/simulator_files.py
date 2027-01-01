@@ -1,7 +1,7 @@
 """A removed service's third parties out of the tree: the simulator of each, its protocol, and the override that starts it.
 
-ADR-447. What belongs to one service says so on its first line, as a shared suite does. A README or a project file that
-says so speaks for its directory.
+ADR-447. The object store the BFF signs an upload for is one of them (ADR-458). What belongs to one service says so on
+its first line, as a shared suite does. A README or a project file that says so speaks for its directory.
 """
 
 from __future__ import annotations
@@ -9,7 +9,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from bff_files import COMPOSE as BLOCKED
+from recipe_files import without_blocks
 from scaffold import Names, read, restore
+from shared_tests import others
 
 PROTOCOLS = "docs/protocols"
 README = f"{PROTOCOLS}/README.md"
@@ -17,10 +20,17 @@ COMPOSE = "deploy/compose"
 MIRROR = f"{COMPOSE}/images/Dockerfile"
 SLNX = "Platform.slnx"
 MAIN_RED = ".github/workflows/main-red.yml"
-DIRECTORIES = ("deploy/compose/*-simulator/README.md", "tools/*-simulator/*.csproj", "tests/*Simulator.Tests/*.csproj")
+DIRECTORIES = (
+    "deploy/compose/*-simulator/README.md",
+    "deploy/compose/object-store/edge.conf",
+    "deploy/objectstore/README.md",
+    "tools/*-simulator/*.csproj",
+    "tests/*Simulator.Tests/*.csproj",
+)
 FILES = (
     "deploy/compose/docker-compose.*.yml",
     ".github/workflows/*-simulator.yml",
+    ".github/workflows/object-store.yml",
     f"{PROTOCOLS}/*.yaml",
     f"{PROTOCOLS}/*.md",
     "tools/*/test_*.py",
@@ -52,17 +62,23 @@ def without_rows(text: str, gone: set[str]) -> str:
     return "\n".join(kept)
 
 
-def without_images(repo_root: Path, gone: list[str]) -> dict[str, str]:
-    """Dependabot's mirror less each image that only a removed Compose file pinned."""
+def without_images(repo_root: Path, names: Names, gone: list[str]) -> dict[str, str]:
+    """Dependabot's mirror less each image that only a removed Compose file, or a block of one, pinned."""
     if not (repo_root / MIRROR).is_file():
         return {}
-    pins: dict[bool, set[str]] = {True: set(), False: set()}
+    before: set[str] = set()
+    after: set[str] = set()
+    left = others(repo_root, names.pascal)
     for path in [*(repo_root / COMPOSE).glob("*.yml"), *(repo_root / COMPOSE / "services").glob("*.yml")]:
         relative = path.relative_to(repo_root).as_posix()
-        pins[relative in gone] |= set(PINNED.findall(read(repo_root, relative)[0]))
+        text = read(repo_root, relative)[0]
+        before |= set(PINNED.findall(text))
+        if relative in BLOCKED:
+            text = without_blocks(relative, text, names.pascal, left)
+        after |= set() if relative in gone else set(PINNED.findall(text))
     text, newline = read(repo_root, MIRROR)
-    left = MIRRORED.sub(lambda line: "" if line["image"] in pins[True] - pins[False] else line.group(0), text)
-    return {MIRROR: restore(left, newline)} if left != text else {}
+    kept = MIRRORED.sub(lambda line: "" if line["image"] in before - after else line.group(0), text)
+    return {MIRROR: restore(kept, newline)} if kept != text else {}
 
 
 def lost_stages(repo_root: Path, edits: dict[str, str]) -> set[str]:
@@ -85,7 +101,7 @@ def without_simulators(
 
     directories = [path.parent.relative_to(repo_root).as_posix() for path in found(DIRECTORIES)]
     files = [path.relative_to(repo_root).as_posix() for path in found(FILES)]
-    edits = without_images(repo_root, [*gone, *files])
+    edits = without_images(repo_root, names, [*gone, *files])
     if (repo_root / README).is_file():
         text, newline = read(repo_root, README)
         if (left := without_rows(text, {Path(path).name for path in files if path.startswith(PROTOCOLS)})) != text:

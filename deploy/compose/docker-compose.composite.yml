@@ -93,12 +93,14 @@ services:
       Hosts__web-bff__Identity__Client__ClientSecret: "${BFF_CLIENT_SECRET:-local-dev-secret}"
       Hosts__web-bff__Identity__Client__Scope: "commerce-api"
       # /Removed with
+      # Removed with: Catalog
       Hosts__web-bff__ProductImages__Store__Endpoint: "http://127.0.0.1:8333"
       Hosts__web-bff__ProductImages__Store__Bucket: "product-images"
       Hosts__web-bff__ProductImages__Store__Region: "us-east-1"
       Hosts__web-bff__ProductImages__Store__PathStyle: "true"
       Hosts__web-bff__ProductImages__Store__AccessKey: "bff-images-svc"
       Hosts__web-bff__ProductImages__Store__SecretKey: "local-dev-bff-images"
+      # /Removed with
       # Removed with: Notifications
       Hosts__web-bff__Push__Apps__0__AppId: "com.example.shop"
       Hosts__web-bff__Push__Apps__0__Platform: "fcm"
@@ -258,7 +260,9 @@ services:
       redis-cache: { condition: service_healthy }
       redis-coordination: { condition: service_healthy }
       bff-migrator: { condition: service_completed_successfully }
+      # Removed with: Catalog
       object-store-init: { condition: service_completed_successfully }
+      # /Removed with
       payments-migrator: { condition: service_completed_successfully }
       psp-simulator: { condition: service_started }
       privacy-migrator: { condition: service_completed_successfully }
@@ -269,7 +273,9 @@ services:
       shipping-migrator: { condition: service_completed_successfully }
       carrier-simulator: { condition: service_started }
       catalog-migrator: { condition: service_completed_successfully }
+      # Removed with: Catalog
       image-edge: { condition: service_healthy }
+      # /Removed with
       inventory-migrator: { condition: service_completed_successfully }
       receipts-migrator: { condition: service_completed_successfully }
       receipt-simulator: { condition: service_started }

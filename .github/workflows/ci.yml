@@ -724,9 +724,11 @@ jobs:
       - name: Pull the shared suites' images
         run: |
           set -euo pipefail
-          names=(sql redis rabbitmq seaweedfs nginx)
-          # Notifications' alone, so the mirror loses it with that service.
-          if grep -q ' AS mailpit$' deploy/compose/images/Dockerfile; then names+=(mailpit); fi
+          names=(sql redis rabbitmq)
+          # Catalog's two and Notifications' one, which the mirror loses with the service.
+          for name in seaweedfs nginx mailpit; do
+            if grep -q " AS $name$" deploy/compose/images/Dockerfile; then names+=("$name"); fi
+          done
           bash .github/pipeline-gate/shard_images.sh pull "${names[@]}"
 
       # The accounts a removal takes out of the broker and Redis, by the suites that log in with one that stays.

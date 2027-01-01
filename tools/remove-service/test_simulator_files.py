@@ -16,7 +16,10 @@ TREE = {
     "deploy/compose/docker-compose.zulu.yml": "# Removed with: Yankee, Zulu\n  c:\n    image: over:1\n",
     "deploy/compose/docker-compose.yml": "services:\n  # Removed with: Zulu\n    image: both:1\n",
     "deploy/compose/services/zulu.yml": "  a:\n    image: unit:1\n  b:\n    image: both:1\n",
-    "deploy/compose/images/Dockerfile": "# M\nFROM both:1 AS both\nFROM unit:1 AS unit\nFROM over:1 AS over\nFROM x:1\n",
+    "deploy/compose/infrastructure.yml":
+        "  # Removed with: Zulu\n    image: block:1\n  # /Removed with\n    image: x:1\n",
+    "deploy/compose/images/Dockerfile":
+        "# M\nFROM both:1 AS both\nFROM block:1 AS block\nFROM unit:1 AS unit\nFROM over:1 AS over\nFROM x:1\n",
     "docs/protocols/zulu-v1.yaml": "# Removed with: Zulu\nopenapi: 3.1.0\n",
     "docs/protocols/zulu.md": "<!-- Removed with: Zulu -->\n# Z\n",
     "docs/protocols/shared-v1.yaml": "openapi: 3.1.0\n",
@@ -72,10 +75,10 @@ class SimulatorFilesTests(unittest.TestCase):
             edits[".github/workflows/main-red.yml"],
             "    workflows:\n      - CI\n      - Zulu simulator 2\n")
 
-    def test_the_mirror_loses_the_images_only_a_removed_compose_file_pinned(self):
+    def test_the_mirror_loses_the_images_only_a_removed_compose_file_or_block_pinned(self):
         edits, _ = self.removed("Zulu")
 
-        self.assertEqual(self.lost, {"unit", "over"})
+        self.assertEqual(self.lost, {"unit", "over", "block"})
         self.assertEqual(edits["deploy/compose/images/Dockerfile"], "# M\nFROM both:1 AS both\nFROM x:1\n")
 
     def test_a_service_nothing_here_belongs_to_changes_nothing(self):
