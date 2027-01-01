@@ -217,8 +217,8 @@ the `docker` command, though no daemon. `removal-build` runs it after every remo
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route. With
 `--charts` it runs the Helm smoke, which needs Helm 3 and Bash and so stands apart: it has to refuse a fence opened to
 a workload no chart renders, and a line for a part of the library chart that is gone. With
-`--tools` it runs the suites of the scaffold and of this tool, which have to refuse a composite host whose last row ends
-in a comma. With `--containers` it runs, over
+`--tools` it runs the scaffold's suite and this tool's `test_remove_service.py`, which have to refuse a composite host
+whose last row ends in a comma. With `--containers` it runs, over
 a real broker and a real Redis, the suites of the accounts §14.1's files declare, which have to refuse a Redis user
 granted everything and a broker grant cut too far.
 

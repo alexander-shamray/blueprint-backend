@@ -320,7 +320,8 @@ CHART_GATES = (
     Gate(("deploy/helm/smoke.sh",), a_part_that_is_gone, "< commerce.planted.config", ("bash",)),
 )
 
-# Apart, since each renders services by the dozen: the suites of the two tools that add a service and take one out.
+# Apart, since each renders services by the dozen: the suite of each tool that renders. The rest of this one's is over
+# made-up trees, or runs the gates above.
 TOOL_GATES = tuple(
     Gate(
         ("-m", "unittest", "discover", "-s", f"tools/{tool}", "-p", f"test_{tool.replace('-', '_')}.py"),
@@ -399,7 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     apart.add_argument("--charts", action="store_true", help="the smoke run of the charts, which needs Helm 3, alone")
     apart.add_argument("--built", action="store_true", help="the gates that run a built suite, and no other")
     apart.add_argument("--containers", action="store_true", help="those of them that start containers, and no other")
-    apart.add_argument("--tools", action="store_true", help="the suites of the scaffold and of this tool, and no other")
+    apart.add_argument("--tools", action="store_true", help="the suites that render a service, and no other")
     args = parser.parse_args(argv)
     gates = (
         BUILT_GATES if args.built else CHART_GATES if args.charts else CONTAINER_GATES if args.containers
