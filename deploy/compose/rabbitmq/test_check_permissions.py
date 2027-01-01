@@ -263,7 +263,10 @@ class ConfigureAndReadAreBoundedToo(unittest.TestCase):
     def test_a_context_nobody_declares_is_refused_in_a_group_and_a_fault_too(self):
         user = next(name for name in (u["name"] for u in real()["users"]) if name.endswith(gate.USER_SUFFIX))
         for verb in ("configure", "write", "read"):
-            for added in (r"Common\.Contracts\.(Gone|Probe)\.V1:", r"MassTransit:Fault--Common\.Contracts\.Gone\.V1:A--$"):
+            for added in (
+                r"Common\.Contracts\.(Gone|Probe)\.V1:",
+                r"MassTransit:Fault--Common\.Contracts\.Gone\.V1:A--$"
+            ):
                 with self.subTest(verb=verb, added=added):
                     failures = self.failures_with(user, verb, lambda before: f"{before}|^({added})")
                     self.assertIn(
