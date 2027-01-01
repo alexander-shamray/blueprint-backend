@@ -502,6 +502,8 @@ curl http://localhost:5000/api/v1/packing/orders -H "Authorization: Bearer $TOKE
 
 <!-- /Removed with -->
 
+<!-- Removed with: Catalog, Inventory, Ordering, Payments, Shipping -->
+
 ## Walking an order
 
 ```bash
@@ -523,8 +525,13 @@ would miss the service changes a walk is for. The CI half is the journey
 test of `Platform.IntegrationTests`
 ([§12.1](../../docs/backend-architecture/12-test-strategy.md)): it runs in
 the integration stage's `platform` shard, which no service name selects, over
-hosts it starts itself rather than over this stack. Run
-`docker compose -f deploy/compose/docker-compose.yml down -v` first on a
+hosts it starts itself rather than over this stack.
+
+<!-- /Removed with -->
+
+## Overrides, and hosts outside Compose
+
+Run `docker compose -f deploy/compose/docker-compose.yml down -v` first on a
 machine that has applied an earlier draft of a migration: its row stays in
 `__EFMigrationsHistory` on the named volume, and the migrator then applies
 nothing and reports success.
