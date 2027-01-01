@@ -241,7 +241,7 @@ covers it.
 - **The Helm smoke run asks each service's questions in a file of its own**, `deploy/helm/smoke/<service>.sh`, which
   says so on its first line and goes with the service, as `deploy/canary/test_reference_services.py` does. `smoke.sh`
   and the rest of the canary's suite aim every general case at the gateway's and the BFF's charts, which no removal
-  takes. `deploy/canary/test_bff_consumers.py` goes with the last of Ordering and Privacy, as what the BFF consumes does.
+  takes. `deploy/canary/test_bff_consumers.py` goes with the last of Ordering and Privacy, as the BFF's consumers do.
 - **The library chart keeps what one service asks of it in a file of its own**, `_<chart>.tpl` under
   `deploy/helm/common/templates/`, which says so on its first line and goes with the service
   ([ADR-451](../../docs/backend-architecture/adr/ADR-451-the-library-chart-keeps-a-services-part-in-a-file-of-its-own-3032-amending-adr-447.md)).

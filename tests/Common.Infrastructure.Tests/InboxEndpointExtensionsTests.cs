@@ -46,7 +46,7 @@ public sealed class InboxEndpointExtensionsTests
         string root = RepositoryRoot();
         string[] callers = Callers(root, ".UseInboxAndInMemoryOutbox(");
         if (Hosts.Length == 0)
-            Callers(root, ".ConfigureConsumer<").ShouldBeEmpty("a consumer is bound, and no host was read as having one");
+            Callers(root, ".ConfigureConsumer<").ShouldBeEmpty("a consumer is bound, and no host was read to have one");
 
         foreach (string host in Hosts)
         {
