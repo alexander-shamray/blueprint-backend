@@ -273,7 +273,9 @@ class TheWorkflowFilesThemselves(unittest.TestCase):
                 self.assertEqual(read, counted)
 
     def test_every_filtered_local_workflow_filters_both_triggers(self):
-        self.assertEqual(missing_filters(self.filtered(), managed_workflows(ROOT)), [(PULL_REQUEST_ONLY, "push")])
+        # It places an order, so it may be gone (ADR-460).
+        alone = [(PULL_REQUEST_ONLY, "push")] if (WORKFLOWS / PULL_REQUEST_ONLY).exists() else []
+        self.assertEqual(missing_filters(self.filtered(), managed_workflows(ROOT)), alone)
 
     def test_every_workflow_whose_gate_imports_this_module_watches_it(self):
         for name in GATES:

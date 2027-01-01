@@ -15,7 +15,7 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 NEW_SERVICE = Path(__file__).resolve().parents[1] / "new-service"
 sys.path.insert(0, str(NEW_SERVICE))
@@ -696,6 +696,11 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.deleted.extend(
         [*shared, *part, *tools, *simulators, *unlinked, *procedures, *runs, *charts, *broker])
     rendered.deleted.extend(without_contracts(repo_root, names, rendered.deleted, rendered.updated))
+    # Two parts may name one path, as the alerts do a scenario of the game days that go whole.
+    whole = set(rendered.deleted)
+    rendered.deleted = [
+        path for path in dict.fromkeys(rendered.deleted)
+        if whole.isdisjoint(parent.as_posix() for parent in PurePosixPath(path).parents)]
     return rendered
 
 

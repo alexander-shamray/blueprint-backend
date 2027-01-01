@@ -1,7 +1,7 @@
 """A removed service's third parties out of the tree: the simulator of each, its protocol, and the override that starts it.
 
-ADR-447. The object store the BFF signs an upload for is one of them (ADR-458). What belongs to one service says so on
-its first line, as a shared suite does. A README or a project file that says so speaks for its directory.
+ADR-447. So go the object store (ADR-458) and the runs that place an order (ADR-460). Each says so on its first line, as
+a shared suite does, and a README or a project file that says so speaks for its directory.
 """
 
 from __future__ import annotations
@@ -20,10 +20,13 @@ COMPOSE = "deploy/compose"
 MIRROR = f"{COMPOSE}/images/Dockerfile"
 SLNX = "Platform.slnx"
 MAIN_RED = ".github/workflows/main-red.yml"
+# Files that stay and hold a marked block of a run that goes.
+WITH_BLOCKS = (".github/workflows/compose.yml", ".github/release-gate/README.md")
 DIRECTORIES = (
     "deploy/compose/*-simulator/README.md",
     "deploy/compose/object-store/edge.conf",
     "deploy/objectstore/README.md",
+    "tools/game-day/README.md",
     "tools/*-simulator/*.csproj",
     "tests/*Simulator.Tests/*.csproj",
 )
@@ -31,6 +34,10 @@ FILES = (
     "deploy/compose/docker-compose.*.yml",
     ".github/workflows/*-simulator.yml",
     ".github/workflows/object-store.yml",
+    ".github/workflows/game-day.yml",
+    ".github/workflows/release-gate.yml",
+    ".github/release-gate/*.py",
+    "deploy/compose/*.sh",
     f"{PROTOCOLS}/*.yaml",
     f"{PROTOCOLS}/*.md",
     "tools/*/test_*.py",
@@ -45,7 +52,8 @@ LINK = re.compile(r"\[[^\]]*\]\((?P<file>[\w.-]+)\)")
 
 
 def goes_with(path: Path, names: Names) -> bool:
-    marker = MARKER.match(path.read_text(encoding="utf-8-sig").split("\n", 1)[0])
+    first, *rest = path.read_text(encoding="utf-8-sig").split("\n", 2)
+    marker = MARKER.match(rest[0] if first.startswith("#!") and rest else first)
     return marker is not None and names.pascal in marker["names"].split(", ")
 
 
@@ -106,6 +114,11 @@ def without_simulators(
         text, newline = read(repo_root, README)
         if (left := without_rows(text, {Path(path).name for path in files if path.startswith(PROTOCOLS)})) != text:
             edits[README] = restore(left, newline)
+    for relative in WITH_BLOCKS:
+        if (repo_root / relative).is_file():
+            text, newline = read(repo_root, relative)
+            if (left := without_blocks(relative, text, names.pascal, others(repo_root, names.pascal))) != text:
+                edits[relative] = restore(left, newline)
     workflows = [WORKFLOW_NAME.search(read(repo_root, path)[0]) for path in files if path.startswith(".github/")]
     if workflows and (repo_root / MAIN_RED).is_file():
         text, newline = read(repo_root, MAIN_RED)

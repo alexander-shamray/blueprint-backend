@@ -53,6 +53,8 @@ HOST_TABLE = "src/Composite/Platform.Composite/HostTable.cs"
 COMPOSITE_FORM = "deploy/compose/docker-compose.composite.yml"
 LICENCES = ".github/licence-gate"
 BFF_IMAGE = "src/BFF/Web.Bff/Dockerfile"
+MAIN_RED = ".github/workflows/main-red.yml"
+GAME_DAYS = "tools/game-day"
 IMAGE_MIRROR = "deploy/compose/images/Dockerfile"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
@@ -127,6 +129,11 @@ def an_alert_nothing_feeds(root: Path) -> Iterator[None]:
         yield
     finally:
         rules.write_bytes(before)
+
+
+def a_workflow_nobody_has(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A workflow that is gone still watched on main, as a cut that took the file alone would leave."""
+    return written_after(root, MAIN_RED, b"    workflows:", b"\n      - Planted")
 
 
 @contextlib.contextmanager
@@ -382,11 +389,14 @@ class Gate:
     plant: Callable[[Path], contextlib.AbstractContextManager[None]]
     refusal: str
     program: tuple[str, ...] = (sys.executable, "-X", "utf8")
+    # What a removal may have taken whole, and the gate with it; the gate is asked wherever this is.
+    subject: str = "."
 
 
 GATES = (
     Gate((PIPELINE, "filters"), a_service_nobody_wired, f"{PLANTED} is matched by no filter"),
     Gate((PIPELINE, "images"), a_service_nobody_wired, f"{PLANTED}/Planted.Api/Dockerfile is built by no entry"),
+    Gate((PIPELINE, "alerts"), a_workflow_nobody_has, "watches 'Planted', which no workflow is named"),
     Gate((PIPELINE, "shards"), an_exclusion_nobody_selects, "excludes Planted., which no shard"),
     Gate((f"{MESSAGING}/messaging_gate.py", "check"), a_host_that_is_not_gone, "removed.txt says Planted is gone"),
     Gate(
@@ -407,9 +417,11 @@ GATES = (
         "measured 0.2500, limit 0.1",
         ("node", "--test-reporter=tap")),
     Gate(
-        ("-m", "unittest", "discover", "-s", "tools/game-day", "-p", "test_coverage.py"),
+        # Of the three left out, one waits out real grace periods and two read Ordering's scenarios alone.
+        ("-m", "unittest", "discover", "-s", GAME_DAYS, "-p", "test_[!s]*.py"),
         a_game_day_without_its_runbook,
-        "scenarios/planted.py: no runbook of that name"),
+        "scenarios/planted.py: no runbook of that name",
+        subject=GAME_DAYS),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_grant_of_nobody, "'web-bff'"),
@@ -558,6 +570,8 @@ def problems(root: Path, gates: tuple[Gate, ...] = GATES) -> list[str]:
     found: list[str] = []
     clean: dict[tuple[str, ...], tuple[int, str]] = {}
     for gate in gates:
+        if not (root / gate.subject).exists():
+            continue
         name = " ".join(gate.command)
         whole = (*gate.program, *gate.command)
         if whole not in clean:
@@ -592,7 +606,8 @@ def main(argv: list[str] | None = None) -> int:
     for problem in found:
         print(f"gates_after.py: {problem}", file=sys.stderr)
     if not found:
-        print(f"{len(gates)} gate(s) pass on what the removal left, and each refuses the mistake planted for it.")
+        asked = sum((args.repo_root / gate.subject).exists() for gate in gates)
+        print(f"{asked} gate(s) pass on what the removal left, and each refuses the mistake planted for it.")
     return 1 if found else 0
 
 

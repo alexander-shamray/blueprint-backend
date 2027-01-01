@@ -1,3 +1,4 @@
+# Removed with: Catalog, Inventory, Ordering, Payments, Shipping
 """What the two-version run starts, on which image, and what it takes for a break; the run itself needs Docker."""
 
 from __future__ import annotations

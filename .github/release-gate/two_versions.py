@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Removed with: Catalog, Inventory, Ordering, Payments, Shipping
 """The running version and a change's run one after the other on one set of real servers (ADR-440, clause 1): orders are
 carried across the migration, the roll and the rollback. The README beside it owns what this claims. Stdlib only.
 """

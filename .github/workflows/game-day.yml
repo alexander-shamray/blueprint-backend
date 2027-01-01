@@ -1,3 +1,4 @@
+# Removed with: Catalog, Ordering
 name: Game day
 
 # `coverage` is the harness's suite and the test that every runbook has a script

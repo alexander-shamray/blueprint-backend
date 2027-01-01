@@ -185,8 +185,12 @@ covers it.
   plain text.
 - **`deploy/observability/removed-runbooks.txt` lists the deleted runbooks** the observability chapter still names, and
   the observability gate excuses those. Take a runbook out of the chapter and the gate asks for its line to go too.
-- **An alert, a runbook or a panel that serves every service stays**, with a sample service as its example. So do
-  the game days' own suites, of which `coverage` alone is kept green.
+- **An alert, a runbook or a panel that serves every service stays**, with a sample service as its example.
+- **The game days go with Catalog or Ordering, and the order walk with any service an order passes**
+  ([ADR-460](../../docs/backend-architecture/adr/ADR-460-a-run-that-places-an-order-goes-with-the-services-an-order-needs-3032-amending-adr-448.md)):
+  `tools/game-day/` with its workflow, and `walk-an-order.sh` with its step of `compose.yml` and the release gate's run
+  of two versions, whose check is that walk. The runbooks that stay then have no game day. Until the game days go, a
+  suite of theirs that reads a removed service's scenario goes with it.
 
 - **A load run loses its journey and keeps its engine**
   ([ADR-450](../../docs/backend-architecture/adr/ADR-450-a-load-run-is-an-engine-and-a-journey-and-a-removal-takes-the-journey-3032-amending-adr-448.md)).
