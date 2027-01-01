@@ -57,6 +57,7 @@ from load_files import without_load_runs  # noqa: E402
 from message_files import without_messages  # noqa: E402
 from named_files import ON_PURPOSE, not_on_purpose  # noqa: E402
 from realm_files import without_realm  # noqa: E402
+from recipe_files import without_recipes  # noqa: E402
 from route_files import without_routes  # noqa: E402
 from simulator_files import lost_stages, without_simulators  # noqa: E402
 from shared_tests import service_names, without_service  # noqa: E402
@@ -616,6 +617,7 @@ def plan(repo_root: Path, name: str) -> Plan:
         lost_stages(repo_root, parties)))
     rendered.updated.update(without_routes(repo_root, names, unit, rendered.updated))
     rendered.updated.update(without_realm(repo_root, names, rendered.deleted, rendered.updated))
+    rendered.updated.update(without_recipes(repo_root, names, rendered.updated))
     accounts, policies = without_store_account(repo_root, names)
     rendered.updated.update(accounts)
     alerts, procedures = without_alerts(repo_root, names, rendered.deleted)
