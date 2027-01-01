@@ -2867,6 +2867,14 @@ class ShardTests(Fixture):
         self.assertIn("rest shard does not exclude Ordering.", problems[0])
         self.assertIn("two shards", problems[0])
 
+    def test_a_shard_alone_selects_every_name_and_beside_another_may_not(self) -> None:
+        every = "          - shard: rest\n            selects: FullyQualifiedName~.\n"
+        self.write(WORKFLOW + SHARDS.split("          - shard: payments")[0] + every)
+        self.assertEqual(pipeline_gate.check_shards(), [])
+
+        self.write(WORKFLOW + SHARDS.split("          - shard: rest")[0] + every)
+        self.assertTrue(any("the last shard, rest, selects ." in problem for problem in pipeline_gate.check_shards()))
+
     def test_a_deleted_remainder_is_caught(self) -> None:
         self.write(WORKFLOW + SHARDS.split("          - shard: rest")[0])
 

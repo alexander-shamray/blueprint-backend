@@ -10,7 +10,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,16 +23,20 @@ NAMESPACE = re.compile(r"^\s*namespace\s+([\w.]+)", re.MULTILINE)
 CLASS = re.compile(r"\b(?:class|record|struct)\s+(\w+)")
 
 
-def integration_classes(root: Path = ROOT) -> dict[str, set[str]]:
+def integration_classes(root: Path = ROOT, without: Collection[str] = ()) -> dict[str, set[str]]:
     """Each test project carrying the category, by its solution path, with every class it declares.
 
-    A name ends in the dot a test's full name has after its class, which a `selects` term may match on.
+    A name ends in the dot a test's full name has after its class, which a `selects` term may match on. `without` names
+    the files and directories to read past, for a tree that is about to lose them.
     """
     found: dict[str, set[str]] = {}
     for project in PROJECT.findall((root / "Platform.slnx").read_text(encoding="utf-8")):
         names: set[str] = set()
         carries = False
         for path in sorted((root / project).parent.rglob("*.cs")):
+            relative = path.relative_to(root)
+            if any(gone.as_posix() in without for gone in (relative, *relative.parents)):
+                continue
             text = path.read_text(encoding="utf-8-sig")
             for trait in TRAIT.findall(text):
                 pair = LITERALS.fullmatch(trait)
