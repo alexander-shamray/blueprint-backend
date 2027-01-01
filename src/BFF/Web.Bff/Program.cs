@@ -65,7 +65,8 @@ public partial class Program
 
         // ADR-365's hop to Ordering, under the customer's own token.
         builder.Services.AddTransient<TurnCredentialHandler>();
-        builder.Services.AddAssistantClient<RegularPurchases.RegularPurchasesClient, TurnCredentialHandler>(
+        AssistantHop.Budget.AddClient<RegularPurchases.RegularPurchasesClient, TurnCredentialHandler>(
+            builder.Services,
             RegularPurchasesHop.ClientName,
             RegularPurchasesHop.Address);
 
