@@ -379,6 +379,10 @@ GATES = (
     Gate((SCAN,), an_entry_for_nothing, f"`{RECIPES}` no longer matches"),
     Gate((CANARY, "check"), a_release_of_nothing, "workloads.planted-api.chart is 'planted', which is not a chart"),
     Gate(
+        ("-m", "unittest", "discover", "-s", "deploy/canary"),
+        a_release_of_nothing,
+        "workloads.planted-api.chart is 'planted', which is not a chart"),
+    Gate(
         ("-m", "unittest", "discover", "-s", "deploy/compose/images"),
         a_simulator_nobody_starts,
         f"{SIMULATOR} is started by no Compose file"),

@@ -30,14 +30,14 @@ class SignalTests(unittest.TestCase):
         return descriptor_model.entries(self.document["workloads"])[name]
 
     def test_every_workload_declares_a_signal_it_actually_receives(self) -> None:
-        """The edge consumes nothing, and the BFF is the one host that serves and subscribes."""
+        """The edge consumes nothing; what the BFF declares is test_bff_consumers.py's."""
         declared = {
             name: set(entry.get("signals", []))
             for name, entry in descriptor_model.entries(self.document["workloads"]).items()
         }
 
         self.assertEqual(declared["gateway"], {"http"})
-        self.assertEqual(declared["web-bff"], {"http", "consume"})
+        self.assertIn("http", declared["web-bff"])
 
     def test_a_workload_with_no_signal_fails_the_plan(self) -> None:
         document = json.loads(json.dumps(self.document))
