@@ -35,6 +35,9 @@ so `PENDING` is empty, and then every service but the template together. This re
 the tool no longer refuses Catalog, whose removal leaves the scaffold its template. CI removes it alone too, and its
 last case removes every service.
 
+**Amended by [ADR-454](ADR-454-the-bff-keeps-a-services-part-in-files-of-its-own-3032-amending-adr-443.md)**: the BFF is
+cut too, a service at a time, for each service whose part of it stands in files of its own.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
