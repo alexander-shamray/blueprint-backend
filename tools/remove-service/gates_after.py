@@ -47,7 +47,8 @@ LIBRARY_PARTS = "deploy/helm/common/templates/_parts.tpl"
 SIMULATOR = "deploy/compose/planted-simulator"
 STORE_ACCOUNTS = "deploy/compose/object-store/s3.json"
 REDIS_USERS = "deploy/compose/redis/users.conf"
-BROKER_ACCOUNTS = "deploy/compose/rabbitmq/definitions.json"
+BROKER = "deploy/compose/rabbitmq"
+BROKER_ACCOUNTS = f"{BROKER}/definitions.json"
 PLANTED_RULE = b"""
       - alert: Planted
         expr: planted_refused_total > 0
@@ -237,6 +238,21 @@ def a_grant_cut_too_far(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, BROKER_ACCOUNTS, b'"configure": "^(bff-', b"planted-")
 
 
+@contextlib.contextmanager
+def a_broker_account_of_nobody(root: Path) -> Iterator[None]:
+    """A broker account whose service is gone, as a cut that forgot the account would leave."""
+    path = root / BROKER_ACCOUNTS
+    before = path.read_bytes()
+    definitions = json.loads(before)
+    definitions["users"].append({"name": "planted-svc", "password_hash": "", "tags": []})
+    definitions["permissions"].append({"user": "planted-svc", "vhost": "/", "configure": "", "write": "", "read": ""})
+    try:
+        path.write_text(json.dumps(definitions), encoding="utf-8")
+        yield
+    finally:
+        path.write_bytes(before)
+
+
 @dataclass(frozen=True)
 class Gate:
     """A gate's command, the mistake planted for it, and what it has to say about that one."""
@@ -271,6 +287,9 @@ GATES = (
         "scenarios/planted.py: no runbook of that name"),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
+    Gate((f"{BROKER}/check_permissions.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
+    Gate((f"{BROKER}/check_permissions.py",), a_grant_cut_too_far, "bff-svc: configure does not cover"),
+    Gate((f"{BROKER}/run_suite.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
     Gate((CANARY, "check"), a_release_of_nothing, "workloads.planted-api.chart is 'planted', which is not a chart"),
     Gate(
         ("-m", "unittest", "discover", "-s", "deploy/compose/images"),
