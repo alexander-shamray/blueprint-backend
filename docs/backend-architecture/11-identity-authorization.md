@@ -1437,14 +1437,14 @@ this defect at all — it never validates a token Keycloak issued. So this suite
 gets its own fixture, starting the Keycloak container with the realm import
 from [§14.1](14-local-development.md) and the real JWT scheme.
 
-`The_BFF_client_credentials_token_carries_the_platform_audience` reads the
-BFF's token through `JwtSecurityTokenHandler` and requires
+`A_calling_hosts_client_is_issued_exactly_the_grant_its_record_names` reads
+each of those tokens through `JwtSecurityTokenHandler` and requires
 `AuthenticationExtensions.Audience` in its `aud`, and
-`A_service_validating_the_realm_accepts_that_token` presents it to a service
-and requires a 200. The negative half matters more: a mapper that adds the
-audience to every token would pass both and grant the platform to any client
-the realm happens to hold. The test of that half creates its client against the
-container rather than shipping one in the realm, because a credential in a
+`A_service_validating_the_realm_accepts_a_client_that_holds_the_scope` presents
+the token of a client made for the test to a service and requires a 200. The negative half matters more: a mapper
+that adds the audience to every token would pass both and grant the platform to
+any client the realm happens to hold. The tests that need a client of no host
+create it against the container rather than shipping one in the realm, because a credential in a
 deployed realm for a test's convenience is the thing §11.6 exists to prevent:
 
 ```csharp
@@ -1454,7 +1454,7 @@ public async Task A_client_without_the_scope_is_refused_by_that_service()
     const string Unrelated = "unrelated-client";
     const string Secret = "unrelated-secret";
 
-    await keycloak.CreateUnrelatedClientAsync(Unrelated, Secret);
+    await keycloak.CreateClientAsync(Unrelated, Secret);
 
     (bool granted, string token) = await keycloak.ClientCredentialsAsync(Unrelated, Secret);
 
@@ -1465,14 +1465,7 @@ public async Task A_client_without_the_scope_is_refused_by_that_service()
     await using WebApplication service = await ServiceValidatingTheRealm();
     using HttpClient client = service.GetTestClient();
 
-    using HttpRequestMessage request = new(HttpMethod.Get, "/protected");
-    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-    using HttpResponseMessage response = await client.SendAsync(
-        request,
-        TestContext.Current.CancellationToken);
-
-    response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    (await StatusOfAsync(client, "/protected", token)).ShouldBe(HttpStatusCode.Unauthorized);
 }
 ```
 

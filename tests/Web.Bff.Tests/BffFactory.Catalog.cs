@@ -1,3 +1,4 @@
+// Removed with: Catalog
 using Grpc.Net.ClientFactory;
 using Microsoft.Extensions.DependencyInjection;
 

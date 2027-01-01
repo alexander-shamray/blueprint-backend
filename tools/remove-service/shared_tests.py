@@ -15,7 +15,7 @@ from scaffold import Names, ScaffoldError, read, restore
 SKIPPED = frozenset({"bin", "obj"})
 
 # The whole-file marker: a suite that needs a service at run time and names none of its types.
-REMOVED_WITH = re.compile(r"^// Removed with: (?P<names>\w+(?:, \w+)*)$")
+REMOVED_WITH = re.compile(r"^// Removed with(?P<last> the last of)?: (?P<names>\w+(?:, \w+)*)$")
 
 ELEMENT = re.compile(r'^[ \t]*<\w+\s[^<>]*?Include="(?P<include>[^"]*)"[^<>]*/>\n', re.MULTILINE)
 GROUP = re.compile(r"\n?^[ \t]*<ItemGroup>(?P<items>.*?)</ItemGroup>\n", re.MULTILINE | re.DOTALL)
@@ -45,15 +45,27 @@ def files_under(directory: Path, suffix: str) -> list[Path]:
     return found
 
 
-def is_marked(text: str, names: Names) -> bool:
-    """Whether a C# file's first line names the service."""
-    marker = REMOVED_WITH.match(text.split("\n", 1)[0].removeprefix("\ufeff"))
-    return marker is not None and names.pascal in marker.group("names").split(", ")
+def goes(marker: re.Match[str] | None, name: str, left: set[str]) -> bool:
+    """Whether what a marker opens goes with the service; `left` is the other services, which one of several awaits."""
+    if marker is None:
+        return False
+    named = set(marker["names"].split(", "))
+    return name in named and not (marker["last"] and named & left)
+
+
+def is_marked(text: str, name: str, left: set[str]) -> bool:
+    """Whether a C# file's first line says the file goes with the service."""
+    return goes(REMOVED_WITH.match(text.split("\n", 1)[0].removeprefix("\ufeff")), name, left)
+
+
+def others(repo_root: Path, name: str) -> set[str]:
+    """Every service but this one."""
+    return set(service_names(repo_root)) - {name}
 
 
 def service_names(repo_root: Path) -> list[str]:
     services = repo_root / "src" / "Services"
-    return sorted(path.name for path in services.iterdir() if path.is_dir())
+    return sorted(path.name for path in services.iterdir() if path.is_dir()) if services.is_dir() else []
 
 
 def projects_without(repo_root: Path, services: list[str]) -> list[Path]:
@@ -114,11 +126,12 @@ def doomed_files(repo_root: Path, project: Path, names: Names, uses: re.Pattern[
     """The project's files that cannot outlive the service: those that name it, and those that name them."""
     code: dict[str, str] = {}
     lost: set[str] = set()
+    left = others(repo_root, names.pascal)
     for path in files_under(project.parent, ".cs"):
         relative = path.relative_to(repo_root).as_posix()
         text, _ = read(repo_root, relative)
         code[relative] = code_of(text)
-        if is_marked(text, names) or uses.search(code[relative]):
+        if is_marked(text, names.pascal, left) or uses.search(code[relative]):
             lost.add(relative)
 
     while lost:

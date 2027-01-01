@@ -18,7 +18,7 @@ LOGINS = "deploy/compose/README.md"
 SUITES = (
     "tests/Common.Web.Tests/RealmImportTests.cs",
     "tests/Web.Bff.Tests/RealmClientTests.cs",
-    "tests/Web.Bff.Tests/KeycloakIdentityTests.cs",
+    "tests/Web.Bff.Tests/KeycloakIdentityTests.Hosts.cs",
 )
 
 # The client whose roles are the permissions (§11.5).
@@ -64,13 +64,22 @@ def without_logins(lines: list[str], login: str, roles: set[str]) -> list[str]:
     return kept
 
 
-def without_realm(repo_root: Path, names: Names, gone: list[str], updated: dict[str, str]) -> dict[str, str]:
-    """The edits, over those already made, for a tree that has the realm; `gone` is what the removal deletes."""
+def without_realm(
+    repo_root: Path,
+    names: Names,
+    gone: list[str],
+    updated: dict[str, str],
+    idle: frozenset[str] = frozenset(),
+) -> dict[str, str]:
+    """The edits, over those already made, for a tree that has the realm; `gone` is what the removal deletes.
+
+    `idle` is each client of a host that stays and has nothing left to present it on (ADR-455).
+    """
     if not (repo_root / REALM).is_file():
         return {}
     text, newline = read(repo_root, REALM)
     realm = json.loads(text)
-    clients = {f"{names.lower}-{host.lower()}" for host in HOSTS}
+    clients = {f"{names.lower}-{host.lower()}" for host in HOSTS} | idle
     mappings = realm["clientScopeMappings"]
     vocabulary = realm["roles"]["client"][RESOURCE]
 

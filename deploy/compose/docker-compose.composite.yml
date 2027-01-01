@@ -85,12 +85,14 @@ services:
       Hosts__ordering-api__ConnectionStrings__RabbitMq: "amqp://ordering-svc:local-dev-ordering@rabbitmq:5672"
       Hosts__ordering-api__ConnectionStrings__RedisCache: "redis-cache:6379,user=ordering-svc,password=local-dev-ordering"
       Hosts__ordering-api__ConnectionStrings__RedisCoordination: "redis-coordination:6379,user=ordering-svc,password=local-dev-ordering"
-      # The BFF: its projection's store, its client credentials (§11.5) and §10.8's upload store.
+      # The BFF: its projection's store, §10.8's upload store and, for a hop of its own, its grant (§11.5).
       Hosts__web-bff__ConnectionStrings__Bff: "${BFF_CONNECTION:-Server=sql;Database=Bff;User Id=sa;Password=${SQL_PASSWORD:-Local_Dev_Pa55w0rd!};TrustServerCertificate=True}"
       Hosts__web-bff__ConnectionStrings__RabbitMq: "amqp://bff-svc:local-dev-bff@rabbitmq:5672"
+      # Removed with the last of: Catalog, Inventory
       Hosts__web-bff__Identity__Client__ClientId: "web-bff"
       Hosts__web-bff__Identity__Client__ClientSecret: "${BFF_CLIENT_SECRET:-local-dev-secret}"
       Hosts__web-bff__Identity__Client__Scope: "commerce-api"
+      # /Removed with
       Hosts__web-bff__ProductImages__Store__Endpoint: "http://127.0.0.1:8333"
       Hosts__web-bff__ProductImages__Store__Bucket: "product-images"
       Hosts__web-bff__ProductImages__Store__Region: "us-east-1"

@@ -85,19 +85,18 @@ ingress:
 
 identity:
   authority: https://id.example.com/realms/commerce
-  # Required by ValidateOnStart (§15.4): this host does call a peer (§9.7).
-  # The secret is a reference, never a value.
-  #
-  # The switch is its own key rather than clientId's presence. Web.Bff binds
-  # ServiceIdentityOptions unconditionally, so clearing clientId would render a
-  # release whose pod then refuses to start — an opt-out that is not one. With
-  # the boolean, all three values below are required and blank fails the render.
+  # A switch of its own rather than clientId's presence (§15.4).
   clientCredentials: true
+  # Removed with the last of: Catalog, Inventory
+  # ValidateOnStart requires all three (§15.4), since this host calls a peer
+  # (§9.7), so a blank one fails the render and not the pod. The secret is a
+  # reference, never a value.
   clientId: web-bff
   scope: commerce-api
   clientSecretRef:
     name: web-bff-identity
     key: client-secret
+  # /Removed with
 
 # ADR-051's projection. GetConnectionString("Bff") at runtime, "BffMigrator"
 # in the hook. SQL is a readiness check (§13.5, which owns the set): a peer's

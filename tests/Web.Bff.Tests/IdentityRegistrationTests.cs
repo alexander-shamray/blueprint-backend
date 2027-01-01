@@ -1,3 +1,4 @@
+// Removed with the last of: Catalog, Inventory
 using Common.Infrastructure.Identity;
 using Common.Web;
 using Microsoft.Extensions.DependencyInjection;

@@ -74,8 +74,8 @@ public sealed class KeycloakFixture : IAsyncLifetime
         return (true, body.GetProperty("access_token").GetString()!);
     }
 
-    /// <summary>A client lacking the <c>commerce-api</c> scope, created here rather than shipped (§11.5).</summary>
-    public async Task<string> CreateUnrelatedClientAsync(string clientId, string secret)
+    /// <summary>A client created here rather than shipped, with the built-in scopes and those named (§11.5).</summary>
+    public async Task<string> CreateClientAsync(string clientId, string secret, params string[] scopes)
     {
         string admin = await AdminTokenAsync();
 
@@ -93,8 +93,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
                 serviceAccountsEnabled = true,
                 standardFlowEnabled = false,
                 directAccessGrantsEnabled = false,
-                // Built-ins alone: commerce-api's absence is the experiment.
-                defaultClientScopes = BuiltInScopes
+                defaultClientScopes = BuiltInScopes.Concat(scopes)
             })
         };
 

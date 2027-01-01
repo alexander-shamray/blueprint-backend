@@ -189,6 +189,17 @@ def a_client_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
     return written_after(root, REALM, b'"clients": [', b'\n    { "clientId": "shipping-worker" },')
 
 
+def a_grant_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The BFF's realm client where its last hop is gone, or a second one where it is not (ADR-455)."""
+    return written_after(root, REALM, b'"clients": [', b'\n    { "clientId": "web-bff" },')
+
+
+def a_credential_nobody_presents(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A release declaring a grant its host attaches nowhere, as a cut that forgot the descriptor would leave."""
+    declared = b'"capabilities": ["clientCredentials"]'
+    return rewritten(root, f"{DESCRIPTORS}/gateway.json", b'"capabilities": []', declared)
+
+
 def an_account_of_nobody(root: Path) -> contextlib.AbstractContextManager[None]:
     """An object store account no unit holds the key of, as a cut that forgot the account would leave."""
     planted = b'\n    { "name": "planted", "credentials": [{ "accessKey": "planted" }] },'
@@ -316,6 +327,7 @@ GATES = (
         "scenarios/planted.py: no runbook of that name"),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
+    Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_grant_of_nobody, "'web-bff'"),
     Gate((f"{BROKER}/check_permissions.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
     Gate((f"{BROKER}/check_permissions.py",), a_grant_cut_too_far, "bff-svc: configure does not cover"),
     Gate((f"{BROKER}/run_suite.py",), a_broker_account_of_nobody, "planted-svc: has broker permissions and no"),
@@ -342,6 +354,11 @@ CHART_GATES = (
         "FAIL gateway's egress to planted-api on http",
         ("bash",)),
     Gate(("deploy/helm/smoke.sh",), a_part_that_is_gone, "< commerce.planted.config", ("bash",)),
+    Gate(
+        ("deploy/helm/smoke.sh",),
+        a_credential_nobody_presents,
+        "FAIL gateway attaches no ClientCredentialsHandler in src/, so its descriptor declares none",
+        ("bash",)),
 )
 
 # Apart, since each renders services by the dozen: the suite of each tool that renders. The rest of this one's is over

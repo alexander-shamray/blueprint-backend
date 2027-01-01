@@ -5,6 +5,7 @@ Run: cd tools/remove-service && py -3.14 -m unittest
 
 import json
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 import remove_service  # first: it puts tools/new-service on sys.path
 import bff_files
 import kept_protos
+import realm_files
 import shared_tests
 from new_service import Names
 from test_what_is_left import REPO_ROOT, emptied
@@ -90,6 +92,28 @@ class BffFilesTests(unittest.TestCase):
         self.assertEqual(remove_service.without_hops(hops(1), {1}), hops())
 
 
+    def test_a_file_of_two_services_goes_with_the_last_of_them(self):
+        shared = f"{HOST}/Program.Shared.cs"
+        self.write(shared, "// Removed with the last of: Yankee, Zulu\nclass Shared;\n")
+        self.assertNotIn(shared, self.removed("Yankee")[0])
+
+        shutil.rmtree(self.root / "src/Services/Yankee")
+
+        self.assertEqual(self.removed("Zulu")[0], [shared])
+
+    def test_the_grant_is_idle_once_the_part_holds_every_hop_that_presents_it(self):
+        hop = "class {0}\n{{\n    client.AddHttpMessageHandler<ClientCredentialsHandler>();\n}}\n"
+        yankee, zulu = f"{HOST}/Program.Yankee.cs", f"{HOST}/Program.Zulu.cs"
+        self.assertFalse(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+
+        self.write(yankee, "// Removed with: Yankee\n" + hop.format("Y"))
+        self.write(zulu, "// Removed with: Zulu\n" + hop.format("Z"))
+        self.assertFalse(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+
+        (self.root / zulu).unlink()
+        self.assertTrue(bff_files.leaves_the_grant_idle(self.root, [yankee]))
+
+
 class RealBffTests(unittest.TestCase):
     """What each removal leaves of the repository's own host."""
 
@@ -104,6 +128,32 @@ class RealBffTests(unittest.TestCase):
                     if project.startswith(bff_files.CALLERS):
                         text = rendered.updated.get(project) or (REPO_ROOT / project).read_text(encoding="utf-8")
                         self.assertNotIn(f"\\{name}\\", text, project)
+
+    def test_one_of_two_hops_gone_leaves_the_grant_to_the_other(self):
+        for name in ("Catalog", "Inventory"):
+            if not (REPO_ROOT / "src/Services" / name).is_dir():
+                continue
+            part = bff_files.bff_part(REPO_ROOT, Names(name))
+            other = ({"Catalog", "Inventory"} - {name}).pop()
+            with self.subTest(service=name):
+                self.assertEqual(
+                    bff_files.leaves_the_grant_idle(REPO_ROOT, part),
+                    not (REPO_ROOT / "src/Services" / other).is_dir())
+
+    def test_no_release_of_the_bff_holds_a_grant_on_the_empty_platform(self):
+        root = emptied().root
+        for chart in ("web-bff", "web-bff-assistant"):
+            values = (root / bff_files.HELM / chart / "values.yaml").read_text(encoding="utf-8")
+            descriptor = (root / bff_files.DESCRIPTORS / f"{chart}.json").read_text(encoding="utf-8")
+            with self.subTest(chart=chart):
+                self.assertIn("  clientCredentials: false\n", values)
+                self.assertNotIn("clientSecretRef", values)
+                self.assertNotIn("clientCredentials", json.loads(descriptor)["smoke"]["capabilities"])
+                self.assertNotIn("identity.", descriptor)
+        holders = bff_files.HOLDERS.search((root / bff_files.PARTS).read_text(encoding="utf-8"))
+        self.assertEqual(holders["charts"], "")
+        realm = json.loads((root / realm_files.REALM).read_text(encoding="utf-8"))
+        self.assertNotIn(bff_files.CLIENT, [client["clientId"] for client in realm["clients"]])
 
     def test_the_empty_platform_has_no_client_in_the_defaults_and_no_open_block(self):
         defaults = (emptied().root / remove_service.COMPOSITE_DEFAULTS).read_text(encoding="utf-8")

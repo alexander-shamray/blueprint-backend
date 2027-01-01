@@ -1303,7 +1303,7 @@ class TheMapperTypes(Fixture):
 
     def test_a_role_mapper_added_to_the_shipped_export_survives_the_load_and_is_refused(self):
         document = json.loads((realm_check.ROOT / realm_check.COMPOSE_REALM).read_text(encoding="utf-8"))
-        client = next(c for c in document["clients"] if c["clientId"] == realm_check.BFF_CLIENT)
+        client = next(c for c in document["clients"] if c["clientId"] == realm_check.BROWSER_CLIENT)
         client.setdefault("protocolMappers", []).append(
             {**mapper("extra", "oidc-hardcoded-role-mapper"), "config": {"role": "commerce-api.orders:list"}})
         held = realm_check.judged(realm_check.redact(document))
@@ -1632,12 +1632,6 @@ class EveryClient(Fixture):
 
 
 class TheBffClient(Fixture):
-    def test_a_missing_bff_client_is_caught_rather_than_passed(self):
-        document = realm()
-        document["clients"] = [c for c in document["clients"]
-                               if c.get("clientId") != realm_check.BFF_CLIENT]
-        self.assertIn("'web-bff' 0 time(s)", self.one(document))
-
     def test_a_duplicated_bff_client_is_caught(self):
         self.assertIn("2 time(s)", self.one(realm(browser(), bff(), bff())))
 
@@ -2289,7 +2283,7 @@ class AServiceThatIsGone(Fixture):
 
     def test_its_client_is_owed_only_while_its_host_stands(self):
         """The vacuous half first: every check of a worker is a property of its one client."""
-        for client in (realm_check.WORKER_CLIENT, realm_check.CONTACT_CLIENT):
+        for client in (realm_check.WORKER_CLIENT, realm_check.CONTACT_CLIENT, realm_check.BFF_CLIENT):
             with self.subTest(client=client):
                 owed = self.judged(self.without(client))
                 self.assertEqual(len(owed), 1, owed)
@@ -2297,7 +2291,7 @@ class AServiceThatIsGone(Fixture):
                 self.assertEqual(self.judged(self.without(client), client), [])
 
     def test_a_client_the_realm_kept_is_the_one_finding(self):
-        for client in (realm_check.WORKER_CLIENT, realm_check.CONTACT_CLIENT):
+        for client in (realm_check.WORKER_CLIENT, realm_check.CONTACT_CLIENT, realm_check.BFF_CLIENT):
             with self.subTest(client=client):
                 found = self.judged(realm(browser()), client)
                 self.assertEqual(len(found), 1, found)
@@ -2310,10 +2304,10 @@ class AServiceThatIsGone(Fixture):
             (root / realm_check.SHIPPING_HOST).touch()
             self.assertEqual(
                 realm_check.absent_workers(root),
-                {realm_check.CONTACT_CLIENT, realm_check.IMPORT_CLIENT})
+                {realm_check.CONTACT_CLIENT, realm_check.IMPORT_CLIENT, realm_check.BFF_CLIENT})
 
     def test_every_capped_worker_has_a_host(self):
-        self.assertEqual(realm_check.WORKER_HOSTS.keys(), realm_check.SCOPE_CAPS.keys())
+        self.assertEqual(realm_check.WORKER_HOSTS.keys() - {realm_check.BFF_CLIENT}, realm_check.SCOPE_CAPS.keys())
 
 
 class TheDeclaredInputs(unittest.TestCase):

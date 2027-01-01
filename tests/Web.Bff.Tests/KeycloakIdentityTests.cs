@@ -18,56 +18,10 @@ namespace Web.Bff.Tests;
 [Collection(nameof(KeycloakCollection))]
 public sealed partial class KeycloakIdentityTests(KeycloakFixture keycloak)
 {
-    private const string BffClient = "web-bff";
-    private const string BffSecret = "local-dev-secret";
-
     /// <summary>ADR-052's address permission as a literal, since this suite may not reference Ordering.</summary>
     private const string DeliveryAddress = "orders:delivery-address";
 
     private static readonly JwtSecurityTokenHandler Tokens = new();
-
-    [Fact]
-    public async Task The_BFF_client_credentials_token_carries_the_platform_audience()
-    {
-        (bool granted, string token) = await keycloak.ClientCredentialsAsync(BffClient, BffSecret);
-
-        granted.ShouldBeTrue("the realm must hold web-bff with service accounts enabled (§11.5).");
-
-        JwtSecurityToken jwt = Tokens.ReadJwtToken(token);
-
-        // Scope and audience are different claims, joined only by the realm's audience mapper (§11.5).
-        jwt.Audiences.ShouldContain(AuthenticationExtensions.Audience);
-    }
-
-    // A row each, which tools/remove-service takes out with the service; the BFF's, which holds no permission, stays.
-    [Theory]
-    [InlineData(BffClient, BffSecret, "")]
-    [InlineData("shipping-worker", "local-dev-shipping-secret", "orders:delivery-address")]
-    [InlineData("exchange-api", "local-dev-exchange-secret", "catalog:import inventory:import")]
-    public async Task A_calling_hosts_client_is_issued_exactly_the_grant_its_record_names(
-        string client,
-        string secret,
-        string grant)
-    {
-        (bool granted, string token) = await keycloak.ClientCredentialsAsync(client, secret);
-
-        granted.ShouldBeTrue(
-            $"the realm must hold {client} with service accounts enabled (§11.5, ADR-052, ADR-368)");
-
-        JwtSecurityToken jwt = Tokens.ReadJwtToken(token);
-
-        // Without the audience, the permission rides a token no service validates.
-        jwt.Audiences.ShouldContain(AuthenticationExtensions.Audience);
-
-        // Exactly, as ADR-052 sizes this credential by what a thief could read with it. §11.4's vocabulary is a
-        // person's; a host holds a permission only where its read crosses subjects.
-        string[] permissions =
-        [
-            .. jwt.Claims.Where(c => c.Type == PermissionClaim.Type).Select(c => c.Value)
-        ];
-
-        permissions.ShouldBe(grant.Split(' ', StringSplitOptions.RemoveEmptyEntries), ignoreOrder: true);
-    }
 
     private static async Task<HttpStatusCode> StatusOfAsync(HttpClient client, string path, string token)
     {
@@ -81,16 +35,23 @@ public sealed partial class KeycloakIdentityTests(KeycloakFixture keycloak)
         return response.StatusCode;
     }
 
+    /// <summary>A client made here, as every shipped one goes with its host (ADR-447).</summary>
     [Fact]
-    public async Task A_service_validating_the_realm_accepts_that_token()
+    public async Task A_service_validating_the_realm_accepts_a_client_that_holds_the_scope()
     {
-        (_, string token) = await keycloak.ClientCredentialsAsync(BffClient, BffSecret);
+        string token = await ScopedTokenAsync("scoped-client");
+
+        // Scope and audience are different claims, joined only by the realm's audience mapper (§11.5).
+        Tokens.ReadJwtToken(token).Audiences.ShouldContain(AuthenticationExtensions.Audience);
 
         await using WebApplication service = await ServiceValidatingTheRealm();
         using HttpClient client = service.GetTestClient();
 
         // The real registration, discovery document, keys and audience, which §12.4's fixture cannot reach.
         (await StatusOfAsync(client, "/protected", token)).ShouldBe(HttpStatusCode.OK);
+
+        // It shares a worker's issuer, key and audience, so its 403 can only be the permission (ADR-052).
+        (await StatusOfAsync(client, "/address", token)).ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -99,7 +60,7 @@ public sealed partial class KeycloakIdentityTests(KeycloakFixture keycloak)
         const string Unrelated = "unrelated-client";
         const string Secret = "unrelated-secret";
 
-        await keycloak.CreateUnrelatedClientAsync(Unrelated, Secret);
+        await keycloak.CreateClientAsync(Unrelated, Secret);
 
         (bool granted, string token) = await keycloak.ClientCredentialsAsync(Unrelated, Secret);
 
@@ -111,6 +72,18 @@ public sealed partial class KeycloakIdentityTests(KeycloakFixture keycloak)
         using HttpClient client = service.GetTestClient();
 
         (await StatusOfAsync(client, "/protected", token)).ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>A token of a client with the platform's scope and no permission.</summary>
+    private async Task<string> ScopedTokenAsync(string clientId)
+    {
+        const string Secret = "scoped-secret";
+
+        await keycloak.CreateClientAsync(clientId, Secret, AuthenticationExtensions.Audience);
+        (bool granted, string token) = await keycloak.ClientCredentialsAsync(clientId, Secret);
+        granted.ShouldBeTrue();
+
+        return token;
     }
 
     /// <summary>A minimal host running the platform's own token validation rather than Catalog (§11.5).</summary>

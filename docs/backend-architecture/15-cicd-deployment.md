@@ -1297,14 +1297,11 @@ rather than an oversight
 ```yaml
 identity:
   authority: https://id.example.com/realms/commerce
-  # Required by ValidateOnStart (§15.4): this host does call a peer (§9.7).
-  # The secret is a reference, never a value.
-  #
-  # The switch is its own key rather than clientId's presence. Web.Bff binds
-  # ServiceIdentityOptions unconditionally, so clearing clientId would render a
-  # release whose pod then refuses to start — an opt-out that is not one. With
-  # the boolean, all three values below are required and blank fails the render.
+  # A switch of its own rather than clientId's presence (§15.4).
   clientCredentials: true
+  # ValidateOnStart requires all three (§15.4), since this host calls a peer
+  # (§9.7), so a blank one fails the render and not the pod. The secret is a
+  # reference, never a value.
   clientId: web-bff
   scope: commerce-api
   clientSecretRef:
@@ -1690,10 +1687,11 @@ refuses to start.
 
 **Every options type gets this — no exceptions, and it goes beside the
 registration of its consumer: for `Identity:Client`, the calling host's own
-`Program.cs` (§9.7).** `IOptions<T>` always resolves: unbound, it
+`Program.cs`, or a file that holds a part of it (§9.7).** `IOptions<T>` always resolves: unbound, it
 hands back a default-constructed instance. So a forgotten binding is invisible
 to `ValidateOnBuild` (§4.2), the service starts clean, and the failure surfaces
-as behaviour rather than as an error. `src/BFF/Web.Bff/Program.cs` binds it:
+as behaviour rather than as an error. `src/BFF/Web.Bff/Program.ClientCredentials.cs`
+binds it:
 
 ```csharp
 // Validated at start: IOptions<T> always resolves, so ValidateOnBuild cannot see a forgotten binding (§15.4).

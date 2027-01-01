@@ -282,9 +282,9 @@ fi
 # their descriptors rather than counted: a count is satisfied by the wrong
 # charts, and which host holds a grant is the whole claim. Read from the values
 # files rather than a render, because a chart outside the set setting it fails
-# its render and the run would abort before this reported.
+# its render and the run would abort before this reported. None is an answer too (ADR-455).
 CREDENTIALED_CHARTS="$(charts_where capability clientCredentials)"
-credentialed="$(grep -l 'clientCredentials: true' "$CHARTS_DIR"/*/values.yaml |
+credentialed="$({ grep -l 'clientCredentials: true' "$CHARTS_DIR"/*/values.yaml || true; } |
     sed -E 's|.*/([^/]+)/values\.yaml|\1|' | sort | tr '\n' ' ' | sed 's/ *$//')"
 want_credentialed="$(printf '%s\n' $CREDENTIALED_CHARTS | sort | tr '\n' ' ' | sed 's/ *$//')"
 if [ "$credentialed" = "$want_credentialed" ]; then
@@ -2074,25 +2074,6 @@ check 'a trusted network on its prefix boundary renders' \
     --set 'cors.origins={https://shop.example.com }' >"$OUT/spaced.txt" 2>&1 || true
 check 'the rendered origin is the validated one, not the raw value' \
     grep -q 'Cors__Origins__0: "https://shop.example.com"' "$OUT/spaced.txt"
-
-# Web.Bff binds ServiceIdentityOptions unconditionally, so clearing clientId
-# is not an opt-out: it renders a release whose pod refuses to start.
-refuses_bff() {
-    local label="$1" needle="$2"
-    shift 2
-    if "$HELM" template web-bff "$CHARTS_DIR/web-bff" $NETPOL_OVERLAY --set-string "image.tag=$TAG" \
-        "$@" >"$OUT/bff.txt" 2>&1; then
-        fail "$label — it rendered instead"
-    else
-        check "$label" grep -q "$needle" "$OUT/bff.txt"
-    fi
-}
-refuses_bff 'clearing the BFF client id fails the render' 'identity.clientId is required' \
-    --set-string 'identity.clientId='
-refuses_bff 'a whitespace-only BFF client id fails the render' 'identity.clientId is required' \
-    --set-string 'identity.clientId= '
-refuses_bff 'disabling the BFF client credentials fails the render' \
-    'clientCredentials is false' --set identity.clientCredentials=false
 
 # --------------------------------------------------------------------------
 section 'No pod carries a cluster credential it never uses'

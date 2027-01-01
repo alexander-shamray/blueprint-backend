@@ -49,7 +49,14 @@ from scaffold.stress import STRESS_OVERRIDE  # noqa: E402
 from scaffold.template import FROZEN  # noqa: E402
 from scaffold.verify import SCAN_ALLOW_LIST, load_scan_gate  # noqa: E402
 from alert_files import without_alerts  # noqa: E402
-from bff_files import CALLERS, bff_part, without_bff_part  # noqa: E402
+from bff_files import (  # noqa: E402
+    CALLERS,
+    CLIENT,
+    bff_part,
+    leaves_the_grant_idle,
+    without_bff_part,
+    without_grant,
+)
 from broker_files import without_broker_offer  # noqa: E402
 from chart_files import without_charts  # noqa: E402
 from ci_files import without_ci  # noqa: E402
@@ -619,6 +626,7 @@ def plan(repo_root: Path, name: str) -> Plan:
         # Git keeps no empty directory, and the composite image and several suites read this one.
         rendered.updated["src/Services/.gitkeep"] = ""
     part = bff_part(repo_root, names)
+    idle = leaves_the_grant_idle(repo_root, part)
     rendered.moved, links, unlinked = without_owner(repo_root, names, rendered.deleted, CALLERS if part else ())
     rendered.updated.update(links)
     for source, to in rendered.moved.items():
@@ -631,7 +639,12 @@ def plan(repo_root: Path, name: str) -> Plan:
         [*rendered.deleted, *simulators],
         lost_stages(repo_root, parties)))
     rendered.updated.update(without_routes(repo_root, names, unit, rendered.updated))
-    rendered.updated.update(without_realm(repo_root, names, rendered.deleted, rendered.updated))
+    rendered.updated.update(without_realm(
+        repo_root,
+        names,
+        rendered.deleted,
+        rendered.updated,
+        frozenset({CLIENT} if idle else ())))
     rendered.updated.update(without_recipes(repo_root, names, rendered.updated))
     rendered.updated.update(without_bff_part(repo_root, names, part, rendered.updated))
     accounts, policies = without_store_account(repo_root, names)
@@ -645,6 +658,8 @@ def plan(repo_root: Path, name: str) -> Plan:
     rendered.updated.update(journeys)
     deployment, charts = without_charts(repo_root, names)
     rendered.updated.update(deployment)
+    if idle:
+        rendered.updated.update(without_grant(repo_root, names, rendered.updated))
     updated, shared = without_service(
         repo_root,
         names,
