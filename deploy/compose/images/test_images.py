@@ -64,7 +64,7 @@ class MirrorTests(unittest.TestCase):
     def test_the_mirror_names_every_pinned_image_and_nothing_else(self):
         files = [*sorted(COMPOSE.glob("*.yml")), *sorted((COMPOSE / "services").glob("*.yml"))]
         names = set().union(*(pinned(read(path)) for path in files))
-        self.assertGreaterEqual(len(names), 9, "the stack's images were not found, so nothing was compared")
+        self.assertGreaterEqual(len(names), 8, "the stack's images were not found, so nothing was compared")
 
         unseen, stale = drift(names, mirrored(read(HERE / "Dockerfile")))
 

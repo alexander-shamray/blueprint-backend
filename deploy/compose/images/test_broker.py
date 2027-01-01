@@ -137,7 +137,7 @@ class BrokerHostnameTests(unittest.TestCase):
         others = [path for pattern in ("*.yml", "*.yaml") for path in COMPOSE.rglob(pattern) if path != INFRASTRUCTURE]
 
         # The entry file and a unit, so that a search which stops reaching either is a failure.
-        self.assertLessEqual({COMPOSE / "docker-compose.yml", COMPOSE / "services" / "ordering.yml"}, set(others))
+        self.assertLessEqual({COMPOSE / "docker-compose.yml", COMPOSE / "services" / "web-bff.yml"}, set(others))
         for path in others:
             with self.subTest(file=path.relative_to(COMPOSE).as_posix()):
                 self.assertEqual(departures(path.read_text(encoding="utf-8").splitlines(), name), [])
