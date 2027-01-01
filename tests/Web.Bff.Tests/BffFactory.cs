@@ -39,8 +39,6 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
     public Uri? PricingAddress { get; set; }
 
-    public Uri? StockAddress { get; set; }
-
     public Uri? OrderingAddress { get; set; }
 
     /// <summary>Keeps §9.7's deadlines over a stub, for the test that is about one of them.</summary>
@@ -122,13 +120,6 @@ public partial class BffFactory : WebApplicationFactory<Program>
                     o => o.Address = PricingAddress);
             }
 
-            if (StockAddress is not null)
-            {
-                services.Configure<GrpcClientFactoryOptions>(
-                    StockHop.ClientName,
-                    o => o.Address = StockAddress);
-            }
-
             if (OrderingAddress is not null)
             {
                 services.Configure<GrpcClientFactoryOptions>(
@@ -136,7 +127,8 @@ public partial class BffFactory : WebApplicationFactory<Program>
                     o => o.Address = OrderingAddress);
             }
 
-            bool stubbed = (PricingAddress ?? StockAddress ?? OrderingAddress) is not null;
+            bool stubbed = (PricingAddress ?? OrderingAddress) is not null;
+            PointAtInventory(services, ref stubbed);
             PointAtNotifications(services, ref stubbed);
 
             if (!KeepsDeadlines && stubbed)
@@ -146,6 +138,8 @@ public partial class BffFactory : WebApplicationFactory<Program>
 
     // Each in the file named after its service, which tools/remove-service deletes with it (ADR-454).
     static partial void AddNotificationsSettings(List<KeyValuePair<string, string?>> settings);
+
+    partial void PointAtInventory(IServiceCollection services, ref bool stubbed);
 
     partial void PointAtNotifications(IServiceCollection services, ref bool stubbed);
 

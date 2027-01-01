@@ -13,11 +13,12 @@ namespace Web.Bff.Assistant;
 public sealed partial class AssistantRuntime : IDisposable
 {
     /// <summary>The host's instructions, after the core's: who the user is and what the tools answer.</summary>
+    /// <remarks>A source of tools adds its own, <see cref="CustomerToolSource.Guidance"/>, after these.</remarks>
     public const string Instructions = """
         The client is the shop's web site, and the user is a signed-in customer asking about their own orders and the
-        shop's products. The tools read only this customer's orders, what they buy regularly, the products on sale with
-        their prices, and whether one is in stock: answer from what they return, say plainly when a tool found nothing,
-        and never guess an order's status, a payment, a delivery date or how many of a product remain. When the customer
+        shop's products. The tools read only this customer's orders, what they buy regularly, and the products on sale
+        with their prices: answer from what they return, say plainly when a tool found nothing, and never guess an
+        order's status, a payment, a delivery date or how many of a product remain. When the customer
         wants products for their cart, find them with search_products and show them with propose_cart, which prices the
         products and changes nothing: the customer sees the proposal beside your reply and accepts it or not. Never say
         that the cart has changed, and say that delivery and discounts are not in the total. You cannot read the cart.
@@ -70,12 +71,13 @@ public sealed partial class AssistantRuntime : IDisposable
             PhotoNotice = configured.PhotoNotice(ProviderId);
 
         _model = ProviderId == AssistantOptions.Scripted ? ScriptedReplyProvider.Model : configured.Model.Trim();
+        CustomerToolSource[] tools = [.. services.GetServices<CustomerToolSource>()];
         Core = new AssistantCore(
             services.GetRequiredService<IAssistantProvider>(),
-            [services.GetRequiredService<CustomerReadTools>()],
+            tools,
             ToolPolicy.ReadOnly,
             new CustomerRedactor(),
-            Instructions,
+            string.Join('\n', tools.Select(t => t.Guidance).Where(g => g.Length > 0).Prepend(Instructions)),
             limits,
             time,
             Logged);

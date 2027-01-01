@@ -55,7 +55,6 @@ public class ConsumerCallRuleTests(ConsumerCallRuleTests.ComposedFactory factory
                 "HttpClient",
                 "PricingClient",
                 "RegularPurchasesClient",
-                "StockClient",
                 .. HostParts.All.Clients
             ],
             ignoreOrder: true);

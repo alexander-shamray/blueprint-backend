@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant.Protocol;
 using Common.Assistant.Providers;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Web.Bff.Assistant;
 using Web.Bff.TestSupport;
@@ -106,6 +107,7 @@ public sealed class AssistantProductNameTests(BffServiceFixture fixture) : IAsyn
         proposal.RootElement.GetProperty("lines").EnumerateArray().ShouldHaveSingleItem()
             .GetProperty(NameField).GetString().ShouldBe(Hostile);
         after.System.ShouldContain(AssistantRuntime.Instructions);
+        factory.Services.GetServices<CustomerToolSource>().ShouldAllBe(s => after.System.Contains(s.Guidance));
         AssistantRuntime.Instructions.ReplaceLineEndings(" ").ShouldContain(
             $"`{NameField}` in what {CustomerReadTools.GetProduct}, {CustomerReadTools.SearchProducts} and " +
             $"{CustomerReadTools.ProposeCart} return");

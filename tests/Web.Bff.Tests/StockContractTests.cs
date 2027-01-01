@@ -1,3 +1,4 @@
+// Removed with: Inventory
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common.Assistant;
@@ -84,13 +85,13 @@ public sealed class StockContractTests : IAsyncLifetime
         StockInteraction interaction,
         IReadOnlyDictionary<string, Guid> published)
     {
-        CustomerReadTools tools = _factory.Services.GetRequiredService<CustomerReadTools>();
+        StockTool tools = _factory.Services.GetRequiredService<StockTool>();
         List<(Guid, ToolOutcome)> outcomes = [];
 
         foreach (Guid product in StockContract.RequestedIds(interaction, published))
         {
             ToolOutcome outcome = await tools.InvokeAsync(
-                CustomerReadTools.GetStock,
+                StockTool.GetStock,
                 new JsonObject { ["product_id"] = product.ToString() },
                 Context,
                 TestContext.Current.CancellationToken);

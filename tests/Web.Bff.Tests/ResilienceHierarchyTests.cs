@@ -16,7 +16,6 @@ public class ResilienceHierarchyTests
     public static TheoryData<string> Hops =>
     [
         PricingHop.ResilienceOptionsName,
-        StockHop.ResilienceOptionsName,
         RegularPurchasesHop.ResilienceOptionsName,
         .. HostParts.All.Hops
     ];
