@@ -1,4 +1,4 @@
-// Removed with: Ordering
+// Removed with: Ordering, Privacy
 using Microsoft.EntityFrameworkCore;
 using Web.Bff.Persistence;
 

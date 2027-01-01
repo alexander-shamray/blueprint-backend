@@ -1,6 +1,5 @@
 using System.Net.Security;
 using Common.Application;
-using Common.Contracts.Privacy.V1;
 using Common.Infrastructure.Inbox;
 using Common.Infrastructure.Messaging;
 using Common.Infrastructure.Transport;
@@ -8,16 +7,13 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Web.Bff.Observability;
 using Web.Bff.Persistence;
-using Web.Bff.Privacy;
 
 namespace Web.Bff.Messaging;
 
-/// <summary>The bus: the projection's queues and erasure's; it publishes nothing and sends one completion.</summary>
+/// <summary>The bus, which publishes nothing. What it hears and sends is in the file of the service it goes with.
+/// </summary>
 public static partial class DependencyInjection
 {
-    /// <summary>§11.7's erasure request, on its own endpoint so no projection failure holds it.</summary>
-    public const string PrivacyQueue = "bff-privacy";
-
     /// <summary>What the bus's consumers resolve: every handler in this host, and their instruments.</summary>
     public static IServiceCollection AddIntegrationEventHandlers(this IServiceCollection services)
     {
@@ -46,8 +42,7 @@ public static partial class DependencyInjection
         // §9.5's filter names DbContext. An alias, never a second registration, beside the filter that needs it.
         services.AddScoped<DbContext>(sp => sp.GetRequiredService<BffDbContext>());
 
-        // §11.7's report to Privacy, sent from the consumer's scope so the endpoint's outbox holds it (ADR-094).
-        services.AddScoped<IErasureReporter, ErasureReporter>();
+        AddErasureReport(services);
 
         services.AddMassTransit(x =>
         {
@@ -56,10 +51,7 @@ public static partial class DependencyInjection
 
             // Registering and binding are two statements and both are needed.
             AddOrderConsumers(x);
-
-            // §11.7's erasure request, which every holder of personal data consumes (ADR-092).
-            x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>();
-            x.AddConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>();
+            AddErasureConsumers(x);
 
             x.UsingRabbitMq((context, cfg) =>
             {
@@ -74,18 +66,7 @@ public static partial class DependencyInjection
                     });
 
                 ReceiveOrderEvents(cfg, context);
-
-                cfg.ReceiveEndpoint(
-                    PrivacyQueue,
-                    e =>
-                    {
-                        e.UseMessageRetry(RetryPolicy.Standard);
-
-                        e.UseInboxAndInMemoryOutbox(context);
-
-                        e.ConfigureConsumer<IntegrationEventConsumer<PersonalDataDeleteRequested>>(context);
-                        e.ConfigureConsumer<IntegrationEventConsumer<PersonalDataDeleteClosed>>(context);
-                    });
+                ReceiveErasureRequests(cfg, context);
 
                 // No ConfigureEndpoints(context): §9.8 admits no endpoint without InboxFilter<>.
             });
@@ -95,7 +76,14 @@ public static partial class DependencyInjection
         return services;
     }
 
-    // The projection's queues go with the orders, and erasure's stays (ADR-456).
+    // The projection's queues go with Ordering (ADR-456) and erasure's with Privacy (ADR-457). With neither, the bus
+    // starts under this host's account with no endpoint, which the next consumer needs nothing but its own file for.
+    static partial void AddErasureReport(IServiceCollection services);
+
+    static partial void AddErasureConsumers(IBusRegistrationConfigurator x);
+
+    static partial void ReceiveErasureRequests(IRabbitMqBusFactoryConfigurator cfg, IBusRegistrationContext context);
+
     static partial void AddOrderConsumers(IBusRegistrationConfigurator x);
 
     static partial void ReceiveOrderEvents(IRabbitMqBusFactoryConfigurator cfg, IBusRegistrationContext context);

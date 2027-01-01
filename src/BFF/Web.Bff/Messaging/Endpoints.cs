@@ -1,3 +1,4 @@
+// Removed with: Privacy
 namespace Web.Bff.Messaging;
 
 /// <summary>The endpoints this host sends to, which a send needs by address and a publish does not.</summary>

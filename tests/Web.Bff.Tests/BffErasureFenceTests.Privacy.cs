@@ -1,0 +1,134 @@
+// Removed with: Privacy
+using System.Data.Common;
+using Common.Contracts.Privacy.V1;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using Web.Bff.Addresses;
+using Web.Bff.Persistence;
+using Web.Bff.Privacy;
+using Xunit;
+
+namespace Web.Bff.Tests;
+
+// The erasure itself, which goes with Privacy; the audit rows a save reads stay (ADR-457).
+public sealed partial class BffErasureFenceTests
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(3);
+
+    [Fact]
+    public async Task A_save_waits_for_an_erasure_that_found_no_address_and_is_then_saved_under_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Guid request = Guid.CreateVersion7();
+        PauseBeforeAudit pause = new();
+
+        await using BffDbContext db = new(
+            new DbContextOptionsBuilder<BffDbContext>()
+                .UseSqlServer(fixture.ConnectionString)
+                .AddInterceptors(pause)
+                .Options);
+        PersonalDataDeleteRequestedHandler handler = new(db, steps: [], new NoReport(), TimeProvider.System);
+
+        Task erasure = handler.HandleAsync(Requested(request), ct);
+        (await pause.Reached.Task.WaitAsync(BffServiceFixture.StepDeadline, ct))
+            .ShouldBeTrue("the erasure has run its delete and not yet written its audit row");
+
+        Task saved = fixture.Factory.Services.GetRequiredService<SavedAddressStore>()
+            .SaveAsync(
+                Subject,
+                Guid.CreateVersion7(),
+                new SavedAddress("1 Test Street", null, "Testville", "T1", "KZ"),
+                ct);
+
+        await Should.ThrowAsync<TimeoutException>(() => saved.WaitAsync(Wait, ct));
+
+        pause.Release.SetResult();
+        await erasure;
+        await saved.WaitAsync(BffServiceFixture.StepDeadline, ct);
+
+        (await fixture.ScalarAsync<string>(
+            "SELECT Value = ErasedUnder FROM bff.SavedAddresses WHERE CustomerId = {0}",
+            Subject)).ShouldBe($"[\"{request}\"]", "the save waited, then read the audit row and stamped it");
+    }
+
+    [Fact]
+    public async Task A_reissue_that_finds_nothing_left_reports_what_the_first_pass_erased()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Guid request = Guid.CreateVersion7();
+        RecordedReports reports = new();
+
+        await fixture.ExecuteAsync(
+            """
+            INSERT INTO bff.SavedAddresses (CustomerId, AddressId, Line1, City, PostalCode, Country, SavedAt)
+            VALUES ({0}, {1}, N'1 Test Street', N'Testville', N'T1', N'KZ', SYSDATETIMEOFFSET())
+            """,
+            Subject,
+            Guid.CreateVersion7());
+
+        // The second pass is the reissue a lost send is answered with (ADR-094).
+        for (int pass = 0; pass < 2; pass++)
+        {
+            await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+            PersonalDataDeleteRequestedHandler handler = new(
+                scope.ServiceProvider.GetRequiredService<BffDbContext>(),
+                scope.ServiceProvider.GetServices<IErasureStep>(),
+                reports,
+                TimeProvider.System);
+
+            await handler.HandleAsync(Requested(request), ct);
+        }
+
+        reports.Counts.ShouldBe([1, 1], "the reissue deletes nothing and reports the audit row's count");
+    }
+
+    private static PersonalDataDeleteRequested Requested(Guid request) => new()
+    {
+        MessageId = Guid.CreateVersion7(),
+        CorrelationId = request,
+        OccurredAt = DateTimeOffset.UtcNow,
+        RequestId = request,
+        SubjectId = Subject
+    };
+
+    private sealed class NoReport : IErasureReporter
+    {
+        public Task ReportAsync(Guid requestId, int count, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class RecordedReports : IErasureReporter
+    {
+        public List<int> Counts { get; } = [];
+
+        public Task ReportAsync(Guid requestId, int count, CancellationToken ct)
+        {
+            Counts.Add(count);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Holds the erasure at its audit INSERT, after the deletes have run and before the row exists.</summary>
+    private sealed class PauseBeforeAudit : DbCommandInterceptor
+    {
+        public TaskCompletionSource<bool> Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO [bff].[PersonalDataErasures]", StringComparison.Ordinal))
+            {
+                Reached.TrySetResult(true);
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+}

@@ -1,12 +1,33 @@
 // Removed with: Ordering, Privacy
+using MassTransit;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
+using MessagingRegistration = Web.Bff.Messaging.DependencyInjection;
 
 namespace Web.Bff.Tests;
 
 // The orders an erasure takes, which go with the projection that holds them (ADR-456).
 public sealed partial class BffErasureEndpointTests
 {
+    [Fact]
+    public async Task The_narrow_account_binds_the_erasure_request_to_its_own_queue()
+    {
+        BusHealthStatus health = await fixture.Factory.Services
+            .GetRequiredService<IBusControl>()
+            .WaitForHealthStatus(BusHealthStatus.Healthy, BffServiceFixture.StepDeadline);
+        health.ShouldBe(BusHealthStatus.Healthy, "a refused exchange.bind closes the channel and the endpoint with it");
+
+        (await fixture.BindingsAsync(MessagingRegistration.PrivacyQueue))
+            .ShouldContain("Common.Contracts.Privacy.V1:PersonalDataDeleteRequested");
+        (await fixture.BindingsAsync(MessagingRegistration.PrivacyQueue))
+            .ShouldContain("Common.Contracts.Privacy.V1:PersonalDataDeleteClosed");
+        (await fixture.BindingsAsync(MessagingRegistration.EventsQueue))
+            .ShouldNotContain("Common.Contracts.Privacy.V1:PersonalDataDeleteRequested", "it has a queue of its own");
+        (await fixture.BindingsAsync(MessagingRegistration.EventsQueue))
+            .ShouldNotContain("Common.Contracts.Privacy.V1:PersonalDataDeleteClosed", "it has a queue of its own");
+    }
+
     [Fact]
     public async Task The_subjects_orders_and_their_lines_go_and_a_bystanders_stay()
     {

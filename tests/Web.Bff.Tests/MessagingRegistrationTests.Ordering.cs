@@ -39,7 +39,13 @@ public sealed partial class MessagingRegistrationTests
     public static readonly Type[] Renames = [typeof(ProductRenamed)];
 
     /// <summary>What the projection's queues consume, less the renames.</summary>
-    public static Type[] RegisteredProjectionEvents() => [.. RegisteredEvents().Except(Erasure).Except(Renames)];
+    public static Type[] RegisteredProjectionEvents()
+    {
+        List<Type> erasure = [];
+        AddErasureEvents(erasure);
+
+        return [.. RegisteredEvents().Except(erasure).Except(Renames)];
+    }
 
     static partial void AddOrderEvents(List<Type> events) => events.AddRange([.. Consumed, .. Renames]);
 }

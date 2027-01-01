@@ -1,4 +1,4 @@
-// Removed with: Ordering
+// Removed with: Ordering, Privacy
 using Common.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,26 +91,5 @@ public sealed partial class BffErasureFenceTests
         (await fixture.ScalarAsync<int>(
             "SELECT Value = COUNT(*) FROM bff.ErasedOrders WHERE OrderId = {0}",
             kept)).ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task The_projection_stores_the_requests_an_order_was_placed_after()
-    {
-        Guid order = Guid.CreateVersion7();
-        Guid request = Guid.CreateVersion7();
-        Guid bystandersOrder = Guid.CreateVersion7();
-
-        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
-        IIntegrationEventHandler<Common.Contracts.Ordering.V2.OrderPlaced> projection = scope.ServiceProvider
-            .GetServices<IIntegrationEventHandler<Common.Contracts.Ordering.V2.OrderPlaced>>()
-            .Single(h => h is OrderProjection);
-
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        await projection.HandleAsync(OrderEvents.Placed(order, Subject, At, [request]), ct);
-        await projection.HandleAsync(OrderEvents.Placed(bystandersOrder, Guid.CreateVersion7(), At), ct);
-
-        const string Sql = "SELECT Value = ErasedUnder FROM bff.Orders WHERE OrderId = {0}";
-        (await fixture.ScalarAsync<string>(Sql, order)).ShouldBe($"[\"{request}\"]");
-        (await fixture.ScalarAsync<string>(Sql, bystandersOrder)).ShouldBe("[]");
     }
 }

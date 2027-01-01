@@ -53,6 +53,27 @@ public sealed class ErasedSubjectProjectionTests(BffServiceFixture fixture) : IA
         (await fixture.OrderAsync(bystandersOrder)).ShouldNotBeNull().CustomerId.ShouldBe(_bystander);
     }
 
+    [Fact]
+    public async Task The_projection_stores_the_requests_an_order_was_placed_after()
+    {
+        Guid order = Guid.CreateVersion7();
+        Guid request = Guid.CreateVersion7();
+        Guid bystandersOrder = Guid.CreateVersion7();
+
+        await using AsyncServiceScope scope = fixture.Factory.Services.CreateAsyncScope();
+        IIntegrationEventHandler<OrderPlaced> projection = scope.ServiceProvider
+            .GetServices<IIntegrationEventHandler<OrderPlaced>>()
+            .Single(h => h is OrderProjection);
+
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await projection.HandleAsync(OrderEvents.Placed(order, _subject, At, [request]), ct);
+        await projection.HandleAsync(OrderEvents.Placed(bystandersOrder, Guid.CreateVersion7(), At), ct);
+
+        const string Sql = "SELECT Value = ErasedUnder FROM bff.Orders WHERE OrderId = {0}";
+        (await fixture.ScalarAsync<string>(Sql, order)).ShouldBe($"[\"{request}\"]");
+        (await fixture.ScalarAsync<string>(Sql, bystandersOrder)).ShouldBe("[]");
+    }
+
     [Theory]
     [InlineData("Placed")]
     [InlineData("Confirmed")]
