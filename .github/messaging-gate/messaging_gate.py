@@ -38,7 +38,7 @@ BOUND_COMMAND = re.compile(r"ConfigureConsumer<\s*CommandConsumer<\s*(?:\w+\.)*(
 NAMED = re.compile(r"`(\w+)`")
 ROW_NAME = re.compile(r"^\*\*([\w.]+)\*\*")
 OWED_LINE = re.compile(r"^([\w.]+) (publishes|consumes|accepts) (\w+) (#\d+)$")
-REMOVED_LINE = re.compile(r"^(\w+)()$")
+REMOVED_LINE = re.compile(r"^(?:(\w+)|([\w.]+) consumes (\w+))()$")
 OUTSIDE_LINE = re.compile(r"^([\w.]+) (\w+) (ADR-\d{3})$")
 
 
@@ -156,11 +156,13 @@ def read_outside(text: str) -> tuple[set[tuple[str, ...]], list[str]]:
     return read_lines(text, "outside.txt", OUTSIDE_LINE, "<host> <event> ADR-<nnn>")
 
 
-def read_removed(path: Path) -> tuple[set[str], list[str]]:
-    """The services tools/remove-service took out, whose rows the appendix still has (ADR-452)."""
+def read_removed(path: Path) -> tuple[set[str], set[tuple[str, str]], list[str]]:
+    """The services tools/remove-service took out, whose rows the appendix still has (ADR-452), and each event a host
+    that stays consumed by a part that went with one (ADR-456)."""
     text = path.read_text(encoding="utf-8") if path.exists() else ""
-    stated, problems = read_lines(text, "removed.txt", REMOVED_LINE, "<service>")
-    return {name for name, in stated}, problems
+    stated, problems = read_lines(text, "removed.txt", REMOVED_LINE, "<service>` or `<host> consumes <event>")
+    unheard = {(host, event) for _, host, event in stated if host}
+    return {name for name, *_ in stated if name}, unheard, problems
 
 
 def check(
@@ -185,18 +187,24 @@ def check(
 
     for name in sorted(set(code) - set(table)):
         problems.append(f"{name} is a host under src/ and has no row in §3.2's table")
-    removed, malformed = read_removed(removed_path)
+    removed, unheard, malformed = read_removed(removed_path)
     problems += malformed
     for name in sorted(set(table) - set(code) - removed):
         problems.append(f"§3.2's {name} row names no host under src/Services or src/BFF")
     for name in sorted(removed - (set(table) - set(code))):
         problems.append(f"removed.txt says {name} is gone with its row still in §3.2, and it is not so: delete the line")
 
+    for name, event in sorted(unheard):
+        if name not in code or event in code[name].consumes or event not in table.get(name, Host()).consumes:
+            problems.append(f"removed.txt says {name} consumes {event} by §3.2 alone, and it is not so: delete the line")
+
     used: set[tuple[str, str, str]] = set()
     for name in sorted(set(table) & set(code)):
         for column in COLUMNS:
             stated, built = table[name].column(column), code[name].column(column)
             for missing in sorted(stated - built):
+                if column == "consumes" and (name, missing) in unheard:
+                    continue
                 if (name, column, missing) in owed:
                     used.add((name, column, missing))
                     continue
