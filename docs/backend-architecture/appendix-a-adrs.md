@@ -464,6 +464,7 @@ decision looks wrong.
 | **ADR-455** | [The BFF's own grant goes with the last hop that presents it (#3032), amending ADR-454](adr/ADR-455-the-bffs-own-grant-goes-with-the-last-hop-that-presents-it-3032-amending-adr-454.md) |
 | **ADR-456** | [The BFF's order projection goes with Ordering (#3032), amending ADR-452 and ADR-454](adr/ADR-456-the-bffs-order-projection-goes-with-ordering-3032-amending-adr-452-and-adr-454.md) |
 | **ADR-457** | [The BFF's erasure goes with Privacy, and its bus stays (#3032), amending ADR-454 and ADR-456](adr/ADR-457-the-bffs-erasure-goes-with-privacy-and-its-bus-stays-3032-amending-adr-454-and-adr-456.md) |
+| **ADR-458** | [The object store goes with the upload it is for (#3032), amending ADR-447](adr/ADR-458-the-object-store-goes-with-the-upload-it-is-for-3032-amending-adr-447.md) |
 
 ---
 
