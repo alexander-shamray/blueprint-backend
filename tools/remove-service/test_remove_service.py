@@ -815,6 +815,19 @@ class CaseTests(unittest.TestCase):
             removed = [case["removes"] for case in cases.cases(Path(directory))]
             self.assertEqual(removed, ["Catalog", "Yankee", "Zulu", "--all"])
 
+    def test_an_emptied_platform_has_no_case_and_a_tree_with_no_service_read_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            services = Path(directory) / "src" / "Services"
+            with self.assertRaisesRegex(SystemExit, "no service to remove was read"):
+                cases.checked(Path(directory))
+            services.mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "no service to remove was read"):
+                cases.checked(Path(directory))
+
+            (services / ".gitkeep").touch()
+
+            self.assertEqual(cases.checked(Path(directory)), [])
+
 
 class ScanTests(unittest.TestCase):
     """§15.1's scan is as green after a removal as before it."""

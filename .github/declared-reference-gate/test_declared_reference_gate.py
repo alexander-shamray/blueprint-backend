@@ -173,6 +173,16 @@ class Subject(Fixture):
         with tempfile.TemporaryDirectory() as empty:
             self.assertIn("holds no project", gate.audit(Path(empty))[0])
 
+    def test_a_platform_emptied_on_purpose_passes_until_a_service_is_there(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            services = Path(directory) / gate.SERVICES
+            services.mkdir(parents=True)
+            (services / ".gitkeep").touch()
+            self.assertEqual(gate.audit(Path(directory)), [])
+
+            (services / "Alpha").mkdir()
+            self.assertIn("nothing was judged", gate.audit(Path(directory))[0])
+
     def test_a_service_directory_with_no_project_fails(self) -> None:
         (self.root / "src/Services/Gamma").mkdir()
 

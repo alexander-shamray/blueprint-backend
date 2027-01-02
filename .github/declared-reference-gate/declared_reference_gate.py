@@ -198,6 +198,9 @@ def judge(project: str, layer: str, declared: Declared) -> list[str]:
 
 def audit(root: Path) -> list[str]:
     projects = find_projects(root)
+    # What tools/remove-service leaves of the last service (ADR-447). A tree that merely lost its services has no marker.
+    if [entry.name for entry in (root / SERVICES).glob("*")] == [".gitkeep"]:
+        return []
     if not projects:
         return [f"{SERVICES}/ holds no project, so nothing was judged"]
 
