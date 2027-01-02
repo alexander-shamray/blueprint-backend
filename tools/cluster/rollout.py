@@ -298,7 +298,7 @@ def parked() -> list[dict]:
 
 
 def faults() -> str:
-    """Why each parked order was given up on, a paragraph each; a broker that will not say is no second failure."""
+    """Why the first parked orders were given up on; a broker that will not say is no second failure."""
     try:
         messages = parked()
     except (ClusterError, OSError, http.client.HTTPException, ValueError) as error:
