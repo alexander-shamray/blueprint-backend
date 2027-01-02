@@ -82,8 +82,9 @@ is what production owes it and a red run here.
 **A run may end with one order parked, and why is not known yet** (#3346). Nobody replays it here, so the count stays
 one short and the run fails once `STALL_SECONDS` have passed. A stalled database parks orders only when it outlasts
 their retries: none was parked by a stall of 80 seconds, by pods restarted or killed under traffic, or by the one write
-in ten that fails. The failure prints each parked message's exception, host and time from the headers MassTransit
-writes, with the stack; the pod itself may be gone by then. Put that text on the issue before the job is run again.
+in ten that fails. The failure prints the exception, host, time and stack of the first parked messages (`FAULTS_SHOWN`),
+from the headers MassTransit writes; the pod itself may be gone by then. Put that text on the issue before the job is
+run again.
 
 **The ladder dwells five minutes a rung rather than ten**, in a copy of `canary.json` the run makes: with the plan's own
 dwell a run would take over an hour. The canary's p99 leaves the first `WARM_UP_MINUTES` of a window out, so here it is
