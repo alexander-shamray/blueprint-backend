@@ -57,6 +57,7 @@ MAIN_RED = ".github/workflows/main-red.yml"
 PIN_AGE = ".github/pin-age"
 GAME_DAYS = "tools/game-day"
 CLUSTER = "tools/cluster"
+DECLARED = ".github/declared-reference-gate/declared_reference_gate.py"
 IMAGE_MIRROR = "deploy/compose/images/Dockerfile"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
@@ -513,6 +514,8 @@ BUILT_GATES = (
         a_route_to_nothing,
         "planted",
         ("dotnet",)),
+    # It reads what a restore recorded of each service.
+    Gate((DECLARED,), a_service_nobody_wired, "holds no project, so nothing"),
     Gate(("build", BFF, "-c", "Release"), a_contract_nobody_serves, "planted.proto", ("dotnet",)),
     # In Debug, so the planted snapshot is in no binary a later step runs.
     Gate(

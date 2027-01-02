@@ -624,10 +624,6 @@ jobs:
         run: |
           set -euo pipefail
           cases=$(python tools/remove-service/cases.py)
-          if [ "$cases" = "[]" ]; then
-            echo "::error::no service to remove was read, so nothing would be checked"
-            exit 1
-          fi
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
 
   # What ADR-062 tells an adopter to do, done to each of those in turn: the
@@ -636,6 +632,8 @@ jobs:
   removal-build:
     name: removal-build (${{ matrix.removal.name }})
     needs: removal-cases
+    # None on a platform emptied on purpose, where a matrix of none is an error.
+    if: needs.removal-cases.outputs.cases != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

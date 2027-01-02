@@ -283,6 +283,7 @@ are left, on the tree a removal left. Each has to pass, and then to refuse a mis
 which reads nothing there is not taken for a green one. One of them is Compose's own reading of the model, so it needs
 the `docker` command, though no daemon. `removal-build` runs it after every removal, and again with `--built` once the
 solution is built: that runs the gateway's `RouteConfigurationTests`, which has to refuse a planted route, the
+declared-reference gate, which reads what a restore recorded and has to refuse a service with no project, the
 BFF's build, which has to refuse a link to a contract that is not there, the BFF's `ProjectionModelTests`, which
 have to refuse a snapshot that is not the model's, its `RetentionMapTests`, which have to refuse a window that the map
 names and its type lacks, and `ContractShapeTests`, which have to refuse the record of a contract that is gone. With
@@ -299,7 +300,8 @@ database that the Compose form gives a host and nothing migrates.
 service under `src/Services`, and then `--all`. On the empty platform that leaves, the job also
 renders an API service, a worker and a pure consumer, and builds and tests
 them. A service that has to wait for its tests goes in its `PENDING`, which is
-empty and which holds the combined case back while it is not.
+empty and which holds the combined case back while it is not. On the empty platform there is no case, and the job is
+skipped until a service is there. A tree where it reads no service and finds no `.gitkeep` is refused.
 
 ## What it does not do
 

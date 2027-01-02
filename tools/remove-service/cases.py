@@ -33,5 +33,13 @@ def cases(repo_root: Path) -> list[dict[str, str | int]]:
     return [*alone, case(TOGETHER, EVERY, FLOOR_TOGETHER)]
 
 
+def checked(repo_root: Path) -> list[dict[str, str | int]]:
+    """The cases, none of them only where a removal emptied the platform and left its marker (ADR-447)."""
+    found = cases(repo_root)
+    if not found and [entry.name for entry in (repo_root / "src" / "Services").glob("*")] != [".gitkeep"]:
+        raise SystemExit("no service to remove was read, so nothing would be checked")
+    return found
+
+
 if __name__ == "__main__":
-    print(json.dumps(cases(Path(__file__).resolve().parents[2])))
+    print(json.dumps(checked(Path(__file__).resolve().parents[2])))

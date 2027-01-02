@@ -40,7 +40,9 @@ the project declares. §4.2 owns the rule and why it takes both.
   how ASP.NET arrives without a package.
 - **A tree it cannot judge**: no project at all, a service directory holding
   none, a project no restore reached, and a restore's record or a project
-  file it cannot read.
+  file it cannot read. A `src/Services/` with `.gitkeep` and nothing else was
+  emptied on purpose and passes
+  ([ADR-447](../../docs/backend-architecture/adr/ADR-447-the-empty-platform-loses-one-shared-artefact-at-a-time-3032-amending-adr-102.md)).
 
 ## What it leaves alone
 
@@ -53,9 +55,10 @@ the project declares. §4.2 owns the rule and why it takes both.
 
 The suite runs in the `pipeline-gate` job of
 [`ci.yml`](../workflows/ci.yml), since it builds every tree it judges and
-needs no restore. The gate runs twice there: in `build`, behind the restore
-of the solution, and in `scaffold-build`, over the services
-`tools/new-service` has just rendered. Locally, behind a restore:
+needs no restore. The gate itself runs there in `build`, behind the restore
+of the solution, in `scaffold-build`, over the services `tools/new-service`
+has just rendered, and in `removal-build`, over what `tools/remove-service`
+left. Locally, behind a restore:
 
 ```bash
 dotnet restore Platform.slnx
