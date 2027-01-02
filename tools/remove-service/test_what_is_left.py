@@ -358,6 +358,11 @@ class CiFilesTests(unittest.TestCase):
         self.assertEqual(alone, {ci_files.CI: kept.replace("!~Nobody.", "~.")})
         self.assertEqual(by_file, alone)
 
+    def test_a_loop_over_suites_loses_the_removed_directories_alone(self):
+        text = "          for suite in deploy/keycloak tests/Zulu.Probe; do\n          for suite in $suites; do\n"
+
+        self.assertEqual(self.edited(text)[ci_files.CI], text.replace(" tests/Zulu.Probe", ""))
+
     def test_dependabot_loses_the_removed_directories_alone(self):
         text = "    directories:\n      - /src/**/*\n      - /tests/Zulu.Probe\n      - /tests/Yankee.Probe\n"
 

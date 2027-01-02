@@ -26,6 +26,7 @@ SELECTED = re.compile(r"(?:^|\s)(?P<selects>FullyQualifiedName~(?P<name>[\w.]+)\
 PULLS = re.compile(r"^ *(?:pulls: |run: bash \.github/pipeline-gate/shard_images\.sh pull )")
 FILTERS = re.compile(r"^ *filters: \|$")
 PATH_ITEM = re.compile(r"^ *- '(?P<path>[^'!*][^']*)'$")
+SUITES = re.compile(r"^ *for suite in (?P<paths>\S+/.*); do$")
 DIRECTORY = re.compile(r"^ *- /(?P<path>\S+)$")
 
 
@@ -146,6 +147,11 @@ def without_ci(
             without_empty_shards(lines, repo_root, gone)
             lines = [
                 " ".join(word for word in line.split(" ") if word not in lost) if PULLS.match(line) else line
+                for line in lines
+            ]
+            lines = [
+                line.replace(found["paths"], " ".join(path for path in found["paths"].split(" ") if path not in gone))
+                if (found := SUITES.match(line)) else line
                 for line in lines
             ]
         else:

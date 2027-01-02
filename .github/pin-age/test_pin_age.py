@@ -29,10 +29,14 @@ class PinAgeTests(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.write("global.json", '{"sdk": {"version": "10.0.405", "rollForward": "disable"}}')
         self.write(".github/workflows/helm.yml", "        with:\n          version: v3.22.2\n")
+        # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
         self.write(".github/workflows/cluster.yml", "        with:\n          version: v3.22.2\n")
+        # /Removed with
         self.write(".github/workflows/deploy.yml", "        with:\n          version: v3.22.2\n")
+        # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
         self.write("tools/cluster/rollout.py", 'PROMETHEUS = "prom/prometheus:v3.17.0@sha256:0"\n')
         self.write("tools/cluster/cluster.py", 'K3S = "rancher/k3s:v1.36.8-k3s1@sha256:0"\n')
+        # /Removed with
         self.write(
             ".github/workflows/ci.yml",
             "        env:\n          ACTIONLINT_VERSION: 1.7.12\n        with:\n          version: v3.22.2\n")
@@ -90,10 +94,14 @@ class PinAgeTests(unittest.TestCase):
                 "behind: .NET SDK: 10.0.405 in global.json, 10.0.500 is released",
                 "behind: Helm: 3.22.2 in .github/workflows/helm.yml, 3.23.0 is released",
                 "behind: Helm for the removals: 3.22.2 in .github/workflows/ci.yml, 3.23.0 is released",
+                # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
                 "behind: Helm for the cluster run: 3.22.2 in .github/workflows/cluster.yml, 3.23.0 is released",
+                # /Removed with
                 "behind: Helm for the rollout: 3.22.2 in .github/workflows/deploy.yml, 3.23.0 is released",
+                # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
                 "behind: Prometheus for the cluster run: 3.17.0 in tools/cluster/rollout.py, 3.18.0 is released",
                 "behind: k3s: 1.36.8 in tools/cluster/cluster.py, 1.36.9 is released",
+                # /Removed with
                 "behind: actionlint: 1.7.12 in .github/workflows/ci.yml, 2.0.0 is released",
                 f"behind: RabbitMQ: 4.4 in {pin_age.BROKER}, 4.5 is released",
                 f"behind: RabbitMQ delayed exchange: 4.4.1 in {pin_age.BROKER}, 4.4.10 is released",
@@ -136,7 +144,7 @@ class PinAgeTests(unittest.TestCase):
         self.releases["helm/helm"] = [release("v4.3.3")]
         code, out = self.run_check()
         self.assertEqual(2, code)
-        # Helm is pinned in more than one file.
+        # Helm is pinned in more than one file, and the cluster run's may be gone (ADR-461).
         helm = sum(pin.name.startswith("Helm") for pin in pin_age.PINS)
         self.assertEqual(2 + helm, out.count("not read: "), out)
 

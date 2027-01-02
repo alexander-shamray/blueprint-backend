@@ -192,6 +192,11 @@ covers it.
   of two versions, whose check is that walk. The runbooks that stay then have no game day. Until the game days go, a
   suite of theirs that reads a removed service's scenario goes with it.
 
+- **The cluster run goes with any service it cannot do without**
+  ([ADR-461](../../docs/backend-architecture/adr/ADR-461-the-cluster-run-goes-with-any-service-it-cannot-do-without-3032-amending-adr-447.md)):
+  `tools/cluster/` with its workflow, its pins and its place in `ci.yml`'s loop of suites. Exchange and Privacy are the
+  two it runs without, and Privacy's values leave `releases.json`. What the charts do on a cluster is then yours to try.
+
 - **A load run loses its journey and keeps its engine**
   ([ADR-450](../../docs/backend-architecture/adr/ADR-450-a-load-run-is-an-engine-and-a-journey-and-a-removal-takes-the-journey-3032-amending-adr-448.md)).
   The SLO and stress runs each drive a `journey.js`, whose first line names the services it needs, as a shared suite's

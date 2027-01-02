@@ -1,3 +1,4 @@
+<!-- Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping -->
 # The cluster run
 
 The charts are rendered by [`deploy/helm/smoke.sh`](../../deploy/helm/README.md), which reaches no cluster. This tool

@@ -1,7 +1,7 @@
 """A removed service's third parties out of the tree: the simulator of each, its protocol, and the override that starts it.
 
-ADR-447. So go the object store (ADR-458) and the runs that place an order (ADR-460). Each says so on its first line, or
-under its `#!`, and a README or a project file that says so speaks for its directory.
+ADR-447. So go the object store (ADR-458) and the runs that place an order (ADR-460, ADR-461). Each says so on its first
+line, or under its `#!`, and a README or a project file that says so speaks for its directory.
 """
 
 from __future__ import annotations
@@ -21,12 +21,22 @@ MIRROR = f"{COMPOSE}/images/Dockerfile"
 SLNX = "Platform.slnx"
 MAIN_RED = ".github/workflows/main-red.yml"
 # Files that stay and hold a marked block of a run that goes.
-WITH_BLOCKS = (".github/workflows/compose.yml", ".github/release-gate/README.md")
+WITH_BLOCKS = (
+    ".github/workflows/compose.yml",
+    ".github/release-gate/README.md",
+    ".github/pin-age/README.md",
+    ".github/pin-age/pin_age.py",
+    ".github/pin-age/test_pin_age.py",
+    "tools/rename-product/test_rename_product.py",
+)
+# What the cluster run states for each release, a block each.
+RELEASES = "tools/cluster/releases.json"
 DIRECTORIES = (
     "deploy/compose/*-simulator/README.md",
     "deploy/compose/object-store/edge.conf",
     "deploy/objectstore/README.md",
     "tools/game-day/README.md",
+    "tools/cluster/README.md",
     "tools/*-simulator/*.csproj",
     "tests/*Simulator.Tests/*.csproj",
 )
@@ -35,6 +45,7 @@ FILES = (
     ".github/workflows/*-simulator.yml",
     ".github/workflows/object-store.yml",
     ".github/workflows/game-day.yml",
+    ".github/workflows/cluster.yml",
     ".github/workflows/release-gate.yml",
     ".github/release-gate/*.py",
     "deploy/compose/*.sh",
@@ -68,6 +79,12 @@ def without_rows(text: str, gone: set[str]) -> str:
             line = LINK.sub(lambda found: "—" if found["file"] in gone else found.group(0), line)
         kept.append(line)
     return "\n".join(kept)
+
+
+def without_releases(text: str, names: Names) -> str:
+    """The values less each block of a release of the service's, which is its name, alone or before a host's."""
+    left = re.sub(rf'(?m)^  "{names.lower}(?:-\w+)?": \{{\n(?:    .*\n)*  \}},?\n', "", text)
+    return re.sub(r"  \},\n\}\n$", "  }\n}\n", left)
 
 
 def without_images(repo_root: Path, names: Names, gone: list[str]) -> dict[str, str]:
@@ -119,6 +136,10 @@ def without_simulators(
             text, newline = read(repo_root, relative)
             if (left := without_blocks(relative, text, names.pascal, others(repo_root, names.pascal))) != text:
                 edits[relative] = restore(left, newline)
+    if (repo_root / RELEASES).is_file():
+        text, newline = read(repo_root, RELEASES)
+        if (left := without_releases(text, names)) != text:
+            edits[RELEASES] = restore(left, newline)
     workflows = [WORKFLOW_NAME.search(read(repo_root, path)[0]) for path in files if path.startswith(".github/")]
     if workflows and (repo_root / MAIN_RED).is_file():
         text, newline = read(repo_root, MAIN_RED)
