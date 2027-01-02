@@ -71,13 +71,19 @@ twice and then promoted. After each rollout the tag served, the canary's absence
 Two streams arrive all the while (`traffic.py`). `OrderPlaced` is published to the broker with Ordering's account, which
 is what the canary is judged on, since `payments-api` declares the `consume` signal alone; at the end every order the
 broker took has to be recorded. That wait lasts while the count of recorded orders grows, so a slow drain passes
-(`STALL_SECONDS`, `DRAIN_SECONDS`), and a failure prints the count and what is left in the endpoint's queue and its
-error queue. A pod asks the service through its Service with `demo`'s token, and the run prints how many of those
-requests failed and fails itself above one in a hundred.
+(`STALL_SECONDS`, `DRAIN_SECONDS`), and a failure prints the count, what is left in the endpoint's queue and its error
+queue, and why the first messages there were parked, as below. A pod asks the service through its Service with `demo`'s
+token, and the run prints how many of those requests failed and fails itself above one in a hundred.
 
 **SQL Server and the broker request processor time** (`stores.yaml`), because a promotion starts pods enough to fill the
 node. An order whose every retry meets a stalled database is parked in the error queue (§9.8) and never recorded, which
 is what production owes it and a red run here.
+
+**A run may end with one order parked, and why is not known yet** (#3346). Nobody replays it here, so the count stays
+one short and the run fails once `STALL_SECONDS` have passed. A stalled database parks orders only when it outlasts
+their retries: none was parked by a stall of 80 seconds, by pods restarted or killed under traffic, or by the one write
+in ten that fails. The failure prints each parked message's exception, host and time from the headers MassTransit
+writes, with the stack; the pod itself may be gone by then. Put that text on the issue before the job is run again.
 
 **The ladder dwells five minutes a rung rather than ten**, in a copy of `canary.json` the run makes: with the plan's own
 dwell a run would take over an hour. The canary's p99 leaves the first `WARM_UP_MINUTES` of a window out, so here it is

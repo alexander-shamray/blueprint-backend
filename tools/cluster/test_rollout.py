@@ -238,7 +238,7 @@ class Traffic(unittest.TestCase):
             with self.subTest(answered=answered, failed=failed), self.assertRaises(ClusterError):
                 self.count(answered, failed)
 
-    def drain(self, counts, queues="payments-events\t0\t0\n", seconds=60):
+    def drain(self, counts, queues="payments-events\t0\t0\n", seconds=60, parked=()):
         """`await_recorded` for ten orders, on a clock each wait moves by `seconds`; the last count then stands."""
         counts, now = list(counts), [0.0]
 
@@ -252,7 +252,8 @@ class Traffic(unittest.TestCase):
         with (
             mock.patch.object(rollout, "time", clock),
             mock.patch.object(rollout, "recorded", read),
-            mock.patch.object(rollout, "kubectl", return_value=queues)
+            mock.patch.object(rollout, "kubectl", return_value=queues),
+            mock.patch.object(rollout, "parked", side_effect=[parked])
         ):
             rollout.await_recorded("c", 10)
         return now[0]
@@ -269,6 +270,51 @@ class Traffic(unittest.TestCase):
         self.assertIn("payments-events: 0 ready, 1 unacknowledged", said)
         self.assertIn("payments-events_error: 2 ready, 0 unacknowledged", said)
         self.assertNotIn("ordering-commands", said)
+
+    def test_a_failure_says_why_an_order_was_parked(self):
+        headers = {
+            "MT-Fault-ExceptionType": "System.ObjectDisposedException",
+            "MT-Fault-Message": "Cannot access a disposed object.",
+            "MT-Fault-Timestamp": "2027-01-01T23:36:50Z",
+            "MT-Host-MachineName": "payments-api-1",
+            "MT-Fault-StackTrace": "   at Somewhere"}
+        with self.assertRaises(ClusterError) as raised:
+            self.drain([9], parked=[{"properties": {"message_id": "an-order", "headers": headers}}])
+        self.assertIn(
+            "parked an-order at 2027-01-01T23:36:50Z on payments-api-1: "
+            "System.ObjectDisposedException: Cannot access a disposed object.\n   at Somewhere",
+            str(raised.exception))
+
+    def test_a_parked_message_that_cannot_be_read_leaves_the_failure_as_it_was(self):
+        for why in (ClusterError("no broker"), OSError("reset"), ValueError("not JSON")):
+            with (
+                self.subTest(why),
+                self.assertRaisesRegex(ClusterError, f"(?s)9 of 10 orders recorded.+could not be read: {why}")
+            ):
+                self.drain([9], parked=why)
+
+    def test_a_parked_message_is_read_by_the_operator_and_put_back(self):
+        answer = mock.Mock(status=200, **{"read.return_value": b"[]"})
+        broker = mock.Mock(**{"getresponse.return_value": answer})
+        with (
+            mock.patch.object(rollout, "kubectl") as kubectl,
+            mock.patch.object(rollout, "forwarded", return_value=contextlib.nullcontext(1)),
+            mock.patch.object(rollout.http.client, "HTTPConnection", return_value=broker)
+        ):
+            self.assertEqual([], rollout.parked())
+            answer.status = 404
+            self.assertEqual([], rollout.parked())
+            answer.status = 401
+            with self.assertRaisesRegex(ClusterError, "answered 401"):
+                rollout.parked()
+        method, path, body, _ = broker.request.call_args.args
+        self.assertEqual(("POST", "/api/queues/%2F/payments-events_error/get"), (method, path))
+        self.assertEqual("ack_requeue_true", json.loads(body)["ackmode"])
+        *_, command, user, _ = kubectl.call_args.args
+        self.assertEqual(("change_password", "dead-letter-operator"), (command, user))
+        definitions = rollout.ROOT / "deploy" / "compose" / "rabbitmq" / "definitions.json"
+        users = {each["name"]: each["tags"] for each in json.loads(definitions.read_text(encoding="utf-8"))["users"]}
+        self.assertIn("management", users[user])
 
     def test_a_read_that_fails_is_no_growth_and_does_not_end_the_wait(self):
         self.drain([7, None, None, 10])
