@@ -467,6 +467,7 @@ decision looks wrong.
 | **ADR-458** | [The object store goes with the upload it is for (#3032), amending ADR-447](adr/ADR-458-the-object-store-goes-with-the-upload-it-is-for-3032-amending-adr-447.md) |
 | **ADR-459** | [A removed service's contracts go with the last code that names them (#3032), amending ADR-443](adr/ADR-459-a-removed-services-contracts-go-with-the-last-code-that-names-them-3032-amending-adr-443.md) |
 | **ADR-460** | [A run that places an order goes with the services an order needs (#3032), amending ADR-448](adr/ADR-460-a-run-that-places-an-order-goes-with-the-services-an-order-needs-3032-amending-adr-448.md) |
+| **ADR-461** | [The cluster run goes with any service it cannot do without (#3032), amending ADR-447](adr/ADR-461-the-cluster-run-goes-with-any-service-it-cannot-do-without-3032-amending-adr-447.md) |
 
 ---
 

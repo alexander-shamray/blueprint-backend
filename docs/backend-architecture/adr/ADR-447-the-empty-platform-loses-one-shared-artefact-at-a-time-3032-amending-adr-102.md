@@ -58,6 +58,10 @@ the part that cuts the contracts.
 **Amended by [ADR-458](ADR-458-the-object-store-goes-with-the-upload-it-is-for-3032-amending-adr-447.md)**: the object store goes
 whole with Catalog's upload, so no account of it is left to cut.
 
+**Amended by [ADR-461](ADR-461-the-cluster-run-goes-with-any-service-it-cannot-do-without-3032-amending-adr-447.md)**:
+the cluster run goes whole, and is no longer a part with the charts and the canary files. It was the last part, so
+`owed.txt` lists nothing. The declared-reference gate and `removal-cases` pass the emptied `src/Services/` too.
+
 ---
 
 [Appendix A](../appendix-a-adrs.md) · [Index](../README.md)
