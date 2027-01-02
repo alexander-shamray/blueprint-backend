@@ -12,7 +12,7 @@ list is `PINS` in `pin_age.py`:
 
 - **The .NET SDK** in `global.json`, against its channel's newest
   ([§4.4](../../docs/backend-architecture/04-solution-structure.md)).
-- **Helm** in `helm.yml`, `cluster.yml` and `deploy.yml`, against the newest of its major. A
+- **Helm** in every workflow that states its version, against the newest of its major. A
   new major changes what a chart may render to, so it is a decision.
 - **k3s**, the cluster run's image, in `tools/cluster/cluster.py`, against the
   newest patch of its Kubernetes minor. A line that has ended is reported as
