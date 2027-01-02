@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
+import http.client
 import json
 import os
 import re
+import secrets
 import shutil
 import string
 import subprocess
@@ -37,6 +40,16 @@ FAILED_REQUESTS = 0.01
 STEP_SECONDS = 1800
 # The endpoint that records an order; one whose every retry failed (§9.8) is in the queue of that name and `_error`.
 EVENTS_QUEUE = "payments-events"
+# The account that may read a parked message (ADR-072). It ships with no password, so the run gives it one.
+OPERATOR = "dead-letter-operator"
+# What MassTransit writes in the headers of a message it parks, and how many messages a failure prints them of.
+FAULT = {
+    "type": "MT-Fault-ExceptionType",
+    "message": "MT-Fault-Message",
+    "host": "MT-Host-MachineName",
+    "time": "MT-Fault-Timestamp",
+    "stack": "MT-Fault-StackTrace"}
+FAULTS_SHOWN = 5
 # How long the count of recorded orders may stand still, past an order's whole retry ladder, and the whole wait's bound.
 STALL_SECONDS = 300
 DRAIN_SECONDS = 900
@@ -77,7 +90,7 @@ NOT_RUN = {
 
 # SQL Server knows the canary's pods by their host name, so one image is refused twice and then promoted, and nothing
 # but how its pods behave tells the three rollouts apart.
-FAULT = """CREATE OR ALTER TRIGGER payments.CanaryFault ON payments.PaymentOrders AFTER INSERT AS
+TRIGGER = """CREATE OR ALTER TRIGGER payments.CanaryFault ON payments.PaymentOrders AFTER INSERT AS
 BEGIN
     SET NOCOUNT ON;
     IF HOST_NAME() LIKE '{canary}-%' {fault}
@@ -234,7 +247,7 @@ def sql(batch: str, database: str = "Payments") -> str:
 
 @contextlib.contextmanager
 def canary_fault(fault: str) -> Iterator[None]:
-    sql(FAULT.format(canary=CANARY, fault=fault))
+    sql(TRIGGER.format(canary=CANARY, fault=fault))
     try:
         yield
     finally:
@@ -246,16 +259,13 @@ def recorded(customer: str) -> int:
         f"SET NOCOUNT ON; SELECT COUNT(*) FROM payments.PaymentOrders WHERE CustomerId = '{customer}'"))
 
 
+def rabbitmqctl(*args: str) -> str:
+    return kubectl("-n", "stores", "exec", "deployment/rabbitmq", "--", "rabbitmqctl", "-q", *args)
+
+
 def event_queues() -> str:
     """What the broker holds of the orders, waiting, with a consumer or given up on."""
-    listed = kubectl(
-        "-n",
-        "stores",
-        "exec",
-        "deployment/rabbitmq",
-        "--",
-        "rabbitmqctl",
-        "-q",
+    listed = rabbitmqctl(
         "list_queues",
         "--no-table-headers",
         "name",
@@ -263,6 +273,44 @@ def event_queues() -> str:
         "messages_unacknowledged")
     queues = [line.split("\t") for line in listed.splitlines() if line.startswith(EVENTS_QUEUE)]
     return "; ".join(f"{name}: {ready} ready, {taken} unacknowledged" for name, ready, taken in queues)
+
+
+def parked() -> list[dict]:
+    """The first messages of the error queue, each put back where it was."""
+    password = secrets.token_hex(16)
+    rabbitmqctl("change_password", OPERATOR, password)
+    account = base64.b64encode(f"{OPERATOR}:{password}".encode()).decode()
+    with forwarded("stores", "deployment/rabbitmq", 15672) as port:
+        broker = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        broker.request(
+            "POST",
+            f"/api/queues/%2F/{EVENTS_QUEUE}_error/get",
+            json.dumps({"count": FAULTS_SHOWN, "ackmode": "ack_requeue_true", "encoding": "auto"}),
+            {"Authorization": f"Basic {account}", "Content-Type": "application/json"})
+        answer = broker.getresponse()
+        body = answer.read().decode()
+    # MassTransit declares the queue when it parks the first message.
+    if answer.status == 404:
+        return []
+    if answer.status != 200:
+        raise ClusterError(f"the broker answered {answer.status} {body[:300]}")
+    return json.loads(body)
+
+
+def faults() -> str:
+    """Why each parked order was given up on, a paragraph each; a broker that will not say is no second failure."""
+    try:
+        messages = parked()
+    except (ClusterError, OSError, http.client.HTTPException, ValueError) as error:
+        return f"\nthe parked messages could not be read: {error}"
+    said = ""
+    for message in messages:
+        properties = message["properties"]
+        headers = properties.get("headers") or {}
+        fault = {name: headers.get(header, "not stated") for name, header in FAULT.items()}
+        said += (f"\nparked {properties.get('message_id')} at {fault['time']} on {fault['host']}: "
+                 f"{fault['type']}: {fault['message']}\n{fault['stack']}")
+    return said
 
 
 def await_recorded(customer: str, published: int) -> None:
@@ -283,7 +331,7 @@ def await_recorded(customer: str, published: int) -> None:
         stalled = now - grew >= STALL_SECONDS
         if stalled or now - started >= DRAIN_SECONDS:
             how = f"none for {now - grew:.0f}s" if stalled else f"still growing after {now - started:.0f}s"
-            raise ClusterError(f"{count} of {published} orders recorded, {how}; {event_queues()}{unread}")
+            raise ClusterError(f"{count} of {published} orders recorded, {how}; {event_queues()}{unread}{faults()}")
         time.sleep(1)
 
 
