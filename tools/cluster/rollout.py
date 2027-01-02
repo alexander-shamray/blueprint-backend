@@ -277,9 +277,9 @@ def event_queues() -> str:
 
 def parked() -> list[dict]:
     """The first messages of the error queue, each put back where it was."""
-    password = secrets.token_hex(16)
-    rabbitmqctl("change_password", OPERATOR, password)
-    account = base64.b64encode(f"{OPERATOR}:{password}".encode()).decode()
+    made_up = secrets.token_hex(16)
+    rabbitmqctl("change_password", OPERATOR, made_up)
+    account = base64.b64encode(f"{OPERATOR}:{made_up}".encode()).decode()
     with forwarded("stores", "deployment/rabbitmq", 15672) as port:
         broker = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         broker.request(
