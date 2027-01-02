@@ -54,7 +54,9 @@ COMPOSITE_FORM = "deploy/compose/docker-compose.composite.yml"
 LICENCES = ".github/licence-gate"
 BFF_IMAGE = "src/BFF/Web.Bff/Dockerfile"
 MAIN_RED = ".github/workflows/main-red.yml"
+PIN_AGE = ".github/pin-age"
 GAME_DAYS = "tools/game-day"
+CLUSTER = "tools/cluster"
 IMAGE_MIRROR = "deploy/compose/images/Dockerfile"
 REDIS_USERS = "deploy/compose/redis/users.conf"
 BROKER = "deploy/compose/rabbitmq"
@@ -129,6 +131,17 @@ def an_alert_nothing_feeds(root: Path) -> Iterator[None]:
         yield
     finally:
         rules.write_bytes(before)
+
+
+def a_pin_in_no_file(root: Path) -> contextlib.AbstractContextManager[None]:
+    """A pin whose file is gone, as a cut that took the cluster run alone would leave."""
+    pin = b'\n    Pin("Planted", "tools/planted.py", HELM, newest_release("helm/helm")),'
+    return written_after(root, f"{PIN_AGE}/pin_age.py", b"PINS = [", pin)
+
+
+def values_for_no_release(root: Path) -> contextlib.AbstractContextManager[None]:
+    """The cluster run stating values for a release that is gone, as a cut that forgot them would leave."""
+    return written_after(root, f"{CLUSTER}/releases.json", b"{", b'\n  "planted-api": {},')
 
 
 def a_workflow_nobody_has(root: Path) -> contextlib.AbstractContextManager[None]:
@@ -397,6 +410,10 @@ GATES = (
     Gate((PIPELINE, "filters"), a_service_nobody_wired, f"{PLANTED} is matched by no filter"),
     Gate((PIPELINE, "images"), a_service_nobody_wired, f"{PLANTED}/Planted.Api/Dockerfile is built by no entry"),
     Gate((PIPELINE, "alerts"), a_workflow_nobody_has, "watches 'Planted', which no workflow is named"),
+    Gate(
+        ("-m", "unittest", "discover", "-s", PIN_AGE, "-k", "found_in_this_checkout"),
+        a_pin_in_no_file,
+        "tools/planted.py was not read"),
     Gate((PIPELINE, "shards"), an_exclusion_nobody_selects, "excludes Planted., which no shard"),
     Gate((f"{MESSAGING}/messaging_gate.py", "check"), a_host_that_is_not_gone, "removed.txt says Planted is gone"),
     Gate(
@@ -422,6 +439,7 @@ GATES = (
         a_game_day_without_its_runbook,
         "scenarios/planted.py: no runbook of that name",
         subject=GAME_DAYS),
+    Gate(("-m", "unittest", "discover", "-s", CLUSTER), values_for_no_release, "planted-api", subject=CLUSTER),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_client_of_nobody, "'shipping-worker'"),
     Gate(("-m", "unittest", "discover", "-s", REALM_GATE), a_client_of_nobody, "'shipping-worker'"),
     Gate((f"{REALM_GATE}/realm_check.py", "check", "--kind", "local"), a_grant_of_nobody, "'web-bff'"),

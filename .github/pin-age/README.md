@@ -14,11 +14,13 @@ list is `PINS` in `pin_age.py`:
   ([§4.4](../../docs/backend-architecture/04-solution-structure.md)).
 - **Helm** in every workflow that states its version, against the newest of its major. A
   new major changes what a chart may render to, so it is a decision.
+<!-- Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping -->
 - **k3s**, the cluster run's image, in `tools/cluster/cluster.py`, against the
   newest patch of its Kubernetes minor. A line that has ended is reported as
   not read.
 - **Prometheus**, the cluster run's image, in `tools/cluster/rollout.py`, against the
   newest of its major.
+<!-- /Removed with -->
 - **`actionlint`** in `ci.yml`. How it moves is
   [its own README](../workflow-lint/README.md)'s.
 - **RabbitMQ's minor** in the broker's Dockerfile, against the newest of its

@@ -115,8 +115,11 @@ PINS = [
     # Helm 4 changes what a chart renders to, so it is a decision and not a bump.
     Pin("Helm", ".github/workflows/helm.yml", HELM, newest_release("helm/helm", line=1)),
     Pin("Helm for the removals", ".github/workflows/ci.yml", HELM, newest_release("helm/helm", line=1)),
+    # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
     Pin("Helm for the cluster run", ".github/workflows/cluster.yml", HELM, newest_release("helm/helm", line=1)),
+    # /Removed with
     Pin("Helm for the rollout", ".github/workflows/deploy.yml", HELM, newest_release("helm/helm", line=1)),
+    # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
     Pin(
         "Prometheus for the cluster run",
         "tools/cluster/rollout.py",
@@ -128,6 +131,7 @@ PINS = [
         "tools/cluster/cluster.py",
         r"rancher/k3s:v(\d+\.\d+\.\d+)-k3s\d+",
         newest_release("k3s-io/k3s", line=2)),
+    # /Removed with
     Pin(
         "actionlint",
         ".github/workflows/ci.yml",

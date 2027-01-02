@@ -1,3 +1,4 @@
+# Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
 name: Cluster
 
 # `run` starts a throwaway cluster, installs a service on it from its own chart and rolls it by deploy.yml's steps, and

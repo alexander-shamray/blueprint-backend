@@ -68,7 +68,9 @@ class ThisRepositoryTests(unittest.TestCase):
             "deploy/helm/common/Chart.yaml": "name: acme-common",
             "deploy/keycloak/phone-sign-in/pom.xml": "<groupId>contoso</groupId>",
             "src/BuildingBlocks/Common.Web/ObservabilityExtensions.cs": '"Acme.Requests"',
+            # Removed with: Catalog, Inventory, Notifications, Ordering, Payments, Receipts, Shipping
             "tools/cluster/cluster.py": 'REGISTRY = "contoso.local"',
+            # /Removed with
         }.items():
             with self.subTest(path):
                 self.assertIn(new, self.plan.written[path].decode().replace("\r\n", "\n"))

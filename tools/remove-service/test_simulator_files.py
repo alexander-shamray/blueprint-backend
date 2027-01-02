@@ -1,5 +1,6 @@
 """The third parties' half of a removal, over made-up trees. Run: cd tools/remove-service && py -3.14 -m unittest"""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -92,6 +93,15 @@ class SimulatorFilesTests(unittest.TestCase):
 
         self.assertEqual(gone, ["tools/game-day", ".github/release-gate/two.py", "deploy/compose/walk.sh"])
         self.assertEqual(edits[".github/workflows/compose.yml"], "  up\n  down\n")
+
+    def test_the_releases_lose_the_blocks_that_are_the_services_and_stay_json(self):
+        block = '  "{0}": {{\n    "a": {{ "b": 1 }}\n  }}{1}\n'
+        text = "{\n" + block.format("zulu-api", ",") + block.format("zulus", ",") + block.format("zulu", "") + "}\n"
+
+        left = simulator_files.without_releases(text, Names("Zulu"))
+
+        self.assertEqual(json.loads(left), {"zulus": {"a": {"b": 1}}})
+        self.assertEqual(simulator_files.without_releases(text, Names("Yankee")), text)
 
     def test_a_service_nothing_here_belongs_to_changes_nothing(self):
         self.assertEqual(self.removed("Xray"), ({}, []))
