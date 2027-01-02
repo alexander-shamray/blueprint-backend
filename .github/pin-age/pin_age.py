@@ -114,6 +114,7 @@ PINS = [
     Pin(".NET SDK", "global.json", r'"version": *"(\d+\.\d+\.\d+)"', newest_sdk),
     # Helm 4 changes what a chart renders to, so it is a decision and not a bump.
     Pin("Helm", ".github/workflows/helm.yml", HELM, newest_release("helm/helm", line=1)),
+    Pin("Helm for the removals", ".github/workflows/ci.yml", HELM, newest_release("helm/helm", line=1)),
     Pin("Helm for the cluster run", ".github/workflows/cluster.yml", HELM, newest_release("helm/helm", line=1)),
     Pin("Helm for the rollout", ".github/workflows/deploy.yml", HELM, newest_release("helm/helm", line=1)),
     Pin(
